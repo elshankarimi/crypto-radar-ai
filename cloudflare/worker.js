@@ -1,146 +1,239 @@
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
-  status,
-  headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-device-token" }
-});
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET,POST,OPTIONS",
+  "access-control-allow-headers": "content-type,x-device-token",
+  "content-type": "application/json; charset=utf-8"
+};
 
-const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-const enc = (value) => new TextEncoder().encode(value);
+const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
+const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
+const now = () => Date.now();
 
-async function getAccessToken(serviceAccount) {
-  const now = Math.floor(Date.now() / 1000);
-  const header = b64url(enc(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const claims = b64url(enc(JSON.stringify({
-    iss: serviceAccount.client_email,
-    scope: "https://www.googleapis.com/auth/firebase.messaging",
-    aud: "https://oauth2.googleapis.com/token",
-    iat: now,
-    exp: now + 3600
+async function fetchJson(url, options = {}) {
+  const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+function networkAliases(chain) {
+  const map = {
+    ethereum: ["ethereum", "eth"], eth: ["ethereum", "eth"],
+    solana: ["solana", "sol"], sol: ["solana", "sol"],
+    bsc: ["bsc", "56"], "56": ["bsc", "56"],
+    base: ["base"], arbitrum: ["arbitrum", "arbitrum-one"],
+    "arbitrum-one": ["arbitrum", "arbitrum-one"], optimism: ["optimism"],
+    polygon: ["polygon", "polygon_pos"], polygon_pos: ["polygon", "polygon_pos"],
+    avalanche: ["avalanche", "avax"], avax: ["avalanche", "avax"],
+    fantom: ["fantom"], tron: ["tron"], sui: ["sui"], ton: ["ton"],
+    linea: ["linea"], aptos: ["aptos"], sei: ["sei"], mantle: ["mantle"],
+    cronos: ["cronos"], near: ["near"]
+  };
+  return map[String(chain || "").toLowerCase()] || [String(chain || "").toLowerCase()];
+}
+
+async function dexScreenerQuote(chain, address) {
+  const data = await fetchJson("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(address));
+  const aliases = networkAliases(chain);
+  const pairs = (data.pairs || []).filter(p =>
+    aliases.includes(String(p.chainId || "").toLowerCase()) &&
+    String(p.baseToken?.address || "").toLowerCase() === address.toLowerCase() &&
+    validPrice(p.priceUsd)
+  );
+  return pairs.map(p => ({
+    source: "DexScreener", market: "DEX", chainId: p.chainId,
+    price: Number(p.priceUsd), liquidityUsd: Number(p.liquidity?.usd || 0),
+    volume24hUsd: Number(p.volume?.h24 || 0), pairAddress: p.pairAddress || null,
+    dexId: p.dexId || null, url: p.url || null, receivedAt: now()
+  }));
+}
+
+async function geckoTerminalQuote(chain, address) {
+  const aliases = networkAliases(chain);
+  const network = aliases.find(x => !/^\d+$/.test(x)) || aliases[0];
+  const data = await fetchJson("https://api.geckoterminal.com/api/v2/networks/" +
+    encodeURIComponent(network) + "/tokens/" + encodeURIComponent(address) + "/pools?page=1");
+  return (data.data || []).map(pool => {
+    const a = pool.attributes || {};
+    const rel = pool.relationships || {};
+    const baseId = rel.base_token?.data?.id || "";
+    const quoteId = rel.quote_token?.data?.id || "";
+    const tokenId = network + "_" + address;
+    let price = null;
+    if (baseId.toLowerCase() === tokenId.toLowerCase()) price = Number(a.base_token_price_usd);
+    else if (quoteId.toLowerCase() === tokenId.toLowerCase()) price = Number(a.quote_token_price_usd);
+    return {
+      source: "GeckoTerminal", market: "DEX", chainId: network,
+      price, liquidityUsd: Number(a.reserve_in_usd || 0),
+      volume24hUsd: Number(a.volume_usd?.h24 || 0),
+      poolAddress: a.address || null, receivedAt: now()
+    };
+  }).filter(x => validPrice(x.price));
+}
+
+async function getDexQuote(chain, address) {
+  if (!chain || !address || String(address).length > 128) {
+    return { error: "chainId and contract address are required for DEX quotes" };
+  }
+  const results = await Promise.allSettled([
+    dexScreenerQuote(chain, address),
+    geckoTerminalQuote(chain, address)
+  ]);
+  const candidates = results.flatMap(x => x.status === "fulfilled" ? x.value : []);
+  candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+  return {
+    market: "DEX", chainId: chain, address,
+    candidates, selected: candidates[0] || null, checkedAt: now(),
+    errors: results.filter(x => x.status === "rejected").map(x => String(x.reason?.message || "source unavailable"))
+  };
+}
+
+async function getCexQuote(symbol) {
+  const requests = [
+    (async () => {
+      const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
+      return { source: "Binance", market: "CEX", price: Number(x.lastPrice), change24h: Number(x.priceChangePercent), volume24h: Number(x.quoteVolume), receivedAt: now() };
+    })(),
+    (async () => {
+      const x = await fetchJson("https://api.kucoin.com/api/v1/market/allTickers");
+      const t = (x.data?.ticker || []).find(v => v.symbol === symbol + "-USDT");
+      if (!t) throw new Error("pair not listed");
+      return { source: "KuCoin", market: "CEX", price: Number(t.last), change24h: Number(t.changeRate) * 100, volume24h: Number(t.volValue), receivedAt: now() };
+    })(),
+    (async () => {
+      const x = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
+      const t = x.result?.list?.[0];
+      if (!t) throw new Error("pair not listed");
+      return { source: "Bybit", market: "CEX", price: Number(t.lastPrice), change24h: Number(t.price24hPcnt) * 100, volume24h: Number(t.turnover24h), receivedAt: now() };
+    })()
+  ];
+  const settled = await Promise.allSettled(requests);
+  const candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
+  const order = { Binance: 0, KuCoin: 1, Bybit: 2 };
+  candidates.sort((a, b) => order[a.source] - order[b.source]);
+  return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
+}
+
+function b64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function getAccessToken(sa) {
+  const issued = Math.floor(Date.now() / 1000);
+  const head = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
+  const body = b64url(new TextEncoder().encode(JSON.stringify({
+    iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token", iat: issued, exp: issued + 3600
   })));
-  const unsigned = header + "." + claims;
-  const pem = serviceAccount.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const binary = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", binary, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc(unsigned));
-  const assertion = unsigned + "." + b64url(signature);
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+  const unsigned = head + "." + body;
+  const pem = sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + b64url(sig);
+  const tokenRes = await fetchJson("https://oauth2.googleapis.com/token", {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
   });
-  if (!response.ok) throw new Error("Google OAuth token request failed: " + response.status);
-  return (await response.json()).access_token;
+  return tokenRes.access_token;
 }
 
 async function sendPush(env, token, title, body) {
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
   const accessToken = await getAccessToken(sa);
-  const response = await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
-    method: "POST",
-    headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
+  const res = await fetch("https://fcm.googleapis.com/v1/projects/" + sa.project_id + "/messages:send", {
+    method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
     body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH" } } })
   });
-  if (!response.ok) throw new Error("FCM send failed: " + response.status + " " + (await response.text()).slice(0, 300));
+  if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
 }
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-device-token" } });
+    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
-    if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "crypto-radar-alerts" });
-    if (url.pathname === "/api/register" && request.method === "POST") {
-      const { token } = await request.json();
-      if (typeof token !== "string" || token.length < 100 || token.length > 4096) return json({ error: "invalid FCM token" }, 400);
-      await env.RADAR_KV.put("device_token", token);
-      return json({ ok: true });
+
+    if (url.pathname === "/health" && request.method === "GET") {
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.1.0" });
     }
-    if (url.pathname === "/api/sync" && request.method === "POST") {
-      const storedToken = await env.RADAR_KV.get("device_token");
-      if (!storedToken || request.headers.get("x-device-token") !== storedToken) return json({ error: "unauthorized device" }, 401);
-      const payload = await request.json();
-      if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return json({ error: "rules and watchlist arrays required" }, 400);
-      const rules = payload.rules.filter(r => r && r.enabled && r.kind === "price" && typeof r.assetId === "string" && typeof r.value === "number" && (r.direction === "above" || r.direction === "below")).slice(0, 200);
-      const symbols = payload.watchlist.filter(x => x && x.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
-      await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, updatedAt: Date.now() }));
-      return json({ ok: true, rules: rules.length, symbols: symbols.length });
-    }
+
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
-      const symbol = (url.searchParams.get("symbol") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-      if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return json({ error: "invalid symbol" }, 400);
-      const cacheKey = "quote:" + symbol;
-      const cached = await env.RADAR_KV.get(cacheKey);
-      if (cached) return json(JSON.parse(cached));
-      const requests = [];
-      requests.push((async () => {
-        const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
-        if (!r.ok) throw new Error("Binance " + r.status);
-        const x = await r.json(); return { source: "Binance", price: Number(x.lastPrice), sourceTime: null, market: "CEX" };
-      })());
-      requests.push((async () => {
-        const r = await fetch("https://api.kucoin.com/api/v1/market/allTickers");
-        if (!r.ok) throw new Error("KuCoin " + r.status);
-        const x = await r.json(); const row = (x.data?.ticker || []).find(v => v.symbol === symbol + "-USDT");
-        if (!row) throw new Error("KuCoin pair missing");
-        return { source: "KuCoin", price: Number(row.last), sourceTime: Number(x.data?.time) || null, market: "CEX" };
-      })());
-      requests.push((async () => {
-        const r = await fetch("https://api.bybit.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
-        if (!r.ok) throw new Error("Bybit " + r.status);
-        const x = await r.json(); const row = x.result?.list?.[0]; if (!row) throw new Error("Bybit pair missing");
-        return { source: "Bybit", price: Number(row.lastPrice), sourceTime: Number(x.time) || null, market: "CEX" };
-      })());
-      if (env.CG_API_KEY) requests.push((async () => {
-        const r = await fetch("https://api.coingecko.com/api/v3/search?query=" + symbol, { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
-        if (!r.ok) throw new Error("CoinGecko search " + r.status);
-        const x = await r.json(); const coin = (x.coins || []).find(v => String(v.symbol).toUpperCase() === symbol);
-        if (!coin) throw new Error("CoinGecko asset missing");
-        const q = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=" + encodeURIComponent(coin.id) + "&vs_currencies=usd&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
-        if (!q.ok) throw new Error("CoinGecko price " + q.status);
-        const d = await q.json(); return { source: "CoinGecko", price: Number(d[coin.id]?.usd), sourceTime: Number(d[coin.id]?.last_updated_at) * 1000 || null, market: "aggregated" };
-      })());
-      if (env.CMC_API_KEY) requests.push((async () => {
-        const r = await fetch("https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=" + symbol + "&convert=USD", { headers: { "X-CMC_PRO_API_KEY": env.CMC_API_KEY } });
-        if (!r.ok) throw new Error("CoinMarketCap " + r.status);
-        const x = await r.json(); const row = x.data?.[symbol]?.[0]; return { source: "CoinMarketCap", price: Number(row?.quote?.USD?.price), sourceTime: row?.quote?.USD?.last_updated ? Date.parse(row.quote.USD.last_updated) : null, market: "aggregated" };
-      })());
-      if (env.COINGLASS_API_KEY) requests.push((async () => {
-        const r = await fetch("https://open-api-v4.coinglass.com/api/spot/pairs-markets?symbol=" + symbol, { headers: { "CG-API-KEY": env.COINGLASS_API_KEY } });
-        if (!r.ok) throw new Error("CoinGlass " + r.status);
-        const x = await r.json(); const row = (x.data || []).filter(v => String(v.symbol || "").endsWith("/USDT")).sort((a,b) => Number(b.volume_usd_24h || 0) - Number(a.volume_usd_24h || 0))[0];
-        if (!row) throw new Error("CoinGlass spot pair missing");
-        return { source: "CoinGlass", price: Number(row.current_price), sourceTime: row.updated_at ? Date.parse(row.updated_at) : null, market: "aggregated" };
-      })());
-      const settled = await Promise.allSettled(requests);
-      const candidates = settled.filter(x => x.status === "fulfilled").map(x => ({ ...x.value, receivedAt: Date.now() })).filter(x => Number.isFinite(x.price) && x.price > 0);
-      const rank = { Binance: 0, KuCoin: 1, Bybit: 2, CoinGecko: 3, CoinMarketCap: 4, CoinGlass: 5 };
-      candidates.sort((a,b) => a.sourceTime && b.sourceTime ? b.sourceTime-a.sourceTime : a.sourceTime ? -1 : b.sourceTime ? 1 : rank[a.source]-rank[b.source]);
-      const payload = { symbol, candidates, selected: candidates[0] || null, checkedAt: Date.now(), configured: { coinGecko: !!env.CG_API_KEY, coinMarketCap: !!env.CMC_API_KEY, coinGlass: !!env.COINGLASS_API_KEY } };
-      if (candidates.length) await env.RADAR_KV.put(cacheKey, JSON.stringify(payload), { expirationTtl: 5 });
-      return json(payload);
+      try {
+        const chainId = url.searchParams.get("chainId");
+        const address = url.searchParams.get("address");
+        const market = (url.searchParams.get("market") || "").toUpperCase();
+        if (chainId || address || market === "DEX") {
+          const result = await getDexQuote(chainId, address);
+          if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+          return response(result);
+        }
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        const cacheKey = "quote:cex:" + symbol;
+        try {
+          const cached = await env.RADAR_KV.get(cacheKey);
+          if (cached) return response(JSON.parse(cached));
+        } catch (_) {}
+        const result = await getCexQuote(symbol);
+        if (result.selected) {
+          try {
+            // Cloudflare KV requires expirationTtl >= 60 seconds.
+            await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 });
+          } catch (_) {}
+        }
+        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: [] }, 502);
+        return response(result);
+      } catch (error) {
+        return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
+      }
     }
-    return json({ error: "not found" }, 404);
+
+    if (url.pathname === "/api/register" && request.method === "POST") {
+      try {
+        const { token } = await request.json();
+        if (typeof token !== "string" || token.length < 100 || token.length > 4096) return response({ error: "invalid FCM token" }, 400);
+        await env.RADAR_KV.put("device_token", token);
+        return response({ ok: true });
+      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+    }
+
+    if (url.pathname === "/api/sync" && request.method === "POST") {
+      try {
+        const stored = await env.RADAR_KV.get("device_token");
+        if (!stored || request.headers.get("x-device-token") !== stored) return response({ error: "unauthorized device" }, 401);
+        const payload = await request.json();
+        if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
+        const rules = payload.rules.filter(r => r?.enabled && r.kind === "price" && typeof r.assetId === "string" && typeof r.value === "number" && ["above", "below"].includes(r.direction)).slice(0, 200);
+        const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, updatedAt: now() }));
+        return response({ ok: true, rules: rules.length, symbols: symbols.length });
+      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+    }
+
+    return response({ error: "not found" }, 404);
   },
 
   async scheduled(_event, env) {
-    const [configRaw, deviceToken] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
-    if (!configRaw || !deviceToken) return;
-    const config = JSON.parse(configRaw);
+    const [raw, token] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
+    if (!raw || !token) return;
+    const config = JSON.parse(raw);
     if (!config.rules?.length) return;
-    const response = await fetch("https://api.binance.com/api/v3/ticker/price");
-    if (!response.ok) throw new Error("Binance ticker request failed: " + response.status);
-    const rows = await response.json();
-    const prices = new Map(rows.map(row => [row.symbol, Number(row.price)]));
-    const firedKey = "fired_state";
-    const fired = JSON.parse((await env.RADAR_KV.get(firedKey)) || "{}");
-    const now = Date.now();
+    const data = await fetchJson("https://api.binance.com/api/v3/ticker/price");
+    const prices = new Map(data.map(row => [row.symbol, Number(row.price)]));
+    const key = "fired_state";
+    const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
+    const timestamp = now();
     for (const rule of config.rules) {
       const price = prices.get(rule.assetId);
-      if (!Number.isFinite(price)) continue;
+      if (!validPrice(price)) continue;
       const hit = rule.direction === "above" ? price >= rule.value : price <= rule.value;
       if (!hit) { delete fired[rule.id]; continue; }
-      if (now - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
-      await sendPush(env, deviceToken, "Crypto Radar AI · هشدار قیمت", `${rule.symbol}: قیمت به ${price} دلار رسید (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value})`);
-      fired[rule.id] = now;
+      if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
+      await sendPush(env, token, "Crypto Radar AI · هشدار قیمت",
+        `${rule.symbol}: قیمت به ${price} دلار رسید (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value})`);
+      fired[rule.id] = timestamp;
     }
-    await env.RADAR_KV.put(firedKey, JSON.stringify(fired));
+    await env.RADAR_KV.put(key, JSON.stringify(fired));
   }
 };
