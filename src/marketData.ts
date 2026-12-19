@@ -49,3 +49,18 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await findCexListings(c.symbol)})));
  return results.filter(x=>x.listings.length>0).slice(0,8);
 }
+
+const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc:"binance-smart-chain",base:"base",arbitrum:"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos",avalanche:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron"};
+export async function verifyDexTokenCexListing(token:{chainId:string;address:string;symbol:string;name:string}):Promise<CexAssetSearch|null>{
+ const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address)return null;
+ try{
+  const s=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.address),7000);
+  const candidates=(s.coins||[]) as Array<{id:string;symbol:string;name:string}>;
+  const exact=candidates.find(x=>x.symbol.toUpperCase()===token.symbol.toUpperCase()&&x.name.trim().toLowerCase()===token.name.trim().toLowerCase());
+  if(!exact)return null;
+  const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",7000);
+  const contract=detail.platforms?.[platform];if(!contract||String(contract).toLowerCase()!==token.address.toLowerCase())return null;
+  const listings=await findCexListings(token.symbol);
+  return listings.length?{id:exact.id,symbol:exact.symbol.toUpperCase(),name:exact.name,listings}:null;
+ }catch{return null;}
+}
