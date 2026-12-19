@@ -28,12 +28,12 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   const [b,k,y]=await Promise.allSettled([
    get("https://api.binance.com/api/v3/exchangeInfo",12000),
    get("https://api.kucoin.com/api/v2/symbols",12000),
-   get("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000",12000)
+   (async()=>{const all:any[]=[];let cursor="";for(let page=0;page<10;page++){const j=await get("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000"+(cursor?"&cursor="+encodeURIComponent(cursor):""),12000);all.push(...(j.result?.list||[]));cursor=j.result?.nextPageCursor||"";if(!cursor)break;}return all;})()
   ]);
   const rows:CexListing[]=[];
   if(b.status==="fulfilled")for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.isSpotTradingAllowed&&x.quoteAsset==="USDT")rows.push({exchange:"Binance",symbol:x.baseAsset,pair:x.symbol});
   if(k.status==="fulfilled")for(const x of k.value.data||[])if(x.enableTrading&&x.quoteCurrency==="USDT")rows.push({exchange:"KuCoin",symbol:x.baseCurrency,pair:x.symbol});
-  if(y.status==="fulfilled")for(const x of y.value.result?.list||[])if(x.status==="Trading"&&x.quoteCoin==="USDT")rows.push({exchange:"Bybit",symbol:x.baseCoin,pair:x.symbol});
+  if(y.status==="fulfilled")for(const x of y.value||[])if(x.status==="Trading"&&x.quoteCoin==="USDT")rows.push({exchange:"Bybit",symbol:x.baseCoin,pair:x.symbol});
   listingCache={at:Date.now(),rows};
  }
  return listingCache.rows.filter(x=>x.symbol.toUpperCase()===base);
