@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["src/**","public/**","package.json","capacitor.config.ts",".github/workflows/android-apk.yml"]
+    paths: ["**"]
 permissions:
   contents: read
 jobs:
