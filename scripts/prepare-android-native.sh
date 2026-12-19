@@ -13,7 +13,7 @@ if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GR
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
 fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
-  printf '\\napply plugin: "com.google.gms.google-services"\\n' >> "$APP_GRADLE"
+  printf '\napply plugin: "com.google.gms.google-services"\n' >> "$APP_GRADLE"
 fi
 if [ ! -f "$APP/google-services.json" ]; then
   echo "Missing android/app/google-services.json (configure GOOGLE_SERVICES_JSON GitHub Actions secret)." >&2
