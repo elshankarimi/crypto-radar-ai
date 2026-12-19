@@ -1,6 +1,6 @@
 # Crypto Radar AI
 
-Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite and Capacitor.
+Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
 ## Features in this release
 - Binance public market WebSocket for live watchlist prices.
@@ -9,7 +9,7 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite and
 - RSI(14), EMA20/EMA50, MACD and ATR calculations.
 - Transparent rule-based directional bias and ATR reference levels.
 - Browser notification permission flow and locally recorded alerts.
-- PWA shell caching and an Android APK build workflow using Capacitor.
+- PWA shell caching and an Android APK build workflow using Capacitor 9.
 
 ## Important boundaries
 This app is an analytical tool, not an AI model and not an execution/trading bot. It does not connect to wallets, request exchange credentials, place orders, or guarantee tops, bottoms or reversals. The displayed bias is a transparent technical heuristic, not a validated trading signal. Browser notifications require permission and do not provide reliable background 24/7 monitoring on every device. Always verify signals independently.
