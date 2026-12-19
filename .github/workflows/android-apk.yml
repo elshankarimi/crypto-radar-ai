@@ -34,3 +34,5 @@ jobs:
           name: crypto-radar-ai-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+# Rebuild after TypeScript fix
