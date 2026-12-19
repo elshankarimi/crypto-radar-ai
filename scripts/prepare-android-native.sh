@@ -20,7 +20,7 @@ if [ ! -f "$APP/google-services.json" ]; then
   exit 1
 fi
 MAIN="$PKG/MainActivity.java"
-if [ -f "$MAIN" ] && ! grep -q 'RadarNativePlugin' "$MAIN"; then
+if [ ! -f "$MAIN" ] || ! grep -q 'RadarNativePlugin' "$MAIN"; then
   cat > "$MAIN" <<'JAVA'
 package com.cryptoradar.ai;
 import android.os.Bundle;
