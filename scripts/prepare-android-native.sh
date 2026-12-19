@@ -6,6 +6,19 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
+# Configure Google Services plugin for Firebase Cloud Messaging.
+ROOT_GRADLE="$ROOT/android/build.gradle"
+APP_GRADLE="$APP/build.gradle"
+if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
+  sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
+fi
+if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
+  printf '\\napply plugin: "com.google.gms.google-services"\\n' >> "$APP_GRADLE"
+fi
+if [ ! -f "$APP/google-services.json" ]; then
+  echo "Missing android/app/google-services.json (configure GOOGLE_SERVICES_JSON GitHub Actions secret)." >&2
+  exit 1
+fi
 MAIN="$PKG/MainActivity.java"
 if [ -f "$MAIN" ] && ! grep -q 'RadarNativePlugin' "$MAIN"; then
   cat > "$MAIN" <<'JAVA'
