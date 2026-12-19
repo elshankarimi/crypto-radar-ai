@@ -1,25 +1,28 @@
 # Crypto Radar AI
 
-A Persian RTL crypto market monitoring dashboard.
+Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite and Capacitor.
 
-## Current scope (v0.1.0)
-- Live ticker stream from Binance public WebSocket.
-- Watchlist for BTC, ETH, SOL, SUI, BNB and XRP.
-- 24-hour price change, high, low and quote volume.
-- Responsive Persian RTL dashboard.
+## Features in this release
+- Binance public market WebSocket for live watchlist prices.
+- Binance public REST candles with 15m, 1h, 4h and 1d intervals.
+- Local watchlist persistence in browser storage.
+- RSI(14), EMA20/EMA50, MACD and ATR calculations.
+- Transparent rule-based directional bias and ATR reference levels.
+- Browser notification permission flow and locally recorded alerts.
+- PWA shell caching and an Android APK build workflow using Capacitor.
 
-## Important
-This is an initial web application scaffold, not a finished AI trading-analysis product and not a native Android APK. It does not generate buy/sell signals or financial predictions. More advanced indicators, multi-timeframe analysis, persistent 24/7 monitoring, push notifications, backend services and mobile packaging require separate implementation and testing.
+## Important boundaries
+This app is an analytical tool, not an AI model and not an execution/trading bot. It does not connect to wallets, request exchange credentials, place orders, or guarantee tops, bottoms or reversals. The displayed bias is a transparent technical heuristic, not a validated trading signal. Browser notifications require permission and do not provide reliable background 24/7 monitoring on every device. Always verify signals independently.
 
-## Run locally
+## Development
 ```bash
-npm install
+npm ci
 npm run dev
-```
-
-## Production build
-```bash
 npm run build
 ```
 
-Market data is obtained from Binance public market streams. No API key, wallet connection, trading permission or private key is requested.
+## Android APK
+GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys.
+
+## Data and privacy
+Only public Binance market endpoints are used. No private API keys, wallet secrets or trading permissions are requested. Watchlist data is stored locally in the browser.
