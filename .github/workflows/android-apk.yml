@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["src/**","public/**","package.json","package-lock.json","capacitor.config.ts",".github/workflows/android-apk.yml"]
+    paths: ["src/**","public/**","package.json","capacitor.config.ts",".github/workflows/android-apk.yml"]
 permissions:
   contents: read
 jobs:
@@ -15,14 +15,14 @@ jobs:
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
+      - run: npm install
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "17"
       - uses: android-actions/setup-android@v3
       - name: Build debug APK
         working-directory: android
