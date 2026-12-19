@@ -14,7 +14,7 @@ export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQ
   (async()=>{const id=CG_IDS[base];if(!id)return null;try{const j=await get("https://api.coingecko.com/api/v3/simple/price?ids="+id+"&vs_currencies=usd&include_last_updated_at=true");const price=safeNum(j[id]?.usd);return price?{symbol:base,price,source:"CoinGecko",sourceTime:Number(j[id]?.last_updated_at)*1000||null,receivedAt:Date.now(),quality:j[id]?.last_updated_at?"exchange-timestamp":"receive-time",market:"aggregated"}:null;}catch{return null;}})()
  ];
  jobs.push((async()=>{try{const r=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+base,6500);const x=r.selected;if(!x)return null;const price=safeNum(x.price);return price?{symbol:base,price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),quality:x.sourceTime?"exchange-timestamp":"receive-time",market:x.market==="CEX"?"CEX":"aggregated"}:null;}catch{return null;}})());
- const rows=(await Promise.all(jobs)).filter((x):x is Candidate=>!!x&&Date.now()-x.receivedAt<15000);
+ const rows=(await Promise.all(jobs)).filter((x):x is Candidate=>!!x&&Date.now()-x.receivedAt<15000&&(!x.sourceTime||(Date.now()-x.sourceTime>=-5000&&Date.now()-x.sourceTime<120000)));
  if(!rows.length)return null;
  const priority:Record<QuoteSource,number>={Binance:0,KuCoin:1,Bybit:2,CoinGecko:3,CoinMarketCap:4,CoinGlass:5};
  rows.sort((a,b)=>{if(a.sourceTime&&b.sourceTime&&a.sourceTime!==b.sourceTime)return b.sourceTime-a.sourceTime;if(!!a.sourceTime!==!!b.sourceTime)return a.sourceTime?-1:1;return priority[a.source]-priority[b.source];});
@@ -54,9 +54,9 @@ const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc
 export async function verifyDexTokenCexListing(token:{chainId:string;address:string;symbol:string;name:string}):Promise<CexAssetSearch|null>{
  const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address)return null;
  try{
-  const s=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.address),7000);
+  const s=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),7000);
   const candidates=(s.coins||[]) as Array<{id:string;symbol:string;name:string}>;
-  const exact=candidates.find(x=>x.symbol.toUpperCase()===token.symbol.toUpperCase()&&x.name.trim().toLowerCase()===token.name.trim().toLowerCase());
+  const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");const exact=candidates.find(x=>x.symbol.toUpperCase()===token.symbol.toUpperCase()&&norm(x.name)===norm(token.name));
   if(!exact)return null;
   const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",7000);
   const contract=detail.platforms?.[platform];if(!contract||String(contract).toLowerCase()!==token.address.toLowerCase())return null;
