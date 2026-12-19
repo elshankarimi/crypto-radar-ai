@@ -24,7 +24,7 @@ export default function App(){
  const [rules,setRules]=useState<AlertRule[]>(()=>read("cra-alert-rules",[])),[alertKind,setAlertKind]=useState<"price"|"change">("price"),[alertDirection,setAlertDirection]=useState<"above"|"below">("above"),[alertValue,setAlertValue]=useState(""),[notify,setNotify]=useState(false);
  const socket=useRef<WebSocket|null>(null),lastFired=useRef<Record<string,number>>({});
  const [nativeNet,setNativeNet]=useState<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}|null>(null),[overlayOn,setOverlayOn]=useState(false),[overlayBusy,setOverlayBusy]=useState(false);
- useEffect(()=>{if(Capacitor.isNativePlatform())RadarNative.networkState().then(setNativeNet).catch(()=>{});},[]);
+ useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
  useEffect(()=>{localStorage.setItem("cra-watch-v2",JSON.stringify(watch));},[watch]);useEffect(()=>{localStorage.setItem("cra-alert-rules",JSON.stringify(rules));},[rules]);useEffect(()=>{localStorage.setItem("cra-cg-key",cgKey);},[cgKey]);
  // Try Binance's documented endpoints in order; rotate on errors and recover automatically.
  useEffect(()=>{let stopped=false,retry:number|undefined,attempt=0;const urls=["wss://stream.binance.com:443/ws/!ticker@arr","wss://data-stream.binance.vision/ws/!ticker@arr","wss://stream.binance.com:9443/ws/!ticker@arr"];
