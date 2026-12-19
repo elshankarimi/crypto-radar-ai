@@ -26,6 +26,7 @@ export default function App(){
  const socket=useRef<WebSocket|null>(null),lastFired=useRef<Record<string,number>>({});
  const [nativeNet,setNativeNet]=useState<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}|null>(null),[overlayOn,setOverlayOn]=useState(false),[overlayBusy,setOverlayBusy]=useState(false);
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
+ useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{const items=watch.slice(0,10).map(w=>{const q=w.kind==="cex"?tickers[w.id]:undefined;return {symbol:w.symbol,price:fmt(q?.price??w.price??0),change:(q?.change??w.change??0).toFixed(2)};});void RadarNative.startOverlay({items}).catch(()=>undefined);};sync();const timer=window.setInterval(sync,2000);return()=>clearInterval(timer);},[overlayOn,watch,tickers]);
  useEffect(()=>{if(!Capacitor.isNativePlatform())return;let remove:(()=>void)|undefined;PushNotifications.addListener("registration",token=>{localStorage.setItem("cra-fcm-token",token.value);}).then(handle=>{remove=()=>{void handle.remove();};});return()=>remove?.();},[]);
  useEffect(()=>{localStorage.setItem("cra-watch-v2",JSON.stringify(watch));},[watch]);useEffect(()=>{localStorage.setItem("cra-alert-rules",JSON.stringify(rules));},[rules]);useEffect(()=>{localStorage.setItem("cra-cg-key",cgKey);},[cgKey]);
  // Try Binance's documented endpoints in order; rotate on errors and recover automatically.
