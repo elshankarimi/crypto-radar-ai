@@ -50,7 +50,7 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  return results.filter(x=>x.listings.length>0).slice(0,8);
 }
 
-const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc:"binance-smart-chain",base:"base",arbitrum:"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos",avalanche:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron"};
+const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc:"binance-smart-chain",base:"base",arbitrum:"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos",avalanche:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network",near:"near-protocol",sei:"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
 export async function verifyDexTokenCexListing(token:{chainId:string;address:string;symbol:string;name:string}):Promise<CexAssetSearch|null>{
  const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address)return null;
  try{
