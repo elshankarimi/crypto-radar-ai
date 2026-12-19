@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "485638516517",
+    "project_id": "crypto-radar-ai",
+    "storage_bucket": "crypto-radar-ai.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:485638516517:android:3b61e7a0bd9eed6297f4cc",
+        "android_client_info": {
+          "package_name": "com.cryptoradar.ai"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyBdvYoAub8yHlCaRyXSkqJc5Oki6v_JZFQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
