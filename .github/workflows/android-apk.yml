@@ -19,6 +19,8 @@ jobs:
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Install native Android features
+        run: bash scripts/prepare-android-native.sh
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
