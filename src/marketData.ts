@@ -1,4 +1,4 @@
-export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "CoinGecko" | "CoinMarketCap" | "CoinGlass";
+export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "DexScreener" | "GeckoTerminal";
 export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
@@ -62,5 +62,15 @@ export async function verifyDexTokenCexListing(token:{chainId:string;address:str
   const contract=detail.platforms?.[platform];if(!contract||String(contract).toLowerCase()!==token.address.toLowerCase())return null;
   const listings=await findCexListings(token.symbol);
   return listings.length?{id:exact.id,symbol:exact.symbol.toUpperCase(),name:exact.name,listings}:null;
+ }catch{return null;}
+}
+
+export async function fetchDexQuote(chainId:string,address:string):Promise<AggregatedQuote|null>{
+ if(!chainId||!address)return null;
+ try{
+  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address);
+  const data=await get(url,9000);const x=data.selected;if(!x)return null;
+  const price=safeNum(x.price);if(!price)return null;
+  return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{return null;}
 }
