@@ -38,3 +38,13 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  return listingCache.rows.filter(x=>x.symbol.toUpperCase()===base);
 }
 export function normalizeCexSymbol(symbol:string){return symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");}
+
+export type CexAssetSearch={id:string;symbol:string;name:string;listings:CexListing[];};
+export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
+ const q=query.trim();if(!q)return [];
+ const response=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),7000);
+ const coins=(response.coins||[]).slice(0,12) as Array<{id:string;symbol:string;name:string}>;
+ const unique=[...new Map(coins.map(c=>[c.symbol.toUpperCase(),c])).values()];
+ const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await findCexListings(c.symbol)})));
+ return results.filter(x=>x.listings.length>0).slice(0,8);
+}
