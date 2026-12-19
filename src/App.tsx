@@ -28,7 +28,7 @@ export default function App(){
  },[watch]);
  useEffect(()=>{let active=true;setBusy(true);setError("");fetch(`https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(selected)}&interval=${interval}&limit=200`,{headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("دریافت کندل از بایننس ناموفق بود");return r.json();}).then(rows=>{if(active)setCandles(parseCandles(rows));}).catch(e=>{if(active){setError(e.message||"خطای شبکه");setCandles([]);}}).finally(()=>{if(active)setBusy(false);});return()=>{active=false;};},[selected,interval]);
  const analysis=useMemo(()=>analyze(candles),[candles]);
- const current=tickers[selected],last=candles.at(-1),levels=analysis&&last?riskLevels(last.close,analysis.atr,analysis.bias):null;
+ const current=tickers[selected],last=candles[candles.length-1],levels=analysis&&last&&analysis.bias!=="neutral"?riskLevels(last.close,analysis.atr,analysis.bias):null;
  const filtered=watch.filter(s=>s.toLowerCase().includes(query.toLowerCase()));
  const add=()=>{const s=newSymbol.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{2,15}USDT$/.test(s)||watch.includes(s)){setError("نماد را به‌شکل BTCUSDT وارد کن.");return;}setWatch(v=>[...v,s]);setSelected(s);setNewSymbol("");};
  const remove=(s:string)=>{setWatch(v=>v.filter(x=>x!==s));if(selected===s)setSelected(watch.find(x=>x!==s)||"BTCUSDT");};
