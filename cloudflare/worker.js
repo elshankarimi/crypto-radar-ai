@@ -1,6 +1,6 @@
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-app-key" }
+  headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-device-token" }
 });
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -44,17 +44,18 @@ async function sendPush(env, token, title, body) {
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-app-key" } });
+    if (request.method === "OPTIONS") return new Response(null, { headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "content-type,x-device-token" } });
     const url = new URL(request.url);
     if (url.pathname === "/health" && request.method === "GET") return json({ ok: true, service: "crypto-radar-alerts" });
-    if (!env.APP_API_KEY || request.headers.get("x-app-key") !== env.APP_API_KEY) return json({ error: "unauthorized" }, 401);
     if (url.pathname === "/api/register" && request.method === "POST") {
       const { token } = await request.json();
-      if (typeof token !== "string" || token.length < 20) return json({ error: "invalid FCM token" }, 400);
+      if (typeof token !== "string" || token.length < 100 || token.length > 4096) return json({ error: "invalid FCM token" }, 400);
       await env.RADAR_KV.put("device_token", token);
       return json({ ok: true });
     }
     if (url.pathname === "/api/sync" && request.method === "POST") {
+      const storedToken = await env.RADAR_KV.get("device_token");
+      if (!storedToken || request.headers.get("x-device-token") !== storedToken) return json({ error: "unauthorized device" }, 401);
       const payload = await request.json();
       if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return json({ error: "rules and watchlist arrays required" }, 400);
       const rules = payload.rules.filter(r => r && r.enabled && r.kind === "price" && typeof r.assetId === "string" && typeof r.value === "number" && (r.direction === "above" || r.direction === "below")).slice(0, 200);
