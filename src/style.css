@@ -3,3 +3,23 @@
 .watchRow{gap:6px;padding:5px 2px}.watchSelect{display:flex;align-items:center;gap:9px;flex:1;min-width:0;background:none;border:0;color:inherit;text-align:right;cursor:pointer;padding:5px 0}.remove{display:grid;place-items:center;border:0;background:transparent;color:#738198;padding:7px;border-radius:8px}.remove:hover{background:#38212b;color:#f07883}.addRow{display:flex;gap:7px;margin-top:12px}.addRow input{min-width:0;flex:1;background:#0c1422;border:1px solid #263146;border-radius:9px;padding:9px;color:#e8edf7;font-size:11px}.addRow button,.analysisActions button{display:flex;align-items:center;gap:6px;border:1px solid #276b5b;background:#12332f;color:#70e1bc;border-radius:9px;padding:8px 11px;font-size:11px;cursor:pointer}.intervals{display:flex;gap:6px;margin-top:18px}.intervals button{border:1px solid #263146;background:#0d1523;color:#8b98ad;border-radius:8px;padding:6px 12px;font-size:11px;cursor:pointer}.intervals button.chosen{border-color:#3a9c85;background:#15332e;color:#6ce0b8}.signalBadge{font-size:11px;padding:6px 12px;border-radius:20px;background:#253044;color:#c0cada}.signalBadge.bullish{background:#12352f;color:#62dfb5}.signalBadge.bearish{background:#3a202a;color:#f28a97}.insightGrid{grid-template-columns:repeat(5,minmax(0,1fr))}.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 20px;color:#9aa7bb;font-size:11px;padding-right:20px;margin:18px 0}.riskLevels{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.riskLevels div{display:grid;gap:6px;background:#0d1523;border:1px solid #253044;border-radius:10px;padding:12px}.riskLevels small{color:#8491a6;font-size:10px}.riskLevels b{font-size:13px;direction:ltr;text-align:right}.analysisActions{display:flex;align-items:center;justify-content:space-between;margin-top:14px;color:#8b98ad;font-size:11px}.alertItem{padding:10px 0;border-bottom:1px solid #202b3d;color:#aab7ca;font-size:11px}.muted{color:#8390a5;font-size:12px}
 @media(max-width:900px){.insightGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.insightGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.notes{grid-template-columns:1fr}.riskLevels{grid-template-columns:1fr}.analysisActions{align-items:flex-start;gap:10px;flex-direction:column}.bigPrice{font-size:27px}}
+
+/* Mobile layout and trading-state clarity */
+html,body,#root{width:100%;max-width:100%;overflow-x:hidden}
+body{overscroll-behavior-x:none}
+.shell{width:100%;min-width:0}
+.panel,.contentGrid,.watchPanel,.chartPanel{min-width:0}
+input,select{color:#e8edf7!important;background-color:#0c1422}
+input::placeholder{color:#74839a}
+button{touch-action:manipulation}
+.change.up,.coinPrice .up,.stats .up,.watchRow .up{color:#35d49a!important}
+.change.down,.coinPrice .down,.stats .down,.watchRow .down{color:#ff687b!important}
+.watchTools,.topListActions,.quickPresets{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.watchTools button,.topListActions button,.quickPresets button{border:1px solid #2b3a50;background:#111d2e;color:#b8c5d8;border-radius:8px;padding:5px 8px;font-size:10px;cursor:pointer}
+.watchTools button:hover,.topListActions button:hover,.quickPresets button:hover{border-color:#39b995;color:#70e1bc}
+.quickPresets{margin:12px 0 4px}
+.quickPresets button{direction:ltr}
+.topListActions{justify-content:flex-end}
+.watchRow{min-width:0}
+.watchRow>span:first-child{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.topbar{gap:10px;align-items:flex-start}.topActions{gap:7px;flex-wrap:wrap;justify-content:flex-end}.watchTools{gap:2px}.watchTools button{padding:5px 6px}.topListActions{justify-content:flex-start}.panel{padding:15px}.addRow{flex-wrap:wrap}.addRow input{width:100%;flex-basis:100%}}
