@@ -63,6 +63,60 @@ export default {
       await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, updatedAt: Date.now() }));
       return json({ ok: true, rules: rules.length, symbols: symbols.length });
     }
+    if (url.pathname === "/api/market/quote" && request.method === "GET") {
+      const symbol = (url.searchParams.get("symbol") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return json({ error: "invalid symbol" }, 400);
+      const cacheKey = "quote:" + symbol;
+      const cached = await env.RADAR_KV.get(cacheKey);
+      if (cached) return json(JSON.parse(cached));
+      const requests = [];
+      requests.push((async () => {
+        const r = await fetch("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
+        if (!r.ok) throw new Error("Binance " + r.status);
+        const x = await r.json(); return { source: "Binance", price: Number(x.lastPrice), sourceTime: null, market: "CEX" };
+      })());
+      requests.push((async () => {
+        const r = await fetch("https://api.kucoin.com/api/v1/market/allTickers");
+        if (!r.ok) throw new Error("KuCoin " + r.status);
+        const x = await r.json(); const row = (x.data?.ticker || []).find(v => v.symbol === symbol + "-USDT");
+        if (!row) throw new Error("KuCoin pair missing");
+        return { source: "KuCoin", price: Number(row.last), sourceTime: Number(x.data?.time) || null, market: "CEX" };
+      })());
+      requests.push((async () => {
+        const r = await fetch("https://api.bybit.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
+        if (!r.ok) throw new Error("Bybit " + r.status);
+        const x = await r.json(); const row = x.result?.list?.[0]; if (!row) throw new Error("Bybit pair missing");
+        return { source: "Bybit", price: Number(row.lastPrice), sourceTime: Number(x.time) || null, market: "CEX" };
+      })());
+      if (env.CG_API_KEY) requests.push((async () => {
+        const r = await fetch("https://api.coingecko.com/api/v3/search?query=" + symbol, { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
+        if (!r.ok) throw new Error("CoinGecko search " + r.status);
+        const x = await r.json(); const coin = (x.coins || []).find(v => String(v.symbol).toUpperCase() === symbol);
+        if (!coin) throw new Error("CoinGecko asset missing");
+        const q = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=" + encodeURIComponent(coin.id) + "&vs_currencies=usd&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
+        if (!q.ok) throw new Error("CoinGecko price " + q.status);
+        const d = await q.json(); return { source: "CoinGecko", price: Number(d[coin.id]?.usd), sourceTime: Number(d[coin.id]?.last_updated_at) * 1000 || null, market: "aggregated" };
+      })());
+      if (env.CMC_API_KEY) requests.push((async () => {
+        const r = await fetch("https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest?symbol=" + symbol + "&convert=USD", { headers: { "X-CMC_PRO_API_KEY": env.CMC_API_KEY } });
+        if (!r.ok) throw new Error("CoinMarketCap " + r.status);
+        const x = await r.json(); const row = x.data?.[symbol]?.[0]; return { source: "CoinMarketCap", price: Number(row?.quote?.USD?.price), sourceTime: row?.quote?.USD?.last_updated ? Date.parse(row.quote.USD.last_updated) : null, market: "aggregated" };
+      })());
+      if (env.COINGLASS_API_KEY) requests.push((async () => {
+        const r = await fetch("https://open-api-v4.coinglass.com/api/spot/pairs-markets?symbol=" + symbol, { headers: { "CG-API-KEY": env.COINGLASS_API_KEY } });
+        if (!r.ok) throw new Error("CoinGlass " + r.status);
+        const x = await r.json(); const row = (x.data || []).filter(v => String(v.symbol || "").endsWith("/USDT")).sort((a,b) => Number(b.volume_usd_24h || 0) - Number(a.volume_usd_24h || 0))[0];
+        if (!row) throw new Error("CoinGlass spot pair missing");
+        return { source: "CoinGlass", price: Number(row.current_price), sourceTime: row.updated_at ? Date.parse(row.updated_at) : null, market: "aggregated" };
+      })());
+      const settled = await Promise.allSettled(requests);
+      const candidates = settled.filter(x => x.status === "fulfilled").map(x => ({ ...x.value, receivedAt: Date.now() })).filter(x => Number.isFinite(x.price) && x.price > 0);
+      const rank = { Binance: 0, KuCoin: 1, Bybit: 2, CoinGecko: 3, CoinMarketCap: 4, CoinGlass: 5 };
+      candidates.sort((a,b) => a.sourceTime && b.sourceTime ? b.sourceTime-a.sourceTime : a.sourceTime ? -1 : b.sourceTime ? 1 : rank[a.source]-rank[b.source]);
+      const payload = { symbol, candidates, selected: candidates[0] || null, checkedAt: Date.now(), configured: { coinGecko: !!env.CG_API_KEY, coinMarketCap: !!env.CMC_API_KEY, coinGlass: !!env.COINGLASS_API_KEY } };
+      if (candidates.length) await env.RADAR_KV.put(cacheKey, JSON.stringify(payload), { expirationTtl: 5 });
+      return json(payload);
+    }
     return json({ error: "not found" }, 404);
   },
 
