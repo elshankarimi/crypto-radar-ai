@@ -299,15 +299,14 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (env.RADAR_KV) {
-    try {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-      const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-      if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۳۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
-      await env.RADAR_KV.put(key, "1", { expirationTtl: 30 });
-    } catch (error) { if (String(error?.message || "").includes("rate-limit")) return response({ error: "لطفاً کمی بعد دوباره تلاش کن." }, 429); }
-  }
+  if (!env.RADAR_KV) return response({ error: "AI rate limiting is unavailable" }, 503);
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+    const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۳۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
+    await env.RADAR_KV.put(key, "1", { expirationTtl: 30 });
+  } catch (_) { return response({ error: "AI rate limiting is temporarily unavailable" }, 503); }
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const context = { symbol, name: String(payload.name || symbol).slice(0,80), market, chain: String(payload.chain || "").slice(0,40), timeframe, price: Number(payload.price) || candles[candles.length-1].close, change24h: Number(payload.change24h) || 0, indicators: payload.indicators || {}, levels: payload.levels || null, fundamentals: payload.fundamentals || null, flow: payload.flow || null, news: Array.isArray(payload.news) ? payload.news.slice(0,5) : [], security: payload.security || null, candles, fourYearComparison: payload.fourYearComparison && typeof payload.fourYearComparison === "object" ? payload.fourYearComparison : null };
@@ -375,6 +374,7 @@ export default {
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
@@ -414,6 +414,7 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "token-unlocks", 10, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -425,6 +426,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "news-research", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
