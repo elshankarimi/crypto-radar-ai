@@ -22,10 +22,12 @@ export function analyzeLIT(input:Candle[]):LitResult|null{
  const findOb=(bull:boolean)=>{const idx=bull?latestHigh?.index:latestLow?.index;if(idx===undefined)return null;for(let i=end-1;i>=Math.max(0,end-8);i--){const c=candles[i];if(bull?c.close<c.open:c.close>c.open)return c;}return null;};
  const bullOb=findOb(true),bearOb=findOb(false),orderBlock=bullBreak&&bullOb?"OB صعودی: "+fmt(bullOb.low)+" – "+fmt(bullOb.high):bearBreak&&bearOb?"OB نزولی: "+fmt(bearOb.low)+" – "+fmt(bearOb.high):"Order Block معتبر پس از displacement شناسایی نشد";
  const bullScore=(sweptLow?2:0)+(bullBreak?2:0)+(higherLows?1:0)+(zone==="discount"?1:0),bearScore=(sweptHigh?2:0)+(bearBreak?2:0)+(lowerHighs?1:0)+(zone==="premium"?1:0);
- const bias:LitBias=bullScore>=4&&bullScore>bearScore?"bullish":bearScore>=4&&bearScore>bullScore?"bearish":"neutral",setup:LitResult["setup"]=bias!=="neutral"&&(sweptLow||sweptHigh)&&(bullBreak||bearBreak)?"confirmed":(sweptLow||sweptHigh||bullBreak||bearBreak)?"watch":"none";
+ const bullAligned=sweptLow&&bullBreak,bearAligned=sweptHigh&&bearBreak;
+ const bias:LitBias=bullAligned&&bullScore>bearScore?"bullish":bearAligned&&bearScore>bullScore?"bearish":"neutral",setup:LitResult["setup"]=bias!=="neutral"?"confirmed":(sweptLow||sweptHigh||bullBreak||bearBreak)?"watch":"none";
  const invalidation=bias==="bullish"?Math.min(...candles.slice(-8).map(c=>c.low)):bias==="bearish"?Math.max(...candles.slice(-8).map(c=>c.high)):null,notes:string[]=[];
  if(!buySide||!sellSide)notes.push("تعداد swingهای تأییدشده برای نقشه نقدینگی محدود است.");
- if(setup!=="confirmed")notes.push("تا هم‌زمانی sweep و تغییر/شکست ساختار، این خروجی سیگنال ورود نیست.");
+ if(setup!=="confirmed")notes.push("تا هم‌زمانی هم‌جهت sweep و شکست ساختار، این خروجی سیگنال ورود نیست.");
+ if((sweptLow&&bearBreak)||(sweptHigh&&bullBreak))notes.push("جهت sweep و شکست ساختار متعارض است؛ وضعیت خنثی می‌ماند.");
  if(zone==="equilibrium")notes.push("قیمت نزدیک تعادل محدوده است؛ نسبت ریسک به بازده ممکن است نامطلوب باشد.");
  return {bias,setup,score:Math.max(bullScore,bearScore),close:last.close,rangeHigh,rangeLow,equilibrium,zone,sweep,structure,inducement,orderBlock,invalidation,candles:candles.length,updatedAt:last.time,notes};
 }
