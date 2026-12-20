@@ -5,7 +5,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,backtestEnsemble,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,fetchDexQuote,searchCexAssets,verifyDexTokenCexListing,type AggregatedQuote,type CexAssetSearch} from "./marketData";
+import {fetchAggregatedQuote,fetchDexQuote,fetchDexChange24h,searchCexAssets,verifyDexTokenCexListing,type AggregatedQuote,type CexAssetSearch} from "./marketData";
 import {fetchFundamentalsForAsset,fetchTradeFlow,type FundamentalSnapshot,type FlowSnapshot} from "./intelligence";
 import {fetchProjectResearch,fetchTokenSecurity,fetchNewsDigest,fetchTokenUnlocks,type ProjectResearch,type SecurityReport,type NewsDigest,type UnlockDigest} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
@@ -77,6 +77,8 @@ export default function App(){
  setUnlockBusy(true);fetchTokenUnlocks(chosen.symbol,chosen.name).then(v=>{if(active)setUnlockDigest(v);}).catch(()=>{if(active)setUnlockDigest(null);}).finally(()=>{if(active)setUnlockBusy(false);});
  return()=>{active=false;};},[chosen.id,chosen.symbol,chosen.name,chosen.kind,chosen.chain,chosen.address]);
  
+ const dexWatchKey=watch.filter(w=>w.kind==="dex"&&w.chain&&w.address).map(w=>`${w.id}:${w.chain}:${w.address}`).join("|");
+ useEffect(()=>{let active=true;const refreshDexChanges=async()=>{const assets=watch.filter(w=>w.kind==="dex"&&w.chain&&w.address);if(!assets.length)return;const results=await Promise.allSettled(assets.map(w=>fetchDexChange24h(w.chain!,w.address!)));if(!active)return;setWatch(prev=>{let changed=false;const next=prev.map(w=>{if(w.kind!=="dex")return w;const index=assets.findIndex(a=>a.id===w.id),result=results[index];if(result?.status==="fulfilled"&&result.value!==null&&result.value!==w.change){changed=true;return {...w,change:result.value};}return w;});return changed?next:prev;});};void refreshDexChanges();const timer=window.setInterval(()=>void refreshDexChanges(),60000);return()=>{active=false;clearInterval(timer);};},[dexWatchKey]);
  const filtered=useMemo(()=>{const items=watch.filter(w=>(w.symbol+" "+w.name+" "+(w.chain||"")).toLowerCase().includes(query.toLowerCase()));if(watchSort==="manual")return items;const changeOf=(w:WatchItem)=>{const value=(w.kind==="cex"?tickers[w.id]?.change:undefined)??w.change;return typeof value==="number"&&Number.isFinite(value)?value:null;};return items.sort((a,b)=>{const av=changeOf(a),bv=changeOf(b);if(av===null)return bv===null?0:1;if(bv===null)return -1;return watchSort==="gainers"?bv-av:av-bv;});},[watch,query,tickers,watchSort]);
  const ensureWatchCapacity=(id:string)=>{if(watch.some(x=>x.id===id))return true;if(watch.length>=MAX_WATCHLIST){setError("ظرفیت واچ‌لیست تکمیل است؛ حداکثر ۷۰ دارایی می‌توان اضافه کرد.");return false;}return true;};
  const search=async()=>{if(!searchText.trim())return;setSearchBusy(true);setError("");try{const [dex,cex]=await Promise.allSettled([searchDexTokens(searchText.trim()),searchCexAssets(searchText.trim())]);setResults(dex.status==="fulfilled"?dex.value:[]);setCexResults(cex.status==="fulfilled"?cex.value:[]);if(dex.status==="rejected"&&cex.status==="rejected")throw Error("جست‌وجوی بازارها ناموفق بود");}catch(e:any){setError(e.message||"جست‌وجو ناموفق بود");}finally{setSearchBusy(false);}};
