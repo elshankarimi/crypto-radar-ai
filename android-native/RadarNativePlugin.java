@@ -18,6 +18,17 @@ import org.json.JSONArray;
 
 @CapacitorPlugin(name = "RadarNative")
 public class RadarNativePlugin extends Plugin {
+  @Override public void load() {
+    super.load();
+    if(Build.VERSION.SDK_INT>=26){
+      android.app.NotificationManager manager=(android.app.NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+      if(manager!=null){
+        android.app.NotificationChannel channel=new android.app.NotificationChannel("radar_alerts","Crypto Radar Alerts",android.app.NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("هشدارهای قیمت و اخبار مهم واچ‌لیست");
+        manager.createNotificationChannel(channel);
+      }
+    }
+  }
   @PluginMethod public void networkState(PluginCall call) {
     ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
     Network n=cm==null?null:cm.getActiveNetwork();
