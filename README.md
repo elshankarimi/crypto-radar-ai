@@ -13,7 +13,7 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 - CoinGecko fundamentals and project research: market cap, FDV, supply, volume, ATH distance, project description, categories, links, launch date and public developer/community scores. Exact name + symbol matching is preferred; symbol-only matches are flagged for verification.
 - Automated contract-risk checks for DEX watchlist tokens: GoPlus on supported EVM networks and RugCheck on Solana, including common honeypot/owner/authority flags and holder concentration where available. These are screening signals, not formal smart-contract audits.
 - Project news digest from CoinDesk and Cointelegraph RSS with a transparent keyword sentiment score. This is a lightweight headline classifier, not semantic analysis or a price predictor.
-- Binance aggregate-trade taker buy/sell flow snapshots for 1h and 4h, plus a large-trade proxy. The Cloudflare Worker also samples up to 20 watchlist CEX pairs every five minutes and can send FCM flow-imbalance alerts. These are exchange-flow proxies, not verified whale identities or on-chain smart-money attribution.
+- Binance aggregate-trade taker buy/sell flow snapshots for 1h and 4h, plus a large-trade proxy. DEX tokens also receive server-side price/24h-change alert checks from their most liquid DexScreener pool when they have an active rule. The Cloudflare Worker also samples up to 20 watchlist CEX pairs every five minutes and can send FCM flow-imbalance alerts. These are exchange-flow proxies, not verified whale identities or on-chain smart-money attribution.
 - KCEX spot quote fallback via CoinGecko's public exchange ticker endpoint (`kcex`); availability and freshness depend on CoinGecko coverage and public API limits.
 
 ## Cloudflare Worker setup
@@ -30,7 +30,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 ## Features
 - Binance live WebSocket with REST fallback.
 - Local watchlist and alert rules, with inline alert dialog from the watchlist.
-- Percentage-change background alerts as well as price-level alerts; downside thresholds are stored as negative percentages.
+- Percentage-change background alerts as well as price-level alerts for CEX and up to 20 DEX assets with active rules; downside thresholds are stored as negative percentages.
 - Watchlist flow anomaly scanner (up to 20 CEX assets while the app is open) plus five-minute server-side flow-imbalance checks after Worker deployment, with optional Android push notices.
 - Local signal journal: manually record technical signals, evaluate them against subsequent candles, and summarize closed outcomes. Historical regime adjustment activates only after at least 30 closed examples in that regime.
 - Walk-forward backtest on the final 30% of loaded candles, with a configurable-in-code 0.15% round-trip cost assumption, net average return and max drawdown.
