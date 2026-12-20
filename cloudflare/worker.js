@@ -312,11 +312,13 @@ async function handleAiAnalysis(request, env) {
     return "";
   };
   const providers = [];
+  // Prefer the account-bound Workers AI runtime: no third-party API key is needed.
+  if (env.AI && typeof env.AI.run === "function") providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2})) });
+  // Optional external providers are fallbacks only.
   if (env.GROQ_API_KEY) providers.push({ provider:"Groq", model:"openai/gpt-oss-120b", run:async()=>{
     const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.GROQ_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
     const d=await r.json(); if(!r.ok) throw new Error("Groq HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
   }});
-  if (env.AI && typeof env.AI.run === "function") providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2})) });
   if (env.GEMINI_API_KEY) providers.push({ provider:"Google Gemini", model:"gemini-3.1-flash-lite", run:async()=>{
     const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
     const d=await r.json(); if(!r.ok) throw new Error("Gemini HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
