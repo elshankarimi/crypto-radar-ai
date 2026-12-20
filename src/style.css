@@ -50,3 +50,12 @@ button{touch-action:manipulation}
 
 .newsAlertToggle{display:flex;align-items:center;gap:8px;margin:10px 0;padding:9px 11px;border:1px solid var(--border,#293548);border-radius:10px;font-size:13px;color:var(--muted,#aab4c4)}
 .newsAlertToggle input{accent-color:var(--accent,#4bd7b0);width:16px;height:16px}
+
+/* Compact, scrollable 70-asset watchlist */
+.watchPanel{max-height:720px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#34445e transparent}
+.watchPanel .panelHead{gap:8px}.watchCount{font-size:10px;color:#8b98ad;white-space:nowrap;direction:ltr}
+.watchPanel .search{margin:12px 0 8px;padding:7px 9px}.watchPanel .search input{font-size:11px}
+.watchToolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 8px;color:#8b98ad;font-size:10px}
+.watchToolbar select{min-width:0;max-width:58%;border:1px solid #2b3a50;border-radius:8px;background:#0c1422;color:#d4deeb;padding:6px 8px;font:inherit;font-size:10px}
+.watchPanel .watchRow{gap:4px;padding:3px 3px;min-height:39px}.watchPanel .watchSelect{gap:6px;padding:2px 0}.watchPanel .coin{width:24px;height:24px;font-size:10px;flex:0 0 24px}.watchPanel .coinName b,.watchPanel .coinPrice{font-size:11px}.watchPanel .coinName small,.watchPanel .coinPrice small{font-size:9px;line-height:1.35}.watchPanel .watchTools{gap:2px;flex:0 0 auto}.watchPanel .watchTools button{padding:3px 5px;font-size:9px;min-width:23px}.watchPanel .watchTools .remove{padding:3px 4px}
+@media(max-width:600px){.watchPanel{max-height:650px}.watchPanel .panelHead h2{font-size:15px}.watchPanel .watchRow{min-height:37px}.watchPanel .watchTools button{padding:3px 4px;min-width:21px}}
