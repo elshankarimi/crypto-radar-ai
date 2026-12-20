@@ -220,3 +220,25 @@ button{touch-action:manipulation}
  .chartIndicators{gap:7px 10px}.pageNav button{font-size:10px;padding:8px 3px}
 }
 @media(max-width:370px){.watchSparkline{display:none}.watchPanel .coinName{flex:1}.watchPanel .watchSelect{gap:5px}}
+
+/* Tighter two-line information rows across small screens */
+.watchPanel .coinName,.watchPanel .coinPrice{line-height:1.25}
+.watchPanel .watchRow .coinName b{display:block}
+.watchPanel .watchRow .coinName small,.watchPanel .watchRow .coinPrice small{display:block}
+.insightGrid .insight,.researchDecisionGrid .insight,.flowGrid .insight{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .panel{padding:11px!important}
+ .panelHead{gap:7px;margin-bottom:7px}
+ .panelHead h2{font-size:13px}
+ .insightGrid,.researchDecisionGrid{gap:6px}
+ .insightGrid .insight,.researchDecisionGrid .insight,.flowGrid .insight{padding:7px;gap:4px}
+ .insightGrid .insight span,.researchDecisionGrid .insight span,.flowGrid .insight span{font-size:9px;line-height:1.35}
+ .insightGrid .insight b,.researchDecisionGrid .insight b,.flowGrid .insight b{font-size:11px}
+ .addRow{gap:5px;flex-wrap:wrap}
+ .addRow input,.addRow select{min-width:0;max-width:100%}
+ .alertItem{gap:5px;line-height:1.5}
+ .researchBlock{padding:8px;gap:4px}
+ .researchEvent{grid-template-columns:1fr 1fr}
+ .verdictGrid{gap:6px}
+ .verdictGrid>div{padding:8px;gap:4px}
+}
