@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from "react";
-import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Plus,RefreshCw,Search,ShieldCheck,Signal,Trash2,Wifi,X} from "lucide-react";
+import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Palette,Plus,RefreshCw,Search,ShieldCheck,Signal,Sparkles,Trash2,Wifi,X} from "lucide-react";
 import {Line,LineChart,ResponsiveContainer} from "recharts";
 import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
@@ -44,6 +44,9 @@ function TradingChart({candles,indicators,support,resistance}:{candles:Candle[];
  </svg>;
 }
 export default function App(){
+ const [visualTheme,setVisualTheme]=useState<"aurora"|"ocean"|"violet">(()=>read("cra-visual-theme","aurora"));
+ const cycleTheme=()=>setVisualTheme(current=>{const next=current==="aurora"?"ocean":current==="ocean"?"violet":"aurora";localStorage.setItem("cra-visual-theme",next);return next;});
+ const themeLabel=visualTheme==="aurora"?"Aurora":visualTheme==="ocean"?"Deep Ocean":"Nebula";
  const [activePage,setActivePage]=useState<"overview"|"alerts"|"watch"|"analysis"|"research"|"ranking"|"backup">("overview");
  const navigatePage=(page:"overview"|"alerts"|"watch"|"analysis"|"research"|"ranking"|"backup")=>{setActivePage(page);window.scrollTo({top:0,behavior:"smooth"});};
  const [watch,setWatch]=useState<WatchItem[]>(()=>read("cra-watch-v2",DEFAULT)),[tickers,setTickers]=useState<Record<string,Ticker>>({});
@@ -143,7 +146,8 @@ export default function App(){
  const importBackup=async(file?:File)=>{if(!file)return;try{const parsed=JSON.parse(await file.text());if(parsed?.format!=="crypto-radar-ai-backup"||parsed?.version!==1||!parsed.data||typeof parsed.data!=="object")throw Error("ساختار فایل پشتیبان معتبر نیست.");const d=parsed.data;if(!Array.isArray(d["cra-watch-v2"])||!Array.isArray(d["cra-alert-rules"])||!Array.isArray(d["cra-panel-order"])||!Array.isArray(d["cra-signal-journal-v1"])||!["manual","gainers","losers"].includes(d["cra-watch-sort"])||typeof d["cra-news-alerts"]!=="string")throw Error("اطلاعات فایل ناقص یا ناسازگار است.");if(!window.confirm("اطلاعات فعلی واچ‌لیست، هشدارها و تنظیمات با نسخه پشتیبان جایگزین شود؟"))return;for(const key of backupKeys){const value=d[key];if(value!==undefined)localStorage.setItem(key,typeof value==="string"?value:JSON.stringify(value));}setWatch(d["cra-watch-v2"]);setWatchSort(d["cra-watch-sort"]);setRules(d["cra-alert-rules"]);setPanelOrder(d["cra-panel-order"]);setSignalLog(d["cra-signal-journal-v1"]);setNewsAlerts(d["cra-news-alerts"]!=="false");setBackupStatus("بازیابی اطلاعات با موفقیت انجام شد.");}catch(e:any){setBackupStatus(e.message||"بازیابی فایل ناموفق بود.");}};
 
  const biasText=analysis?.bias==="bullish"?"تمایل صعودی":analysis?.bias==="bearish"?"تمایل نزولی":"خنثی";
- return <main className="shell" style={{display:"flex",flexDirection:"column"}} onTouchStart={e=>{touchStartY.current=e.touches[0]?.clientY??null;}} onTouchEnd={e=>{const start=touchStartY.current;touchStartY.current=null;if(start!==null&&start<140&&e.changedTouches[0].clientY-start>85)void refreshAll();}}>
+ return <main className="shell" data-theme={visualTheme} style={{display:"flex",flexDirection:"column"}} onTouchStart={e=>{touchStartY.current=e.touches[0]?.clientY??null;}} onTouchEnd={e=>{const start=touchStartY.current;touchStartY.current=null;if(start!==null&&start<140&&e.changedTouches[0].clientY-start>85)void refreshAll();}}>
+ <section className="brandHero"><div className="brandIdentity"><div className="brandMark"><Activity size={24}/><i/></div><div className="brandCopy"><span className="brandKicker">INTELLIGENT CRYPTO TERMINAL</span><strong>CRYPTO <em>RADAR</em> AI</strong><small>نبض بازار، یک نگاه جلوتر</small></div></div><button className="themeSwitch" onClick={cycleTheme} aria-label="تغییر تم رنگی"><Palette size={15}/><span>{themeLabel}</span><Sparkles size={13}/></button></section>
  <header className="topbar compactTopbar"><span className={`connection ${status}`}><i/>{status==="live"?"اتصال زنده":status==="connecting"?"در حال اتصال":"اتصال ناپایدار"}</span><button className="refreshButton" onClick={refreshAll} disabled={refreshing}><RefreshCw size={14} className={refreshing?"spin":""}/>{refreshing?"در حال بروزرسانی":"رفرش دستی"}</button></header>
  <nav className="pageNav" aria-label="منوی اصلی برنامه">
   <button className={activePage==="overview"?"active":""} onClick={()=>navigatePage("overview")}>نمای کلی</button>
