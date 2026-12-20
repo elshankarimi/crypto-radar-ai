@@ -18,11 +18,12 @@ The Worker also needs its existing `RADAR_KV` binding. New device enrollment or 
 
 - AI analysis sends the selected asset's symbol/name, market and timeframe, recent price/indicator data, OHLCV candles, and available fundamentals, flow, news, token-security findings, and cycle-comparison data to the Worker. The Worker uses its configured Cloudflare AI binding and may use configured third-party AI fallbacks (Groq, Gemini, or OpenAI). Do not submit personal details, wallet seed phrases, private keys, exchange credentials, or other secrets.
 - Market and research requests made directly by the app expose the device IP to the corresponding public data providers as part of normal HTTPS requests. The Worker hashes the client IP for rate-limit keys; Cloudflare may separately process request metadata under its own service terms.
-- Watchlists, alert rules, panel preferences, and the local signal journal are stored on the device in browser storage. They are not encrypted end-to-end.
+- Watchlists, alert rules, panel preferences (including page placement and manual order), and the local signal journal are stored on the device in browser storage. They are not encrypted end-to-end; device encryption and a strong screen lock are recommended.
+- The interface uses system fonts and does not fetch Google Fonts, avoiding an extra third-party font request.
 - When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, and the FCM device token to the Worker. The Worker stores the device token and alert configuration in Cloudflare KV so scheduled alerts can run.
 - The CoinGecko Demo API key is held in session storage rather than persistent local storage.
 - The FCM token is held in memory by the app and is not persisted in browser local storage.
-- The optional Android floating ticker requires the user to grant the special “display over other apps” permission and runs a foreground service while enabled. It stores up to 10 selected ticker entries (symbol/price and, for DEX assets, chain/contract address) in app-private SharedPreferences; it sends quote lookups to the Worker but does not send the local VPN/Wi-Fi/cellular status.
+- The optional Android floating ticker requires the user to grant the special “display over other apps” permission and runs a foreground service while enabled. It stores up to 20 selected ticker entries (symbol/price and, for DEX assets, chain/contract address) in app-private SharedPreferences; it sends quote lookups to the Worker but does not send the local VPN/Wi-Fi/cellular status.
 - Public market/research endpoints expose public market data only. AI analysis is IP-rate-limited; never send wallet seed phrases, private keys, exchange API secrets, or other credentials in analysis payloads.
 
 ## Account and isolation model
@@ -35,5 +36,5 @@ The current app has no sign-in or per-user identity. Cloud alert state uses one 
 2. Rotate any API keys that were ever committed to the repository or shared publicly.
 3. Review Cloudflare Worker logs and usage for unexpected AI requests or push sends.
 4. Keep GitHub Actions permissions minimal and enable secret scanning in repository settings. Dependabot updates are configured for npm and GitHub Actions.
-5. Add and commit a `package-lock.json`; current CI uses `npm install` because the repository has no lockfile, so transitive dependency resolution is not fully reproducible.
+5. Keep `package-lock.json` committed and use `npm ci` in CI so dependency resolution follows the lockfile.
 6. Treat automated token-contract checks as screening signals, not proof that a token is safe.
