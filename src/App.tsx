@@ -23,6 +23,7 @@ function parseCandles(rows:unknown):Candle[]{return (rows as unknown[][]).map(r=
 function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}}
 export default function App(){
  const [activePage,setActivePage]=useState<"overview"|"alerts"|"watch"|"analysis"|"research">("overview");
+ const navigatePage=(page:"overview"|"alerts"|"watch"|"analysis"|"research")=>{setActivePage(page);window.scrollTo({top:0,behavior:"smooth"});};
  const [watch,setWatch]=useState<WatchItem[]>(()=>read("cra-watch-v2",DEFAULT)),[tickers,setTickers]=useState<Record<string,Ticker>>({});
  const [watchSort,setWatchSort]=useState<"manual"|"gainers"|"losers">(()=>read("cra-watch-sort","manual"));
  const [selected,setSelected]=useState("BTCUSDT"),[interval,setInterval]=useState<Interval>("1h"),[candles,setCandles]=useState<Candle[]>([]);
@@ -108,11 +109,11 @@ export default function App(){
  <header className="topbar"><div className="brand"><div className="brandIcon"><Activity size={22}/></div><div><b>Crypto Radar <em>AI</em></b><small>پایش و تحلیل چندشبکه‌ای رمزارزها</small></div></div><div className="topActions"><span className={`connection ${status}`}><i/>{status==="live"?"اتصال زنده":status==="connecting"?"در حال اتصال":"REST / تلاش مجدد"}</span>{nativeNet&&<span className="connection">{nativeNet.vpn?"VPN روشن":nativeNet.connected?"شبکه متصل":"بدون اینترنت"}</span>}<button className="iconBtn" onClick={enableAlerts}><Bell size={17}/></button></div></header>
  <section className="intro"><div><span className="eyebrow">MULTICHAIN MARKET INTELLIGENCE</span><h1>رادار بازار</h1><p>قیمت زنده، جست‌وجوی چندشبکه‌ای، تحلیل تکنیکال و هشدارهای سفارشی.</p></div><div className="updated"><Wifi size={15}/> Binance · KuCoin · Bybit · KCEX · CoinGecko · CoinMarketCap · CoinGlass <button className="refreshButton" onClick={refreshAll} disabled={refreshing}><RefreshCw size={14} className={refreshing?"spin":""}/>{refreshing?"در حال بروزرسانی":"بروزرسانی"}</button></div></section>
  <nav className="pageNav" aria-label="منوی اصلی برنامه">
-  <button className={activePage==="overview"?"active":""} onClick={()=>setActivePage("overview")}>نمای کلی</button>
-  <button className={activePage==="alerts"?"active":""} onClick={()=>setActivePage("alerts")}>هشدارها</button>
-  <button className={activePage==="watch"?"active":""} onClick={()=>setActivePage("watch")}>واچ‌لیست و جستجو</button>
-  <button className={activePage==="analysis"?"active":""} onClick={()=>setActivePage("analysis")}>تحلیل‌ها</button>
-  <button className={activePage==="research"?"active":""} onClick={()=>setActivePage("research")}>تحقیق پروژه</button>
+  <button className={activePage==="overview"?"active":""} onClick={()=>navigatePage("overview")}>نمای کلی</button>
+  <button className={activePage==="alerts"?"active":""} onClick={()=>navigatePage("alerts")}>هشدارها</button>
+  <button className={activePage==="watch"?"active":""} onClick={()=>navigatePage("watch")}>واچ‌لیست و جستجو</button>
+  <button className={activePage==="analysis"?"active":""} onClick={()=>navigatePage("analysis")}>تحلیل‌ها</button>
+  <button className={activePage==="research"?"active":""} onClick={()=>navigatePage("research")}>تحقیق پروژه</button>
  </nav>
  <section className="panel verdictPanel" hidden={activePage!=="overview"}>
   <div className="panelHead"><div><span className="eyebrow">QUICK MARKET VERDICT</span><h2>جمع‌بندی سریع · {chosen.symbol}</h2></div><span className={"signalBadge "+(analysis?.bias||"neutral")}>{analysis?biasText:"در انتظار داده"}</span></div>
