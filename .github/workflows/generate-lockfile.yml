@@ -1,0 +1,38 @@
+name: Generate dependency lockfile
+on:
+  push:
+    branches: [feature/lit-analysis]
+    paths:
+      - "package.json"
+      - ".github/workflows/generate-lockfile.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: generate-lockfile-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Generate lockfile from package manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit
+      - name: Commit lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "package-lock.json is already up to date"
+          else
+            git commit -m "Add reproducible npm dependency lockfile"
+            git push
+          fi
