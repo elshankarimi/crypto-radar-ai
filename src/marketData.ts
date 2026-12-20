@@ -1,3 +1,4 @@
+import type { Candle } from "./analysis";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "DexScreener" | "GeckoTerminal";
 export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
@@ -118,4 +119,25 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
   candles=weekly;
  }
  return candles;
+}
+
+
+export type CycleInterval = "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
+function shiftUtcYears(timestamp:number,years:number){
+ const date=new Date(timestamp),day=date.getUTCDate();date.setUTCDate(1);date.setUTCFullYear(date.getUTCFullYear()+years);const month=date.getUTCMonth();date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),month+1,0)).getUTCDate()));return date.getTime();
+}
+function parseHistoricalKlines(rows:unknown):Candle[]{if(!Array.isArray(rows))return [];return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);}
+/** Fetch the same chart window shifted back four calendar years; never substitute unrelated history. */
+export async function fetchFourYearComparisonCandles(input:{kind:"cex"|"dex";symbol:string;chain?:string;poolAddress?:string;tokenAddress?:string;interval:CycleInterval;currentCandles:Candle[]}):Promise<Candle[]>{
+ const current=input.currentCandles.filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);
+ if(current.length<20)throw new Error("برای مقایسه چرخه، حداقل ۲۰ کندل فعلی لازم است.");
+ const targetStart=shiftUtcYears(current[0].time,-4),targetEnd=shiftUtcYears(current[current.length-1].time,-4);
+ if(input.kind==="cex"){
+  const raw=input.symbol.toUpperCase().replace(/[^A-Z0-9]/g,""),pair=raw.endsWith("USDT")?raw:raw+"USDT";
+  const url="https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(input.interval)+"&startTime="+Math.floor(targetStart)+"&endTime="+Math.floor(targetEnd+1)+"&limit="+Math.min(1000,current.length);
+  const candles=parseHistoricalKlines(await get(url,12000));
+  if(candles.length<Math.max(20,Math.ceil(current.length*0.95)))throw new Error("پوشش تاریخچه Binance برای مقایسه منصفانه این بازه کافی نیست؛ ممکن است دارایی در آن زمان فهرست نشده یا کندل‌های معاملاتی کافی نداشته باشد.");
+  return candles;
+ }
+ throw new Error("تاریخچه OHLCV عمومی GeckoTerminal فقط حدود ۶ ماه را پوشش می‌دهد؛ مقایسه چهار‌ساله DEX بدون منبع تاریخی معتبر ممکن نیست. اگر دارایی در صرافی متمرکز با سابقه کافی فهرست شده باشد، آن را به‌عنوان CEX انتخاب کن.");
 }

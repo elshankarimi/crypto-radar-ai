@@ -48,3 +48,17 @@ export function backtestEnsemble(candles:Candle[],costPct=0.15):BacktestSummary{
  for(const r of returns){equity*=Math.max(.000001,1+r/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
  return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
 }
+
+
+export type FourYearCycleComparison={sampleCandles:number;currentReturnPct:number;historicalReturnPct:number;returnDifferencePct:number;correlation:number|null;currentVolatilityPct:number;historicalVolatilityPct:number;volatilityRatio:number|null;similarityScore:number|null;currentStart:number;currentEnd:number;historicalStart:number;historicalEnd:number;};
+const stddev=(values:number[])=>{if(values.length<2)return 0;const avg=mean(values);return Math.sqrt(mean(values.map(x=>(x-avg)**2)));};
+/** Compares aligned percentage returns, avoiding raw-price-scale distortion. */
+export function compareFourYearCycle(current:Candle[],historical:Candle[]):FourYearCycleComparison|null{
+ if(current.length<20||historical.length<20)return null;
+ const n=Math.min(current.length,historical.length),a=current.slice(-n),b=historical.slice(-n);
+ const returns=(rows:Candle[])=>rows.slice(1).map((c,i)=>rows[i].close>0?(c.close/rows[i].close-1)*100:0).filter(Number.isFinite);
+ const x=returns(a),y=returns(b),m=Math.min(x.length,y.length);if(m<19)return null;
+ const xx=x.slice(-m),yy=y.slice(-m),mx=mean(xx),my=mean(yy),cov=mean(xx.map((v,i)=>(v-mx)*(yy[i]-my))),sx=stddev(xx),sy=stddev(yy),corr=sx>0&&sy>0?Math.max(-1,Math.min(1,cov/(sx*sy))):null;
+ const currentReturnPct=(a[a.length-1].close/a[0].open-1)*100,historicalReturnPct=(b[b.length-1].close/b[0].open-1)*100,currentVolatilityPct=stddev(xx),historicalVolatilityPct=stddev(yy);
+ return {sampleCandles:n,currentReturnPct,historicalReturnPct,returnDifferencePct:currentReturnPct-historicalReturnPct,correlation:corr,currentVolatilityPct,historicalVolatilityPct,volatilityRatio:historicalVolatilityPct>0?currentVolatilityPct/historicalVolatilityPct:null,similarityScore:corr===null?null:Math.round(corr*100),currentStart:a[0].time,currentEnd:a[a.length-1].time,historicalStart:b[0].time,historicalEnd:b[b.length-1].time};
+}
