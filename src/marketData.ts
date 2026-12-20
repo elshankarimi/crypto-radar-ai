@@ -102,7 +102,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
   const dsChain=DEXSCREENER_CHAIN[String(chainId).toLowerCase()];
   if(!dsChain)throw new Error("استخر معاملاتی این توکن مشخص نیست.");
   const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),8000);
-  const best=(Array.isArray(pairs)?pairs:[]).filter((p:any)=>String(p?.baseToken?.address||"").toLowerCase()===tokenAddress.toLowerCase()&&Boolean(p?.pairAddress)&&Number(p?.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0)||(Number(b?.volume?.h24)||0)-(Number(a?.volume?.h24)||0))[0];
+  const best=(Array.isArray(pairs)?pairs:[]).filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===tokenAddress.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===tokenAddress.toLowerCase())&&Boolean(p?.pairAddress)&&Number(p?.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0)||(Number(b?.volume?.h24)||0)-(Number(a?.volume?.h24)||0))[0];
   pool=String(best?.pairAddress||"");
  }
  if(!pool)throw new Error("استخر نقدشونده‌ای برای این توکن پیدا نشد.");
