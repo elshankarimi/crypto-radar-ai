@@ -91,7 +91,7 @@ public class TickerOverlayService extends Service {
           if(!symbol.matches("[A-Za-z0-9._-]{1,24}")||!("cex".equals(kind)||"dex".equals(kind))||price.length()>32||change.length()>16)continue;
           JSONObject safe=new JSONObject();
           safe.put("id",source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").substring(0,Math.min(160,source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").length())));
-          safe.put("symbol",symbol);safe.put("kind",kind);safe.put("price",price);safe.put("change",change);
+          safe.put("symbol",symbol);safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
           safe.put("updatedAt",Math.max(0,source.optLong("updatedAt",0)));
           if("dex".equals(kind)){
             String chain=source.optString("chain",""),address=source.optString("address","");
@@ -126,12 +126,13 @@ public class TickerOverlayService extends Service {
     synchronized(items){
       for(JSONObject item:items)latest=Math.max(latest,item.optLong("updatedAt",0));
       for(JSONObject item:items){
-        String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}
+        String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}boolean negative=item.optBoolean("changeNegative",d<0);
         long updated=item.optLong("updatedAt",0);boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,5,2,5);
         TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12);sym.setTypeface(null,1);
         TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11);price.setGravity(Gravity.END);
-        TextView pct=new TextView(this);pct.setText((d>=0?"+":"")+change+"%");pct.setTextColor(d>=0?0xFF42D6A4:0xFFFF7184);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
+        String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
+        TextView pct=new TextView(this);pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
         row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
       }
     }
@@ -158,7 +159,7 @@ public class TickerOverlayService extends Service {
           JSONObject current=items.get(index);
           try{
             current.put("price",quote.getString("price"));
-            if(quote.has("change"))current.put("change",quote.getString("change"));
+            if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
             current.put("updatedAt",System.currentTimeMillis());
           }catch(Exception ignored){}
         }
