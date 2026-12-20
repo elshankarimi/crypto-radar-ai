@@ -6,7 +6,8 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 
 1. Confirm the target Worker is `crypto-radar-alerts`.
 2. Keep the KV binding named `RADAR_KV` and verify the namespace ID in `wrangler.toml` belongs to the intended account.
-3. Add the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Never commit or paste this JSON into chat.\n4. Optionally add `TOKENOMIST_API_KEY` as a Cloudflare Worker secret to enable the six-month cliff-unlock calendar. Tokenomist API access requires a plan/key; the app never stores this key.
+3. Add the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Never commit or paste this JSON into chat.
+4. Optionally add `TOKENOMIST_API_KEY` as a Cloudflare Worker secret to enable the six-month cliff-unlock calendar. Tokenomist API access requires a plan/key; the app never stores this key.
 5. Configure the Cron Trigger as `* * * * *` (once per minute), matching `wrangler.toml`.
 6. Deploy with `npx wrangler deploy`.
 
@@ -16,7 +17,8 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 - Server-side order-flow imbalance checks run every five minutes for up to 20 CEX watchlist pairs.
 - Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.
 - Flow alerts are exchange-level proxies. They do not identify wallet owners, prove whale identity, or establish on-chain smart-money activity.
-- Token unlock events are fetched from Tokenomist API v4 when `TOKENOMIST_API_KEY` is configured; v4 reports cliff events, not continuous linear emissions.\n- Push delivery requires a valid FCM service account and a registered Android FCM token. The current prototype stores one device token in KV.
+- Token unlock events are fetched from Tokenomist API v4 when `TOKENOMIST_API_KEY` is configured; v4 reports cliff events, not continuous linear emissions.
+- Push delivery requires a valid FCM service account and a registered Android FCM token. The current prototype stores one device token in KV.
 - Price rules have a six-hour repeat cooldown; flow alerts have a 30-minute per-pair cooldown.
 
 ## Verification
