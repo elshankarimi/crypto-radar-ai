@@ -125,6 +125,12 @@ public class TickerOverlayService extends Service {
       panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
       wm.addView(panel,params);
     }
+    panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+    panel.setPadding(dp(12*overlayScale),dp(10*overlayScale),dp(12*overlayScale),dp(10*overlayScale));
+    if(params!=null)params.width=dp(250*overlayScale);
+    if(panel.getChildCount()>0)((TextView)panel.getChildAt(0)).setTextSize(11*overlayScale);
+    if(panel.getChildCount()>1)((TextView)panel.getChildAt(1)).setTextSize(20*overlayScale);
+    if(panel.getChildCount()>2)((TextView)panel.getChildAt(2)).setTextSize(9*overlayScale);
     while(panel.getChildCount()>3)panel.removeViewAt(3);
     long latest=0;
     synchronized(items){
