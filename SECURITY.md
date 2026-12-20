@@ -26,6 +26,10 @@ The Worker also needs its existing `RADAR_KV` binding. New device enrollment or 
 - The optional Android floating ticker requires the user to grant the special “display over other apps” permission and runs a foreground service while enabled. It stores up to 10 selected ticker entries (symbol/price and, for DEX assets, chain/contract address) in app-private SharedPreferences; it sends quote lookups to the Worker but does not send the local VPN/Wi-Fi/cellular status.
 - Public market/research endpoints expose public market data only. AI analysis is IP-rate-limited; never send wallet seed phrases, private keys, exchange API secrets, or other credentials in analysis payloads.
 
+## Account and isolation model
+
+The current app has no sign-in or per-user identity. Cloud alert state uses one shared `device_token` and shared alert/watchlist records in the Worker KV namespace. This is suitable only for a single owner/device workflow; do not offer the current deployment as a public multi-user service. Multi-user support requires authenticated identities, per-user KV keys, authorization on every sync/read/write route, and a migration plan for existing records.
+
 ## Operational checklist
 
 1. Configure `DEVICE_ENROLLMENT_SECRET` as a Cloudflare Worker secret.
