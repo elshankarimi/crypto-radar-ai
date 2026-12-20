@@ -30,5 +30,5 @@ The Worker also needs its existing `RADAR_KV` binding. New device enrollment or 
 1. Configure `DEVICE_ENROLLMENT_SECRET` as a Cloudflare Worker secret.
 2. Rotate any API keys that were ever committed to the repository or shared publicly.
 3. Review Cloudflare Worker logs and usage for unexpected AI requests or push sends.
-4. Keep GitHub Actions permissions minimal and enable secret scanning / Dependabot alerts in repository settings.
-5. Treat automated token-contract checks as screening signals, not proof that a token is safe.
+4. Keep GitHub Actions permissions minimal and enable secret scanning in repository settings. Dependabot updates are configured for npm and GitHub Actions.\n5. Add and commit a `package-lock.json`; current CI uses `npm install` because the repository has no lockfile, so transitive dependency resolution is not fully reproducible.
+6. Treat automated token-contract checks as screening signals, not proof that a token is safe.
