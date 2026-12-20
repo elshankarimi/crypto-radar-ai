@@ -49,7 +49,7 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
   if(j.freezeAuthority)findings.push({label:"Freeze authority",value:String(j.freezeAuthority),level:"warning"});
   if(j.rugged)findings.unshift({label:"Rugged status",value:"Rugged flag reported",level:"risk"});
   const holders=Array.isArray(j.topHolders)?j.topHolders:[];
-  if(holders.length){const top10=holders.slice(0,10).reduce((sum,h)=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
+  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
   if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"Reported market liquidity",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
 
   return {provider:"RugCheck",chain,address,score:Number.isFinite(Number(j.score))?Number(j.score):null,verdict:j.rugged?"پرریسک":findings.some(x=>x.level==="risk")?"ریسک‌های شناسایی‌شده":findings.length?"نیازمند بررسی":"پرچم مهمی گزارش نشد",findings,updatedAt:Date.now()};
