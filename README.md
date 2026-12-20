@@ -8,7 +8,7 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 - Cloudflare Worker quote proxy supports optional CoinGecko Pro, CoinMarketCap and CoinGlass API credentials. The app selects the newest timestamped valid quote; sources without upstream timestamps are treated as receive-time fallbacks. CoinGlass is used as spot-market aggregation/analytics, not as a substitute for exchange execution prices.
 - CoinGecko asset identity plus live Binance, KuCoin and Bybit spot instrument metadata is used for CEX discovery. A DEX token is promoted to CEX only after an exact CoinGecko contract/platform match and a matching live USDT spot listing; otherwise it remains DEX. Symbol-only matches are not sufficient for this promotion.
 - DexScreener multi-chain token and pool discovery.
-- Binance OHLCV chart intervals: 5m, 15m, 1h, 4h, 1d and 1w.
+- Binance CEX and GeckoTerminal DEX OHLCV charts: 5m, 15m, 1h, 4h, 1d and 1w (weekly DEX bars are aggregated from daily candles).
 - RSI(14), EMA20/EMA50, MACD and ATR plus a weighted five-model ensemble (trend, momentum, structure breakout, mean reversion and volume confirmation). The displayed confidence is a heuristic score, not a statistically calibrated probability.
 - CoinGecko fundamentals and project research: market cap, FDV, supply, volume, ATH distance, project description, categories, links, launch date and public developer/community scores. Exact name + symbol matching is preferred; symbol-only matches are flagged for verification.
 - Automated contract-risk checks for DEX watchlist tokens: GoPlus on supported EVM networks and RugCheck on Solana, including common honeypot/owner/authority flags and holder concentration where available. These are screening signals, not formal smart-contract audits.
@@ -19,7 +19,8 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 ## Cloudflare Worker setup
 Deploy `cloudflare/worker.js` to the existing `crypto-radar-alerts` Worker and keep its `RADAR_KV` binding. The quote proxy route is `GET /api/market/quote?symbol=BTC`.
 
-Optional API credentials must be stored as **Cloudflare Worker secrets**, never in the app or Git:
+API credentials must be stored as **Cloudflare Worker secrets**, never in the app or Git:
+- `OPENAI_API_KEY` — required for the on-demand AI analysis module (OpenAI API billing applies). The default model is `gpt-6.3-astra`.
 - `CG_API_KEY` — CoinGecko Pro key
 - `CMC_API_KEY` — CoinMarketCap API key
 - `COINGLASS_API_KEY` — CoinGlass API key
@@ -33,6 +34,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 - Watchlist flow anomaly scanner (up to 20 CEX assets while the app is open) plus five-minute server-side flow-imbalance checks after Worker deployment, with optional Android push notices.
 - Local signal journal: manually record technical signals, evaluate them against subsequent candles, and summarize closed outcomes. Historical regime adjustment activates only after at least 30 closed examples in that regime.
 - Walk-forward backtest on the final 30% of loaded candles, with a configurable-in-code 0.15% round-trip cost assumption, net average return and max drawdown.
+- On-demand AI market analysis through the OpenAI Responses API, using current indicators, selected timeframe OHLCV, available flow/fundamental/news/security context. The API key stays in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
 - Dashboard module order controls persisted locally.
 - Touch pull-to-refresh and manual refresh.
 - Android overlay snapshot for the first 10 watchlist assets.
