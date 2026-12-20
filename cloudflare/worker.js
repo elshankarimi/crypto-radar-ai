@@ -188,6 +188,30 @@ async function getNewsDigest(symbol, name) {
   return { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
 }
 
+
+async function getTokenUnlocks(symbol, name, env) {
+  if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
+  const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
+  const listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
+  const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
+  const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
+  const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
+  const token = exact || matches[0];
+  if (!token) return { available: true, tokenFound: false, events: [], reason: "Token not listed by Tokenomist" };
+  const start = new Date().toISOString().slice(0, 10);
+  const endDate = new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10);
+  const url = "https://api.unlocks.app/v4/unlock/events?tokenId=" + encodeURIComponent(token.id) + "&start=" + start + "&end=" + endDate;
+  const eventResponse = await fetchJson(url, { headers });
+  const rows = Array.isArray(eventResponse.data) ? eventResponse.data : Array.isArray(eventResponse) ? eventResponse : [];
+  const events = rows.map(event => {
+    const cliffs = Array.isArray(event.cliffUnlocks) ? event.cliffUnlocks : [];
+    const amount = cliffs.reduce((sum, item) => sum + Number(item.cliffAmount || 0), 0);
+    const value = cliffs.reduce((sum, item) => sum + Number(item.cliffValue || 0), 0);
+    return { date: event.unlockDate || event.date || null, tokenAmount: amount, usdValue: value, allocations: cliffs.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: cliffs[0]?.unlockPrecision || null };
+  }).filter(x => x.date).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
+  return { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -228,6 +252,18 @@ export default {
       }
     }
 
+
+
+    if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
+      try {
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const name = String(url.searchParams.get("name") || "").slice(0, 80);
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        return response(await getTokenUnlocks(symbol, name, env));
+      } catch (error) {
+        return response({ available: false, error: "Token unlock data unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
       try {
