@@ -215,10 +215,9 @@ async function getTokenUnlocks(symbol, name, env) {
   const eventResponse = await fetchJson(url, { headers });
   const rows = Array.isArray(eventResponse.data) ? eventResponse.data : Array.isArray(eventResponse) ? eventResponse : [];
   const events = rows.map(event => {
-    const cliffs = Array.isArray(event.cliffUnlocks) ? event.cliffUnlocks : [];
-    const amount = cliffs.reduce((sum, item) => sum + Number(item.cliffAmount || 0), 0);
-    const value = cliffs.reduce((sum, item) => sum + Number(item.cliffValue || 0), 0);
-    return { date: event.unlockDate || event.date || null, tokenAmount: amount, usdValue: value, allocations: cliffs.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: cliffs[0]?.unlockPrecision || null };
+    const cliff = event.cliffUnlocks || {};
+    const allocations = Array.isArray(cliff.allocationBreakdown) ? cliff.allocationBreakdown : [];
+    return { date: event.unlockDate || event.date || null, tokenAmount: Number(cliff.cliffAmount || 0), usdValue: Number(cliff.cliffValue || 0), allocations: allocations.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: allocations[0]?.unlockPrecision || null };
   }).filter(x => x.date).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
   const result = { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 21600 }); } catch (_) {}
