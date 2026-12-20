@@ -171,3 +171,27 @@ button{touch-action:manipulation}
  .unlockWatchRow span:last-child{grid-column:2/-1}
  .analysis .insightGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+
+/* Compact overview order and dense responsive metric layouts */
+.contentGrid:has(.verdictPanel:not([hidden])){display:flex;flex-direction:column;gap:10px}
+.contentGrid:has(.verdictPanel:not([hidden]))>.panel{width:100%;min-width:0;margin:0!important}
+.backupPage{display:grid;gap:10px}
+.multiTimeframePanel{display:grid;gap:8px;margin:10px 0;padding:11px;border:1px solid #29394f;border-radius:12px;background:#0c1422}
+.multiTimeframePanel>.panelHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0}
+.multiTimeframePanel>.panelHead>b{font-size:12px}
+.multiTimeframeGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.multiTimeframeGrid .insight{padding:10px;gap:5px;min-width:0}
+.multiTimeframeGrid .insight b{font-size:12px}
+.multiTimeframeGrid .insight small{font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.intelligencePanel .flowGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.intelligencePanel .flowGrid .insight{min-width:0}
+@media(max-width:700px){
+ .multiTimeframeGrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .multiTimeframeGrid .insight{padding:7px}
+ .multiTimeframeGrid .insight b{font-size:10px}
+ .multiTimeframeGrid .insight small{font-size:8px}
+ .intelligencePanel .flowGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .researchDecisionGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:420px){.multiTimeframeGrid{grid-template-columns:1fr}.multiTimeframeGrid .insight small{font-size:9px}}
