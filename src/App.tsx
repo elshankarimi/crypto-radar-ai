@@ -11,7 +11,7 @@ import {fetchProjectResearch,fetchTokenSecurity,fetchNewsDigest,fetchTokenUnlock
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
 
 type Ticker={symbol:string;price:number;change:number;high:number;low:number;volume:number};
-type RadarNativeBridge={networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{symbol:string;price:string;change:string}>}):Promise<void>;stopOverlay():Promise<void>};
+type RadarNativeBridge={networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{id:string;symbol:string;price:string;change:string;kind:"cex"|"dex";chain?:string;address?:string;updatedAt:number}>}):Promise<void>;stopOverlay():Promise<void>};
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 type WatchItem={id:string;symbol:string;name:string;chain?:string;address?:string;pair?:string;price?:number;change?:number;marketCap?:number;kind:"cex"|"dex"};
 type AlertRule={id:string;assetId:string;symbol:string;kind:"price"|"change";direction:"above"|"below";value:number;enabled:boolean};
@@ -36,7 +36,7 @@ export default function App(){
  const socket=useRef<WebSocket|null>(null),lastFired=useRef<Record<string,number>>({}),touchStartY=useRef<number|null>(null),alertPanelRef=useRef<HTMLElement|null>(null); const [refreshing,setRefreshing]=useState(false),[aggregatedQuote,setAggregatedQuote]=useState<AggregatedQuote|null>(null);
  const [nativeNet,setNativeNet]=useState<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}|null>(null),[overlayOn,setOverlayOn]=useState(false),[overlayBusy,setOverlayBusy]=useState(false);
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
- useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{const items=watch.slice(0,10).map(w=>{const q=w.kind==="cex"?tickers[w.id]:undefined;return {symbol:w.symbol,price:fmt(q?.price??w.price??0),change:(q?.change??w.change??0).toFixed(2)};});void RadarNative.startOverlay({items}).catch(()=>undefined);};sync();const timer=window.setInterval(sync,2000);return()=>clearInterval(timer);},[overlayOn,watch,tickers]);
+ useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{const items=watch.slice(0,10).map(w=>{const q=w.kind==="cex"?tickers[w.id]:undefined;return {id:w.id,symbol:w.symbol,price:fmt(q?.price??w.price??0),change:(q?.change??w.change??0).toFixed(2),kind:w.kind,chain:w.chain,address:w.address,updatedAt:w.kind==="cex"&&status==="live"?Date.now():0};});void RadarNative.startOverlay({items}).catch(()=>undefined);};sync();const timer=window.setInterval(sync,15000);return()=>clearInterval(timer);},[overlayOn,watch,tickers,status]);
  const workerUrl="https://crypto-radar-alerts.love-elshan.workers.dev";
  const [pushToken,setPushToken]=useState(()=>localStorage.getItem("cra-fcm-token")||"");
  const [cloudSync,setCloudSync]=useState<"idle"|"syncing"|"ok"|"error">("idle");
