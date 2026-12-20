@@ -490,6 +490,20 @@ export default {
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
 
+    if (url.pathname === "/api/test-push" && request.method === "POST") {
+      try {
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
+        const stored = await env.RADAR_KV.get("device_token");
+        if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
+        await sendPush(env, stored, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.");
+        return response({ ok: true, deliveredToFcm: true });
+      } catch (error) {
+        console.error("Test push failed", String(error?.message || error));
+        return response({ error: "test notification failed: " + String(error?.message || error).slice(0, 180) }, 502);
+      }
+    }
+
     return response({ error: "not found" }, 404);
   },
 
