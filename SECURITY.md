@@ -16,6 +16,9 @@ The Worker also needs its existing `RADAR_KV` binding. Device enrollment fails c
 
 ## Data handling
 
+- AI analysis sends the selected asset's symbol/name, market and timeframe, recent price/indicator data, OHLCV candles, and available fundamentals, flow, news, token-security findings, and cycle-comparison data to the Worker. The Worker uses its configured Cloudflare AI binding and may use configured third-party AI fallbacks (Groq, Gemini, or OpenAI). Do not submit personal details, wallet seed phrases, private keys, exchange credentials, or other secrets.
+- Market and research requests made directly by the app expose the device IP to the corresponding public data providers as part of normal HTTPS requests. The Worker hashes the client IP for rate-limit keys; Cloudflare may separately process request metadata under its own service terms.
+
 - Watchlists, alert rules, panel preferences, and the local signal journal are stored on the device in browser storage. They are not encrypted end-to-end.
 - When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, and the FCM device token to the Worker. The Worker stores the device token and alert configuration in Cloudflare KV so scheduled alerts can run.
 - The CoinGecko Demo API key is now held in session storage rather than persistent local storage. Avoid entering a key you cannot rotate.
