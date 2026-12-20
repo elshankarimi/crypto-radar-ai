@@ -57,4 +57,28 @@ public class RadarNativePlugin extends Plugin {
     getContext().startService(i);
     call.resolve();
   }
+  @PluginMethod public void saveBackup(PluginCall call) {
+    if (Build.VERSION.SDK_INT < 29) { call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد."); return; }
+    String filename=call.getString("filename"), content=call.getString("content");
+    if(filename==null || !filename.matches("[A-Za-z0-9._-]+\\.json") || content==null || content.isEmpty()) { call.reject("نام یا محتوای فایل پشتیبان معتبر نیست."); return; }
+    android.content.ContentResolver resolver=getContext().getContentResolver();
+    android.content.ContentValues values=new android.content.ContentValues();
+    values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,filename);
+    values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE,"application/json");
+    values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,android.os.Environment.DIRECTORY_DOWNLOADS+"/Crypto Radar AI");
+    values.put(android.provider.MediaStore.MediaColumns.IS_PENDING,1);
+    android.net.Uri uri=null;
+    try {
+      uri=resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,values);
+      if(uri==null) throw new java.io.IOException("ساخت فایل در Downloads ناموفق بود.");
+      try(java.io.OutputStream stream=resolver.openOutputStream(uri)) {
+        if(stream==null) throw new java.io.IOException("نوشتن فایل پشتیبان ممکن نشد.");
+        stream.write(content.getBytes(java.nio.charset.StandardCharsets.UTF_8)); stream.flush();
+      }
+      android.content.ContentValues ready=new android.content.ContentValues(); ready.put(android.provider.MediaStore.MediaColumns.IS_PENDING,0);
+      resolver.update(uri,ready,null,null);
+      call.resolve(new JSObject().put("uri",uri.toString()).put("displayPath","Download/Crypto Radar AI/"+filename));
+    } catch(Exception e) { if(uri!=null) resolver.delete(uri,null,null); call.reject("ذخیره فایل پشتیبان ناموفق بود: "+e.getMessage(),e); }
+  }
+
 }
