@@ -194,7 +194,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.2.0" });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.3.0" });
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
