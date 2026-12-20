@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "test:lit": "node --experimental-strip-types --test tests/lit.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
