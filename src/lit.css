@@ -1,0 +1,13 @@
+
+.litPanel{border-color:rgba(105,164,255,.22);background:linear-gradient(145deg,rgba(28,49,83,.28),rgba(11,20,37,.38))}
+.litFrames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.litFrame{min-width:0;padding:12px;border:1px solid var(--line,rgba(130,160,200,.18));border-radius:14px;background:rgba(10,18,32,.28);display:flex;flex-direction:column;gap:8px}
+.litFrameHead,.litMetric{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.litMetric{font-size:12px;border-bottom:1px solid rgba(130,160,200,.1);padding-bottom:6px}
+.litMetric span{color:var(--muted,#91a0b8);flex:0 0 34%}
+.litMetric b{text-align:left;overflow-wrap:anywhere;font-weight:600}
+.litBadge{font-size:11px;border-radius:20px;padding:4px 8px;background:rgba(140,150,170,.12);white-space:nowrap}
+.litBadge.bullish{color:#40d7a3;background:rgba(45,190,140,.12)}
+.litBadge.bearish{color:#ff7f91;background:rgba(230,80,110,.12)}
+.litDisclaimer{margin-top:12px;line-height:1.8}
+@media(max-width:760px){.litFrames{grid-template-columns:1fr}.litFrame{padding:10px}}
