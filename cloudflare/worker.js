@@ -416,7 +416,8 @@ export default {
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 20);
-        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && typeof x.id === "string" && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
+        const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
+        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
         await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts });
