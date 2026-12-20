@@ -443,7 +443,7 @@ export default {
       const candidates = await dexScreenerQuote(asset.chain, asset.address);
       candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
       const selected = candidates[0];
-      return [id, selected ? { price: Number(selected.price), change: Number(selected.change24h) } : null];
+      return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
     }));
     const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
     const key = "fired_state";
