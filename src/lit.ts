@@ -11,10 +11,10 @@ export function analyzeLIT(input:Candle[]):LitResult|null{
  const last=candles[end],prior=candles.slice(Math.max(0,end-50),end),rangeHigh=Math.max(...prior.map(c=>c.high)),rangeLow=Math.min(...prior.map(c=>c.low)),equilibrium=(rangeHigh+rangeLow)/2,span=rangeHigh-rangeLow;
  const zone:LitResult["zone"]=last.close>equilibrium+span*.04?"premium":last.close<equilibrium-span*.04?"discount":"equilibrium",tolerance=Math.max(last.close*.0012,span*.001);
  const cluster=(p:Pivot[])=>{const recent=p.filter(x=>x.index>=end-45);return recent.map(x=>({price:x.price,count:recent.filter(y=>Math.abs(y.price-x.price)<=tolerance).length,index:x.index})).sort((a,b)=>b.count-a.count||b.index-a.index)[0];};
- const buySide=cluster(highs),sellSide=cluster(lows),sweptHigh=!!buySide&&last.high>buySide.price+tolerance*.15&&last.close<buySide.price,sweptLow=!!sellSide&&last.low<sellSide.price-tolerance*.15&&last.close>sellSide.price;
+ const buySide=cluster(highs),sellSide=cluster(lows),recentSweep=candles.slice(Math.max(0,end-5),end+1),sweptHigh=!!buySide&&recentSweep.some(c=>c.high>buySide.price+tolerance*.15&&c.close<buySide.price),sweptLow=!!sellSide&&recentSweep.some(c=>c.low<sellSide.price-tolerance*.15&&c.close>sellSide.price);
  const latestHigh=highs[highs.length-1],latestLow=lows[lows.length-1],previousHigh=highs[highs.length-2],previousLow=lows[lows.length-2];
  const bullBreak=!!latestHigh&&last.close>latestHigh.price&&candles[end-1].close<=latestHigh.price,bearBreak=!!latestLow&&last.close<latestLow.price&&candles[end-1].close>=latestLow.price;
- const bullChoch=!!previousLow&&!!latestLow&&latestLow.price>previousLow.price&&bearBreak,bearChoch=!!previousHigh&&!!latestHigh&&latestHigh.price<previousHigh.price&&bullBreak;
+ const bullChoch=!!previousHigh&&!!latestHigh&&latestHigh.price<previousHigh.price&&bullBreak,bearChoch=!!previousLow&&!!latestLow&&latestLow.price>previousLow.price&&bearBreak;
  const structure=bullChoch?"CHoCH صعودی":bearChoch?"CHoCH نزولی":bullBreak?"BOS صعودی":bearBreak?"BOS نزولی":"شکست ساختار تأیید نشده";
  const sweep=sweptLow?"جمع‌آوری نقدینگی زیر کف و بازگشت":sweptHigh?"جمع‌آوری نقدینگی بالای سقف و بازگشت":"Sweep معتبر در آخرین کندل بسته‌شده دیده نشد";
  const recentLows=lows.slice(-3),recentHighs=highs.slice(-3),higherLows=recentLows.length>=2&&recentLows[recentLows.length-1].price>recentLows[recentLows.length-2].price,lowerHighs=recentHighs.length>=2&&recentHighs[recentHighs.length-1].price<recentHighs[recentHighs.length-2].price;
