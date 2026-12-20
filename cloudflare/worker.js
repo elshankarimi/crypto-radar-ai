@@ -249,7 +249,7 @@ async function getNewsDigest(symbol, name, env) {
   }
   const unique = [...new Map(items.filter(item => item.url).map(item => [item.url, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
   const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 600 }); } catch (_) {}
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
   return digest;
 }
 
@@ -423,7 +423,7 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "token-unlocks", 10, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      if (!await allowRateLimit(env, request, "token-unlocks", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
