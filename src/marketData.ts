@@ -75,3 +75,15 @@ export async function fetchDexQuote(chainId:string,address:string):Promise<Aggre
   return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{return null;}
 }
+
+/** Refresh a DEX token 24h percentage from its most liquid DexScreener pair. */
+export async function fetchDexChange24h(chainId:string,address:string):Promise<number|null>{
+ if(!chainId||!address)return null;
+ try{
+  const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address),6500);
+  if(!Array.isArray(rows)||!rows.length)return null;
+  const pairs=rows.filter((x:any)=>Number.isFinite(Number(x?.priceChange?.h24)));
+  pairs.sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
+  return pairs.length?Number(pairs[0].priceChange.h24):null;
+ }catch{return null;}
+}
