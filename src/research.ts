@@ -45,12 +45,12 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
   const risks=Array.isArray(j.risks)?j.risks:[];
   const findings:SecurityFinding[]=[];
   for(const r of risks.slice(0,12)){const level=String(r.level||"").toLowerCase();findings.push({label:String(r.name||r.description||"Risk flag"),value:String(r.value||r.description||"Flagged"),level:level==="danger"||level==="critical"?"risk":level==="warn"||level==="warning"?"warning":"info"});}
-  if(j.mintAuthority)findings.push({label:"Mint authority",value:String(j.mintAuthority),level:"warning"});
-  if(j.freezeAuthority)findings.push({label:"Freeze authority",value:String(j.freezeAuthority),level:"warning"});
-  if(j.rugged)findings.unshift({label:"Rugged status",value:"Rugged flag reported",level:"risk"});
+  if(j.mintAuthority)findings.push({label:"اختیار ایجاد توکن",value:String(j.mintAuthority),level:"warning"});
+  if(j.freezeAuthority)findings.push({label:"اختیار مسدودسازی توکن",value:String(j.freezeAuthority),level:"warning"});
+  if(j.rugged)findings.unshift({label:"وضعیت کلاهبرداری",value:"پرچم کلاهبرداری گزارش شده",level:"risk"});
   const holders=Array.isArray(j.topHolders)?j.topHolders:[];
-  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
-  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"Reported market liquidity",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
+  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"تمرکز مالکیت ۱۰ دارنده برتر",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
+  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"نقدینگی گزارش‌شده بازار",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
 
   return {provider:"RugCheck",chain,address,score:Number.isFinite(Number(j.score))?Number(j.score):null,verdict:j.rugged?"پرریسک":findings.some(x=>x.level==="risk")?"ریسک‌های شناسایی‌شده":findings.length?"نیازمند بررسی":"پرچم مهمی گزارش نشد",findings,updatedAt:Date.now()};
  }
@@ -58,12 +58,12 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
  const j=await timeoutFetch("https://api.gopluslabs.io/api/v1/token_security/"+id+"?contract_addresses="+encodeURIComponent(address.toLowerCase()));
  if(String(j.code)!=="1")throw new Error(j.message||"GoPlus unavailable");
  const token=j.result?.[address.toLowerCase()]||Object.values(j.result||{})[0] as any;if(!token)return null;
- const flags:[string,string][]=[["is_honeypot","Honeypot"],["is_mintable","Mintable"],["is_blacklisted","Blacklist function"],["transfer_pausable","Transfer can be paused"],["slippage_modifiable","Tax/slippage modifiable"],["can_take_back_ownership","Ownership reclaim"],["selfdestruct","Self-destruct"]];
- const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"Flag detected",level:"risk"}));
- if(token.is_open_source==="1")findings.push({label:"Verified source code",value:"Yes",level:"good"});
- if(token.is_proxy==="1")findings.push({label:"Proxy contract",value:"Yes; upgradeability requires review",level:"warning"});
+ const flags:[string,string][]=[["is_honeypot","احتمال تله فروش"],["is_mintable","امکان ایجاد توکن جدید"],["is_blacklisted","قابلیت قرار دادن در فهرست سیاه"],["transfer_pausable","امکان توقف انتقال"],["slippage_modifiable","قابلیت تغییر کارمزد یا لغزش قیمت"],["can_take_back_ownership","امکان بازپس‌گیری مالکیت"],["selfdestruct","قابلیت تخریب قرارداد"]];
+ const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"مورد پرریسک شناسایی شد",level:"risk"}));
+ if(token.is_open_source==="1")findings.push({label:"کد منبع تأییدشده",value:"Yes",level:"good"});
+ if(token.is_proxy==="1")findings.push({label:"قرارداد واسط",value:"بله؛ قابلیت ارتقا نیازمند بررسی است",level:"warning"});
  if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"Owner address",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
- for(const [k,label] of [["buy_tax","Buy tax"],["sell_tax","Sell tax"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
+ for(const [k,label] of [["buy_tax","کارمزد خرید"],["sell_tax","کارمزد فروش"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
  return {provider:"GoPlus",chain,address,score:null,verdict:findings.some(x=>x.level==="risk")?"ریسک‌های قراردادی شناسایی شد":"بررسی خودکار تکمیل شد",findings,updatedAt:Date.now()};
 }
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
