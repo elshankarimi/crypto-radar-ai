@@ -56,7 +56,7 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
  const base=await fetchFundamentals(selected.id);if(!base)return null;
  // CoinPaprika independently cross-checks market cap, volume and circulating supply.
  try{
-  const q=await getJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20);
+  const q=await getJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20");
   const candidates=(q.currencies||[]) as Array<{id:string;name:string;symbol:string;rank?:number}>;
   const match=candidates.find(c=>c.symbol.toLowerCase()===symbol.toLowerCase()&&c.name.toLowerCase()===name.toLowerCase())||candidates.filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase()).sort((a,b)=>(a.rank||999999)-(b.rank||999999))[0];
   if(match){
