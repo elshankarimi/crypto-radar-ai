@@ -8,7 +8,7 @@ async function get(url:string,timeout=4500){const c=new AbortController();const 
 export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");const base=symbol.endsWith("USDT")?symbol.slice(0,-4):symbol.endsWith("USDC")?symbol.slice(0,-4):symbol.endsWith("USD")?symbol.slice(0,-3):symbol;
  const jobs:Promise<Candidate|null>[]=[
-  (async()=>{const started=Date.now();try{const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol);const price=safeNum(j.lastPrice);return price?{symbol:base,price,source:"Binance",sourceTime:null,receivedAt:Date.now(),quality:"receive-time",market:"CEX"}:null;}catch{return null;}})(),
+  (async()=>{const started=Date.now();try{const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol);const price=safeNum(j.lastPrice);return price?{symbol:base,price,source:"Binance",sourceTime:Number(j.closeTime)||null,receivedAt:Date.now(),quality:j.closeTime?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{try{const j=await get("https://api.kucoin.com/api/v1/market/allTickers");const row=(j.data?.ticker||[]).find((x:any)=>x.symbol===base+"-USDT"||x.symbol===base+"-USDC");const price=safeNum(row?.last);return price?{symbol:base,price,source:"KuCoin",sourceTime:Number(j.data?.time)||null,receivedAt:Date.now(),quality:j.data?.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{try{const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol);const row=j.result?.list?.[0];const price=safeNum(row?.lastPrice);return price?{symbol:base,price,source:"Bybit",sourceTime:Number(j.time)||null,receivedAt:Date.now(),quality:j.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{const id=CG_IDS[base];if(!id)return null;try{const j=await get("https://api.coingecko.com/api/v3/simple/price?ids="+id+"&vs_currencies=usd&include_last_updated_at=true");const price=safeNum(j[id]?.usd);return price?{symbol:base,price,source:"CoinGecko",sourceTime:Number(j[id]?.last_updated_at)*1000||null,receivedAt:Date.now(),quality:j[id]?.last_updated_at?"exchange-timestamp":"receive-time",market:"aggregated"}:null;}catch{return null;}})(),
@@ -86,4 +86,36 @@ export async function fetchDexChange24h(chainId:string,address:string):Promise<n
   pairs.sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
   return pairs.length?Number(pairs[0].priceChange.h24):null;
  }catch{return null;}
+}
+
+
+export type DexCandleInterval = "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
+const GECKO_NETWORK:Record<string,string>={ethereum:"eth",eth:"eth",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon_pos","polygon-pos":"polygon_pos",avalanche:"avax",avax:"avax",fantom:"ftm",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
+const DEXSCREENER_CHAIN:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
+/** Load DEX pool OHLCV from GeckoTerminal. Weekly candles are aggregated from daily bars. */
+export async function fetchDexCandles(chainId:string,poolAddress:string|undefined,tokenAddress:string,interval:DexCandleInterval){
+ const network=GECKO_NETWORK[String(chainId||"").toLowerCase()];
+ if(!network||!tokenAddress)throw new Error("شبکه این توکن برای دریافت کندل DEX پشتیبانی نمی‌شود.");
+ let pool=String(poolAddress||"").trim();
+ if(!pool){
+  const dsChain=DEXSCREENER_CHAIN[String(chainId).toLowerCase()];
+  if(!dsChain)throw new Error("استخر معاملاتی این توکن مشخص نیست.");
+  const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),8000);
+  const best=(Array.isArray(pairs)?pairs:[]).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0))[0];
+  pool=String(best?.pairAddress||"");
+ }
+ if(!pool)throw new Error("استخر نقدشونده‌ای برای این توکن پیدا نشد.");
+ const mapping:Record<string,{timeframe:string;aggregate:number}>={"5m":{timeframe:"minute",aggregate:5},"15m":{timeframe:"minute",aggregate:15},"1h":{timeframe:"hour",aggregate:1},"4h":{timeframe:"hour",aggregate:4},"1d":{timeframe:"day",aggregate:1},"1w":{timeframe:"day",aggregate:1}};
+ const spec=mapping[interval],limit=interval==="1w"?200:200;
+ const url="https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(pool)+"/ohlcv/"+spec.timeframe+"?aggregate="+spec.aggregate+"&limit="+limit+"&currency=usd&token="+encodeURIComponent(tokenAddress);
+ const data=await get(url,12000);
+ const rows=data?.data?.attributes?.ohlcv_list;
+ if(!Array.isArray(rows)||!rows.length)throw new Error("کندل DEX برای این تایم‌فریم در دسترس نیست.");
+ let candles=rows.map((r:any[])=>({time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((x:any)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a:any,b:any)=>a.time-b.time);
+ if(interval==="1w"){
+  const weekly:any[]=[];
+  for(let i=0;i<candles.length;i+=7){const group=candles.slice(i,i+7);if(group.length<4)continue;weekly.push({time:group[0].time,open:group[0].open,high:Math.max(...group.map((x:any)=>x.high)),low:Math.min(...group.map((x:any)=>x.low)),close:group[group.length-1].close,volume:group.reduce((sum:number,x:any)=>sum+x.volume,0)});}
+  candles=weekly;
+ }
+ return candles;
 }

@@ -78,3 +78,22 @@ export type UnlockDigest = {available:boolean;tokenFound?:boolean;token?:{id:str
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
  return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
 }
+
+
+export type AIAnalysis = {
+ bias:"bullish"|"bearish"|"neutral"; confidence:number; summary:string;
+ bullishFactors:string[]; bearishFactors:string[]; entryZone:string;
+ invalidation:string; targets:string[]; scenarios:string[]; risks:string[];
+ timeHorizon:string; disclaimer:string;
+};
+export async function fetchAIAnalysis(payload:Record<string,unknown>):Promise<{analysis:AIAnalysis;model:string;generatedAt:number}>{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+ try{
+  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
+  const data=await response.json();
+  if(!response.ok)throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست."));
+  const a=data?.analysis;
+  if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
+  return {analysis:a as AIAnalysis,model:String(data.model||"OpenAI"),generatedAt:Number(data.generatedAt)||Date.now()};
+ }finally{clearTimeout(timer);}
+}
