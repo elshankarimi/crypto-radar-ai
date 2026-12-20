@@ -1,7 +1,7 @@
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-token",
+  "access-control-allow-headers": "content-type,x-device-token,x-enrollment-secret",
   "content-type": "application/json; charset=utf-8"
 };
 
@@ -9,6 +9,27 @@ const response = (data, status = 200) => new Response(JSON.stringify(data), { st
 const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
+
+function constantTimeEqual(a, b) {
+  const left = new TextEncoder().encode(String(a || ""));
+  const right = new TextEncoder().encode(String(b || ""));
+  let diff = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) diff |= (left[i] || 0) ^ (right[i] || 0);
+  return diff === 0;
+}
+
+async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
+  if (!env.RADAR_KV) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+  const key = "rate:" + scope + ":" + hash;
+  const count = Number(await env.RADAR_KV.get(key) || 0);
+  if (count >= limit) return false;
+  await env.RADAR_KV.put(key, String(count + 1), { expirationTtl: ttlSeconds });
+  return true;
+}
 
 async function fetchJson(url, options = {}) {
   const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
@@ -417,19 +438,29 @@ export default {
 
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
-        const { token } = await request.json();
-        if (typeof token !== "string" || token.length < 100 || token.length > 4096) return response({ error: "invalid FCM token" }, 400);
+        if (!env.RADAR_KV || !env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
+        if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
+        const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
+        if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
+        const raw = await request.text();
+        if (raw.length > 5000) return response({ error: "request too large" }, 413);
+        const payload = JSON.parse(raw);
+        const token = payload?.token;
+        if (typeof token !== "string" || token.length < 100 || token.length > 4096 || !/^[A-Za-z0-9:_-]+$/.test(token)) return response({ error: "invalid FCM token" }, 400);
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
-      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+      } catch (error) { return response({ error: "device enrollment failed" }, 400); }
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
         const stored = await env.RADAR_KV.get("device_token");
-        if (!stored || request.headers.get("x-device-token") !== stored) return response({ error: "unauthorized device" }, 401);
-        const payload = await request.json();
-        if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
+        if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
+        const raw = await request.text();
+        if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
+        const payload = JSON.parse(raw);
+        if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 20);
