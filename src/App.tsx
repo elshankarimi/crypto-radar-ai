@@ -6,8 +6,8 @@ import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,type ChainToken,type MarketCoin} from "./market";
 import {fetchAggregatedQuote,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,type AggregatedQuote,type CexAssetSearch} from "./marketData";
-import {fetchTradeFlow,fetchDexTradeFlow,fetchTokenUnlocks,type FlowSnapshot} from "./intelligence";
-import {fetchTokenSecurity,type SecurityReport} from "./research";
+import {fetchTradeFlow,fetchDexTradeFlow,type FlowSnapshot} from "./intelligence";
+import {fetchTokenSecurity,fetchTokenUnlocks,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
 
 type Ticker={symbol:string;price:number;change:number;high:number;low:number;volume:number};
