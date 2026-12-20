@@ -1,4 +1,4 @@
-import type { Candle } from "./analysis";
+import type { Candle } from "./analysis.ts";
 export type LitBias = "bullish" | "bearish" | "neutral";
 export type LitResult = {bias:LitBias;setup:"confirmed"|"watch"|"none";score:number;close:number;rangeHigh:number;rangeLow:number;equilibrium:number;zone:"premium"|"discount"|"equilibrium";sweep:string;structure:string;inducement:string;orderBlock:string;invalidation:number|null;candles:number;updatedAt:number;notes:string[]};
 type Pivot={index:number;price:number};
