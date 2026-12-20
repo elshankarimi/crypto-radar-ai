@@ -536,3 +536,25 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .rankingPage .rankingPager,.rankingPage .rankingEmpty,.rankingPage .rankingRow{animation:panel-arrive .22s ease both}
 @media(max-width:420px){.overviewWatchRow{grid-template-columns:minmax(68px,1fr) 42px auto auto;gap:4px;padding-inline:4px}.overviewWatchRow .miniChart{width:42px}.overviewWatchRow .overviewCoin{gap:4px}.overviewWatchRow .overviewCoin b{font-size:11px}.overviewWatchRow .overviewCoin small{font-size:9px}.overviewWatchRow .watchTools{gap:2px}.overviewWatchRow .watchTools button{min-width:23px;width:23px;height:23px}}
 @media(prefers-reduced-motion:reduce){.overviewWatchRow,.rankingPage .rankingPager,.rankingPage .rankingEmpty,.rankingPage .rankingRow{animation:none!important}}
+
+/* Language-aware layout, section controls and restrained motion */
+.heroActions{display:flex;align-items:center;gap:8px}
+.languageSwitch{min-width:42px;height:38px;border:1px solid #31516a;border-radius:11px;background:#102337;color:#b9e8ff;font-weight:800;letter-spacing:.4px;cursor:pointer;transition:transform .18s ease,background .18s ease,border-color .18s ease}
+.languageSwitch:hover{transform:translateY(-2px);background:#18354b;border-color:#55cda8}
+.panelMove{display:inline-flex!important;align-items:center;gap:4px}
+.panelTransferControls{display:flex;justify-content:flex-end;min-height:0;margin-bottom:5px}
+.panel:not([hidden]){animation:panel-enter .24s cubic-bezier(.2,.75,.25,1) both}
+.pageNav button,.marketCard,.watchRow,.panel,.iconBtn,.refreshButton{transition:transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease}
+.watchRow:active,.marketCard:active{transform:scale(.99)}
+.pageNav button.active{transform:translateY(-1px)}
+@keyframes panel-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+html[dir="ltr"] body{text-align:left}
+html[dir="ltr"] .shell,html[dir="ltr"] .panel,html[dir="ltr"] .panelHead,html[dir="ltr"] .brandCopy,html[dir="ltr"] .watchRow,html[dir="ltr"] .coinName,html[dir="ltr"] .search,html[dir="ltr"] .addRow,html[dir="ltr"] .stats,html[dir="ltr"] .insight,html[dir="ltr"] .riskLevels,html[dir="ltr"] .verdictGrid,html[dir="ltr"] .rankingRow,html[dir="ltr"] .alertItem{direction:ltr;text-align:left}
+html[dir="ltr"] .coinPrice,html[dir="ltr"] .bigPrice,html[dir="ltr"] .verdictGrid b{ text-align:left}
+html[dir="ltr"] .watchSelect{flex-direction:row}
+html[dir="ltr"] .panelHead{flex-direction:row}
+html[dir="ltr"] .search input{text-align:left}
+html[dir="ltr"] .brandIdentity{flex-direction:row}
+html[dir="ltr"] .pageNav{direction:ltr}
+html[dir="ltr"] .panelMove{margin-left:auto;margin-right:0}
+@media(prefers-reduced-motion:reduce){.panel:not([hidden]),.languageSwitch,.pageNav button,.marketCard,.watchRow,.panel,.iconBtn,.refreshButton{animation:none!important;transition:none!important;transform:none!important}}
