@@ -22,7 +22,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 ## On-demand AI analysis\n\n- The technical analysis panel includes a manual AI analysis action. It sends the selected asset, timeframe, up to 60 recent candles, indicators, and available market context to the Worker.\n- The Worker calls the OpenAI Responses API using `OPENAI_API_KEY`; the key is never sent to the app.\n- Requests are limited to one per client IP every 30 seconds when KV is available. Model usage can incur OpenAI API charges.\n- AI output is a contextual analysis, not a trained proprietary trading model, guaranteed forecast, or automated trade instruction.\n\n## What runs in the background
 
 - Price and 24-hour percentage rules for Binance spot CEX pairs and up to 20 DEX assets with active rules are evaluated once per minute. DEX alerts use the most liquid DexScreener pool quote and its reported 24-hour change; coverage depends on pool/API availability.
-- Server-side order-flow imbalance checks run every five minutes for up to 20 watchlist assets (CEX and DEX, using their symbol and project name).
+- Server-side order-flow imbalance checks run every five minutes for up to 20 CEX spot pairs.
 - Important watchlist news is checked every ten minutes for both CEX and DEX watchlist assets and can send up to three deduplicated push notifications per scan. Detection uses high-impact headline keywords (security incidents, regulatory actions, ETF/listing/delisting and major network events), not semantic AI classification.
 - The app's news-alert toggle is synced to the Worker; turning it off stops background news pushes without disabling price or flow alerts.
 - Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.
@@ -33,7 +33,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 
 ## Verification
 
-1. Open `GET /health`; it should return Worker version `3.4.0`, `fcmConfigured: true`, and `kvConfigured: true`.
+1. Open `GET /health`; it should return Worker version `3.5.0`, `fcmConfigured: true`, and `kvConfigured: true`.
 2. Enable Android notifications and allow notification permission.
 3. Confirm the app reports successful cloud sync. The health endpoint should also show `aiConfigured: true`.
 4. Create a test price rule close to the live price and verify the push after the next cron run.
