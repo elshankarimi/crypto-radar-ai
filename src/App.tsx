@@ -7,7 +7,7 @@ import {analyze,backtestEnsemble,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,type ChainToken,type MarketCoin} from "./market";
 import {fetchAggregatedQuote,fetchDexQuote,searchCexAssets,verifyDexTokenCexListing,type AggregatedQuote,type CexAssetSearch} from "./marketData";
 import {fetchFundamentalsForSymbol,fetchTradeFlow,type FundamentalSnapshot,type FlowSnapshot} from "./intelligence";
-import {fetchProjectResearch,fetchTokenSecurity,fetchNewsDigest,type ProjectResearch,type SecurityReport,type NewsDigest} from "./research";
+import {fetchProjectResearch,fetchTokenSecurity,fetchNewsDigest,fetchTokenUnlocks,type ProjectResearch,type SecurityReport,type NewsDigest,type UnlockDigest} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
 
 type Ticker={symbol:string;price:number;change:number;high:number;low:number;volume:number};
@@ -63,12 +63,14 @@ export default function App(){
  const [projectResearch,setProjectResearch]=useState<ProjectResearch|null>(null),[projectBusy,setProjectBusy]=useState(false);
  const [securityReport,setSecurityReport]=useState<SecurityReport|null>(null),[securityBusy,setSecurityBusy]=useState(false);
  const [newsDigest,setNewsDigest]=useState<NewsDigest|null>(null),[newsBusy,setNewsBusy]=useState(false);
+ const [unlockDigest,setUnlockDigest]=useState<UnlockDigest|null>(null),[unlockBusy,setUnlockBusy]=useState(false);
  const [researchError,setResearchError]=useState("");
  useEffect(()=>{let active=true;setProjectResearch(null);setSecurityReport(null);setNewsDigest(null);setResearchError("");
  setProjectBusy(true);setSecurityBusy(chosen.kind==="dex");setNewsBusy(true);
  fetchProjectResearch(chosen.symbol,chosen.name).then(v=>{if(active)setProjectResearch(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای داده فاندامنتال"));}).finally(()=>{if(active)setProjectBusy(false);});
  if(chosen.kind==="dex"&&chosen.chain&&chosen.address)fetchTokenSecurity(chosen.chain,chosen.address).then(v=>{if(active)setSecurityReport(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای بررسی امنیتی"));}).finally(()=>{if(active)setSecurityBusy(false);});
  fetchNewsDigest(chosen.symbol,chosen.name).then(v=>{if(active)setNewsDigest(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"داده خبر در دسترس نیست"));}).finally(()=>{if(active)setNewsBusy(false);});
+ setUnlockBusy(true);fetchTokenUnlocks(chosen.symbol,chosen.name).then(v=>{if(active)setUnlockDigest(v);}).catch(()=>{if(active)setUnlockDigest(null);}).finally(()=>{if(active)setUnlockBusy(false);});
  return()=>{active=false;};},[chosen.id,chosen.symbol,chosen.name,chosen.kind,chosen.chain,chosen.address]);
  
  const filtered=watch.filter(w=>(w.symbol+" "+w.name+" "+(w.chain||"")).toLowerCase().includes(query.toLowerCase()));
@@ -114,7 +116,7 @@ export default function App(){
    <div className="insight"><b>بررسی ریسک قرارداد</b>{securityBusy?<small>در حال بررسی…</small>:securityReport?<><span className={securityReport.findings.some(x=>x.level==="risk")?"down":"up"}>{securityReport.verdict}</span>{securityReport.score!==null&&<span>امتیاز ریسک: {securityReport.score}</span>}{securityReport.findings.map((x,i)=><small key={i} className={x.level==="risk"?"down":x.level==="good"?"up":""}>{x.label}: {x.value}</small>)}</>:<small>{chosen.kind==="cex"?"برای بررسی قرارداد، توکن را با شبکه و آدرس قرارداد به واچ‌لیست اضافه کن.":"گزارش امنیتی از منبع پشتیبانی‌شده در دسترس نیست."}</small>}<small>GoPlus / RugCheck بررسی خودکارند؛ گزارش ممیزی رسمی کد یا تضمین امنیت نیستند.</small></div>
    <div className="insight"><b>احساسات خبری</b>{newsBusy?<small>در حال جمع‌آوری RSS…</small>:newsDigest?<><span className={newsDigest.score>.15?"up":newsDigest.score<-.15?"down":""}>{newsDigest.label} · امتیاز {newsDigest.score.toFixed(2)}</span><small>{newsDigest.items.length} خبر مرتبط از CoinDesk و Cointelegraph</small>{newsDigest.items.slice(0,5).map((x,i)=><a key={i} href={x.url} target="_blank" rel="noreferrer" className={x.sentiment==="negative"?"down":x.sentiment==="positive"?"up":""}>{x.title} · {x.source}</a>)}</>:<small>خبر مرتبطی پیدا نشد یا RSS در دسترس نیست.</small>}<small>امتیاز بر اساس کلیدواژه است؛ تحلیل معنایی/پیش‌بینی قیمت نیست.</small></div>
   </div>
-  <div className="alertItem"><b>تقویم آزادسازی توکن</b><span>اتصال داده ساختاریافته Tokenomist نیازمند API plan و کلید اختصاصی است؛ منبع رایگان قابل اتکای عمومی برای زمان‌بندی کامل unlock پیدا نشد.</span><a href="https://tokenomist.ai/" target="_blank" rel="noreferrer">بررسی تقویم و رویدادهای Unlock</a></div>
+  <div className="unlockPanel"><div className="panelHead"><b>تقویم آزادسازی توکن · ۶ ماه آینده</b><span className="muted">{unlockBusy?"در حال دریافت…":unlockDigest?.available&&unlockDigest.tokenFound?"Tokenomist API": "داده فعال نیست"}</span></div>{unlockDigest?.available&&unlockDigest.tokenFound? <>{unlockDigest.events.length?unlockDigest.events.slice(0,8).map((event,i)=><div className="alertItem" key={i}><b>{new Date(event.date).toLocaleDateString("fa-IR")}</b><span>{fmt(event.tokenAmount)} توکن</span><span>{event.usdValue?money(event.usdValue):"ارزش دلاری نامشخص"}</span><small>{event.allocations.join("، ")||"ترکیب تخصیص منتشر نشده"}</small></div>):<small>در شش ماه آینده رویداد Cliff ثبت‌شده‌ای گزارش نشده است.</small>}{unlockDigest.token?.websiteUrl&&<a href={unlockDigest.token.websiteUrl} target="_blank" rel="noreferrer">جزئیات منبع و زمان‌بندی کامل</a>}<small>نسخه v4 فقط رویدادهای Cliff را پوشش می‌دهد؛ آزادسازی خطی و پاداش استخراج در این نسخه نیست.</small></>:<><span>{unlockDigest?.reason==="TOKENOMIST_API_KEY is not configured"?"برای فعال‌شدن داده واقعی، API key توکنومست باید به‌صورت Secret در Cloudflare Worker ثبت شود.":unlockDigest?.reason||"اتصال API در دسترس نیست."}</span><a href="https://tokenomist.ai/" target="_blank" rel="noreferrer">Tokenomist · دسترسی API</a></>}</div>
   <p className="muted">منابع: CoinGecko، GoPlus، RugCheck و RSS عمومی. داده‌ها ممکن است ناقص یا با تأخیر باشند؛ نبود هشدار به معنی امن‌بودن پروژه نیست.</p>
  </section>
 
