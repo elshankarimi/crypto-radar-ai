@@ -69,7 +69,7 @@ export default function App(){
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
  useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{const latest=overlayDataRef.current;const items=latest.watch.slice(0,10).map(w=>{const q=w.kind==="cex"?latest.tickers[w.id]:undefined;return {id:w.id,symbol:w.symbol,price:fmt(q?.price??w.price??0),change:(q?.change??w.change??0).toFixed(2),kind:w.kind,chain:w.chain,address:w.address,updatedAt:w.kind==="cex"&&latest.status==="live"?Date.now():0};});void RadarNative.startOverlay({items}).catch(()=>undefined);};sync();const timer=window.setInterval(sync,15000);return()=>clearInterval(timer);},[overlayOn]);
  const workerUrl="https://crypto-radar-alerts.love-elshan.workers.dev";
- const [pushToken,setPushToken]=useState(""); const [enrollmentCode,setEnrollmentCode]=useState(""); const enrollmentCodeRef=useRef(""); useEffect(()=>{enrollmentCodeRef.current=enrollmentCode;},[enrollmentCode]); useEffect(()=>{localStorage.removeItem("cra-fcm-token");},[]);
+ const [pushToken,setPushToken]=useState(""); const [enrollmentCode,setEnrollmentCode]=useState(""); const enrollmentCodeRef=useRef(""); useEffect(()=>{enrollmentCodeRef.current=enrollmentCode;},[enrollmentCode]); useEffect(()=>{localStorage.removeItem("cra-fcm-token");localStorage.removeItem("cra-cg-key");},[]);
  const [cloudSync,setCloudSync]=useState<"idle"|"syncing"|"ok"|"error">("idle");
  const [newsAlerts,setNewsAlerts]=useState(()=>localStorage.getItem("cra-news-alerts")!=="false");
  const [cloudHealth,setCloudHealth]=useState<{version?:string;fcmConfigured?:boolean;aiConfigured?:boolean;tokenomistConfigured?:boolean}|null>(null);
