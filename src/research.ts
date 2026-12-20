@@ -56,13 +56,13 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
  }
  const id=CHAIN_IDS[chain.toLowerCase()];if(!id)return null;
  const j=await timeoutFetch("https://api.gopluslabs.io/api/v1/token_security/"+id+"?contract_addresses="+encodeURIComponent(address.toLowerCase()));
- if(String(j.code)!=="1")throw new Error(j.message||"GoPlus unavailable");
+ if(String(j.code)!=="1")throw new Error(j.message||"سرویس بررسی امنیت قرارداد در دسترس نیست");
  const token=j.result?.[address.toLowerCase()]||Object.values(j.result||{})[0] as any;if(!token)return null;
  const flags:[string,string][]=[["is_honeypot","احتمال تله فروش"],["is_mintable","امکان ایجاد توکن جدید"],["is_blacklisted","قابلیت قرار دادن در فهرست سیاه"],["transfer_pausable","امکان توقف انتقال"],["slippage_modifiable","قابلیت تغییر کارمزد یا لغزش قیمت"],["can_take_back_ownership","امکان بازپس‌گیری مالکیت"],["selfdestruct","قابلیت تخریب قرارداد"]];
  const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"مورد پرریسک شناسایی شد",level:"risk"}));
- if(token.is_open_source==="1")findings.push({label:"کد منبع تأییدشده",value:"Yes",level:"good"});
+ if(token.is_open_source==="1")findings.push({label:"کد منبع تأییدشده",value:"بله",level:"good"});
  if(token.is_proxy==="1")findings.push({label:"قرارداد واسط",value:"بله؛ قابلیت ارتقا نیازمند بررسی است",level:"warning"});
- if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"Owner address",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
+ if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"نشانی مالک",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
  for(const [k,label] of [["buy_tax","کارمزد خرید"],["sell_tax","کارمزد فروش"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
  return {provider:"GoPlus",chain,address,score:null,verdict:findings.some(x=>x.level==="risk")?"ریسک‌های قراردادی شناسایی شد":"بررسی خودکار تکمیل شد",findings,updatedAt:Date.now()};
 }
