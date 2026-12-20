@@ -1,5 +1,5 @@
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:1|4;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;};
+export type FlowSnapshot={symbol:string;windowHours:1|4|24;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=9000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
@@ -7,7 +7,7 @@ export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|n
  const marketCap=num(m.market_cap?.usd),fdv=num(m.fully_diluted_valuation?.usd);
  return {id:j.id,name:j.name,symbol:String(j.symbol||"").toUpperCase(),marketCap,fdv,circulating:num(m.circulating_supply),totalSupply:num(m.total_supply),maxSupply:num(m.max_supply),volume24h:num(m.total_volume?.usd),marketCapFdv:marketCap&&fdv?marketCap/fdv:null,athChange:num(m.ath_change_percentage?.usd),source:"CoinGecko public API",updatedAt:Date.now()};
 }
-export async function fetchTradeFlow(symbol:string,windowHours:1|4):Promise<FlowSnapshot>{
+export async function fetchTradeFlow(symbol:string,windowHours:1|4|24):Promise<FlowSnapshot>{
  const pair=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,"")+"USDT",end=Date.now(),start=end-windowHours*3600_000;
  const rows=await getJson(`https://api.binance.com/api/v3/aggTrades?symbol=${pair}&startTime=${start}&endTime=${end}&limit=1000`,10000);
  if(!Array.isArray(rows)||!rows.length)throw new Error("No recent aggregate trades");
