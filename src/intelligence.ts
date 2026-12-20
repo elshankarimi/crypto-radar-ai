@@ -45,26 +45,33 @@ export async function fetchFundamentalsForSymbol(symbol:string):Promise<Fundamen
  return fetchFundamentals(matches[0].id);
 }
 
+async function fetchCoinPaprikaSnapshot(name:string,symbol:string):Promise<FundamentalSnapshot|null>{
+ try{
+  const search=await getJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol||name)+"&c=currencies&limit=20");
+  const candidates=(search.currencies||[]) as Array<{id:string;name:string;symbol:string;rank?:number}>;
+  const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const same=candidates.filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
+  const match=same.find(c=>norm(c.name)===norm(name))||same.sort((a,b)=>(a.rank||999999)-(b.rank||999999))[0];
+  if(!match)return null;
+  const ticker=await getJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD"),usd=ticker?.quotes?.USD||{},num=(v:any)=>Number.isFinite(Number(v))?Number(v):null;
+  return {id:match.id,name:match.name,symbol:match.symbol.toUpperCase(),marketCap:num(usd.market_cap),fdv:null,circulating:num(ticker?.circulating_supply),totalSupply:num(ticker?.total_supply),maxSupply:num(ticker?.max_supply),volume24h:num(usd.volume_24h),marketCapFdv:null,athChange:null,source:"CoinPaprika public API",sources:["CoinPaprika"],updatedAt:Date.now()};
+ }catch{return null;}
+}
 export async function fetchFundamentalsForAsset(name:string,symbol:string):Promise<FundamentalSnapshot|null>{
  const q=String(name||symbol||"").trim().toLowerCase();if(!q)return null;
- const search=await getJson(`${CG}/search?query=${encodeURIComponent(q)}`);
- const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
- const matches=((search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>).filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
- const exact=matches.find(c=>norm(c.name)===norm(name));
- const selected=exact||(matches.length?[...matches].sort((a,b)=>(a.market_cap_rank||Number.MAX_SAFE_INTEGER)-(b.market_cap_rank||Number.MAX_SAFE_INTEGER))[0]:null);
- if(!selected)return null;
- const base=await fetchFundamentals(selected.id);if(!base)return null;
- // CoinPaprika independently cross-checks market cap, volume and circulating supply.
+ let primary:FundamentalSnapshot|null=null;
  try{
-  const q=await getJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20");
-  const candidates=(q.currencies||[]) as Array<{id:string;name:string;symbol:string;rank?:number}>;
-  const match=candidates.find(c=>c.symbol.toLowerCase()===symbol.toLowerCase()&&c.name.toLowerCase()===name.toLowerCase())||candidates.filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase()).sort((a,b)=>(a.rank||999999)-(b.rank||999999))[0];
-  if(match){
-   const ticker=await getJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD"),usd=ticker?.quotes?.USD||{},num=(v:any)=>Number.isFinite(Number(v))?Number(v):null;
-   return {...base,marketCap:base.marketCap??num(usd.market_cap),volume24h:base.volume24h??num(usd.volume_24h),circulating:base.circulating??num(ticker?.circulating_supply),source:"CoinGecko + CoinPaprika",sources:["CoinGecko","CoinPaprika"],updatedAt:Date.now()};
-  }
- }catch{/* retain CoinGecko data when the secondary source is unavailable */}
- return base;
+  const search=await getJson(`${CG}/search?query=${encodeURIComponent(q)}`);
+  const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const matches=((search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>).filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
+  const exact=matches.find(c=>norm(c.name)===norm(name));
+  const selected=exact||(matches.length?[...matches].sort((a,b)=>(a.market_cap_rank||Number.MAX_SAFE_INTEGER)-(b.market_cap_rank||Number.MAX_SAFE_INTEGER))[0]:null);
+  if(selected)primary=await fetchFundamentals(selected.id);
+ }catch{/* try the independent provider below */}
+ const secondary=await fetchCoinPaprikaSnapshot(name,symbol);
+ if(!primary)return secondary;
+ if(!secondary)return primary;
+ return {...primary,marketCap:primary.marketCap??secondary.marketCap,volume24h:primary.volume24h??secondary.volume24h,circulating:primary.circulating??secondary.circulating,totalSupply:primary.totalSupply??secondary.totalSupply,maxSupply:primary.maxSupply??secondary.maxSupply,source:"CoinGecko + CoinPaprika",sources:["CoinGecko","CoinPaprika"],updatedAt:Date.now()};
 }
 
 
