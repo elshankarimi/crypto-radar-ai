@@ -434,3 +434,40 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .down,.bearish,.negative,.sentiment-negative{color:#ff7889!important}
 .neutral,.muted,.sentiment-neutral{color:#aab8cc}
 .litError,.researchWarning{color:#ffc36b}
+
+/* Final interaction and chart layout corrections */
+.chartPanel{width:100%;min-width:0;overflow:visible}
+.chartPanel .chart{height:auto;overflow:visible;width:100%;margin:6px 0 4px}
+.chartStack{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;min-width:0}
+.chartMain{height:clamp(350px,76vw,510px);width:100%;min-width:0;overflow:hidden}
+.tradingSvg{display:block;width:100%;height:100%;overflow:visible}
+.digitalIndicators{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:7px;width:100%;min-width:0}
+.digitalIndicator{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 11px;border:1px solid rgba(139,169,204,.16);border-radius:10px;background:rgba(5,12,22,.5)}
+.digitalIndicator>div:first-child{display:grid;gap:3px;min-width:0}
+.digitalIndicator b{font-size:10px;color:#e6f0ff}
+.digitalIndicator small{font-size:8px;color:#8fa1b9}
+.digitalIndicator>strong{font-size:20px;color:#6bdcba;font-variant-numeric:tabular-nums}
+.macdDigitalValues{display:flex;justify-content:space-between;gap:8px;min-width:0;flex:1}
+.macdDigitalValues span{display:grid;gap:3px;min-width:0;text-align:left}
+.macdDigitalValues b{font-size:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.chartTypeSwitch{margin:5px 0 2px}
+.chartPanel .stats{margin-top:6px}
+.watchPanel{max-height:none!important;height:auto!important;overflow:visible!important;display:flex;flex-direction:column}
+.watchPanel .watchRowsScroll,.watchRowsScroll{display:block;flex:0 0 auto;min-height:0;max-height:none!important;height:auto!important;overflow:visible!important;overflow-y:visible!important;overflow-x:visible!important;touch-action:pan-y;overscroll-behavior:auto;-webkit-overflow-scrolling:auto}
+.watchPanel .watchRowsScroll .watchRow{flex:0 0 auto}
+.smartFlowPanel{margin-top:8px!important;padding:13px!important}
+.smartFlowPanel .panelHead{margin-bottom:7px}
+.smartFlowRow{padding:8px 2px;border-bottom:1px solid rgba(139,169,204,.11);font-size:11px;line-height:1.6}
+.analysis .multiTimeframeGrid .insight{display:grid;align-content:start;gap:5px}
+@media(max-width:700px){
+ .chartMain{height:clamp(350px,94vw,440px)}
+ .digitalIndicators{grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr);gap:5px}
+ .digitalIndicator{padding:8px 7px;gap:5px}
+ .digitalIndicator>strong{font-size:18px}
+ .macdDigitalValues{gap:5px}
+ .macdDigitalValues b{font-size:9px}
+ .chartPanel{padding:10px!important}
+ .watchPanel{max-height:none!important;overflow:visible!important}
+ .watchPanel .watchRowsScroll{max-height:none!important;overflow:visible!important;touch-action:pan-y}
+}
+@media(max-width:370px){.digitalIndicators{grid-template-columns:1fr}.digitalIndicator>strong{font-size:19px}}
