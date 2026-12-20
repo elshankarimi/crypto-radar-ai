@@ -20,7 +20,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 ## What runs in the background
 
 - Price and 24-hour percentage rules for Binance spot CEX pairs are evaluated once per minute.
-- Server-side order-flow imbalance checks run every five minutes for up to 20 CEX watchlist pairs.
+- Server-side order-flow imbalance checks run every five minutes for up to 20 watchlist assets (CEX and DEX, using their symbol and project name).
 - Important watchlist news is checked every ten minutes and can send up to three deduplicated push notifications per scan. Detection uses high-impact headline keywords (security incidents, regulatory actions, ETF/listing/delisting and major network events), not semantic AI classification.
 - The app's news-alert toggle is synced to the Worker; turning it off stops background news pushes without disabling price or flow alerts.
 - Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.
