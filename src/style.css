@@ -471,3 +471,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
  .watchPanel .watchRowsScroll{max-height:none!important;overflow:visible!important;touch-action:pan-y}
 }
 @media(max-width:370px){.digitalIndicators{grid-template-columns:1fr}.digitalIndicator>strong{font-size:19px}}
+
+/* Compact flow-only analysis and volume-ranked watchlist scan */
+.flowGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.flowGrid .insight{display:grid;gap:6px;align-content:start}
+.smartFlowRow{display:grid;grid-template-columns:auto auto 1fr;align-items:center;gap:5px 10px;padding:9px 2px;border-bottom:1px solid rgba(139,169,204,.12);font-size:11px}
+.smartFlowRow>strong{justify-self:end;font-variant-numeric:tabular-nums;color:#eaf2ff}
+.smartFlowRow>small{grid-column:1/-1;color:#91a2ba}
+.smartFlowKind{font-size:9px;color:#91a2ba;border:1px solid rgba(139,169,204,.2);border-radius:5px;padding:2px 5px}
+.volumeAbnormal{grid-column:1/-1;color:#ffca72;font-size:9px;font-weight:700}
+.researchBlock{display:grid;gap:8px;padding:12px}
+.researchBlock>small{line-height:1.6}
+@media(max-width:520px){.flowGrid{grid-template-columns:1fr}.smartFlowRow{grid-template-columns:auto auto 1fr;gap:5px 7px}}
