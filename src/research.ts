@@ -72,3 +72,9 @@ export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDig
  const score=items.length?items.reduce((a,x)=>a+x.score,0)/items.length:0;
  return {symbol,items,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"RSS feeds · keyword sentiment"};
 }
+
+export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;allocations:string[];precision:string|null};
+export type UnlockDigest = {available:boolean;tokenFound?:boolean;token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
+export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
+ return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
+}
