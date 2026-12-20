@@ -13,8 +13,15 @@ export async function searchDexTokens(q:string):Promise<ChainToken[]>{
 }
 export async function fetchTopCoins(page:number,apiKey:string):Promise<MarketCoin[]>{
  const headers:Record<string,string>={Accept:"application/json"};if(apiKey.trim())headers["x-cg-demo-api-key"]=apiKey.trim();
- const r=await fetch(`${CG}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${page}&sparkline=false&price_change_percentage=24h`,{headers});
- if(!r.ok)throw new Error(r.status===401||r.status===403?"کلید API کوین‌گکو معتبر نیست یا لازم است.":`دریافت رتبه‌بندی بازار ناموفق بود (${r.status})`);
- const rows=await r.json();return rows.map((c:any)=>({id:c.id,symbol:c.symbol,name:c.name,rank:c.market_cap_rank||0,price:Number(c.current_price)||0,change24h:Number(c.price_change_percentage_24h)||0,marketCap:Number(c.market_cap)||0}));
+ const url=`${CG}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${page}&sparkline=false&price_change_percentage=24h`;
+ let lastStatus=0,rows:any[]=[];
+ for(let attempt=0;attempt<3;attempt++){
+  const r=await fetch(url,{headers,cache:"no-store"});lastStatus=r.status;
+  if(r.ok){const data=await r.json();if(Array.isArray(data)&&data.length){rows=data;break;}throw new Error("CoinGecko فهرست خالی برگرداند.");}
+  if(r.status!==429&&r.status<500)break;
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,800*(attempt+1)));
+ }
+ if(!rows.length)throw new Error(lastStatus===401||lastStatus===403?"کلید API کوین‌گکو معتبر نیست یا دسترسی API محدود شده است.":lastStatus===429?"محدودیت درخواست CoinGecko؛ چند لحظه بعد دوباره تلاش کن.":`دریافت رتبه‌بندی بازار ناموفق بود (${lastStatus||"network"})`);
+ return rows.map((c:any)=>({id:c.id,symbol:c.symbol,name:c.name,rank:c.market_cap_rank||0,price:Number(c.current_price)||0,change24h:Number(c.price_change_percentage_24h)||0,marketCap:Number(c.market_cap)||0}));
 }
 export function normalizeBinanceSymbol(symbol:string){return symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");}
