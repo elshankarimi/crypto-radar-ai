@@ -240,7 +240,7 @@ async function getNewsDigest(symbol, name, env) {
   }
   const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
   const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 600 }); } catch (_) {}
   return digest;
 }
 
@@ -304,8 +304,8 @@ async function handleAiAnalysis(request, env) {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
     const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۳۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
-    await env.RADAR_KV.put(key, "1", { expirationTtl: 30 });
+    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۶۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
+    await env.RADAR_KV.put(key, "1", { expirationTtl: 60 });
   } catch (_) { return response({ error: "AI rate limiting is temporarily unavailable" }, 503); }
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
