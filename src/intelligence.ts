@@ -16,3 +16,12 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4):Promise<Flow
  for(const t of trades){const usd=Number(t.p)*Number(t.q);if(!Number.isFinite(usd))continue;if(t.m){sellUsd+=usd;if(usd>=largeThreshold){largeSellUsd+=usd;largeTradeCount++;}}else{buyUsd+=usd;if(usd>=largeThreshold){largeBuyUsd+=usd;largeTradeCount++;}}}
  const total=buyUsd+sellUsd;return {symbol:pair,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total?buyUsd/total:.5,largeBuyUsd,largeSellUsd,largeTradeCount,tradeCount:trades.length,coverage:"sampled",sampleNote:trades.length===1000?"حداکثر ۱۰۰۰ معامله اخیر؛ نمونه کامل بازه نیست":"معاملات تجمیعی دریافت‌شده در بازه",updatedAt:Date.now()};
 }
+
+export async function fetchFundamentalsForSymbol(symbol:string):Promise<FundamentalSnapshot|null>{
+ const q=String(symbol||"").trim().toLowerCase();if(!q)return null;
+ const search=await getJson(`${CG}/search?query=${encodeURIComponent(q)}`);
+ const coins=(search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>;
+ const matches=coins.filter(c=>c.symbol.toLowerCase()===q).sort((a,b)=>(a.market_cap_rank||999999)-(b.market_cap_rank||999999));
+ if(!matches.length)return null;
+ return fetchFundamentals(matches[0].id);
+}
