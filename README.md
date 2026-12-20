@@ -20,7 +20,9 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 Deploy `cloudflare/worker.js` to the existing `crypto-radar-alerts` Worker and keep its `RADAR_KV` binding. The quote proxy route is `GET /api/market/quote?symbol=BTC`.
 
 API credentials must be stored as **Cloudflare Worker secrets**, never in the app or Git:
-- `OPENAI_API_KEY` — required for the on-demand AI analysis module (OpenAI API billing applies). The default model is `gpt-6.3-astra`.
+- Workers AI is the default on-demand analysis provider (`@cf/qwen/qwen3.8-27b`) via the Cloudflare `[ai]` binding. The free allocation is 10,000 Neurons/day; exhausted free quota triggers provider fallback.
+- Optional `GROQ_API_KEY` and `GEMINI_API_KEY` enable free-tier fallback providers (subject to each account's eligibility and rate limits).
+- Optional `OPENAI_API_KEY` is used only when `AI_ALLOW_PAID_PROVIDERS=true`; leave both unset for free-only operation.
 - `CG_API_KEY` — CoinGecko Pro key
 - `CMC_API_KEY` — CoinMarketCap API key
 - `COINGLASS_API_KEY` — CoinGlass API key
