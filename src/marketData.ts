@@ -18,7 +18,7 @@ export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQ
  jobs.push((async()=>{try{const r=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+base,6500);const x=r.selected;if(!x)return null;const price=safeNum(x.price);return price?{symbol:base,price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),quality:x.sourceTime?"exchange-timestamp":"receive-time",market:x.market==="CEX"?"CEX":"aggregated"}:null;}catch{return null;}})());
  const rows=(await Promise.all(jobs)).filter((x):x is Candidate=>!!x&&Date.now()-x.receivedAt<15000&&(!x.sourceTime||(Date.now()-x.sourceTime>=-5000&&Date.now()-x.sourceTime<120000)));
  if(!rows.length)return null;
- const priority:Record<QuoteSource,number>={Binance:0,KuCoin:1,Bybit:2,KCEX:3,CoinGecko:4,CoinMarketCap:5,CoinGlass:6,DexScreener:7,GeckoTerminal:8};
+ const priority:Record<QuoteSource,number>={Binance:0,CoinGecko:1,CoinGlass:2,CoinMarketCap:3,KuCoin:4,Bybit:5,KCEX:6,DexScreener:7,GeckoTerminal:8};
  rows.sort((a,b)=>{if(a.sourceTime&&b.sourceTime&&a.sourceTime!==b.sourceTime)return b.sourceTime-a.sourceTime;if(!!a.sourceTime!==!!b.sourceTime)return a.sourceTime?-1:1;return priority[a.source]-priority[b.source];});
  const best=rows[0];return {...best,ageMs:best.sourceTime?Math.max(0,Date.now()-best.sourceTime):null};
 }
@@ -83,7 +83,7 @@ export async function fetchDexChange24h(chainId:string,address:string):Promise<n
  try{
   const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address),6500);
   if(!Array.isArray(rows)||!rows.length)return null;
-  const pairs=rows.filter((x:any)=>Number.isFinite(Number(x?.priceChange?.h24)));
+  const pairs=rows.filter((x:any)=>String(x?.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&Number.isFinite(Number(x?.priceChange?.h24))&&Number(x?.liquidity?.usd)>0);
   pairs.sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
   return pairs.length?Number(pairs[0].priceChange.h24):null;
  }catch{return null;}
@@ -102,7 +102,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
   const dsChain=DEXSCREENER_CHAIN[String(chainId).toLowerCase()];
   if(!dsChain)throw new Error("استخر معاملاتی این توکن مشخص نیست.");
   const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),8000);
-  const best=(Array.isArray(pairs)?pairs:[]).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0))[0];
+  const best=(Array.isArray(pairs)?pairs:[]).filter((p:any)=>String(p?.baseToken?.address||"").toLowerCase()===tokenAddress.toLowerCase()&&Boolean(p?.pairAddress)&&Number(p?.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0)||(Number(b?.volume?.h24)||0)-(Number(a?.volume?.h24)||0))[0];
   pool=String(best?.pairAddress||"");
  }
  if(!pool)throw new Error("استخر نقدشونده‌ای برای این توکن پیدا نشد.");
