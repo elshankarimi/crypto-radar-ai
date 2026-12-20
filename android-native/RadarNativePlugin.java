@@ -59,6 +59,27 @@ public class RadarNativePlugin extends Plugin {
     getContext().startService(i);
     call.resolve();
   }
+  @PluginMethod public void showNotification(PluginCall call) {
+    String title=call.getString("title","Crypto Radar AI");
+    String body=call.getString("body","اعلان جدید");
+    if(title==null||body==null||title.length()>120||body.length()>500){call.reject("متن اعلان نامعتبر است.");return;}
+    if(Build.VERSION.SDK_INT>=33 && getContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){call.reject("مجوز اعلان اندروید فعال نیست.");return;}
+    try {
+      android.app.NotificationManager manager=(android.app.NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+      String channelId="radar_alerts";
+      if(Build.VERSION.SDK_INT>=26){
+        android.app.NotificationChannel channel=new android.app.NotificationChannel(channelId,"Crypto Radar Alerts",android.app.NotificationManager.IMPORTANCE_HIGH);
+        channel.setDescription("هشدارهای قیمت و اخبار مهم واچ‌لیست");
+        manager.createNotificationChannel(channel);
+      }
+      android.app.Notification.Builder builder=Build.VERSION.SDK_INT>=26?new android.app.Notification.Builder(getContext(),channelId):new android.app.Notification.Builder(getContext());
+      builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setCategory(android.app.Notification.CATEGORY_MESSAGE);
+      Intent launch=getContext().getPackageManager().getLaunchIntentForPackage(getContext().getPackageName());
+      if(launch!=null){android.app.PendingIntent pending=android.app.PendingIntent.getActivity(getContext(),0,launch,android.app.PendingIntent.FLAG_UPDATE_CURRENT|android.app.PendingIntent.FLAG_IMMUTABLE);builder.setContentIntent(pending);}
+      int notificationId=Math.abs((title+"|"+body).hashCode());manager.notify(notificationId,builder.build());
+      call.resolve();
+    } catch(Exception e){call.reject("نمایش اعلان ناموفق بود: "+e.getMessage(),e);}
+  }
   @PluginMethod public void saveBackup(PluginCall call) {
     if (Build.VERSION.SDK_INT < 29) { call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد."); return; }
     String filename=call.getString("filename"), content=call.getString("content");
