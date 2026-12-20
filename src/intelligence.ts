@@ -30,7 +30,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24):Promise<F
  try{
   const data=await getJson("https://api.kucoin.com/api/v1/market/histories?symbol="+encodeURIComponent(base+"-USDT"),10000);
   const rows=(data?.data||[]) as Array<{price:string;size:string;side:string;time:number}>;
-  const trades=rows.filter(t=>Number(t.time)/1000>=start).map(t=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell"})).filter(t=>Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&t.price>0&&t.quantity>0);
+  const trades=rows.filter(t=>Number(t.time)>=start).map(t=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell"})).filter(t=>Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&t.price>0&&t.quantity>0);
   if(trades.length)return summarizeCexFlow(trades,pair,windowHours,"KuCoin");
  }catch(e:any){errors.push("KuCoin "+(e?.message||"unavailable"));}
  throw new Error("جریان معاملات این جفت در Binance، Bybit و KuCoin در دسترس نیست. "+errors.join(" · "));
