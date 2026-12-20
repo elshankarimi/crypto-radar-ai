@@ -22,7 +22,7 @@ const INTERVALS=["5m","15m","1h","4h","1d","1w","1M"] as const;type Interval=typ
 type ChartCandle=Candle & {quoteVolume?:number;takerBuyQuoteVolume?:number};
 const fmt=(n:number)=>n>=1000?n.toLocaleString("en-US",{maximumFractionDigits:2}):n.toLocaleString("en-US",{maximumFractionDigits:8});const money=(n:number)=>"$"+fmt(n);
 function parseCandles(rows:unknown):ChartCandle[]{return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),quoteVolume:Number(r[7]),takerBuyQuoteVolume:Number(r[10])}));}
-function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback;}catch{return fallback;}}
+function read<T>(key:string,fallback:T):T{try{const raw=localStorage.getItem(key);if(raw===null)return fallback;try{return JSON.parse(raw)??fallback;}catch{return (typeof fallback==="string"?raw:fallback) as T;}}catch{return fallback;}}
 
 function buildChartSeries(rows:ChartCandle[]){
  const closes=rows.map(x=>x.close);
