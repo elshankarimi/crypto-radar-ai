@@ -19,7 +19,14 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.5.0`, `aiConfigured: true`, FCM and KV.
 8. Do not generate/install the next APK until the deployment workflow passes and the app reports the new Worker version with FCM configured.
 
-## On-demand AI analysis\n\n- The technical analysis panel includes a manual AI analysis action. It sends the selected asset, timeframe, up to 60 recent candles, indicators, and available market context to the Worker.\n- The Worker calls the OpenAI Responses API using `OPENAI_API_KEY`; the key is never sent to the app.\n- Requests are limited to one per client IP every 30 seconds when KV is available. Model usage can incur OpenAI API charges.\n- AI output is a contextual analysis, not a trained proprietary trading model, guaranteed forecast, or automated trade instruction.\n\n## What runs in the background
+## On-demand AI analysis
+
+- The technical analysis panel includes a manual AI analysis action. It sends the selected asset, timeframe, up to 60 recent candles, indicators, and available market context to the Worker.
+- The Worker calls the OpenAI Responses API using `OPENAI_API_KEY`; the key is never sent to the app.
+- Requests are limited to one per client IP every 30 seconds when KV is available. Model usage can incur OpenAI API charges.
+- AI output is a contextual analysis, not a trained proprietary trading model, guaranteed forecast, or automated trade instruction.
+
+## What runs in the background
 
 - Price and 24-hour percentage rules for Binance spot CEX pairs and up to 20 DEX assets with active rules are evaluated once per minute. DEX alerts use the most liquid DexScreener pool quote and its reported 24-hour change; coverage depends on pool/API availability.
 - Server-side order-flow imbalance checks run every five minutes for up to 20 CEX spot pairs.
