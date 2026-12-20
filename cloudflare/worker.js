@@ -42,7 +42,7 @@ async function dexScreenerQuote(chain, address) {
   );
   return pairs.map(p => ({
     source: "DexScreener", market: "DEX", chainId: p.chainId,
-    price: Number(p.priceUsd), liquidityUsd: Number(p.liquidity?.usd || 0),
+    price: Number(p.priceUsd), change24h: Number.isFinite(Number(p.priceChange?.h24)) ? Number(p.priceChange.h24) : null, liquidityUsd: Number(p.liquidity?.usd || 0),
     volume24hUsd: Number(p.volume?.h24 || 0), pairAddress: p.pairAddress || null,
     dexId: p.dexId || null, url: p.url || null, receivedAt: now()
   }));
@@ -65,6 +65,7 @@ async function geckoTerminalQuote(chain, address) {
     return {
       source: "GeckoTerminal", market: "DEX", chainId: network,
       price, liquidityUsd: Number(a.reserve_in_usd || 0),
+      change24h: Number.isFinite(Number(a.price_change_percentage?.h24)) ? Number(a.price_change_percentage.h24) : null,
       volume24hUsd: Number(a.volume_usd?.h24 || 0),
       poolAddress: a.address || null, receivedAt: now()
     };
@@ -415,8 +416,9 @@ export default {
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 20);
+        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && typeof x.id === "string" && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, newsAlerts, updatedAt: now() }));
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
@@ -428,17 +430,27 @@ export default {
     const [raw, token] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
     if (!raw || !token) return;
     const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length) return;
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length) return;
     let tickers = new Map();
-    if (config.rules?.length) {
+    if (config.rules?.length && config.symbols?.length) {
       const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
       tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
     }
+    const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
+    const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
+    const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
+      const asset = dexAssets.get(id);
+      const candidates = await dexScreenerQuote(asset.chain, asset.address);
+      candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+      const selected = candidates[0];
+      return [id, selected ? { price: Number(selected.price), change: Number(selected.change24h) } : null];
+    }));
+    const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
     const key = "fired_state";
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
     const timestamp = now();
     for (const rule of (config.rules || [])) {
-      const quote = tickers.get(rule.assetId);
+      const quote = tickers.get(rule.assetId) || dexQuotes.get(String(rule.assetId));
       if (!quote || !Number.isFinite(quote.price)) continue;
       const actual = rule.kind === "change" ? quote.change : quote.price;
       if (!Number.isFinite(actual)) continue;
@@ -457,7 +469,7 @@ export default {
 
     // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
     const lastNewsScan = Number(await env.RADAR_KV.get("news_scan_at") || 0);
-    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 10 * 60 * 1000 && config.symbols?.length) {
+    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 10 * 60 * 1000 && config.newsAssets?.length) {
       await env.RADAR_KV.put("news_scan_at", String(timestamp));
       const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
