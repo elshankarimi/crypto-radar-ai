@@ -66,9 +66,9 @@ export default function App(){
  const [researchError,setResearchError]=useState("");
  useEffect(()=>{let active=true;setProjectResearch(null);setSecurityReport(null);setNewsDigest(null);setResearchError("");
  setProjectBusy(true);setSecurityBusy(chosen.kind==="dex");setNewsBusy(true);
- const project=fetchProjectResearch(chosen.symbol,chosen.name).then(v=>{if(active)setProjectResearch(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای داده فاندامنتال"));}).finally(()=>{if(active)setProjectBusy(false);});
- const security=chosen.kind==="dex"&&chosen.chain&&chosen.address?fetchTokenSecurity(chosen.chain,chosen.address).then(v=>{if(active)setSecurityReport(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای بررسی امنیتی"));}).finally(()=>{if(active)setSecurityBusy(false);}):Promise.resolve();
- const news=fetchNewsDigest(chosen.symbol,chosen.name).then(v=>{if(active)setNewsDigest(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"داده خبر در دسترس نیست"));}).finally(()=>{if(active)setNewsBusy(false);});
+ fetchProjectResearch(chosen.symbol,chosen.name).then(v=>{if(active)setProjectResearch(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای داده فاندامنتال"));}).finally(()=>{if(active)setProjectBusy(false);});
+ if(chosen.kind==="dex"&&chosen.chain&&chosen.address)fetchTokenSecurity(chosen.chain,chosen.address).then(v=>{if(active)setSecurityReport(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای بررسی امنیتی"));}).finally(()=>{if(active)setSecurityBusy(false);});
+ fetchNewsDigest(chosen.symbol,chosen.name).then(v=>{if(active)setNewsDigest(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"داده خبر در دسترس نیست"));}).finally(()=>{if(active)setNewsBusy(false);});
  return()=>{active=false;};},[chosen.id,chosen.symbol,chosen.name,chosen.kind,chosen.chain,chosen.address]);
  
  const filtered=watch.filter(w=>(w.symbol+" "+w.name+" "+(w.chain||"")).toLowerCase().includes(query.toLowerCase()));
