@@ -9,12 +9,18 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 3. Add the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Never commit or paste this JSON into chat.
 4. Optionally add `TOKENOMIST_API_KEY` as a Cloudflare Worker secret to enable the six-month cliff-unlock calendar. Tokenomist API access requires a plan/key; the app never stores this key.
 5. Configure the Cron Trigger as `* * * * *` (once per minute), matching `wrangler.toml`.
-6. Deploy with `npx wrangler deploy`.
+6. For one-click deployment, add these repository Actions secrets in GitHub Settings → Secrets and variables → Actions:
+   - `CLOUDFLARE_API_TOKEN`: Cloudflare API token with permission to edit Workers Scripts and Workers KV for the target account.
+   - `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID that owns the Worker and KV namespace.
+   - `FCM_SERVICE_ACCOUNT_JSON`: the Firebase service-account JSON (keep it secret; do not commit it).
+   - Optional `TOKENOMIST_API_KEY`: enables the token unlock calendar.
+7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.4.0`, FCM and KV.
+8. Do not generate/install the next APK until the deployment workflow passes and the app reports the new Worker version with FCM configured.
 
 ## What runs in the background
 
 - Price and 24-hour percentage rules for Binance spot CEX pairs are evaluated once per minute.
-- Server-side order-flow imbalance checks run every five minutes for up to 20 CEX watchlist pairs.
+- Server-side order-flow imbalance checks run every five minutes for up to 20 watchlist assets (CEX and DEX, using their symbol and project name).
 - Important watchlist news is checked every ten minutes and can send up to three deduplicated push notifications per scan. Detection uses high-impact headline keywords (security incidents, regulatory actions, ETF/listing/delisting and major network events), not semantic AI classification.
 - The app's news-alert toggle is synced to the Worker; turning it off stops background news pushes without disabling price or flow alerts.
 - Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.

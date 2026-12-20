@@ -321,8 +321,9 @@ export default {
         if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
+        const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAlerts, updatedAt: now() }));
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, newsAlerts, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
@@ -367,11 +368,13 @@ export default {
       await env.RADAR_KV.put("news_scan_at", String(timestamp));
       const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
-      const pairs = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
-      const digests = await Promise.allSettled(pairs.map(async pair => {
-        const symbol = baseAssetSymbol(pair);
+      const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
+        ? config.newsAssets
+        : [...new Set((config.symbols || []).filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20).map(pair => ({ pair, symbol: baseAssetSymbol(pair), name: "" }));
+      const digests = await Promise.allSettled(assets.slice(0, 20).map(async asset => {
+        const symbol = cleanSymbol(asset.symbol);
         if (!symbol || symbol.length < 2) return null;
-        return { pair, symbol, digest: await getNewsDigest(symbol, "", env) };
+        return { pair: String(asset.pair || symbol), symbol, digest: await getNewsDigest(symbol, String(asset.name || ""), env) };
       }));
       let pushed = 0;
       for (const result of digests) {
