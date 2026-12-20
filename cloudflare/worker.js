@@ -89,7 +89,7 @@ async function getDexQuote(chain, address) {
   };
 }
 
-async function getCexQuote(symbol) {
+async function getCexQuote(symbol, env = {}) {
   const requests = [
     (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
@@ -108,10 +108,40 @@ async function getCexQuote(symbol) {
       return { source: "Bybit", market: "CEX", price: Number(t.lastPrice), change24h: Number(t.price24hPcnt) * 100, volume24h: Number(t.turnover24h), receivedAt: now() };
     })()
   ];
+  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
+  if (env.CG_API_KEY && cgIds[symbol]) requests.push((async () => {
+    const id = cgIds[symbol];
+    const x = await fetchJson("https://pro-api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
+    const row = x[id], price = Number(row?.usd);
+    if (!validPrice(price)) throw new Error("CoinGecko Pro quote unavailable");
+    return { source: "CoinGecko", market: "CEX", price, change24h: Number(row.usd_24h_change), sourceTime: Number(row.last_updated_at) * 1000 || null, volume24h: null, receivedAt: now() };
+  })());
+  if (env.CMC_API_KEY) requests.push((async () => {
+    const x = await fetchJson("https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest?symbol=" + encodeURIComponent(symbol) + "&convert=USD&skip_invalid=true", { headers: { "X-CMC_PRO_API_KEY": env.CMC_API_KEY, accept: "application/json" } });
+    const row = (Array.isArray(x.data) ? x.data : []).find(v => String(v.symbol || "").toUpperCase() === symbol);
+    const quote = row?.quote?.USD, price = Number(quote?.price);
+    if (!validPrice(price)) throw new Error("CoinMarketCap quote unavailable");
+    return { source: "CoinMarketCap", market: "CEX", price, change24h: Number(quote.percent_change_24h), sourceTime: Date.parse(quote.last_updated || row.last_updated) || null, volume24h: Number(quote.volume_24h) || null, receivedAt: now() };
+  })());
+  if (env.COINGLASS_API_KEY) requests.push((async () => {
+    const x = await fetchJson("https://open-api-v4.coinglass.com/api/spot/pairs-markets?symbol=" + encodeURIComponent(symbol), { headers: { "CG-API-KEY": env.COINGLASS_API_KEY, accept: "application/json" } });
+    if (String(x.code) !== "0") throw new Error("CoinGlass quote unavailable");
+    const rows = (x.data || []).filter(v => {
+      const pair = String(v.symbol || "").toUpperCase();
+      return (pair.startsWith(symbol + "/") && /\/(USDT|USDC|USD)$/.test(pair)) && validPrice(v.current_price);
+    }).sort((a, b) => Number(b.volume_usd_24h || 0) - Number(a.volume_usd_24h || 0));
+    const row = rows[0], price = Number(row?.current_price);
+    if (!validPrice(price)) throw new Error("CoinGlass spot quote unavailable");
+    return { source: "CoinGlass", market: "CEX", price, change24h: Number(row.price_change_percent_24h), sourceTime: null, volume24h: Number(row.volume_usd_24h) || null, receivedAt: now() };
+  })());
   const settled = await Promise.allSettled(requests);
   const candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
-  const order = { Binance: 0, KuCoin: 1, Bybit: 2 };
-  candidates.sort((a, b) => order[a.source] - order[b.source]);
+  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5 };
+  candidates.sort((a, b) => {
+    if (a.sourceTime && b.sourceTime && a.sourceTime !== b.sourceTime) return b.sourceTime - a.sourceTime;
+    if (Boolean(a.sourceTime) !== Boolean(b.sourceTime)) return a.sourceTime ? -1 : 1;
+    return (order[a.source] ?? 99) - (order[b.source] ?? 99);
+  });
   return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
 }
 
@@ -359,7 +389,7 @@ export default {
           const cached = await env.RADAR_KV.get(cacheKey);
           if (cached) return response(JSON.parse(cached));
         } catch (_) {}
-        const result = await getCexQuote(symbol);
+        const result = await getCexQuote(symbol, env);
         if (result.selected) {
           try {
             // Cloudflare KV requires expirationTtl >= 60 seconds.
