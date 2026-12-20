@@ -1,20 +1,20 @@
-export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:1|4|24;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;buyCount?:number;sellCount?:number;volumeUsd?:number;};
+export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
+export type FlowSnapshot={symbol:string;windowHours:1|4;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;buyCount?:number;sellCount?:number;volumeUsd?:number;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=9000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetch(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
  if(!id)return null;const j=await getJson(`${CG}/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`),m=j.market_data||{},num=(v:any)=>Number.isFinite(Number(v))?Number(v):null;
  const marketCap=num(m.market_cap?.usd),fdv=num(m.fully_diluted_valuation?.usd);
- return {id:j.id,name:j.name,symbol:String(j.symbol||"").toUpperCase(),marketCap,fdv,circulating:num(m.circulating_supply),totalSupply:num(m.total_supply),maxSupply:num(m.max_supply),volume24h:num(m.total_volume?.usd),marketCapFdv:marketCap&&fdv?marketCap/fdv:null,athChange:num(m.ath_change_percentage?.usd),source:"CoinGecko public API",updatedAt:Date.now()};
+ return {id:j.id,name:j.name,symbol:String(j.symbol||"").toUpperCase(),marketCap,fdv,circulating:num(m.circulating_supply),totalSupply:num(m.total_supply),maxSupply:num(m.max_supply),volume24h:num(m.total_volume?.usd),marketCapFdv:marketCap&&fdv?marketCap/fdv:null,athChange:num(m.ath_change_percentage?.usd),source:"CoinGecko public API",sources:["CoinGecko"],updatedAt:Date.now()};
 }
-function summarizeCexFlow(trades:Array<{price:number;quantity:number;sell:boolean}>,pair:string,windowHours:1|4|24,source:string):FlowSnapshot{
+function summarizeCexFlow(trades:Array<{price:number;quantity:number;sell:boolean}>,pair:string,windowHours:1|4,source:string):FlowSnapshot{
  const notionals=trades.map(t=>t.price*t.quantity).filter(Number.isFinite),median=[...notionals].sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,largeThreshold=Math.max(10000,median*10);
  let buyUsd=0,sellUsd=0,largeBuyUsd=0,largeSellUsd=0,largeTradeCount=0;
  for(const t of trades){const usd=t.price*t.quantity;if(!Number.isFinite(usd))continue;if(t.sell){sellUsd+=usd;if(usd>=largeThreshold){largeSellUsd+=usd;largeTradeCount++;}}else{buyUsd+=usd;if(usd>=largeThreshold){largeBuyUsd+=usd;largeTradeCount++;}}}
  const total=buyUsd+sellUsd;
  return {symbol:pair,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total?buyUsd/total:.5,largeBuyUsd,largeSellUsd,largeTradeCount,tradeCount:trades.length,coverage:"sampled",sampleNote:`نمونه حداکثر ۱۰۰۰ معامله اخیر از ${source}؛ پوشش کامل حجم بازه ${windowHours} ساعته تضمین نمی‌شود.`,updatedAt:Date.now(),marketKind:"CEX",source};
 }
-export async function fetchTradeFlow(symbol:string,windowHours:1|4|24):Promise<FlowSnapshot>{
+export async function fetchTradeFlow(symbol:string,windowHours:1|4):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),pair=base+"USDT",end=Date.now(),start=end-windowHours*3600_000,errors:string[]=[];
  try{
   const rows=await getJson(`https://api.binance.com/api/v3/aggTrades?symbol=${pair}&endTime=${end}&limit=1000`,10000);
@@ -51,16 +51,25 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
  const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
  const matches=((search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>).filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
  const exact=matches.find(c=>norm(c.name)===norm(name));
- if(exact)return fetchFundamentals(exact.id);
- if(matches.length===1)return fetchFundamentals(matches[0].id);
- // For symbol-only defaults (for example BTC/ETH), prefer the highest-ranked exact-symbol match.
- if(matches.length>1){const ranked=[...matches].sort((a,b)=>(a.market_cap_rank||Number.MAX_SAFE_INTEGER)-(b.market_cap_rank||Number.MAX_SAFE_INTEGER));if(ranked[0]?.market_cap_rank)return fetchFundamentals(ranked[0].id);}
- return null;
+ const selected=exact||(matches.length?[...matches].sort((a,b)=>(a.market_cap_rank||Number.MAX_SAFE_INTEGER)-(b.market_cap_rank||Number.MAX_SAFE_INTEGER))[0]:null);
+ if(!selected)return null;
+ const base=await fetchFundamentals(selected.id);if(!base)return null;
+ // CoinPaprika independently cross-checks market cap, volume and circulating supply.
+ try{
+  const q=await getJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20);
+  const candidates=(q.currencies||[]) as Array<{id:string;name:string;symbol:string;rank?:number}>;
+  const match=candidates.find(c=>c.symbol.toLowerCase()===symbol.toLowerCase()&&c.name.toLowerCase()===name.toLowerCase())||candidates.filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase()).sort((a,b)=>(a.rank||999999)-(b.rank||999999))[0];
+  if(match){
+   const ticker=await getJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD"),usd=ticker?.quotes?.USD||{},num=(v:any)=>Number.isFinite(Number(v))?Number(v):null;
+   return {...base,marketCap:base.marketCap??num(usd.market_cap),volume24h:base.volume24h??num(usd.volume_24h),circulating:base.circulating??num(ticker?.circulating_supply),source:"CoinGecko + CoinPaprika",sources:["CoinGecko","CoinPaprika"],updatedAt:Date.now()};
+  }
+ }catch{/* retain CoinGecko data when the secondary source is unavailable */}
+ return base;
 }
 
 
 /** DEX flow uses pool transaction counts; it never invents USD buy/sell volume. */
-export async function fetchDexTradeFlow(chain:string,address:string,windowHours:1|4|24):Promise<FlowSnapshot>{
+export async function fetchDexTradeFlow(chain:string,address:string,windowHours:1|4):Promise<FlowSnapshot>{
  const aliases:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
  const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase();
  const response=await getJson("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),10000);
