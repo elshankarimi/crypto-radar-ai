@@ -119,3 +119,42 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
  }
  return candles;
 }
+
+
+export type CycleInterval = "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
+function shiftUtcYears(timestamp:number,years:number){
+ const date=new Date(timestamp),day=date.getUTCDate();date.setUTCDate(1);date.setUTCFullYear(date.getUTCFullYear()+years);const month=date.getUTCMonth();date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),month+1,0)).getUTCDate()));return date.getTime();
+}
+function aggregateDailyWeeks(rows:Array<{time:number;open:number;high:number;low:number;close:number;volume:number}>){
+ const groups=new Map<number,typeof rows>();
+ for(const c of rows){const d=new Date(c.time),m=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())),day=(m.getUTCDay()+6)%7;m.setUTCDate(m.getUTCDate()-day);const k=m.getTime(),g=groups.get(k)||[];g.push(c);groups.set(k,g);}
+ return [...groups.entries()].sort((a,b)=>a[0]-b[0]).map(([time,g])=>({time,open:g[0].open,high:Math.max(...g.map(x=>x.high)),low:Math.min(...g.map(x=>x.low)),close:g[g.length-1].close,volume:g.reduce((s,x)=>s+x.volume,0)}));
+}
+function parseHistoricalKlines(rows:unknown):Candle[]{if(!Array.isArray(rows))return [];return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);}
+/** Fetch the same chart window shifted back four calendar years; never substitute unrelated history. */
+export async function fetchFourYearComparisonCandles(input:{kind:"cex"|"dex";symbol:string;chain?:string;poolAddress?:string;tokenAddress?:string;interval:CycleInterval;currentCandles:Candle[]}):Promise<Candle[]>{
+ const current=input.currentCandles.filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);
+ if(current.length<20)throw new Error("برای مقایسه چرخه، حداقل ۲۰ کندل فعلی لازم است.");
+ const targetStart=shiftUtcYears(current[0].time,-4),targetEnd=shiftUtcYears(current[current.length-1].time,-4);
+ if(input.kind==="cex"){
+  const raw=input.symbol.toUpperCase().replace(/[^A-Z0-9]/g,""),pair=raw.endsWith("USDT")?raw:raw+"USDT";
+  const url="https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(input.interval)+"&startTime="+Math.floor(targetStart)+"&endTime="+Math.floor(targetEnd+1)+"&limit="+Math.min(1000,current.length);
+  const candles=parseHistoricalKlines(await get(url,12000));
+  if(candles.length<20)throw new Error("برای این نماد در Binance، تاریخچه کافی در همان بازه چهار سال قبل وجود ندارد؛ احتمالاً دارایی دیرتر فهرست شده است.");
+  return candles;
+ }
+ const chain=String(input.chain||"").toLowerCase(),network=GECKO_NETWORK[chain],token=String(input.tokenAddress||"");
+ if(!network||!token)throw new Error("شبکه یا آدرس قرارداد برای دریافت تاریخچه DEX معتبر نیست.");
+ let pool=String(input.poolAddress||"").trim();
+ if(!pool){const dsChain=DEXSCREENER_CHAIN[chain];if(dsChain){const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(token),8000);const best=(Array.isArray(pairs)?pairs:[]).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0))[0];pool=String(best?.pairAddress||"");}}
+ if(!pool)throw new Error("استخر فعلی این توکن برای مقایسه تاریخی پیدا نشد.");
+ const mapping:Record<CycleInterval,{timeframe:string;aggregate:number;seconds:number}>={"5m":{timeframe:"minute",aggregate:5,seconds:300},"15m":{timeframe:"minute",aggregate:15,seconds:900},"1h":{timeframe:"hour",aggregate:1,seconds:3600},"4h":{timeframe:"hour",aggregate:4,seconds:14400},"1d":{timeframe:"day",aggregate:1,seconds:86400},"1w":{timeframe:"day",aggregate:1,seconds:604800}};
+ const spec=mapping[input.interval],limit=Math.min(1000,input.interval==="1w"?current.length*7+14:current.length+5);
+ const url="https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(pool)+"/ohlcv/"+spec.timeframe+"?aggregate="+spec.aggregate+"&limit="+limit+"&before_timestamp="+Math.floor(targetEnd/1000+spec.seconds/1000)+"&currency=usd&token="+encodeURIComponent(token);
+ const data=await get(url,15000),rows=data?.data?.attributes?.ohlcv_list;
+ if(!Array.isArray(rows)||!rows.length)throw new Error("منبع GeckoTerminal برای این استخر در تاریخ چهار سال قبل کندلی ارائه نمی‌کند.");
+ let candles=rows.map((r:any[])=>({time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((x:any)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.time>=targetStart&&x.time<=targetEnd).sort((a:any,b:any)=>a.time-b.time);
+ if(input.interval==="1w")candles=aggregateDailyWeeks(candles);
+ if(candles.length<20)throw new Error("برای این توکن/استخر در بازه متناظر چهار سال قبل، تاریخچه کافی وجود ندارد.");
+ return candles.slice(-current.length);
+}
