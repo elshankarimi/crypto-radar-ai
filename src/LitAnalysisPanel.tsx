@@ -2,6 +2,7 @@ import {useEffect,useState} from "react";
 import type {Candle} from "./analysis";
 import {analyzeLIT,type LitResult} from "./lit";
 import {fetchDexCandles} from "./marketData";
+import "./lit.css";
 type Frame="15m"|"1h"|"4h";type Props={symbol:string;kind:"cex"|"dex";chain?:string;pair?:string;address?:string;hidden?:boolean};
 const frameMs:Record<Frame,number>={"15m":900000,"1h":3600000,"4h":14400000};
 function parse(rows:unknown):Candle[]{if(!Array.isArray(rows))return [];return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);}
