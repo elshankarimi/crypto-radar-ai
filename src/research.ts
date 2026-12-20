@@ -1,0 +1,80 @@
+export type ProjectResearch = {
+  id:string; name:string; symbol:string; description:string; categories:string[];
+  website:string|null; github:string|null; twitter:string|null; reddit:string|null;
+  genesisDate:string|null; developerScore:number|null; communityScore:number|null;
+  marketCapRank:number|null; identityConfidence:"exact-name"|"symbol-only";
+  source:string; updatedAt:number;
+};
+export type SecurityFinding = {label:string;value:string;level:"risk"|"warning"|"good"|"info"};
+export type SecurityReport = {provider:string;chain:string;address:string;score:number|null;verdict:string;findings:SecurityFinding[];updatedAt:number};
+export type NewsItem = {title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral";score:number};
+export type NewsDigest = {symbol:string;items:NewsItem[];score:number;label:string;updatedAt:number;source:string};
+
+const timeoutFetch=async(url:string,timeout=10000)=>{
+ const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
+ try{const response=await fetch(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
+ if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
+ }finally{clearTimeout(timer);}
+};
+const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
+export async function fetchProjectResearch(symbol:string,name:string):Promise<ProjectResearch|null>{
+ const q=(name||symbol).trim();if(!q)return null;
+ const search=await timeoutFetch("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q));
+ const coins=(search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>;
+ const candidates=coins.filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
+ if(!candidates.length)return null;
+ const exact=candidates.find(c=>norm(c.name)===norm(name));
+ const selected=exact||[...candidates].sort((a,b)=>(a.market_cap_rank||999999)-(b.market_cap_rank||999999))[0];
+ const d=await timeoutFetch("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(selected.id)+"?localization=false&tickers=false&market_data=false&community_data=true&developer_data=true&sparkline=false");
+ const clean=(v:any)=>typeof v==="string"&&v.trim()?v.trim():null;
+ const description=String(d.description?.en||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,1100);
+ return {id:d.id,name:d.name,symbol:String(d.symbol||symbol).toUpperCase(),description,categories:Array.isArray(d.categories)?d.categories.slice(0,8):[],
+ website:clean(d.links?.homepage?.find(Boolean)),github:clean(d.links?.repos_url?.github?.[0]),
+ twitter:clean(d.links?.twitter_screen_name)?"https://x.com/"+d.links.twitter_screen_name:null,
+ reddit:clean(d.links?.subreddit_url),genesisDate:clean(d.genesis_date),
+ developerScore:d.developer_score!=null&&Number.isFinite(Number(d.developer_score))?Number(d.developer_score):null,
+ communityScore:d.community_score!=null&&Number.isFinite(Number(d.community_score))?Number(d.community_score):null,
+ marketCapRank:d.market_cap_rank!=null&&Number.isFinite(Number(d.market_cap_rank))?Number(d.market_cap_rank):null,
+ identityConfidence:exact?"exact-name":"symbol-only",source:"CoinGecko public API",updatedAt:Date.now()};
+}
+const CHAIN_IDS:Record<string,string>={ethereum:"1",eth:"1",bsc:"56","56":"56",base:"8453",arbitrum:"42161","arbitrum-one":"42161",optimism:"10",polygon:"137","polygon-pos":"137",avalanche:"43114",avax:"43114",fantom:"250",linea:"59144",mantle:"5000",cronos:"25"};
+export async function fetchTokenSecurity(chain:string,address:string):Promise<SecurityReport|null>{
+ if(!address)return null;
+ if(["solana","sol"].includes(chain.toLowerCase())){
+  const j=await timeoutFetch("https://api.rugcheck.xyz/v1/tokens/"+encodeURIComponent(address)+"/report");
+  const risks=Array.isArray(j.risks)?j.risks:[];
+  const findings:SecurityFinding[]=[];
+  for(const r of risks.slice(0,12)){const level=String(r.level||"").toLowerCase();findings.push({label:String(r.name||r.description||"Risk flag"),value:String(r.value||r.description||"Flagged"),level:level==="danger"||level==="critical"?"risk":level==="warn"||level==="warning"?"warning":"info"});}
+  if(j.mintAuthority)findings.push({label:"Mint authority",value:String(j.mintAuthority),level:"warning"});
+  if(j.freezeAuthority)findings.push({label:"Freeze authority",value:String(j.freezeAuthority),level:"warning"});
+  if(j.rugged)findings.unshift({label:"Rugged status",value:"Rugged flag reported",level:"risk"});
+  const holders=Array.isArray(j.topHolders)?j.topHolders:[];
+  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
+  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"Reported market liquidity",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
+
+  return {provider:"RugCheck",chain,address,score:Number.isFinite(Number(j.score))?Number(j.score):null,verdict:j.rugged?"پرریسک":findings.some(x=>x.level==="risk")?"ریسک‌های شناسایی‌شده":findings.length?"نیازمند بررسی":"پرچم مهمی گزارش نشد",findings,updatedAt:Date.now()};
+ }
+ const id=CHAIN_IDS[chain.toLowerCase()];if(!id)return null;
+ const j=await timeoutFetch("https://api.gopluslabs.io/api/v1/token_security/"+id+"?contract_addresses="+encodeURIComponent(address.toLowerCase()));
+ if(String(j.code)!=="1")throw new Error(j.message||"GoPlus unavailable");
+ const token=j.result?.[address.toLowerCase()]||Object.values(j.result||{})[0] as any;if(!token)return null;
+ const flags:[string,string][]=[["is_honeypot","Honeypot"],["is_mintable","Mintable"],["is_blacklisted","Blacklist function"],["transfer_pausable","Transfer can be paused"],["slippage_modifiable","Tax/slippage modifiable"],["can_take_back_ownership","Ownership reclaim"],["selfdestruct","Self-destruct"]];
+ const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"Flag detected",level:"risk"}));
+ if(token.is_open_source==="1")findings.push({label:"Verified source code",value:"Yes",level:"good"});
+ if(token.is_proxy==="1")findings.push({label:"Proxy contract",value:"Yes; upgradeability requires review",level:"warning"});
+ if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"Owner address",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
+ for(const [k,label] of [["buy_tax","Buy tax"],["sell_tax","Sell tax"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
+ return {provider:"GoPlus",chain,address,score:null,verdict:findings.some(x=>x.level==="risk")?"ریسک‌های قراردادی شناسایی شد":"بررسی خودکار تکمیل شد",findings,updatedAt:Date.now()};
+}
+export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
+ const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+ const j=await timeoutFetch(url,12000);const items=(j.items||[]) as NewsItem[];
+ const score=items.length?items.reduce((a,x)=>a+x.score,0)/items.length:0;
+ return {symbol,items,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"RSS feeds · keyword sentiment"};
+}
+
+export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;allocations:string[];precision:string|null};
+export type UnlockDigest = {available:boolean;tokenFound?:boolean;token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
+export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
+ return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
+}

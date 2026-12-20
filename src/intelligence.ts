@@ -25,3 +25,14 @@ export async function fetchFundamentalsForSymbol(symbol:string):Promise<Fundamen
  if(!matches.length)return null;
  return fetchFundamentals(matches[0].id);
 }
+
+export async function fetchFundamentalsForAsset(name:string,symbol:string):Promise<FundamentalSnapshot|null>{
+ const q=String(name||symbol||"").trim().toLowerCase();if(!q)return null;
+ const search=await getJson(`${CG}/search?query=${encodeURIComponent(q)}`);
+ const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+ const matches=((search.coins||[]) as Array<{id:string;symbol:string;name:string;market_cap_rank?:number}>).filter(c=>c.symbol.toLowerCase()===symbol.toLowerCase());
+ const exact=matches.find(c=>norm(c.name)===norm(name));
+ if(exact)return fetchFundamentals(exact.id);
+ if(matches.length===1)return fetchFundamentals(matches[0].id);
+ return null;
+}

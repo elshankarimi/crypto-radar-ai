@@ -1,30 +1,38 @@
-# Cloudflare background-alert setup
+# Cloudflare background alerts and flow monitoring
 
-The Worker source is `cloudflare/worker.js`. This configuration is provided as a reproducible reference; adding it to GitHub does **not** deploy it to Cloudflare automatically.
+The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not** deploy it to Cloudflare automatically.
 
-## Cloudflare Worker bindings
+## Required Cloudflare configuration
 
-In the `crypto-radar-alerts` Worker:
+1. Confirm the target Worker is `crypto-radar-alerts`.
+2. Keep the KV binding named `RADAR_KV` and verify the namespace ID in `wrangler.toml` belongs to the intended account.
+3. Add the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Never commit or paste this JSON into chat.
+4. Optionally add `TOKENOMIST_API_KEY` as a Cloudflare Worker secret to enable the six-month cliff-unlock calendar. Tokenomist API access requires a plan/key; the app never stores this key.
+5. Configure the Cron Trigger as `* * * * *` (once per minute), matching `wrangler.toml`.
+6. Deploy with `npx wrangler deploy`.
 
-1. Bind the KV namespace as **Variable name** `RADAR_KV`.
-2. Add these as **Secrets**, never as plain-text variables:
-   - `APP_API_KEY`: a long random value.
-   - `FCM_SERVICE_ACCOUNT_JSON`: the complete Firebase service-account JSON.
-3. Add a Cron Trigger: `*/5 * * * *` (every five minutes).
-4. Deploy the Worker again after changing code, bindings, secrets, or triggers.
+## What runs in the background
 
-The service account needs permission to send Firebase Cloud Messaging messages for the Firebase project. Never commit the service-account JSON or paste its private key into chat.
+- Price and 24-hour percentage rules for Binance spot CEX pairs are evaluated once per minute.
+- Server-side order-flow imbalance checks run every five minutes for up to 20 CEX watchlist pairs.
+- Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.
+- Flow alerts are exchange-level proxies. They do not identify wallet owners, prove whale identity, or establish on-chain smart-money activity.
+- Token unlock events are fetched from Tokenomist API v4 when `TOKENOMIST_API_KEY` is configured; v4 reports cliff events, not continuous linear emissions.
+- Push delivery requires a valid FCM service account and a registered Android FCM token. The current prototype stores one device token in KV.
+- Price rules have a six-hour repeat cooldown; flow alerts have a 30-minute per-pair cooldown.
 
-## Important current behavior
+## Verification
 
-- `/health` is a public health check.
-- `/api/register` stores one FCM device token; this prototype currently supports one device.
-- `/api/sync` stores enabled price rules and CEX watchlist symbols.
-- Scheduled evaluation currently supports Binance spot symbols and **price** rules only. Percentage-change rules and DEX tokens are not evaluated server-side yet.
-- A five-minute Cron means alerts are evaluated at most every five minutes, not tick-by-tick.
-- The current shared `APP_API_KEY` is a prototype gate, not strong device authentication if embedded in an APK. Do not treat it as a production security boundary.
-- The app still needs to send its FCM registration token and rule/watchlist updates to this Worker. Do not claim background alerts are operational until that integration and an end-to-end FCM test are complete.
+1. Open `GET /health`; it should return Worker version `3.3.0`.
+2. Enable Android notifications and allow notification permission.
+3. Confirm the app reports successful cloud sync.
+4. Create a test price rule close to the live price and verify the push after the next cron run.
+5. Confirm the Worker logs show successful FCM delivery. Do not treat an HTTP success from sync as proof that a notification was delivered.
 
-## Wrangler deployment
+## Security and operating limits
 
-The `wrangler.toml` file is a template. Replace the KV namespace placeholder with the namespace ID shown by Cloudflare. Deploy with Wrangler only after logging in to the correct Cloudflare account and confirming the target Worker name. The dashboard can also be used to configure the binding and Cron Trigger manually.
+- The prototype currently supports one registered device. A production multi-user deployment needs per-device registration/authentication, token lifecycle management, abuse controls and stronger access boundaries.
+- Binance API availability, rate limits and regional network access affect evaluation.
+- A once-per-minute Cron does not provide tick-by-tick alerts. The five-minute flow scanner samples recent trades, not the complete five-minute trade tape.
+- Android Doze, vendor battery management and notification settings can delay display even after FCM accepts a message.
+- Do not store API secrets in the APK, localStorage or public repository.

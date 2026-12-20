@@ -31,16 +31,20 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
 }
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
 
-export type BacktestSummary={trades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;};
-export function backtestEnsemble(candles:Candle[]):BacktestSummary{
- const returns:number[]=[];
- for(let i=60;i<candles.length-3;i+=3){
+export type BacktestSummary={trades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};
+export function backtestEnsemble(candles:Candle[],costPct=0.15):BacktestSummary{
+ const returns:number[]=[],testStart=Math.max(60,Math.floor(candles.length*.7));
+ // Rolling walk-forward: every decision sees only candles available before its entry.
+ for(let i=testStart;i<candles.length-3;i+=3){
   const snapshot=analyze(candles.slice(0,i));
   if(!snapshot||Math.abs(snapshot.ensembleScore)<.22||snapshot.confidence<30)continue;
   const entry=candles[i].open,exit=candles[i+3].close;
-  if(!Number.isFinite(entry)||entry<=0)continue;
-  returns.push(((exit-entry)/entry)*(snapshot.bias==="bearish"?-1:1)*100);
+  if(!Number.isFinite(entry)||entry<=0||!Number.isFinite(exit))continue;
+  const gross=((exit-entry)/entry)*(snapshot.bias==="bearish"?-1:1)*100;
+  returns.push(gross-costPct);
  }
- const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((s,x)=>s+x,0),grossLoss=Math.abs(losses.reduce((s,x)=>s+x,0));
- return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((s,x)=>s+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length};
+ const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((a,x)=>a+x,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x,0));
+ let equity=1,peak=1,maxDrawdown=0;
+ for(const r of returns){equity*=Math.max(.000001,1+r/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
+ return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
 }

@@ -149,13 +149,88 @@ async function sendPush(env, token, title, body) {
   if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
 }
 
+
+function xmlText(xml, tag) {
+  const match = xml.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
+  if (!match) return "";
+  return match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
+}
+async function getNewsDigest(symbol, name, env) {
+  const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
+  const feeds = [
+    { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
+    { source: "Cointelegraph", url: "https://cointelegraph.com/rss" }
+  ];
+  const positive = ["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
+  const negative = ["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
+  const terms = [String(symbol || "").toUpperCase(), String(name || "").toLowerCase()].filter(x => x.length > 2);
+  const responses = await Promise.allSettled(feeds.map(async feed => {
+    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 7000);
+    try { const r = await fetch(feed.url, { signal: controller.signal, headers: { "user-agent": "CryptoRadarAI/1.0", "accept": "application/rss+xml, application/xml, text/xml" } }); if (!r.ok) throw new Error("RSS " + r.status); return { feed, xml: await r.text() }; }
+    finally { clearTimeout(timer); }
+  }));
+  const items = [];
+  for (const result of responses) {
+    if (result.status !== "fulfilled") continue;
+    const { feed, xml } = result.value;
+    const blocks = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
+    for (const block of blocks) {
+      const title = xmlText(block, "title"); const description = xmlText(block, "description");
+      const haystack = (title + " " + description).toLowerCase();
+      const matches = terms.some(term => term === String(symbol || "").toUpperCase() ? haystack.split(/[^a-z0-9]+/).includes(term.toLowerCase()) : haystack.includes(term));
+      if (!title || !matches) continue;
+      const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
+      const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
+      const score = Math.max(-1, Math.min(1, (p - n) / Math.max(2, p + n)));
+      items.push({ title, url: xmlText(block, "link"), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
+    }
+  }
+  const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
+  const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
+  return digest;
+}
+
+
+async function getTokenUnlocks(symbol, name, env) {
+  if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
+  const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
+  const cacheKey = "tokenomist:unlocks:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
+  let listResponse;
+  try {
+    const cachedList = await env.RADAR_KV.get("tokenomist:token-list:v4");
+    listResponse = cachedList ? JSON.parse(cachedList) : await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
+    if (!cachedList) await env.RADAR_KV.put("tokenomist:token-list:v4", JSON.stringify(listResponse), { expirationTtl: 86400 });
+  } catch (_) { listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers }); }
+  const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
+  const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
+  const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
+  const token = exact || matches[0];
+  if (!token) return { available: true, tokenFound: false, events: [], reason: "Token not listed by Tokenomist" };
+  const start = new Date().toISOString().slice(0, 10);
+  const endDate = new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10);
+  const url = "https://api.unlocks.app/v4/unlock/events?tokenId=" + encodeURIComponent(token.id) + "&start=" + start + "&end=" + endDate;
+  const eventResponse = await fetchJson(url, { headers });
+  const rows = Array.isArray(eventResponse.data) ? eventResponse.data : Array.isArray(eventResponse) ? eventResponse : [];
+  const events = rows.map(event => {
+    const cliff = event.cliffUnlocks || {};
+    const allocations = Array.isArray(cliff.allocationBreakdown) ? cliff.allocationBreakdown : [];
+    return { date: event.unlockDate || event.date || null, tokenAmount: Number(cliff.cliffAmount || 0), usdValue: Number(cliff.cliffValue || 0), allocations: allocations.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: allocations[0]?.unlockPrecision || null };
+  }).filter(x => x.date).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
+  const result = { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 21600 }); } catch (_) {}
+  return result;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.2.0" });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.3.0" });
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
@@ -189,6 +264,31 @@ export default {
       }
     }
 
+
+
+    if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
+      try {
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const name = String(url.searchParams.get("name") || "").slice(0, 80);
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        return response(await getTokenUnlocks(symbol, name, env));
+      } catch (error) {
+        return response({ available: false, error: "Token unlock data unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/research/news" && request.method === "GET") {
+      try {
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const name = String(url.searchParams.get("name") || "").slice(0, 80);
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        const result = await getNewsDigest(symbol, name, env);
+        return response({ symbol, ...result });
+      } catch (error) {
+        return response({ error: "News research unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
+
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         const { token } = await request.json();
@@ -218,13 +318,16 @@ export default {
     const [raw, token] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
     if (!raw || !token) return;
     const config = JSON.parse(raw);
-    if (!config.rules?.length) return;
-    const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
-    const tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
+    if (!config.rules?.length && !config.symbols?.length) return;
+    let tickers = new Map();
+    if (config.rules?.length) {
+      const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
+      tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
+    }
     const key = "fired_state";
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
     const timestamp = now();
-    for (const rule of config.rules) {
+    for (const rule of (config.rules || [])) {
       const quote = tickers.get(rule.assetId);
       if (!quote || !Number.isFinite(quote.price)) continue;
       const actual = rule.kind === "change" ? quote.change : quote.price;
@@ -237,10 +340,43 @@ export default {
         await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
           `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`);
         fired[rule.id] = timestamp;
-      } catch (error) {
-        console.error("Push failed for rule", rule.id, String(error?.message || error));
-      }
+      } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
     }
     await env.RADAR_KV.put(key, JSON.stringify(fired));
+
+    // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
+    const lastFlowScan = Number(await env.RADAR_KV.get("flow_scan_at") || 0);
+    if (timestamp - lastFlowScan >= 5 * 60 * 1000 && config.symbols?.length) {
+      await env.RADAR_KV.put("flow_scan_at", String(timestamp));
+      const flowState = JSON.parse((await env.RADAR_KV.get("flow_fired_state")) || "{}");
+      const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
+      const checks = await Promise.allSettled(symbols.map(async pair => {
+        const rows = await fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000");
+        if (!Array.isArray(rows) || rows.length < 100) return null;
+        let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
+        const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
+        const threshold = Math.max(10000, (sizes[Math.floor(sizes.length / 2)] || 0) * 10);
+        for (const trade of rows) {
+          const usd = Number(trade.p) * Number(trade.q); if (!Number.isFinite(usd)) continue;
+          total += usd;
+          if (trade.m) { sell += usd; if (usd >= threshold) largeSell += usd; }
+          else { buy += usd; if (usd >= threshold) largeBuy += usd; }
+        }
+        const ratio = buy / Math.max(1, buy + sell);
+        const bullish = ratio >= .75 && largeBuy > largeSell * 1.5;
+        const bearish = ratio <= .25 && largeSell > largeBuy * 1.5;
+        if (total < 100000 || (!bullish && !bearish)) return null;
+        return { pair, ratio, total, largeBuy, largeSell, side: bullish ? "خرید" : "فروش" };
+      }));
+      for (const check of checks) {
+        if (check.status !== "fulfilled" || !check.value) continue;
+        const signal = check.value, last = Number(flowState[signal.pair] || 0);
+        if (timestamp - last < 30 * 60 * 1000) continue;
+        const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
+        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body); flowState[signal.pair] = timestamp; }
+        catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
+      }
+      await env.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
+    }
   }
 };
