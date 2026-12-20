@@ -155,7 +155,9 @@ function xmlText(xml, tag) {
   if (!match) return "";
   return match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 }
-async function getNewsDigest(symbol, name) {
+async function getNewsDigest(symbol, name, env) {
+  const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
     { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
     { source: "Cointelegraph", url: "https://cointelegraph.com/rss" }
@@ -185,14 +187,16 @@ async function getNewsDigest(symbol, name) {
     }
   }
   const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
-  return { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
+  const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
+  return digest;
 }
 
 
 async function getTokenUnlocks(symbol, name, env) {
   if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
   const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
-  const cacheKey = "tokenomist:unlocks:" + symbol;
+  const cacheKey = "tokenomist:unlocks:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   let listResponse;
   try {
@@ -279,7 +283,7 @@ export default {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        const result = await getNewsDigest(symbol, name);
+        const result = await getNewsDigest(symbol, name, env);
         return response({ symbol, ...result });
       } catch (error) {
         return response({ error: "News research unavailable", detail: String(error?.message || error) }, 502);
