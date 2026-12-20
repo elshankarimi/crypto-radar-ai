@@ -192,7 +192,14 @@ async function getNewsDigest(symbol, name) {
 async function getTokenUnlocks(symbol, name, env) {
   if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
   const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
-  const listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
+  const cacheKey = "tokenomist:unlocks:" + symbol;
+  try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
+  let listResponse;
+  try {
+    const cachedList = await env.RADAR_KV.get("tokenomist:token-list:v4");
+    listResponse = cachedList ? JSON.parse(cachedList) : await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
+    if (!cachedList) await env.RADAR_KV.put("tokenomist:token-list:v4", JSON.stringify(listResponse), { expirationTtl: 86400 });
+  } catch (_) { listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers }); }
   const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
   const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
   const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
@@ -209,7 +216,9 @@ async function getTokenUnlocks(symbol, name, env) {
     const value = cliffs.reduce((sum, item) => sum + Number(item.cliffValue || 0), 0);
     return { date: event.unlockDate || event.date || null, tokenAmount: amount, usdValue: value, allocations: cliffs.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: cliffs[0]?.unlockPrecision || null };
   }).filter(x => x.date).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
-  return { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
+  const result = { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 21600 }); } catch (_) {}
+  return result;
 }
 
 export default {
