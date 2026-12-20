@@ -10,6 +10,6 @@
 .litBadge.bullish{color:#40d7a3;background:rgba(45,190,140,.12)}
 .litBadge.bearish{color:#ff7f91;background:rgba(230,80,110,.12)}
 .litDisclaimer{margin-top:12px;line-height:1.8}
-@media(max-width:760px){.litFrames{grid-template-columns:1fr}.litFrame{padding:10px}}
+@media(max-width:760px){.litFrames{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.litFrame{padding:7px 5px}}
 
 .litFusion{padding:10px 12px;margin:10px 0;border-radius:10px;background:rgba(130,145,170,.10);font-size:13px}.litFusion.aligned{color:#40d7a3;background:rgba(45,190,140,.10)}.litFusion.conflict{color:#ffb15e;background:rgba(230,150,70,.10)}
