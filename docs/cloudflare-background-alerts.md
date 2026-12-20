@@ -9,7 +9,13 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 3. Add the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Never commit or paste this JSON into chat.
 4. Optionally add `TOKENOMIST_API_KEY` as a Cloudflare Worker secret to enable the six-month cliff-unlock calendar. Tokenomist API access requires a plan/key; the app never stores this key.
 5. Configure the Cron Trigger as `* * * * *` (once per minute), matching `wrangler.toml`.
-6. Deploy with `npx wrangler deploy`.
+6. For one-click deployment, add these repository Actions secrets in GitHub Settings → Secrets and variables → Actions:
+   - `CLOUDFLARE_API_TOKEN`: Cloudflare API token with permission to edit Workers Scripts and Workers KV for the target account.
+   - `CLOUDFLARE_ACCOUNT_ID`: the Cloudflare account ID that owns the Worker and KV namespace.
+   - `FCM_SERVICE_ACCOUNT_JSON`: the Firebase service-account JSON (keep it secret; do not commit it).
+   - Optional `TOKENOMIST_API_KEY`: enables the token unlock calendar.
+7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.4.0`, FCM and KV.
+8. Do not generate/install the next APK until the deployment workflow passes and the app reports the new Worker version with FCM configured.
 
 ## What runs in the background
 
