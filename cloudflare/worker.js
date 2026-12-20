@@ -153,15 +153,15 @@ async function sendPush(env, token, title, body) {
 function xmlText(xml, tag) {
   const match = xml.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">", "i"));
   if (!match) return "";
-  return match[1].replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\\s+/g, " ").trim();
+  return match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 }
 async function getNewsDigest(symbol, name) {
   const feeds = [
     { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
     { source: "Cointelegraph", url: "https://cointelegraph.com/rss" }
   ];
-  const positive = ["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery","上"];
-  const negative = ["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","secures","liquidation","bankruptcy","fraud","rug","breach","investigation"];
+  const positive = ["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
+  const negative = ["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
   const terms = [String(symbol || "").toUpperCase(), String(name || "").toLowerCase()].filter(x => x.length > 2);
   const responses = await Promise.allSettled(feeds.map(async feed => {
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 7000);
@@ -172,7 +172,7 @@ async function getNewsDigest(symbol, name) {
   for (const result of responses) {
     if (result.status !== "fulfilled") continue;
     const { feed, xml } = result.value;
-    const blocks = xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi) || [];
+    const blocks = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
     for (const block of blocks) {
       const title = xmlText(block, "title"); const description = xmlText(block, "description");
       const haystack = (title + " " + description).toLowerCase();
@@ -181,8 +181,7 @@ async function getNewsDigest(symbol, name) {
       const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
       const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
       const score = Math.max(-1, Math.min(1, (p - n) / Math.max(2, p + n)));
-      const link = xmlText(block, "link");
-      items.push({ title, url: link, source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
+      items.push({ title, url: xmlText(block, "link"), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
     }
   }
   const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
