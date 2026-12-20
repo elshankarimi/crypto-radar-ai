@@ -40,6 +40,19 @@ public class RadarNativePlugin extends Plugin {
     if(!prefs.edit().putString("enrollment_code",code).commit()){call.reject("ذخیره کد ثبت دستگاه ناموفق بود.");return;}
     call.resolve();
   }
+  @PluginMethod public void getPersistentSettings(PluginCall call) {
+    android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE);
+    JSObject settings=new JSObject();
+    for(java.util.Map.Entry<String,?> entry:prefs.getAll().entrySet()) if(entry.getKey().startsWith("cra-")&&entry.getValue() instanceof String) settings.put(entry.getKey(),(String)entry.getValue());
+    call.resolve(new JSObject().put("settings",settings));
+  }
+  @PluginMethod public void savePersistentSettings(PluginCall call) {
+    JSObject settings=call.getObject("settings");
+    if(settings==null){call.reject("تنظیمات ارسالی معتبر نیست.");return;}
+    android.content.SharedPreferences.Editor editor=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE).edit();
+    try { java.util.Iterator<String> keys=settings.keys(); while(keys.hasNext()){String key=keys.next();String value=settings.optString(key,null);if(key.startsWith("cra-")&&key.length()<=100&&value!=null&&value.length()<=1000000)editor.putString(key,value);} if(!editor.commit())throw new java.io.IOException("ذخیره تنظیمات ناموفق بود.");call.resolve(); }
+    catch(Exception e){call.reject("ذخیره تنظیمات امن اندروید ناموفق بود: "+e.getMessage(),e);}
+  }
   @PluginMethod public void networkState(PluginCall call) {
     ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
     Network n=cm==null?null:cm.getActiveNetwork();
