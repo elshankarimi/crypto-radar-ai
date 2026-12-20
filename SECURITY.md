@@ -10,7 +10,7 @@ Generate one locally, for example:
 openssl rand -hex 32
 ```
 
-In Cloudflare Dashboard: **Workers & Pages → crypto-radar-alerts → Settings → Variables and Secrets → Add secret**. Do not put this value in Git, the app bundle, a public issue, or a normal environment variable. Enter it only in the app's password field when pairing the device. It is kept in app memory for the current session and is not written to local storage.
+In Cloudflare Dashboard: **Workers & Pages → crypto-radar-alerts → Settings → Variables and Secrets → Add secret**. Do not put this value in Git, the app bundle, a public issue, or a normal environment variable. Enter it only in the app's password field when pairing the device. It is kept in app memory for the current session and is not written to local storage. The already-paired device can refresh the same FCM token without re-entering the secret; changing to a different token requires the secret again.
 
 The Worker also needs its existing `RADAR_KV` binding. Device enrollment fails closed if either the KV binding or enrollment secret is missing. Enrollment attempts are rate-limited by client IP.
 
