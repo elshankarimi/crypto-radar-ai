@@ -34,6 +34,8 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
  const exact=matches.find(c=>norm(c.name)===norm(name));
  if(exact)return fetchFundamentals(exact.id);
  if(matches.length===1)return fetchFundamentals(matches[0].id);
+ // For symbol-only defaults (for example BTC/ETH), prefer the highest-ranked exact-symbol match.
+ if(matches.length>1){const ranked=[...matches].sort((a,b)=>(a.market_cap_rank||Number.MAX_SAFE_INTEGER)-(b.market_cap_rank||Number.MAX_SAFE_INTEGER));if(ranked[0]?.market_cap_rank)return fetchFundamentals(ranked[0].id);}
  return null;
 }
 
