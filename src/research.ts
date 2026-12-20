@@ -32,9 +32,9 @@ export async function fetchProjectResearch(symbol:string,name:string):Promise<Pr
  website:clean(d.links?.homepage?.find(Boolean)),github:clean(d.links?.repos_url?.github?.[0]),
  twitter:clean(d.links?.twitter_screen_name)?"https://x.com/"+d.links.twitter_screen_name:null,
  reddit:clean(d.links?.subreddit_url),genesisDate:clean(d.genesis_date),
- developerScore:Number.isFinite(Number(d.developer_score))?Number(d.developer_score):null,
- communityScore:Number.isFinite(Number(d.community_score))?Number(d.community_score):null,
- marketCapRank:Number.isFinite(Number(d.market_cap_rank))?Number(d.market_cap_rank):null,
+ developerScore:d.developer_score!=null&&Number.isFinite(Number(d.developer_score))?Number(d.developer_score):null,
+ communityScore:d.community_score!=null&&Number.isFinite(Number(d.community_score))?Number(d.community_score):null,
+ marketCapRank:d.market_cap_rank!=null&&Number.isFinite(Number(d.market_cap_rank))?Number(d.market_cap_rank):null,
  identityConfidence:exact?"exact-name":"symbol-only",source:"CoinGecko public API",updatedAt:Date.now()};
 }
 const CHAIN_IDS:Record<string,string>={ethereum:"1",eth:"1",bsc:"56","56":"56",base:"8453",arbitrum:"42161","arbitrum-one":"42161",optimism:"10",polygon:"137","polygon-pos":"137",avalanche:"43114",avax:"43114",fantom:"250",linea:"59144",mantle:"5000",cronos:"25"};
@@ -48,6 +48,10 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
   if(j.mintAuthority)findings.push({label:"Mint authority",value:String(j.mintAuthority),level:"warning"});
   if(j.freezeAuthority)findings.push({label:"Freeze authority",value:String(j.freezeAuthority),level:"warning"});
   if(j.rugged)findings.unshift({label:"Rugged status",value:"Rugged flag reported",level:"risk"});
+  const holders=Array.isArray(j.topHolders)?j.topHolders:[];
+  if(holders.length){const top10=holders.slice(0,10).reduce((sum,h)=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
+  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"Reported market liquidity",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
+
   return {provider:"RugCheck",chain,address,score:Number.isFinite(Number(j.score))?Number(j.score):null,verdict:j.rugged?"پرریسک":findings.some(x=>x.level==="risk")?"ریسک‌های شناسایی‌شده":findings.length?"نیازمند بررسی":"پرچم مهمی گزارش نشد",findings,updatedAt:Date.now()};
  }
  const id=CHAIN_IDS[chain.toLowerCase()];if(!id)return null;
