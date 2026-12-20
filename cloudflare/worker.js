@@ -176,7 +176,7 @@ async function getNewsDigest(symbol, name) {
     for (const block of blocks) {
       const title = xmlText(block, "title"); const description = xmlText(block, "description");
       const haystack = (title + " " + description).toLowerCase();
-      const matches = terms.some(term => term === String(symbol || "").toUpperCase() ? new RegExp("(^|[^a-z0-9])" + term.toLowerCase().replace(/[.*+?^\\x24{}()|[\\]\\\\]/g, "\\\\export default {") + "([^a-z0-9]|$)", "i").test(haystack) : haystack.includes(term));
+      const matches = terms.some(term => term === String(symbol || "").toUpperCase() ? haystack.split(/[^a-z0-9]+/).includes(term.toLowerCase()) : haystack.includes(term));
       if (!title || !matches) continue;
       const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
       const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
