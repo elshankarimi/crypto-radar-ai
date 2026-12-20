@@ -1,3 +1,4 @@
+import type { Candle } from "./analysis";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "DexScreener" | "GeckoTerminal";
 export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
