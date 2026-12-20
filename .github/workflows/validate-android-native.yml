@@ -1,0 +1,41 @@
+name: Validate Android native code
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "src/App.tsx"
+      - ".github/workflows/validate-android-native.yml"
+permissions:
+  contents: read
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm audit --audit-level=high
+      - run: npx cap add android
+      - run: npx cap sync android
+      - name: Configure Firebase Android app
+        run: |
+          test -s config/google-services.json
+          mkdir -p android/app
+          cp config/google-services.json android/app/google-services.json
+      - name: Install native Android features
+        run: bash scripts/prepare-android-native.sh
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+      - name: Compile Android Java only (no APK packaging)
+        working-directory: android
+        run: ./gradlew :app:compileDebugJavaWithJavac
