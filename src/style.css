@@ -374,3 +374,31 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Independent indicator panes, scrollable watchlist and long-press panel arrangement */
+.contentGrid{grid-template-columns:minmax(0,2.15fr) minmax(260px,.85fr)}
+.chartPanel .chart{height:auto;overflow:visible;margin:10px 0 8px}
+.chartStack{display:grid;gap:13px;width:100%;min-width:0}
+.chartMain{height:clamp(330px,43vw,470px);min-width:0}
+.tradingSvg{display:block;width:100%;height:100%;overflow:visible}
+.indicatorPane{min-width:0;border:1px solid rgba(139,169,204,.14);border-radius:12px;background:rgba(5,12,22,.45);padding:8px 10px 5px;margin:0 0 3px}
+.indicatorPaneHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+.indicatorPaneHead b{font-size:11px;color:#dce8f7}.indicatorPaneHead small{font-size:9px;color:#91a2ba}
+.indicatorPane svg{display:block;width:100%;height:104px;overflow:visible}
+.indicatorPane svg text{font-size:10px;fill:#8fa0b7}
+.indicatorGuide{stroke:#75849b;stroke-width:1;stroke-dasharray:4 4;opacity:.75}.indicatorGuide.soft{opacity:.35}
+.indicatorLine{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+.rsiLine{stroke:#55b9e9}.macdLine{stroke:#55b9e9}.signalLine{stroke:#f1b653}.emaLine{stroke:#f4bd55}.bandLine{stroke:#9a8ce8;stroke-dasharray:5 3}.priceLine{stroke:#52c8a5;opacity:.8}
+.macdPositive{fill:#28bd91;opacity:.75}.macdNegative{fill:#e96879;opacity:.75}
+.watchRowsScroll{max-height:min(58vh,560px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#40536d transparent}
+.watchRowsScroll .watchRow{flex:0 0 auto}
+.watchPanel{min-height:0;overflow:hidden}
+.litFrames{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.litFrame{min-width:0;padding:8px 7px;gap:5px}
+.litFrameHead{gap:3px;flex-wrap:wrap}.litFrameHead b{font-size:10px}.litBadge{font-size:8px;padding:3px 5px}
+.litMetric{gap:3px;font-size:8px;align-items:flex-start}.litMetric b{font-size:8px;overflow-wrap:anywhere;text-align:left}
+.litFrame .muted,.litFrame small{font-size:8px;line-height:1.35;overflow-wrap:anywhere}
+.panelReorderBar{position:fixed;z-index:120;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:7px;max-width:calc(100vw - 20px);padding:9px 11px;border:1px solid rgba(var(--accent-rgb),.4);border-radius:13px;background:rgba(8,15,27,.96);box-shadow:0 12px 38px rgba(0,0,0,.5);backdrop-filter:blur(16px)}
+.panelReorderBar span{font-size:9px;color:#dce8f7;white-space:nowrap}.panelReorderBar button{border:1px solid rgba(139,169,204,.25);border-radius:8px;background:#17263a;color:#e6f3ff;padding:6px 10px;font-size:12px}
+@media(max-width:700px){.contentGrid{grid-template-columns:1fr}.chartMain{height:clamp(320px,90vw,420px)}.indicatorPane{padding:7px 6px}.indicatorPane svg{height:92px}.litFrames{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.litFrame{padding:6px 4px}.litMetric{font-size:7.5px}.litMetric b{font-size:7.5px}.litFrameHead b{font-size:9px}.litBadge{font-size:7px}.watchRowsScroll{max-height:58vh}}
+@media(max-width:420px){.litFrames{grid-template-columns:repeat(3,minmax(0,1fr))}.litFrame{padding:5px 3px}.litMetric{font-size:7px}.litMetric b{font-size:7px}.litFrame .muted,.litFrame small{font-size:7px}}
