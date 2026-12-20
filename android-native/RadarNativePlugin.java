@@ -60,8 +60,10 @@ public class RadarNativePlugin extends Plugin {
     call.resolve();
   }
   @PluginMethod public void showNotification(PluginCall call) {
-    String title=call.getString("title","Crypto Radar AI");
-    String body=call.getString("body","اعلان جدید");
+    String title=call.getString("title");
+    String body=call.getString("body");
+    if(title==null)title="Crypto Radar AI";
+    if(body==null)body="اعلان جدید";
     if(title==null||body==null||title.length()>120||body.length()>500){call.reject("متن اعلان نامعتبر است.");return;}
     if(Build.VERSION.SDK_INT>=33 && getContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){call.reject("مجوز اعلان اندروید فعال نیست.");return;}
     try {
