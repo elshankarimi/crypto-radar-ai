@@ -36,6 +36,8 @@ public class TickerOverlayService extends Service {
   private ExecutorService io;
   private final List<JSONObject> items=new ArrayList<>();
   private boolean refreshLoopStarted=false;
+  private int overlayOpacity=86;
+  private float overlayScale=1.0f;
   private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
 
   @Override public void onCreate(){
@@ -67,6 +69,8 @@ public class TickerOverlayService extends Service {
       startForeground(4107,n);
     }
     String data=intent==null?null:intent.getStringExtra("items");
+    String settingsRaw=intent==null?null:intent.getStringExtra("settings");
+    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));}catch(Exception ignored){}}
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     if(!refreshLoopStarted){
@@ -82,7 +86,7 @@ public class TickerOverlayService extends Service {
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();
-        for(int i=0;i<Math.min(10,array.length());i++){
+        for(int i=0;i<Math.min(20,array.length());i++){
           JSONObject source=array.getJSONObject(i);
           String symbol=source.optString("symbol","");
           String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
@@ -112,12 +116,12 @@ public class TickerOverlayService extends Service {
 
   private void showPanel(){
     if(panel==null){
-      panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(14,12,14,12);panel.setBackgroundColor(0xF21A2638);
-      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
-      TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
-      statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9);statusView.setPadding(2,0,2,6);panel.addView(statusView);
+      panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12*overlayScale),dp(10*overlayScale),dp(12*overlayScale),dp(10*overlayScale));panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11*overlayScale);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
+      TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20*overlayScale);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
+      statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9*overlayScale);statusView.setPadding(2,0,2,6);panel.addView(statusView);
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-      params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;
+      params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;params.width=dp(250*overlayScale);
       panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
       wm.addView(panel,params);
     }
@@ -128,11 +132,11 @@ public class TickerOverlayService extends Service {
       for(JSONObject item:items){
         String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}boolean negative=item.optBoolean("changeNegative",d<0);
         long updated=item.optLong("updatedAt",0);boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,5,2,5);
-        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12);sym.setTypeface(null,1);
-        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11);price.setGravity(Gravity.END);
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,dp(5*overlayScale),2,dp(5*overlayScale));
+        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12*overlayScale);sym.setTypeface(null,1);
+        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11*overlayScale);price.setGravity(Gravity.END);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
-        TextView pct=new TextView(this);pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
+        TextView pct=new TextView(this);pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);pct.setTextSize(11*overlayScale);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
         row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
       }
     }
@@ -200,6 +204,8 @@ public class TickerOverlayService extends Service {
     }catch(Exception ignored){return null;}
     finally{if(connection!=null)connection.disconnect();}
   }
+
+  private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
   private void persistItems(){
     JSONArray array=new JSONArray();
