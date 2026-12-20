@@ -11,7 +11,7 @@ import {fetchTokenSecurity,fetchTokenUnlocks,type SecurityReport} from "./resear
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
 
 type Ticker={symbol:string;price:number;change:number;high:number;low:number;volume:number};
-type RadarNativeBridge={networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{id:string;symbol:string;price:string;change:string;kind:"cex"|"dex";chain?:string;address?:string;updatedAt:number}>}):Promise<void>;stopOverlay():Promise<void>};
+type RadarNativeBridge={networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{id:string;symbol:string;price:string;change:string;kind:"cex"|"dex";chain?:string;address?:string;updatedAt:number}>}):Promise<void>;stopOverlay():Promise<void>;saveBackup(options:{filename:string;content:string}):Promise<{uri:string;displayPath:string}>};
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 type WatchItem={id:string;symbol:string;name:string;chain?:string;address?:string;pair?:string;price?:number;change?:number;marketCap?:number;kind:"cex"|"dex"};
 type WatchVolumeRow={id:string;symbol:string;kind:"CEX"|"DEX";volumeUsd:number|null;change24h:number|null;liquidityUsd:number|null;abnormal:boolean;};
