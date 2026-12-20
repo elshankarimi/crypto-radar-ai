@@ -30,3 +30,17 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
  return {rsi:r,ema20:e20,ema50:e50,macd,signal,histogram,atr,score:Math.round(ensembleScore*4),bias,notes,ensembleScore,confidence,agreement,strategies};
 }
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
+
+export type BacktestSummary={trades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;};
+export function backtestEnsemble(candles:Candle[]):BacktestSummary{
+ const returns:number[]=[];
+ for(let i=60;i<candles.length-3;i+=3){
+  const snapshot=analyze(candles.slice(0,i));
+  if(!snapshot||Math.abs(snapshot.ensembleScore)<.22||snapshot.confidence<30)continue;
+  const entry=candles[i].open,exit=candles[i+3].close;
+  if(!Number.isFinite(entry)||entry<=0)continue;
+  returns.push(((exit-entry)/entry)*(snapshot.bias==="bearish"?-1:1)*100);
+ }
+ const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((s,x)=>s+x,0),grossLoss=Math.abs(losses.reduce((s,x)=>s+x,0));
+ return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((s,x)=>s+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length};
+}
