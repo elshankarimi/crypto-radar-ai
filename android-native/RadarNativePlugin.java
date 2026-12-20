@@ -29,6 +29,17 @@ public class RadarNativePlugin extends Plugin {
       }
     }
   }
+  @PluginMethod public void getEnrollmentCode(PluginCall call) {
+    android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
+    call.resolve(new JSObject().put("code",prefs.getString("enrollment_code","")));
+  }
+  @PluginMethod public void saveEnrollmentCode(PluginCall call) {
+    String code=call.getString("code","");
+    if(code.length()>256){call.reject("کد ثبت دستگاه نامعتبر است.");return;}
+    android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
+    if(!prefs.edit().putString("enrollment_code",code).commit()){call.reject("ذخیره کد ثبت دستگاه ناموفق بود.");return;}
+    call.resolve();
+  }
   @PluginMethod public void networkState(PluginCall call) {
     ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
     Network n=cm==null?null:cm.getActiveNetwork();
