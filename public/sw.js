@@ -7,6 +7,13 @@ self.addEventListener("fetch",event=>{
  if(request.method!=="GET"||url.origin!==self.location.origin||request.headers.has("authorization")||request.headers.has("cookie"))return;
  const cacheable=url.pathname==="/"||url.pathname==="/manifest.webmanifest"||url.pathname.startsWith("/assets/");
  if(!cacheable)return;
+ if(url.pathname==="/"){
+  event.respondWith(fetch(request).then(response=>{
+   if(response.ok){const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}
+   return response;
+  }).catch(()=>caches.match(request)));
+  return;
+ }
  event.respondWith(caches.match(request).then(cached=>cached||fetch(request).then(response=>{
   if(response.ok){const copy=response.clone();void caches.open(CACHE).then(cache=>cache.put(request,copy));}
   return response;
