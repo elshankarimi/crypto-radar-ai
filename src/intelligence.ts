@@ -80,12 +80,12 @@ export async function fetchDexTradeFlow(chain:string,address:string,windowHours:
  const aliases:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
  const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase();
  const response=await getJson("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),10000);
- if(!Array.isArray(response)||!response.length)throw new Error("DEX pool transactions unavailable");
+ if(!Array.isArray(response)||!response.length)throw new Error("تراکنش‌های استخر بازار غیرمتمرکز در دسترس نیست");
  const key=windowHours===1?"h1":windowHours===4?"h6":"h24";
  const pairs=response.filter((p:any)=>p?.txns?.[key]).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
- const pair=pairs[0];if(!pair)throw new Error("DEX transaction counts unavailable");
+ const pair=pairs[0];if(!pair)throw new Error("تعداد معاملات بازار غیرمتمرکز در دسترس نیست");
  const bucket=pair.txns[key],buyCount=Math.max(0,Number(bucket.buys)||0),sellCount=Math.max(0,Number(bucket.sells)||0),tradeCount=buyCount+sellCount;
- if(!tradeCount)throw new Error("No DEX transactions in selected window");
+ if(!tradeCount)throw new Error("در بازه انتخاب‌شده معامله‌ای در بازار غیرمتمرکز ثبت نشده است");
  const volumeUsd=Math.max(0,Number(pair.volume?.[key])||0);
  return {symbol:String(pair.baseToken?.symbol||address.slice(0,8)),windowHours,buyUsd:0,sellUsd:0,netUsd:0,buyRatio:buyCount/tradeCount,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,tradeCount,coverage:"sampled",sampleNote:windowHours===4?"DexScreener برای این نما آمار ۶ ساعته دارد؛ این مقدار تقریب ۴ ساعت نیست و با برچسب ۶ ساعت نمایش داده می‌شود. تفکیک حجم خرید/فروش در دسترس نیست.":"DexScreener تعداد معاملات استخر را گزارش می‌کند؛ تفکیک حجم دلاری خرید و فروش در دسترس نیست.",updatedAt:Date.now(),marketKind:"DEX",buyCount,sellCount,volumeUsd};
 }
