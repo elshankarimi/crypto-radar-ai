@@ -47,3 +47,6 @@ button{touch-action:manipulation}
 .unlockPanel .alertItem{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .unlockPanel a{color:#66e2bc;text-decoration:none}
 .unlockPanel small{line-height:1.65}
+
+.newsAlertToggle{display:flex;align-items:center;gap:8px;margin:10px 0;padding:9px 11px;border:1px solid var(--border,#293548);border-radius:10px;font-size:13px;color:var(--muted,#aab4c4)}
+.newsAlertToggle input{accent-color:var(--accent,#4bd7b0);width:16px;height:16px}
