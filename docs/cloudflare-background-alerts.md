@@ -16,7 +16,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 - Server-side order-flow imbalance checks run every five minutes for up to 20 CEX watchlist pairs.
 - Flow checks sample up to 1,000 recent Binance aggregate trades per pair and require a minimum sampled notional plus strong taker-buy/taker-sell and large-trade imbalance.
 - Flow alerts are exchange-level proxies. They do not identify wallet owners, prove whale identity, or establish on-chain smart-money activity.
-- Push delivery requires a valid FCM service account and a registered Android FCM token. The current prototype stores one device token in KV.
+- Token unlock events are fetched from Tokenomist API v4 when `TOKENOMIST_API_KEY` is configured; v4 reports cliff events, not continuous linear emissions.\n- Push delivery requires a valid FCM service account and a registered Android FCM token. The current prototype stores one device token in KV.
 - Price rules have a six-hour repeat cooldown; flow alerts have a 30-minute per-pair cooldown.
 
 ## Verification
