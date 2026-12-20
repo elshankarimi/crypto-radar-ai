@@ -402,3 +402,5 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .panelReorderBar span{font-size:9px;color:#dce8f7;white-space:nowrap}.panelReorderBar button{border:1px solid rgba(139,169,204,.25);border-radius:8px;background:#17263a;color:#e6f3ff;padding:6px 10px;font-size:12px}
 @media(max-width:700px){.contentGrid{grid-template-columns:1fr}.chartMain{height:clamp(320px,90vw,420px)}.indicatorPane{padding:7px 6px}.indicatorPane svg{height:92px}.litFrames{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.litFrame{padding:6px 4px}.litMetric{font-size:7.5px}.litMetric b{font-size:7.5px}.litFrameHead b{font-size:9px}.litBadge{font-size:7px}.watchRowsScroll{max-height:58vh}}
 @media(max-width:420px){.litFrames{grid-template-columns:repeat(3,minmax(0,1fr))}.litFrame{padding:5px 3px}.litMetric{font-size:7px}.litMetric b{font-size:7px}.litFrame .muted,.litFrame small{font-size:7px}}
+
+.contentGrid:has(.watchPanel:not([hidden])){display:contents}
