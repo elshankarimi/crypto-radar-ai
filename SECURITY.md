@@ -1,0 +1,31 @@
+# Security and privacy notes
+
+## Required Cloudflare Worker secret
+
+The push-registration endpoint is protected by a private enrollment secret. Configure a strong random value as the Worker secret named `DEVICE_ENROLLMENT_SECRET` before deploying this version.
+
+Generate one locally, for example:
+
+```sh
+openssl rand -hex 32
+```
+
+In Cloudflare Dashboard: **Workers & Pages → crypto-radar-alerts → Settings → Variables and Secrets → Add secret**. Do not put this value in Git, the app bundle, a public issue, or a normal environment variable. Enter it only in the app's password field when pairing the device. It is kept in app memory for the current session and is not written to local storage.
+
+The Worker also needs its existing `RADAR_KV` binding. Device enrollment fails closed if either the KV binding or enrollment secret is missing. Enrollment attempts are rate-limited by client IP.
+
+## Data handling
+
+- Watchlists, alert rules, panel preferences, and the local signal journal are stored on the device in browser storage. They are not encrypted end-to-end.
+- When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, and the FCM device token to the Worker. The Worker stores the device token and alert configuration in Cloudflare KV so scheduled alerts can run.
+- The CoinGecko Demo API key is now held in session storage rather than persistent local storage. Avoid entering a key you cannot rotate.
+- The FCM token is held in memory by the app and is not persisted in browser local storage.
+- Public market/research endpoints expose public market data only. AI analysis is IP-rate-limited; never send wallet seed phrases, private keys, exchange API secrets, or other credentials in analysis payloads.
+
+## Operational checklist
+
+1. Configure `DEVICE_ENROLLMENT_SECRET` as a Cloudflare Worker secret.
+2. Rotate any API keys that were ever committed to the repository or shared publicly.
+3. Review Cloudflare Worker logs and usage for unexpected AI requests or push sends.
+4. Keep GitHub Actions permissions minimal and enable secret scanning / Dependabot alerts in repository settings.
+5. Treat automated token-contract checks as screening signals, not proof that a token is safe.
