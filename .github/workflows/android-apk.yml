@@ -1,26 +1,45 @@
 name: Build Android APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "config/google-services.json"
+      - "package.json"
+      - "capacitor.config.ts"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/android-apk.yml"
 permissions:
   contents: read
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm install
-      - run: npm audit --audit-level=high
-      - run: npm run build
+      - name: Install dependencies
+        run: npm install
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
+      - name: Build web application
+        run: npm run build
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
-      - run: npx cap add android
-      - run: npx cap sync android
+      - name: Generate Capacitor Android project
+        run: npx cap add android
+      - name: Sync Capacitor plugins and web assets
+        run: npx cap sync android
       - name: Configure Firebase Android app
         run: |
           test -s config/google-services.json
@@ -32,14 +51,21 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
       - uses: android-actions/setup-android@v4
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        run: ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Verify APK output
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
       - uses: actions/upload-artifact@v6
         with:
           name: crypto-radar-ai-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
-
-# Rebuild after TypeScript fix
+          retention-days: 14
