@@ -389,7 +389,8 @@ export default {
         const address = url.searchParams.get("address");
         const market = (url.searchParams.get("market") || "").toUpperCase();
         if (chainId || address || market === "DEX") {
-          const cacheKey = "quote:dex:" + String(chainId || "").toLowerCase() + ":" + String(address || "").toLowerCase();
+          if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
+          const cacheKey = "quote:dex:" + chainId.toLowerCase() + ":" + address.toLowerCase();
           try {
             const cached = await env.RADAR_KV.get(cacheKey);
             if (cached) return response(JSON.parse(cached));
@@ -471,6 +472,7 @@ export default {
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
         const stored = await env.RADAR_KV.get("device_token");
         if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
         const raw = await request.text();
