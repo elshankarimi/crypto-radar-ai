@@ -45,9 +45,11 @@ public class RadarNativePlugin extends Plugin {
       call.reject("اجازه نمایش روی برنامه‌های دیگر داده نشده است."); return;
     }
     JSONArray items=call.getArray("items");
+    com.getcapacitor.JSObject settings=call.getObject("settings");
     Intent i=new Intent(getContext(),TickerOverlayService.class);
     i.setAction(TickerOverlayService.START);
     i.putExtra("items",items==null?"[]":items.toString());
+    i.putExtra("settings",settings==null?"{}":settings.toString());
     if(Build.VERSION.SDK_INT>=26)getContext().startForegroundService(i);else getContext().startService(i);
     call.resolve();
   }
