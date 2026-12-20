@@ -155,7 +155,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.1.0" });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.2.0" });
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
@@ -204,7 +204,7 @@ export default {
         if (!stored || request.headers.get("x-device-token") !== stored) return response({ error: "unauthorized device" }, 401);
         const payload = await request.json();
         if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
-        const rules = payload.rules.filter(r => r?.enabled && r.kind === "price" && typeof r.assetId === "string" && typeof r.value === "number" && ["above", "below"].includes(r.direction)).slice(0, 200);
+        const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length });
@@ -219,20 +219,27 @@ export default {
     if (!raw || !token) return;
     const config = JSON.parse(raw);
     if (!config.rules?.length) return;
-    const data = await fetchJson("https://api.binance.com/api/v3/ticker/price");
-    const prices = new Map(data.map(row => [row.symbol, Number(row.price)]));
+    const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
+    const tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
     const key = "fired_state";
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
     const timestamp = now();
     for (const rule of config.rules) {
-      const price = prices.get(rule.assetId);
-      if (!validPrice(price)) continue;
-      const hit = rule.direction === "above" ? price >= rule.value : price <= rule.value;
+      const quote = tickers.get(rule.assetId);
+      if (!quote || !Number.isFinite(quote.price)) continue;
+      const actual = rule.kind === "change" ? quote.change : quote.price;
+      if (!Number.isFinite(actual)) continue;
+      const hit = rule.direction === "above" ? actual >= rule.value : actual <= rule.value;
       if (!hit) { delete fired[rule.id]; continue; }
       if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
-      await sendPush(env, token, "Crypto Radar AI · هشدار قیمت",
-        `${rule.symbol}: قیمت به ${price} دلار رسید (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value})`);
-      fired[rule.id] = timestamp;
+      try {
+        const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
+        await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
+          `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`);
+        fired[rule.id] = timestamp;
+      } catch (error) {
+        console.error("Push failed for rule", rule.id, String(error?.message || error));
+      }
     }
     await env.RADAR_KV.put(key, JSON.stringify(fired));
   }
