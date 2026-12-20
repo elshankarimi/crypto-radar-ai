@@ -93,3 +93,81 @@ button{touch-action:manipulation}
 
 /* Dedicated market ranking page with compact 50-token pagination */
 .rankingPage{display:grid;gap:10px}.rankingControls{align-items:center}.rankingControls input{flex:1;min-width:180px}.rankingPager{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #253044;border-bottom:1px solid #253044}.rankingPager button{border:1px solid #2b3a50;background:#111d2e;color:#b8c5d8;border-radius:8px;padding:7px 10px;font-size:11px}.rankingPager button:disabled{opacity:.4;cursor:not-allowed}.rankingPager label{display:flex;align-items:center;gap:6px;color:#9eacc1;font-size:11px}.rankingPager select{max-width:190px;border:1px solid #2b3a50;border-radius:8px;background:#0c1422;color:#e8edf7;padding:7px}.rankingPager .muted{margin-right:auto}.rankingRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.rankingRow>span:first-child{flex:1;min-width:180px}.rankingRow>span:nth-child(2){white-space:nowrap;direction:ltr}.rankingEmpty{padding:28px 12px;text-align:center;color:#8390a5;border:1px dashed #34445e;border-radius:10px}@media(max-width:600px){.rankingRow{font-size:10px}.rankingRow>span:first-child{min-width:100%;flex-basis:100%}.rankingPager{gap:6px}.rankingPager .muted{width:100%;margin:0}.rankingControls input{flex-basis:100%}}
+
+
+/* Compact trading dashboard refinement */
+.compactTopbar{padding:8px 2px 12px;margin-bottom:8px;border-bottom:1px solid #1b2537}
+.compactTopbar .connection{font-size:11px}
+.compactTopbar .refreshButton{margin:0}
+.chartPanel{padding:14px!important}
+.chartPanel .bigPrice{margin-top:8px;font-size:27px}
+.chartPanel .chart{height:210px;margin:6px 0}
+.chartPanel .intervals{margin-top:10px}
+.chartPanel .tradeHint{margin-top:7px;padding:7px 10px}
+.verdictPanel{margin:8px 0 12px!important;padding:10px 13px!important}
+.verdictPanel .panelHead{margin:0;align-items:center}
+.verdictPanel .panelHead h2{font-size:13px}
+.compactVerdict{display:flex;gap:12px;flex-wrap:wrap;margin:7px 0 0}
+.compactVerdict>div{display:flex;align-items:center;gap:5px;padding:0;border:0;background:transparent}
+.compactVerdict small{font-size:9px}
+.compactVerdict b{font-size:11px}
+.verdictNote{margin:5px 0 0!important;font-size:10px;line-height:1.5!important}
+.overviewWatchPanel{padding:13px!important;margin-top:10px}
+.overviewWatchPanel .panelHead{margin-bottom:6px}
+.overviewWatchPanel .watchToolbar{margin:4px 0 8px}
+.overviewWatchRow{display:grid;grid-template-columns:minmax(64px,1fr) 52px 62px 78px;align-items:center;gap:8px;padding:6px 2px;border-bottom:1px solid #202b3d;font-size:11px}
+.overviewCoin{display:grid;gap:2px;justify-items:start;background:transparent;border:0;color:#e8edf7;text-align:left;padding:0;min-width:0}
+.overviewCoin b{font-size:11px}.overviewCoin small{font-size:9px;color:#8b98ad;direction:ltr}
+.trendState{font-size:10px;color:#9aa7bb;text-align:center}
+.overviewChange{font-size:10px;text-align:left;direction:ltr;white-space:nowrap}
+.miniChart{width:74px;height:28px;display:flex;align-items:center;justify-content:center}
+.watchUnlockPanel{margin-top:10px;padding:13px!important}
+.unlockWatchRow{display:grid;grid-template-columns:52px 1fr 1fr 1fr;gap:7px;align-items:center;padding:7px 0;border-bottom:1px solid #202b3d;font-size:10px}
+.unlockWatchRow span{color:#aab7ca}
+.researchPanel{padding:14px!important;display:grid;gap:10px}
+.researchPanel .panelHead{margin:0}
+.researchDecisionGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.researchDecisionGrid .insight{padding:9px;gap:4px}
+.researchDecisionGrid .insight span{font-size:9px}
+.researchDecisionGrid .insight b{font-size:12px}
+.researchBlock{display:grid;gap:6px;padding:10px;border:1px solid #26364a;border-radius:10px;background:#0d1523}
+.researchBlock>b{font-size:12px;color:#dce8f7}
+.researchBlock>a{display:grid;gap:3px;padding:6px 0;border-bottom:1px solid #202b3d;color:#cbd7e7;text-decoration:none;font-size:10px;line-height:1.6}
+.researchBlock>a>span{font-size:9px;color:#8b98ad}
+.researchBlock>a small,.researchBlock>small{font-size:9px;color:#8b98ad;line-height:1.6}
+.researchEvent{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:6px 0;border-bottom:1px solid #202b3d;font-size:10px}
+.researchEvent small{grid-column:1/-1;color:#8b98ad;font-size:9px}
+.researchWarning{margin:0;padding:8px;border:1px solid #795b2b;border-radius:8px;color:#f0cb7c;font-size:10px}
+.analysis{padding:14px!important;margin-top:10px!important}
+.analysis .panelHead{margin-bottom:8px}
+.analysis .insightGrid{margin-top:8px;gap:7px}
+.analysis .insight{padding:9px;gap:4px;border-radius:9px}
+.analysis .insight span,.analysis .insight small{font-size:9px}
+.analysis .insight b{font-size:12px}
+.analysis .strategyVotes{gap:5px;margin:8px 0}
+.analysis .strategyVotes>div{padding:6px 8px;font-size:9px}
+.analysis .aiAnalysisPanel{margin:8px 0;padding:9px}
+.analysis .aiSummary{margin:7px 0;padding:8px}
+.analysis .aiResultGrid{gap:6px;margin:7px 0}
+.analysis .aiResultGrid>div{padding:7px;gap:4px}
+.analysis .learningSummary,.analysis .backtestSummary{gap:6px;margin-top:8px;padding:8px;font-size:9px}
+.analysis .cyclePanel{margin-top:8px;padding:9px}
+.analysis .notes{margin:8px 0;gap:4px 12px;font-size:9px}
+.analysis .riskLevels{margin-top:8px;gap:6px}
+.analysis .riskLevels div{padding:8px}
+.analysis .disclaimer{margin-top:8px;font-size:9px}
+.intelligencePanel{padding:14px!important;margin-top:10px!important}
+.intelligencePanel .insightGrid{margin-top:8px;gap:7px}
+.intelligencePanel .insight{padding:9px;gap:4px}
+.intelligencePanel .insight span,.intelligencePanel .insight small{font-size:9px}
+.intelligencePanel .insight b{font-size:12px}
+.intelligencePanel .flowGrid{gap:7px;margin-top:8px}
+.intelligencePanel .flowGrid .insight{padding:9px;gap:5px}
+@media(max-width:700px){
+ .researchDecisionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .overviewWatchRow{grid-template-columns:minmax(55px,1fr) 45px 56px 66px;gap:5px}
+ .miniChart{width:64px}
+ .unlockWatchRow{grid-template-columns:45px 1fr 1fr;gap:5px}
+ .unlockWatchRow span:last-child{grid-column:2/-1}
+ .analysis .insightGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
