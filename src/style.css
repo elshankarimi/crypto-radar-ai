@@ -404,3 +404,33 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media(max-width:420px){.litFrames{grid-template-columns:repeat(3,minmax(0,1fr))}.litFrame{padding:5px 3px}.litMetric{font-size:7px}.litMetric b{font-size:7px}.litFrame .muted,.litFrame small{font-size:7px}}
 
 .contentGrid:has(.watchPanel:not([hidden])){display:contents}
+
+/* Chart overlays, oscillator panes, market list ergonomics and readable sentiment */
+.chartTypeSwitch{display:flex;align-items:center;gap:6px;margin:7px 0 3px;color:#aebdd0;font-size:10px}
+.chartTypeSwitch button{border:1px solid rgba(139,169,204,.2);border-radius:8px;padding:6px 13px;background:#101d2d;color:#b8c8dc;font-size:11px}
+.chartTypeSwitch button.chosen{border-color:#55d7b0;background:rgba(55,205,158,.14);color:#70e5c1;font-weight:800}
+.priceCurve{fill:none;stroke:#46d7b0;stroke-width:2.8;vector-effect:non-scaling-stroke}
+.bandFill{fill:rgba(154,140,232,.09);stroke:none}
+.indicatorPane{margin-top:5px}
+.rsiCurrentGuide{stroke:#56c8f2;stroke-width:1.4;stroke-dasharray:3 3}
+.rsiCurrentDot{fill:#eaf8ff;stroke:#48bde9;stroke-width:2}
+.rsiCurrentLabel{fill:#8bdcff!important;font-size:12px!important;font-weight:800}
+.watchPanel{display:flex;flex-direction:column;max-height:min(76dvh,760px);overflow:hidden}
+.watchPanel .watchRowsScroll{display:block;flex:1 1 auto;min-height:180px;max-height:none;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.watchPanel .watchRowsScroll .watchRow{flex:0 0 auto}
+.watchPanel .watchTools button{min-width:30px;min-height:30px;padding:6px 8px;font-size:12px;display:grid;place-items:center}
+.watchPanel .watchTools{gap:4px}
+.overviewWatchRow{grid-template-columns:minmax(55px,.72fr) minmax(100px,1.45fr) minmax(48px,.6fr) minmax(58px,.75fr);gap:7px;padding:7px 2px}
+.overviewWatchRow .miniChart{grid-column:2;grid-row:1;width:100%;min-width:0;height:42px;display:flex;align-items:center;justify-content:center}
+.overviewWatchRow .trendState{grid-column:3;grid-row:1}
+.overviewWatchRow .overviewChange{grid-column:4;grid-row:1}
+.overviewWatchRow .overviewCoin{grid-column:1;grid-row:1}
+.miniChart svg{width:100%!important;height:100%!important}
+.overviewWatchPanel{overflow:hidden}
+@media(max-width:700px){.watchPanel{max-height:76dvh}.watchPanel .watchRowsScroll{min-height:220px}.watchPanel .watchTools button{min-width:34px;min-height:34px;padding:7px 9px}.overviewWatchRow{grid-template-columns:minmax(48px,.72fr) minmax(80px,1.35fr) minmax(40px,.55fr) minmax(52px,.7fr);gap:5px;padding:7px 0}.overviewWatchRow .miniChart{height:40px}}
+@media(max-width:380px){.overviewWatchRow{grid-template-columns:minmax(42px,.7fr) minmax(68px,1.2fr) 38px 48px;gap:4px}.overviewWatchRow .miniChart{height:34px}}
+/* Semantic status colors remain high-contrast on dark panels */
+.up,.bullish,.positive,.sentiment-positive{color:#42d6a4!important}
+.down,.bearish,.negative,.sentiment-negative{color:#ff7889!important}
+.neutral,.muted,.sentiment-neutral{color:#aab8cc}
+.litError,.researchWarning{color:#ffc36b}
