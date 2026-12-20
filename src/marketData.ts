@@ -93,7 +93,7 @@ export async function fetchDexChange24h(chainId:string,address:string):Promise<n
 }
 
 
-export type DexCandleInterval = "5m" | "15m" | "1h" | "4h" | "1d" | "1w";
+export type DexCandleInterval = "5m" | "15m" | "1h" | "4h" | "1d" | "1w" | "1M";
 const GECKO_NETWORK:Record<string,string>={ethereum:"eth",eth:"eth",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon_pos","polygon-pos":"polygon_pos",avalanche:"avax",avax:"avax",fantom:"ftm",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
 const DEXSCREENER_CHAIN:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
 /** Load DEX pool OHLCV from GeckoTerminal. Weekly candles are aggregated from daily bars. */
@@ -109,7 +109,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
   pool=String(best?.pairAddress||"");
  }
  if(!pool)throw new Error("استخر نقدشونده‌ای برای این توکن پیدا نشد.");
- const mapping:Record<string,{timeframe:string;aggregate:number}>={"5m":{timeframe:"minute",aggregate:5},"15m":{timeframe:"minute",aggregate:15},"1h":{timeframe:"hour",aggregate:1},"4h":{timeframe:"hour",aggregate:4},"1d":{timeframe:"day",aggregate:1},"1w":{timeframe:"day",aggregate:1}};
+ const mapping:Record<string,{timeframe:string;aggregate:number}>={"5m":{timeframe:"minute",aggregate:5},"15m":{timeframe:"minute",aggregate:15},"1h":{timeframe:"hour",aggregate:1},"4h":{timeframe:"hour",aggregate:4},"1d":{timeframe:"day",aggregate:1},"1w":{timeframe:"day",aggregate:1},"1M":{timeframe:"day",aggregate:1}};
  const spec=mapping[interval],limit=interval==="1w"?200:200;
  const url="https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(pool)+"/ohlcv/"+spec.timeframe+"?aggregate="+spec.aggregate+"&limit="+limit+"&currency=usd&token="+encodeURIComponent(tokenAddress);
  const data=await get(url,12000);
@@ -120,6 +120,11 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
   const weekly:any[]=[];
   for(let i=0;i<candles.length;i+=7){const group=candles.slice(i,i+7);if(group.length<4)continue;weekly.push({time:group[0].time,open:group[0].open,high:Math.max(...group.map((x:any)=>x.high)),low:Math.min(...group.map((x:any)=>x.low)),close:group[group.length-1].close,volume:group.reduce((sum:number,x:any)=>sum+x.volume,0)});}
   candles=weekly;
+ }
+ if(interval==="1M"){
+  const monthly=new Map<string,any[]>();
+  for(const candle of candles){const d=new Date(candle.time),key=d.getUTCFullYear()+"-"+d.getUTCMonth();const group=monthly.get(key)||[];group.push(candle);monthly.set(key,group);}
+  candles=[...monthly.values()].map(group=>({time:group[0].time,open:group[0].open,high:Math.max(...group.map((x:any)=>x.high)),low:Math.min(...group.map((x:any)=>x.low)),close:group[group.length-1].close,volume:group.reduce((sum:number,x:any)=>sum+x.volume,0)}));
  }
  return candles;
 }
