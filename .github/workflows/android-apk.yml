@@ -14,6 +14,19 @@ on:
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "config/google-services.json"
+      - "package.json"
+      - "capacitor.config.ts"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/android-apk.yml"
 permissions:
   contents: read
 concurrency:
