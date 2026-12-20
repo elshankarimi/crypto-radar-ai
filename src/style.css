@@ -41,3 +41,9 @@ button{touch-action:manipulation}
 .learningSummary button{border:1px solid var(--border,#34445b);border-radius:9px;padding:8px 12px;background:var(--surface2,#1b2a3d);color:inherit}
 .signalLogList{display:grid;gap:5px;margin:8px 0}
 .signalLogList .alertItem{font-size:12px}
+
+.unlockPanel{display:grid;gap:8px;padding:12px;border:1px solid #25334a;border-radius:12px;margin:12px 0}
+.unlockPanel .panelHead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.unlockPanel .alertItem{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.unlockPanel a{color:#66e2bc;text-decoration:none}
+.unlockPanel small{line-height:1.65}
