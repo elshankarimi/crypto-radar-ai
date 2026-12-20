@@ -136,7 +136,7 @@ export async function fetchFourYearComparisonCandles(input:{kind:"cex"|"dex";sym
   const raw=input.symbol.toUpperCase().replace(/[^A-Z0-9]/g,""),pair=raw.endsWith("USDT")?raw:raw+"USDT";
   const url="https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(input.interval)+"&startTime="+Math.floor(targetStart)+"&endTime="+Math.floor(targetEnd+1)+"&limit="+Math.min(1000,current.length);
   const candles=parseHistoricalKlines(await get(url,12000));
-  if(candles.length<20)throw new Error("برای این نماد در Binance، تاریخچه کافی در همان بازه چهار سال قبل وجود ندارد؛ احتمالاً دارایی دیرتر فهرست شده است.");
+  if(candles.length<Math.max(20,Math.ceil(current.length*0.95)))throw new Error("پوشش تاریخچه Binance برای مقایسه منصفانه این بازه کافی نیست؛ ممکن است دارایی در آن زمان فهرست نشده یا کندل‌های معاملاتی کافی نداشته باشد.");
   return candles;
  }
  throw new Error("تاریخچه OHLCV عمومی GeckoTerminal فقط حدود ۶ ماه را پوشش می‌دهد؛ مقایسه چهار‌ساله DEX بدون منبع تاریخی معتبر ممکن نیست. اگر دارایی در صرافی متمرکز با سابقه کافی فهرست شده باشد، آن را به‌عنوان CEX انتخاب کن.");
