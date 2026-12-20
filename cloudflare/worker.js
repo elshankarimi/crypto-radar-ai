@@ -317,7 +317,7 @@ async function handleAiAnalysis(request, env) {
     const d=await r.json(); if(!r.ok) throw new Error("Groq HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
   }});
   if (env.GEMINI_API_KEY) providers.push({ provider:"Google Gemini", model:"gemini-3.1-flash-lite", run:async()=>{
-    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent,{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
     const d=await r.json(); if(!r.ok) throw new Error("Gemini HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
   }});
   if (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") providers.push({ provider:"OpenAI", model:env.OPENAI_MODEL||"gpt-6.3-astra", run:async()=>{
