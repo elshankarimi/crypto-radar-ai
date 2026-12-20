@@ -65,7 +65,7 @@ export default function App(){
  const [newsDigest,setNewsDigest]=useState<NewsDigest|null>(null),[newsBusy,setNewsBusy]=useState(false);
  const [unlockDigest,setUnlockDigest]=useState<UnlockDigest|null>(null),[unlockBusy,setUnlockBusy]=useState(false);
  const [researchError,setResearchError]=useState("");
- useEffect(()=>{let active=true;setProjectResearch(null);setSecurityReport(null);setNewsDigest(null);setResearchError("");
+ useEffect(()=>{let active=true;setProjectResearch(null);setSecurityReport(null);setNewsDigest(null);setUnlockDigest(null);setResearchError("");
  setProjectBusy(true);setSecurityBusy(chosen.kind==="dex");setNewsBusy(true);
  fetchProjectResearch(chosen.symbol,chosen.name).then(v=>{if(active)setProjectResearch(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای داده فاندامنتال"));}).finally(()=>{if(active)setProjectBusy(false);});
  if(chosen.kind==="dex"&&chosen.chain&&chosen.address)fetchTokenSecurity(chosen.chain,chosen.address).then(v=>{if(active)setSecurityReport(v);}).catch(e=>{if(active)setResearchError(String(e?.message||"خطای بررسی امنیتی"));}).finally(()=>{if(active)setSecurityBusy(false);});
