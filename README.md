@@ -37,7 +37,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 - On-demand AI market analysis through the OpenAI Responses API, using current indicators, selected timeframe OHLCV, available flow/fundamental/news/security context. The API key stays in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
 - Dashboard module order controls persisted locally.
 - Touch pull-to-refresh and manual refresh.
-- Android overlay snapshot for the first 10 watchlist assets.
+- Android floating ticker for the first 10 watchlist assets; a foreground service stores the list and refreshes CEX/DEX quotes through the Worker every 60 seconds, even after the app UI is closed (subject to Android/HyperOS background and network policies).
 - Local technical alerts; 24/7 price/percentage push monitoring requires deploying the updated Worker, an FCM service-account secret, configured RADAR_KV binding and Android notification permission. The foreground scan runs while the app is open; server-side flow and high-impact watchlist news pushes require Worker deployment and FCM configuration. News alerts can be toggled in the alert panel.
 
 ## Important boundaries

@@ -1,14 +1,14 @@
 # Crypto Radar AI — مرحله بعدی (Android native)
 
 ## 1) VPN-aware connectivity
-- تشخیص وضعیت شبکه/VPN با Android ConnectivityManager و NetworkCapabilities (TRANSPORT_VPN).
+- پیاده‌سازی شده: تشخیص وضعیت شبکه/VPN با Android ConnectivityManager و NetworkCapabilities (TRANSPORT_VPN) و نمایش وضعیت در هدر اپ.
 - نمایش وضعیت VPN و وضعیت واقعی دسترسی به API؛ عدم ادعای اینکه خود برنامه VPN را کنترل می‌کند.
 - درخواست‌ها از مسیر پیش‌فرض سیستم عبور می‌کنند؛ برنامه نباید VPN را دور بزند یا تونل جایگزین بسازد.
 - تست‌های لازم: بدون VPN، VPN روشن، تغییر سرور VPN، قطع/وصل شبکه، captive portal و محدودیت منطقه‌ای سرویس‌ها.
 - WebSocket و REST باید health-check، timeout، backoff و fallback داشته باشند. VPN روشن لزوماً به معنی دسترسی به Binance/CoinGecko نیست.
 
 ## 2) Background alerts / offline
-- اعلان هنگام خاموش بودن صفحه و بسته بودن UI: FCM push از backend پایش قیمت/قواعد.
+- پیاده‌سازی کد سمت اپ و Worker: اعلان هنگام خاموش بودن صفحه و بسته بودن UI با FCM push از backend پایش قیمت/قواعد؛ فعال‌سازی نهایی منوط به استقرار Worker و تنظیم Firebase/OpenAI secrets است.
 - WorkManager برای همگام‌سازی و پردازش‌های دوره‌ای کم‌تواتر؛ Android background limits اجازه polling دائمی تضمین‌شده نمی‌دهند.
 - در نبود اینترنت، قیمت جدید قابل دریافت نیست. فقط آخرین قیمت ذخیره‌شده و هشدارهای قبلاً دریافت‌شده نمایش داده می‌شوند.
 - اگر کاربر بخواهد پایش مستقل از سرور باشد، foreground service با اعلان دائمی و مصرف باتری/محدودیت‌های OEM لازم است؛ انتخاب آگاهانه کاربر و سیاست‌های اندروید باید رعایت شود.
@@ -31,7 +31,7 @@
 - این ماژول تحلیل و آموزش است، نه توصیه مالی یا تضمین سود.
 
 ## Release gates
-1. ساخت و تست pluginهای native در Android 16 و HyperOS؛ تست روی دستگاه واقعی.
+1. ساخت و تست pluginهای native در Android 16 و HyperOS روی دستگاه واقعی، به‌ویژه ماندگاری foreground service پس از خروج از اپ.
 2. تست شبکه با/بدون VPN و بررسی endpoint availability در محل کاربر.
 3. تست FCM در حالت صفحه خاموش، app swiped-away، Doze و battery optimization.
 4. تست overlay permission و سازگاری با Android 16.

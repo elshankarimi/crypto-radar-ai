@@ -5,48 +5,194 @@ import android.content.*;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
-  private WindowManager wm; private LinearLayout panel; private WindowManager.LayoutParams params;
-  @Override public void onCreate(){super.onCreate();wm=(WindowManager)getSystemService(WINDOW_SERVICE);createChannel();}
-  private void createChannel(){if(Build.VERSION.SDK_INT>=26){NotificationChannel c=new NotificationChannel("radar_overlay","Crypto Radar ticker",NotificationManager.IMPORTANCE_LOW);((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);}}
+  private static final String WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
+  private static final long REFRESH_MS=60_000L;
+  private WindowManager wm;
+  private LinearLayout panel;
+  private WindowManager.LayoutParams params;
+  private TextView statusView;
+  private final Handler handler=new Handler(Looper.getMainLooper());
+  private ExecutorService io;
+  private final List<JSONObject> items=new ArrayList<>();
+  private boolean refreshLoopStarted=false;
+  private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
+
+  @Override public void onCreate(){
+    super.onCreate();
+    wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+    io=Executors.newFixedThreadPool(4);
+    createChannel();
+  }
+
+  private void createChannel(){
+    if(Build.VERSION.SDK_INT>=26){
+      NotificationChannel c=new NotificationChannel("radar_overlay","Crypto Radar ticker",NotificationManager.IMPORTANCE_LOW);
+      ((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).createNotificationChannel(c);
+    }
+  }
+
   @Override public int onStartCommand(Intent intent,int flags,int id){
-    if(intent!=null && STOP.equals(intent.getAction())){removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;}
+    if(intent!=null && STOP.equals(intent.getAction())){
+      handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
+    }
     if(Build.VERSION.SDK_INT>=26){
       Intent stop=new Intent(this,TickerOverlayService.class);stop.setAction(STOP);
       PendingIntent pi=PendingIntent.getService(this,4108,stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-      Notification n=new Notification.Builder(this,"radar_overlay").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Crypto Radar AI").setContentText("نمایشگر شناور قیمت فعال است").addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"بستن نمایشگر",pi).build()).build();
+      Notification n=new Notification.Builder(this,"radar_overlay")
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle("Crypto Radar AI")
+        .setContentText("نمایشگر شناور با بروزرسانی پس‌زمینه فعال است")
+        .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"بستن نمایشگر",pi).build()).build();
       startForeground(4107,n);
     }
-    String data=intent==null?"[]":intent.getStringExtra("items");showPanel(data==null?"[]":data);return START_STICKY;
+    String data=intent==null?null:intent.getStringExtra("items");
+    if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
+    showPanel();
+    if(!refreshLoopStarted){
+      refreshLoopStarted=true;
+      handler.postDelayed(refreshTask,1000);
+    }
+    return START_STICKY;
   }
-  private void showPanel(String raw){
+
+  private void setItems(String raw){
+    try{
+      JSONArray array=new JSONArray(raw);
+      synchronized(items){
+        items.clear();
+        for(int i=0;i<Math.min(10,array.length());i++)items.add(array.getJSONObject(i));
+      }
+      getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",raw).apply();
+    }catch(Exception ignored){}
+  }
+
+  private void loadSavedItems(){
+    String raw=getSharedPreferences("radar_overlay",MODE_PRIVATE).getString("items","[]");
+    setItems(raw);
+  }
+
+  private void showPanel(){
     if(panel==null){
       panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(14,12,14,12);panel.setBackgroundColor(0xF21A2638);
-      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11);title.setPadding(2,0,2,9);title.setTypeface(null,1);panel.addView(title);
-      TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,34));
+      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
+      TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
+      statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9);statusView.setPadding(2,0,2,6);panel.addView(statusView);
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;
       panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
       wm.addView(panel,params);
     }
-    while(panel.getChildCount()>2)panel.removeViewAt(2);
-    try{JSONArray a=new JSONArray(raw);int count=Math.min(10,a.length());for(int x=0;x<count;x++){
-      JSONObject o=a.getJSONObject(x);String change=o.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}
-      LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,4,2,4);
-      TextView sym=new TextView(this);sym.setText(o.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12);sym.setTypeface(null,1);
-      TextView price=new TextView(this);price.setText("$"+o.optString("price","—"));price.setTextColor(0xFFDCE6F4);price.setTextSize(11);price.setGravity(Gravity.END);
-      TextView pct=new TextView(this);pct.setText((d>=0?"+":"")+change+"%");pct.setTextColor(d>=0?0xFF42D6A4:0xFFFF7184);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
-      row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
-    }}catch(Exception ignored){}
+    while(panel.getChildCount()>3)panel.removeViewAt(3);
+    long latest=0;
+    synchronized(items){
+      for(JSONObject item:items)latest=Math.max(latest,item.optLong("updatedAt",0));
+      for(JSONObject item:items){
+        String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}
+        long updated=item.optLong("updatedAt",0);boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,5,2,5);
+        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12);sym.setTypeface(null,1);
+        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11);price.setGravity(Gravity.END);
+        TextView pct=new TextView(this);pct.setText((d>=0?"+":"")+change+"%");pct.setTextColor(d>=0?0xFF42D6A4:0xFFFF7184);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
+        row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
+      }
+    }
+    if(statusView!=null){
+      if(latest>0){
+        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault());
+        statusView.setText("آخرین دریافت: "+f.format(new java.util.Date(latest))+" · بروزرسانی خودکار هر ۶۰ ثانیه");
+      }else statusView.setText("قیمت ذخیره‌شده · در انتظار اتصال سرور");
+    }
+    try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(Exception ignored){}
   }
-  private void removePanel(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;}}
-  @Override public void onDestroy(){removePanel();super.onDestroy();}
+
+  private void refreshQuotes(){
+    final List<JSONObject> snapshot=new ArrayList<>();
+    synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
+    for(int i=0;i<snapshot.size();i++){
+      final int index=i;final JSONObject item=snapshot.get(i);
+      if(io==null||io.isShutdown())return;
+      io.execute(()->{
+        JSONObject quote=fetchQuote(item);
+        if(quote==null)return;
+        synchronized(items){
+          if(index>=items.size())return;
+          JSONObject current=items.get(index);
+          try{
+            current.put("price",quote.getString("price"));
+            if(quote.has("change"))current.put("change",quote.getString("change"));
+            current.put("updatedAt",System.currentTimeMillis());
+          }catch(Exception ignored){}
+        }
+        persistItems();
+        handler.post(this::showPanel);
+      });
+    }
+  }
+
+  private JSONObject fetchQuote(JSONObject item){
+    HttpURLConnection connection=null;
+    try{
+      String query;
+      if("dex".equalsIgnoreCase(item.optString("kind"))){
+        String chain=item.optString("chain"),address=item.optString("address");
+        if(chain.isEmpty()||address.isEmpty())return null;
+        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8");
+      }else{
+        String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
+        if(symbol.isEmpty())return null;
+        query="symbol="+URLEncoder.encode(symbol,"UTF-8");
+      }
+      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
+      connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
+      connection.setRequestProperty("Accept","application/json");
+      if(connection.getResponseCode()!=200)return null;
+      StringBuilder body=new StringBuilder();
+      try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
+        String line;while((line=reader.readLine())!=null)body.append(line);
+      }
+      JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
+      if(selected==null||!selected.has("price"))return null;
+      double price=selected.optDouble("price",Double.NaN);
+      if(!Double.isFinite(price)||price<=0)return null;
+      JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
+      if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
+      return out;
+    }catch(Exception ignored){return null;}
+    finally{if(connection!=null)connection.disconnect();}
+  }
+
+  private void persistItems(){
+    JSONArray array=new JSONArray();
+    synchronized(items){for(JSONObject item:items)array.put(item);}
+    getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
+  }
+
+  private void removePanel(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;statusView=null;}}
+  @Override public void onDestroy(){
+    handler.removeCallbacks(refreshTask);
+    if(io!=null)io.shutdownNow();
+    removePanel();super.onDestroy();
+  }
   @Override public IBinder onBind(Intent i){return null;}
 }

@@ -378,8 +378,14 @@ export default {
         const address = url.searchParams.get("address");
         const market = (url.searchParams.get("market") || "").toUpperCase();
         if (chainId || address || market === "DEX") {
+          const cacheKey = "quote:dex:" + String(chainId || "").toLowerCase() + ":" + String(address || "").toLowerCase();
+          try {
+            const cached = await env.RADAR_KV.get(cacheKey);
+            if (cached) return response(JSON.parse(cached));
+          } catch (_) {}
           const result = await getDexQuote(chainId, address);
           if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+          try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 }); } catch (_) {}
           return response(result);
         }
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
