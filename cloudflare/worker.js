@@ -207,6 +207,15 @@ function xmlText(xml, tag) {
   if (!match) return "";
   return match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 }
+function safeNewsUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const host = url.hostname.toLowerCase();
+    const trusted = host === "coindesk.com" || host.endsWith(".coindesk.com") || host === "cointelegraph.com" || host.endsWith(".cointelegraph.com");
+    return url.protocol === "https:" && trusted ? url.href : "";
+  } catch (_) { return ""; }
+}
+
 async function getNewsDigest(symbol, name, env) {
   const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
@@ -235,10 +244,10 @@ async function getNewsDigest(symbol, name, env) {
       const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
       const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
       const score = Math.max(-1, Math.min(1, (p - n) / Math.max(2, p + n)));
-      items.push({ title, url: xmlText(block, "link"), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
+      items.push({ title, url: safeNewsUrl(xmlText(block, "link")), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
     }
   }
-  const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
+  const unique = [...new Map(items.filter(item => item.url).map(item => [item.url, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
   const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 600 }); } catch (_) {}
   return digest;
@@ -440,18 +449,23 @@ export default {
 
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
-        if (!env.RADAR_KV || !env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
-        if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
-        const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
-        if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
         const raw = await request.text();
         if (raw.length > 5000) return response({ error: "request too large" }, 413);
         const payload = JSON.parse(raw);
         const token = payload?.token;
         if (typeof token !== "string" || token.length < 100 || token.length > 4096 || !/^[A-Za-z0-9:_-]+$/.test(token)) return response({ error: "invalid FCM token" }, 400);
+        const stored = await env.RADAR_KV.get("device_token");
+        // Allow the already-paired device to refresh the same FCM token without re-entering its secret.
+        if (stored !== token) {
+          if (!env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
+          if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
+          const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
+          if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
+        }
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
-      } catch (error) { return response({ error: "device enrollment failed" }, 400); }
+      } catch (_) { return response({ error: "device enrollment failed" }, 400); }
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
