@@ -78,12 +78,30 @@ public class TickerOverlayService extends Service {
 
   private void setItems(String raw){
     try{
+      if(raw==null||raw.length()>16000)return;
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();
-        for(int i=0;i<Math.min(10,array.length());i++)items.add(array.getJSONObject(i));
+        for(int i=0;i<Math.min(10,array.length());i++){
+          JSONObject source=array.getJSONObject(i);
+          String symbol=source.optString("symbol","");
+          String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
+          String price=source.optString("price","—");
+          String change=source.optString("change","0");
+          if(!symbol.matches("[A-Za-z0-9._-]{1,24}")||!("cex".equals(kind)||"dex".equals(kind))||price.length()>32||change.length()>16)continue;
+          JSONObject safe=new JSONObject();
+          safe.put("id",source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").substring(0,Math.min(160,source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").length())));
+          safe.put("symbol",symbol);safe.put("kind",kind);safe.put("price",price);safe.put("change",change);
+          safe.put("updatedAt",Math.max(0,source.optLong("updatedAt",0)));
+          if("dex".equals(kind)){
+            String chain=source.optString("chain",""),address=source.optString("address","");
+            if(!chain.matches("[A-Za-z0-9._-]{1,40}")||!address.matches("[A-Za-z0-9:_-]{1,128}"))continue;
+            safe.put("chain",chain);safe.put("address",address);
+          }
+          items.add(safe);
+        }
       }
-      getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",raw).apply();
+      persistItems();
     }catch(Exception ignored){}
   }
 

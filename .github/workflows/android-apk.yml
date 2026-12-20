@@ -14,6 +14,19 @@ on:
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "config/google-services.json"
+      - "package.json"
+      - "capacitor.config.ts"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/android-apk.yml"
 permissions:
   contents: read
 concurrency:
@@ -24,8 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Install dependencies
@@ -47,12 +62,12 @@ jobs:
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: android-actions/setup-android@v4
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug
@@ -61,7 +76,7 @@ jobs:
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           sha256sum "$APK" | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: crypto-radar-ai-debug-apk
           path: |

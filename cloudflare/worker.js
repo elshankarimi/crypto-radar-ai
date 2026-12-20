@@ -1,7 +1,7 @@
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-token",
+  "access-control-allow-headers": "content-type,x-device-token,x-enrollment-secret",
   "content-type": "application/json; charset=utf-8"
 };
 
@@ -9,6 +9,27 @@ const response = (data, status = 200) => new Response(JSON.stringify(data), { st
 const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
+
+function constantTimeEqual(a, b) {
+  const left = new TextEncoder().encode(String(a || ""));
+  const right = new TextEncoder().encode(String(b || ""));
+  let diff = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) diff |= (left[i] || 0) ^ (right[i] || 0);
+  return diff === 0;
+}
+
+async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
+  if (!env.RADAR_KV) return false;
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+  const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+  const key = "rate:" + scope + ":" + hash;
+  const count = Number(await env.RADAR_KV.get(key) || 0);
+  if (count >= limit) return false;
+  await env.RADAR_KV.put(key, String(count + 1), { expirationTtl: ttlSeconds });
+  return true;
+}
 
 async function fetchJson(url, options = {}) {
   const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
@@ -186,6 +207,15 @@ function xmlText(xml, tag) {
   if (!match) return "";
   return match[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 }
+function safeNewsUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const host = url.hostname.toLowerCase();
+    const trusted = host === "coindesk.com" || host.endsWith(".coindesk.com") || host === "cointelegraph.com" || host.endsWith(".cointelegraph.com");
+    return url.protocol === "https:" && trusted ? url.href : "";
+  } catch (_) { return ""; }
+}
+
 async function getNewsDigest(symbol, name, env) {
   const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
@@ -214,10 +244,10 @@ async function getNewsDigest(symbol, name, env) {
       const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
       const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
       const score = Math.max(-1, Math.min(1, (p - n) / Math.max(2, p + n)));
-      items.push({ title, url: xmlText(block, "link"), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
+      items.push({ title, url: safeNewsUrl(xmlText(block, "link")), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
     }
   }
-  const unique = [...new Map(items.map(item => [item.url || item.title, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
+  const unique = [...new Map(items.filter(item => item.url).map(item => [item.url, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
   const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
   return digest;
@@ -278,15 +308,14 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (env.RADAR_KV) {
-    try {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-      const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-      if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۳۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
-      await env.RADAR_KV.put(key, "1", { expirationTtl: 30 });
-    } catch (error) { if (String(error?.message || "").includes("rate-limit")) return response({ error: "لطفاً کمی بعد دوباره تلاش کن." }, 429); }
-  }
+  if (!env.RADAR_KV) return response({ error: "AI rate limiting is unavailable" }, 503);
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
+    const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
+    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۶۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
+    await env.RADAR_KV.put(key, "1", { expirationTtl: 60 });
+  } catch (_) { return response({ error: "AI rate limiting is temporarily unavailable" }, 503); }
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const context = { symbol, name: String(payload.name || symbol).slice(0,80), market, chain: String(payload.chain || "").slice(0,40), timeframe, price: Number(payload.price) || candles[candles.length-1].close, change24h: Number(payload.change24h) || 0, indicators: payload.indicators || {}, levels: payload.levels || null, fundamentals: payload.fundamentals || null, flow: payload.flow || null, news: Array.isArray(payload.news) ? payload.news.slice(0,5) : [], security: payload.security || null, candles, fourYearComparison: payload.fourYearComparison && typeof payload.fourYearComparison === "object" ? payload.fourYearComparison : null };
@@ -348,18 +377,20 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.6.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { cloudflare: Boolean(env.AI), groq: Boolean(env.GROQ_API_KEY), gemini: Boolean(env.GEMINI_API_KEY), openai: Boolean(env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true") }, tokenomistConfigured: Boolean(env.TOKENOMIST_API_KEY), kvConfigured: Boolean(env.RADAR_KV) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.6.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
         const market = (url.searchParams.get("market") || "").toUpperCase();
         if (chainId || address || market === "DEX") {
-          const cacheKey = "quote:dex:" + String(chainId || "").toLowerCase() + ":" + String(address || "").toLowerCase();
+          if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
+          const cacheKey = "quote:dex:" + chainId.toLowerCase() + ":" + address.toLowerCase();
           try {
             const cached = await env.RADAR_KV.get(cacheKey);
             if (cached) return response(JSON.parse(cached));
@@ -393,6 +424,7 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "token-unlocks", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -404,6 +436,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "news-research", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -417,19 +450,35 @@ export default {
 
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
-        const { token } = await request.json();
-        if (typeof token !== "string" || token.length < 100 || token.length > 4096) return response({ error: "invalid FCM token" }, 400);
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        const raw = await request.text();
+        if (raw.length > 5000) return response({ error: "request too large" }, 413);
+        const payload = JSON.parse(raw);
+        const token = payload?.token;
+        if (typeof token !== "string" || token.length < 100 || token.length > 4096 || !/^[A-Za-z0-9:_-]+$/.test(token)) return response({ error: "invalid FCM token" }, 400);
+        const stored = await env.RADAR_KV.get("device_token");
+        // Allow the already-paired device to refresh the same FCM token without re-entering its secret.
+        if (stored !== token) {
+          if (!env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
+          if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
+          const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
+          if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
+        }
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
-      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+      } catch (_) { return response({ error: "device enrollment failed" }, 400); }
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
         const stored = await env.RADAR_KV.get("device_token");
-        if (!stored || request.headers.get("x-device-token") !== stored) return response({ error: "unauthorized device" }, 401);
-        const payload = await request.json();
-        if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
+        if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
+        const raw = await request.text();
+        if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
+        const payload = JSON.parse(raw);
+        if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 20);
