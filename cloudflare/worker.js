@@ -193,6 +193,21 @@ async function getNewsDigest(symbol, name, env) {
 }
 
 
+
+function importantNewsKind(title) {
+  const t = String(title || "").toLowerCase();
+  const groups = [
+    { kind: "security", label: "هشدار امنیتی", words: ["hack","hacked","exploit","exploited","breach","drained","stolen","vulnerability","compromised","rug pull","attack"] },
+    { kind: "regulatory", label: "خبر حقوقی/رگولاتوری", words: ["sec sues","sec charges","sec investigation","lawsuit","charged","indicted","subpoena","ban crypto","regulator"] },
+    { kind: "market", label: "رویداد مهم بازار", words: ["spot etf","etf approved","etf approval","etf rejected","exchange listing","listed on","delisted","bankruptcy","insolvency","mainnet launch","network outage","halt trading"] }
+  ];
+  for (const group of groups) if (group.words.some(word => t.includes(word))) return group;
+  return null;
+}
+function baseAssetSymbol(pair) {
+  return String(pair || "").replace(/(USDT|USDC|BUSD|FDUSD|TUSD|BTC|ETH|TRY|EUR|BRL)$/i, "").toUpperCase();
+}
+
 async function getTokenUnlocks(symbol, name, env) {
   if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
   const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
@@ -230,7 +245,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.3.0" });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.4.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), tokenomistConfigured: Boolean(env.TOKENOMIST_API_KEY), kvConfigured: Boolean(env.RADAR_KV) });
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
@@ -306,8 +321,9 @@ export default {
         if (!Array.isArray(payload.rules) || !Array.isArray(payload.watchlist)) return response({ error: "rules and watchlist arrays required" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, updatedAt: now() }));
-        return response({ ok: true, rules: rules.length, symbols: symbols.length });
+        const newsAlerts = payload.newsAlerts !== false;
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAlerts, updatedAt: now() }));
+        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
 
@@ -343,6 +359,45 @@ export default {
       } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
     }
     await env.RADAR_KV.put(key, JSON.stringify(fired));
+
+
+    // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
+    const lastNewsScan = Number(await env.RADAR_KV.get("news_scan_at") || 0);
+    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 10 * 60 * 1000 && config.symbols?.length) {
+      await env.RADAR_KV.put("news_scan_at", String(timestamp));
+      const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
+      for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
+      const pairs = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
+      const digests = await Promise.allSettled(pairs.map(async pair => {
+        const symbol = baseAssetSymbol(pair);
+        if (!symbol || symbol.length < 2) return null;
+        return { pair, symbol, digest: await getNewsDigest(symbol, "", env) };
+      }));
+      let pushed = 0;
+      for (const result of digests) {
+        if (result.status !== "fulfilled" || !result.value) continue;
+        const { pair, symbol, digest } = result.value;
+        for (const item of digest.items || []) {
+          if (pushed >= 3) break;
+          const kind = importantNewsKind(item.title);
+          if (!kind) continue;
+          const published = Date.parse(item.publishedAt || "");
+          if (!Number.isFinite(published) || timestamp - published > 36 * 60 * 60 * 1000 || published > timestamp + 5 * 60 * 1000) continue;
+          const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
+          if (newsState[fingerprint]) continue;
+          try {
+            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source);
+            newsState[fingerprint] = timestamp;
+            pushed++;
+          } catch (error) {
+            console.error("Important news push failed", pair, String(error?.message || error));
+          }
+        }
+        if (pushed >= 3) break;
+      }
+      const entries = Object.entries(newsState).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,300);
+      await env.RADAR_KV.put("news_fired_state", JSON.stringify(Object.fromEntries(entries)));
+    }
 
     // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
     const lastFlowScan = Number(await env.RADAR_KV.get("flow_scan_at") || 0);
