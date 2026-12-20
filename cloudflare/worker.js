@@ -93,7 +93,7 @@ async function getCexQuote(symbol, env = {}) {
   const requests = [
     (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
-      return { source: "Binance", market: "CEX", price: Number(x.lastPrice), change24h: Number(x.priceChangePercent), volume24h: Number(x.quoteVolume), receivedAt: now() };
+      return { source: "Binance", market: "CEX", price: Number(x.lastPrice), change24h: Number(x.priceChangePercent), volume24h: Number(x.quoteVolume), sourceTime: Number(x.closeTime) || null, receivedAt: now() };
     })(),
     (async () => {
       const x = await fetchJson("https://api.kucoin.com/api/v1/market/allTickers");
