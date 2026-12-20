@@ -196,7 +196,7 @@ async function sendPush(env, token, title, body) {
   const accessToken = await getAccessToken(sa);
   const res = await fetch("https://fcm.googleapis.com/v1/projects/" + sa.project_id + "/messages:send", {
     method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
-    body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH" } } })
+    body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH", notification: { channel_id: "radar_alerts" } } } })
   });
   if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
 }
