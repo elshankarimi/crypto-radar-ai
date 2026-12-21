@@ -162,7 +162,7 @@ async function proxyBinanceFallback(target) {
     if (!Array.isArray(symbols) || !symbols.length || symbols.length > 100 || symbols.some(x => !/^[A-Z0-9]{5,20}$/.test(String(x)))) return null;
     const rows = await getBybitSpotTickers(), wanted = new Set(symbols);
     const selected = rows.filter(x => wanted.has(x.symbol));
-    if (path.endsWith("/price")) return selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price));
+    if (path.endsWith("/price")) { const prices = selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price)); return single ? (prices[0] || null) : prices; }
     return selected;
   }
   if (path === "/api/v3/klines") {
