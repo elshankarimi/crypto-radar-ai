@@ -114,8 +114,11 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
   }catch{}
   return {id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings};
  }));
- if(!results.length&&direct.length)return [{id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:direct}];
- if(results.length&&direct.length){const exact=results.find(x=>x.symbol===nq);if(exact)exact.listings=[...new Map([...direct,...exact.listings].map(x=>[x.exchange+":"+x.pair,x])).values()];}
+ if(direct.length){
+  const exact=results.find(x=>x.symbol===nq);
+  if(exact)exact.listings=[...new Map([...direct,...exact.listings].map(x=>[x.exchange+":"+x.pair,x])).values()];
+  else results.unshift({id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:direct});
+ }
  return results.filter(x=>x.listings.length>0).sort((a,b)=>(a.symbol===nq?0:1)-(b.symbol===nq?0:1)).slice(0,8);
 }
 
