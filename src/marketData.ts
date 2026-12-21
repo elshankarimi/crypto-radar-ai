@@ -70,6 +70,9 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   const result=jobs[quotes.length+1+quotes.length+i];if(result.status!=="fulfilled")continue;sourceResponded=true;
   if(Number(result.value.retCode)===0)for(const x of result.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
  }
+ // Recovery path: if exact-pair endpoints return no listing, inspect each exchange's product catalogue.
+ if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",9000);for(const x of info.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange:"Binance",symbol:base,pair:x.symbol});}catch{}}
+ if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",9000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))rows.push({exchange:"Coinbase",symbol:base,pair:x.id||base+"-"+x.quote_currency});}catch{}}
  const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};const unique=[...new Map(rows.map(x=>[x.exchange+":"+x.pair,x])).values()].sort((a,b)=>exchangePriority[a.exchange]-exchangePriority[b.exchange]||a.pair.localeCompare(b.pair));
  // Cache positive listings for five minutes, but never let a transient empty/error response suppress CEX search for five minutes.\n cexListingCache.set(base,{at:Date.now()-(unique.length?0:4*60_000+45_000),rows:unique});
  if(cexListingCache.size>250){const oldest=[...cexListingCache.keys()][0];cexListingCache.delete(oldest);}
