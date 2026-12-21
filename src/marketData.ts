@@ -39,6 +39,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const jobs=await Promise.allSettled([
   ...quotes.map(quote=>get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+quote),7000)),
   getKucoinSymbols(),
+  ...quotes.map(quote=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+quote),7000)),
   ...quotes.map(quote=>get("https://api.bybit.eu/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+quote),7000))
  ]);
  const rows:CexListing[]=[];let sourceResponded=false;
@@ -47,8 +48,9 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   const fallbackSource=result.value.fallbackSource as CexListing["exchange"]|undefined;const exchange=fallbackSource&&["Bybit","KuCoin","Coinbase"].includes(fallbackSource)?fallbackSource:"Binance";for(const x of result.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange,symbol:base,pair:x.symbol});
  }
  const kucoin=jobs[quotes.length];if(kucoin.status==="fulfilled"){sourceResponded=true;for(const x of kucoin.value){if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol});}}
+ for(let i=0;i<quotes.length;i++){const result=jobs[quotes.length+1+i];if(result.status!=="fulfilled")continue;sourceResponded=true;const x=result.value;if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))rows.push({exchange:"Coinbase",symbol:base,pair:x.id||base+"-"+x.quote_currency});}
  for(let i=0;i<quotes.length;i++){
-  const result=jobs[quotes.length+1+i];if(result.status!=="fulfilled")continue;sourceResponded=true;
+  const result=jobs[quotes.length+1+quotes.length+i];if(result.status!=="fulfilled")continue;sourceResponded=true;
   if(Number(result.value.retCode)===0)for(const x of result.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
  }
  const unique=[...new Map(rows.map(x=>[x.exchange+":"+x.pair,x])).values()];
