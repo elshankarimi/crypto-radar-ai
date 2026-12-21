@@ -37,7 +37,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   if(b.status==="fulfilled")for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.isSpotTradingAllowed&&x.quoteAsset==="USDT")rows.push({exchange:"Binance",symbol:x.baseAsset,pair:x.symbol});
   if(k.status==="fulfilled")for(const x of k.value.data||[])if(x.enableTrading&&x.quoteCurrency==="USDT")rows.push({exchange:"KuCoin",symbol:x.baseCurrency,pair:x.symbol});
   if(y.status==="fulfilled")for(const x of y.value||[])if(x.status==="Trading"&&x.quoteCoin==="USDT")rows.push({exchange:"Bybit",symbol:x.baseCoin,pair:x.symbol});
-  listingCache={at:Date.now(),rows};
+  if(b.status==="fulfilled"||k.status==="fulfilled"||y.status==="fulfilled")listingCache={at:Date.now(),rows};
  }
  return listingCache.rows.filter(x=>x.symbol.toUpperCase()===base);
 }
