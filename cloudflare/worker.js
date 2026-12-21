@@ -193,7 +193,7 @@ async function proxyBinanceFallback(target) {
     const rows = await getFallbackSpotTickers(), wanted = new Set(symbols);
     const selected = rows.filter(x => wanted.has(x.symbol));
     if (path.endsWith("/price")) { const prices = selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price)); return single ? (prices[0] || null) : prices; }
-    return selected;
+    return single ? (selected[0] || null) : selected;
   }
   if (path === "/api/v3/klines") {
     const symbol = cleanSymbol(params.get("symbol")), interval = params.get("interval") || "1h", limit = Math.max(1, Math.min(1000, Number(params.get("limit")) || 200));
