@@ -46,10 +46,11 @@ export function normalizeCexSymbol(symbol:string){return symbol.toUpperCase().re
 export type CexAssetSearch={id:string;symbol:string;name:string;listings:CexListing[];};
 export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const q=query.trim();if(!q)return [];
- const response=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),7000);
- const coins=(response.coins||[]).slice(0,12) as Array<{id:string;symbol:string;name:string}>;
+ const response=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),9000).catch(()=>({coins:[]}));
+ const coins=(response.coins||[]).slice(0,30) as Array<{id:string;symbol:string;name:string}>;
  const unique=[...new Map(coins.map(c=>[c.symbol.toUpperCase(),c])).values()];
  const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await findCexListings(c.symbol)})));
+ if(/^[a-z0-9]{2,15}$/i.test(q)){const symbol=q.toUpperCase();if(!results.some(x=>x.symbol===symbol)){const listings=await findCexListings(symbol);if(listings.length)results.unshift({id:"cex-symbol-"+symbol,symbol,name:coins.find(c=>c.symbol.toUpperCase()===symbol)?.name||symbol,listings});}}
  return results.filter(x=>x.listings.length>0).slice(0,8);
 }
 
