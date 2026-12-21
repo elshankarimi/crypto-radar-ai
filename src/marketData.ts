@@ -106,32 +106,40 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
 }
 export function normalizeCexSymbol(symbol:string){return symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");}
 export type CexAssetSearch={id:string;symbol:string;name:string;listings:CexListing[];};
+async function quickFindCexListings(rawSymbol:string):Promise<CexListing[]>{
+ const base=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
+ if(!base||base.length<2||base.length>15)return [];
+ const cached=cexListingCache.get(base);if(cached&&Date.now()-cached.at<5*60_000)return cached.rows;
+ const quotes=["USDT","USDC","USD"],rows:CexListing[]=[];
+ const add=(exchange:CexListing["exchange"],pair:string)=>{if(!rows.some(x=>x.exchange===exchange&&x.pair===pair))rows.push({exchange,symbol:base,pair});};
+ const jobs=await Promise.allSettled([
+  get("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q))),3500),
+  ...quotes.map(q=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+q),3500)),
+  ...quotes.map(q=>get("https://api.bybit.eu/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q),3500))
+ ]);
+ const binance=jobs[0];if(binance.status==="fulfilled")for(const x of binance.value?.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
+ for(let i=0;i<quotes.length;i++){const r=jobs[1+i];if(r.status==="fulfilled"){const x=r.value;if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}}
+ for(let i=0;i<quotes.length;i++){const r=jobs[1+quotes.length+i];if(r.status==="fulfilled"&&Number(r.value?.retCode)===0)for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
+ if(kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000)for(const x of kucoinSymbolsCache.rows)if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
+ const priority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};
+ const unique=rows.sort((a,b)=>priority[a.exchange]-priority[b.exchange]||a.pair.localeCompare(b.pair));
+ if(unique.length)cexListingCache.set(base,{at:Date.now(),rows:unique});
+ return unique;
+}
 export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const q=query.trim();if(!q||/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(q))return [];
  const norm=(v:string)=>v.toUpperCase().replace(/[^A-Z0-9]/g,""),nq=norm(q);if(!nq)return [];
  const symbolLike=/^[A-Z0-9]{2,15}$/i.test(q);
- const direct=symbolLike?await findCexListings(nq):[];
- const searchResponse=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),7000).catch(()=>({coins:[]} as any));
+ const [direct,searchResponse]=await Promise.all([
+  symbolLike?quickFindCexListings(nq):Promise.resolve([] as CexListing[]),
+  get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),4000).catch(()=>({coins:[]} as any))
+ ]);
  const coins=(searchResponse.coins||[]) as Array<{id:string;symbol:string;name:string}>;
  const exactSymbol=coins.filter(c=>norm(c.symbol)===nq);
  const exactName=coins.filter(c=>norm(c.name)===nq);
  const relevant=exactSymbol.length?exactSymbol:exactName.length?exactName:coins.filter(c=>norm(c.name).startsWith(nq)||norm(c.symbol).startsWith(nq));
- const unique=[...new Map(relevant.map(c=>[c.symbol.toUpperCase(),c])).values()].slice(0,8);
- const results=await Promise.all(unique.map(async c=>{
-  let listings=await findCexListings(c.symbol);
-  try{
-   const tickerData=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(c.id)+"/tickers?order=volume_desc&page=1&depth=true",8500);
-   const mapped:CexListing[]=(tickerData.tickers||[]).flatMap((t:any)=>{
-    const venue=String(t.market?.identifier||"").toLowerCase(),pair=String(t.trade_pair||"").toUpperCase().replace(/\s/g,"");
-    const exchange:CexListing["exchange"]|null=venue.includes("binance")?"Binance":venue.includes("coinbase")?"Coinbase":venue.includes("bybit")?"Bybit":venue.includes("kucoin")?"KuCoin":null;
-    const parts=pair.split("/");
-    if(!exchange||parts[0]!==c.symbol.toUpperCase()||!["USDT","USDC","USD"].includes(parts[1]))return [];
-    return [{exchange,symbol:c.symbol.toUpperCase(),pair:exchange==="Coinbase"?parts[0]+"-"+parts[1]:parts.join("")}];
-   });
-   listings=[...new Map([...listings,...mapped].map(x=>[x.exchange+":"+x.pair,x])).values()];
-  }catch{}
-  return {id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings};
- }));
+ const unique=[...new Map(relevant.map(c=>[c.symbol.toUpperCase(),c])).values()].slice(0,4);
+ const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await quickFindCexListings(c.symbol)})));
  if(direct.length){
   const exact=results.find(x=>x.symbol===nq);
   if(exact)exact.listings=[...new Map([...direct,...exact.listings].map(x=>[x.exchange+":"+x.pair,x])).values()];

@@ -57,9 +57,9 @@ const OscillatorPanel=memo(function OscillatorPanel({candles,interval,symbol}:{c
 function AmbientEffects(){
  const [mode,setMode]=useState<"snow"|"coins"|"rise"|"off">(()=>read("cra-ambient-effects","snow"));
  const labels={snow:"برف",coins:"بارش سکه",rise:"سکه‌های شناور",off:"خاموش"};
- const next=()=>setMode(current=>{const value=current==="snow"?"coins":current==="coins"?"rise":current==="rise"?"off":"snow";try{localStorage.setItem("cra-ambient-effects",value);}catch{}return value;});
+ useEffect(()=>{try{localStorage.setItem("cra-ambient-effects",mode);}catch{}},[mode]);
  const count=mode==="snow"?34:mode==="coins"?18:mode==="rise"?13:0;
- return <><button type="button" className="ambientToggle" onClick={next} aria-label="تغییر افکت پس‌زمینه"><Sparkles size={14}/><span>افکت: {labels[mode]}</span></button>{mode!=="off"&&<div className={"ambientFxLayer ambient-"+mode} aria-hidden="true">{Array.from({length:count},(_,i)=><span key={mode+"-"+i} style={{left:((i*37+11)%97)+"%",animationDelay:((i*7)%19)/-2+"s",animationDuration:(mode==="snow"?9+(i%9):mode==="coins"?8+(i%8):7+(i%7))+"s",fontSize:(mode==="snow"?9+(i%9):15+(i%12))+"px",opacity:.18+(i%6)*.09}}>{mode==="snow"?(i%3===0?"❄":"✧"):mode==="coins"?(i%3===0?"₿":i%3===1?"Ξ":"◉"):(i%3===0?"₿":i%3===1?"◆":"◈")}</span>)}</div>}</>;
+ return <><label className="ambientToggle"><Sparkles size={14}/><span>افکت</span><select aria-label="انتخاب افکت پس‌زمینه" value={mode} onChange={e=>setMode(e.target.value as "snow"|"coins"|"rise"|"off")}><option value="snow">برف</option><option value="coins">بارش سکه</option><option value="rise">سکه‌های شناور</option><option value="off">خاموش</option></select></label>{mode!=="off"&&<div className={"ambientFxLayer ambient-"+mode} aria-hidden="true">{Array.from({length:count},(_,i)=><span key={mode+"-"+i} style={{left:((i*37+11)%97)+"%",animationDelay:((i*7)%19)/-2+"s",animationDuration:(mode==="snow"?9+(i%9):mode==="coins"?8+(i%8):7+(i%7))+"s",fontSize:(mode==="snow"?9+(i%9):15+(i%12))+"px",opacity:.18+(i%6)*.09}}>{mode==="snow"?(i%3===0?"❄":"✧"):mode==="coins"?(i%3===0?"₿":i%3===1?"Ξ":"◉"):(i%3===0?"₿":i%3===1?"◆":"◈")}</span>)}</div>}</>;
 }
 export default function App(){
 
@@ -69,6 +69,7 @@ export default function App(){
  const [activePage,setActivePage]=useState<"overview"|"watch">("overview");
  const navigatePage=(page:"overview"|"watch")=>{setActivePage(page);window.scrollTo({top:0,behavior:"smooth"});};
  const [watch,setWatch]=useState<WatchItem[]>(()=>read("cra-watch-v2",DEFAULT)),[tickers,setTickers]=useState<Record<string,Ticker>>({});
+ const nativeSettingsReady=useRef(!Capacitor.isNativePlatform());
  const [watchSort,setWatchSort]=useState<"manual"|"gainers"|"losers">(()=>read("cra-watch-sort","manual")),[overviewSort,setOverviewSort]=useState<"manual"|"gainers"|"losers">(()=>read("cra-overview-sort","manual"));
  const [selected,setSelected]=useState<string>(()=>{const saved=read<string>("cra-selected-token","");const items=read<WatchItem[]>("cra-watch-v2",DEFAULT);return items.some(w=>w.id===saved)?saved:(items[0]?.id||DEFAULT[0].id);}),[interval,setInterval]=useState<Interval>(()=>{const saved=read<string>("cra-interval","1h");return INTERVALS.includes(saved as Interval)?saved as Interval:"1h";}),[candles,setCandles]=useState<ChartCandle[]>([]),[chartType,setChartType]=useState<"candles"|"line">(()=>{const saved=read<string>("cra-chart-type","candles");return saved==="line"?"line":"candles";}),[chartExpanded,setChartExpanded]=useState(false);
  
@@ -105,6 +106,42 @@ export default function App(){
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
  useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{void RadarNative.startOverlay(getOverlayPayload()).catch(()=>undefined);};sync();const timer=window.setInterval(sync,15000);return()=>clearInterval(timer);},[overlayOn,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,watchStructureKey]);
  const workerUrl="https://crypto-radar-alerts.love-elshan.workers.dev";
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform()){nativeSettingsReady.current=true;return;}
+  let active=true;
+  const hydrateNativeSettings=async()=>{
+   let storedSettings:Record<string,string>={};
+   try{
+    const response=await RadarNative.getPersistentSettings();
+    storedSettings=response?.settings||{};
+    const raw=storedSettings["cra-watch-v2"];
+    const localRaw=localStorage.getItem("cra-watch-v2");
+    if(raw&&!localRaw){
+     const parsed=JSON.parse(raw);
+     const valid=Array.isArray(parsed)&&parsed.length>0&&parsed.length<=MAX_WATCHLIST&&parsed.every((w:any)=>w&&typeof w.id==="string"&&typeof w.symbol==="string"&&typeof w.name==="string"&&(w.kind==="cex"||w.kind==="dex"));
+     if(valid){
+      localStorage.setItem("cra-watch-v2",JSON.stringify(parsed));
+      setWatch(parsed as WatchItem[]);
+      const savedSelected=storedSettings["cra-selected-token"]||"";
+      if(parsed.some((w:any)=>w.id===savedSelected))setSelected(savedSelected);
+     }
+    }
+   }catch{}
+   if(!active)return;
+   nativeSettingsReady.current=true;
+   if(!localStorage.getItem("cra-watch-v2"))localStorage.setItem("cra-watch-v2",JSON.stringify(read<WatchItem[]>("cra-watch-v2",DEFAULT)));
+   const settings={...storedSettings};
+   for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(key?.startsWith("cra-")&&key!=="cra-cg-key"&&key!=="cra-fcm-token"){
+     const value=localStorage.getItem(key);if(value!==null)settings[key]=value;
+    }
+   }
+   void RadarNative.savePersistentSettings({settings}).catch(()=>undefined);
+  };
+  void hydrateNativeSettings();
+  return()=>{active=false;};
+ },[]);
  const [pushToken,setPushToken]=useState("");useEffect(()=>{localStorage.removeItem("cra-fcm-token");},[]); const [pendingFcmToken,setPendingFcmToken]=useState(""); const [testPushBusy,setTestPushBusy]=useState(false); const [enrollmentCode,setEnrollmentCode]=useState(""); const enrollmentCodeRef=useRef(""); useEffect(()=>{enrollmentCodeRef.current=enrollmentCode;},[enrollmentCode]);
  const [cloudSync,setCloudSync]=useState<"idle"|"syncing"|"ok"|"error">("idle");
  const [newsAlerts,setNewsAlerts]=useState(()=>localStorage.getItem("cra-news-alerts")!=="false");
@@ -117,7 +154,7 @@ export default function App(){
  useEffect(()=>{if(!Capacitor.isNativePlatform()||!pushToken)return;let active=true;setCloudSync("syncing");fetch(workerUrl+"/api/sync",{method:"POST",headers:{"content-type":"application/json","x-device-token":pushToken},body:JSON.stringify({rules,watchlist:watch,newsAlerts,summary:{enabled:summaryEnabled,assetId:selected,timeframe:summaryTimeframe,intervalHours:Number(summaryHours)}})}).then(async r=>{if(!r.ok)throw Error("همگام‌سازی ابری ناموفق بود: "+r.status);return r.json();}).then(async()=>{const h=await fetch(workerUrl+"/health",{cache:"no-store"});if(!h.ok)throw Error("بررسی سلامت سرور ناموفق بود");const health=await h.json();if(active){setCloudHealth(health);setCloudSync("ok");}}).catch((e:any)=>{if(active){setCloudSync("error");setError("همگام‌سازی هشدارها با سرور ناموفق بود: "+String(e?.message||e));}});return()=>{active=false;};},[pushToken,rules,watchStructureKey,newsAlerts,summaryEnabled,summaryHours,summaryTimeframe,selected]);
  useEffect(()=>{localStorage.setItem("cra-visual-theme",visualTheme);},[visualTheme]);useEffect(()=>{localStorage.setItem("cra-chart-type",chartType);},[chartType]);useEffect(()=>{localStorage.setItem("cra-interval",interval);},[interval]);useEffect(()=>{localStorage.setItem("cra-ranking-sort",rankingSort);},[rankingSort]);
  useEffect(()=>{localStorage.setItem("cra-overlay-count",String(overlayCount));},[overlayCount]);useEffect(()=>{localStorage.setItem("cra-overlay-selected",JSON.stringify(overlaySelectedIds));},[overlaySelectedIds]);useEffect(()=>{localStorage.setItem("cra-overlay-opacity",String(overlayOpacity));},[overlayOpacity]);useEffect(()=>{localStorage.setItem("cra-overlay-scale",String(overlayScale));},[overlayScale]);useEffect(()=>{localStorage.setItem("cra-overlay-width",String(overlayWidth));},[overlayWidth]);
- useEffect(()=>{localStorage.setItem("cra-news-alerts",String(newsAlerts));},[newsAlerts]);useEffect(()=>{localStorage.setItem("cra-summary-enabled",String(summaryEnabled));},[summaryEnabled]);useEffect(()=>{localStorage.setItem("cra-summary-hours",summaryHours);},[summaryHours]);useEffect(()=>{localStorage.setItem("cra-summary-timeframe",summaryTimeframe);},[summaryTimeframe]);useEffect(()=>{localStorage.setItem("cra-watch-v2",JSON.stringify(watch));},[watch]);useEffect(()=>{if(!watch.some(w=>w.id===selected))setSelected(watch[0]?.id||DEFAULT[0].id);},[watch,selected]);useEffect(()=>{localStorage.setItem("cra-selected-token",selected);},[selected]);useEffect(()=>{localStorage.setItem("cra-top-list-open",String(topListOpen));},[topListOpen]);useEffect(()=>{localStorage.setItem("cra-watch-sort",watchSort);},[watchSort]);useEffect(()=>{localStorage.setItem("cra-overview-sort",overviewSort);},[overviewSort]);useEffect(()=>{localStorage.setItem("cra-alert-rules",JSON.stringify(rules));},[rules]);useEffect(()=>{localStorage.removeItem("cra-cg-key");try{if(cgKey)sessionStorage.setItem("cra-cg-key",cgKey);else sessionStorage.removeItem("cra-cg-key");}catch{}},[cgKey]); useEffect(()=>{if(!Capacitor.isNativePlatform())return;const settings:Record<string,string>={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("cra-")&&key!=="cra-cg-key"&&key!=="cra-fcm-token"){const value=localStorage.getItem(key);if(value!==null)settings[key]=value;}}void RadarNative.savePersistentSettings({settings}).catch(()=>undefined);},[visualTheme,chartType,interval,rankingSort,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,newsAlerts,watchStructureKey,selected,topListOpen,watchSort,overviewSort,rules,panelOrder,panelPages,cgKey]);
+ useEffect(()=>{localStorage.setItem("cra-news-alerts",String(newsAlerts));},[newsAlerts]);useEffect(()=>{localStorage.setItem("cra-summary-enabled",String(summaryEnabled));},[summaryEnabled]);useEffect(()=>{localStorage.setItem("cra-summary-hours",summaryHours);},[summaryHours]);useEffect(()=>{localStorage.setItem("cra-summary-timeframe",summaryTimeframe);},[summaryTimeframe]);useEffect(()=>{if(nativeSettingsReady.current)localStorage.setItem("cra-watch-v2",JSON.stringify(watch));},[watch]);useEffect(()=>{if(!watch.some(w=>w.id===selected))setSelected(watch[0]?.id||DEFAULT[0].id);},[watch,selected]);useEffect(()=>{localStorage.setItem("cra-selected-token",selected);},[selected]);useEffect(()=>{localStorage.setItem("cra-top-list-open",String(topListOpen));},[topListOpen]);useEffect(()=>{localStorage.setItem("cra-watch-sort",watchSort);},[watchSort]);useEffect(()=>{localStorage.setItem("cra-overview-sort",overviewSort);},[overviewSort]);useEffect(()=>{localStorage.setItem("cra-alert-rules",JSON.stringify(rules));},[rules]);useEffect(()=>{localStorage.removeItem("cra-cg-key");try{if(cgKey)sessionStorage.setItem("cra-cg-key",cgKey);else sessionStorage.removeItem("cra-cg-key");}catch{}},[cgKey]); useEffect(()=>{if(!Capacitor.isNativePlatform()||!nativeSettingsReady.current)return;const settings:Record<string,string>={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("cra-")&&key!=="cra-cg-key"&&key!=="cra-fcm-token"){const value=localStorage.getItem(key);if(value!==null)settings[key]=value;}}void RadarNative.savePersistentSettings({settings}).catch(()=>undefined);},[visualTheme,chartType,interval,rankingSort,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,newsAlerts,watchStructureKey,selected,topListOpen,watchSort,overviewSort,rules,panelOrder,panelPages,cgKey]);
  // Keep one Binance socket for the app lifetime; update subscriptions without reconnecting.
  useEffect(()=>{let stopped=false,retry:number|undefined,attempt=0;const urls=["wss://stream.binance.com:443/ws","wss://data-stream.binance.vision/ws","wss://stream.binance.com:9443/ws"];
  const connect=()=>{if(stopped)return;setStatus("connecting");const ws=new WebSocket(urls[attempt%urls.length]);socket.current=ws;let opened=false;
@@ -163,7 +200,14 @@ export default function App(){
  const filtered=useMemo(()=>{const items=watch.filter(w=>(w.symbol+" "+w.name+" "+(w.chain||"")).toLowerCase().includes(query.toLowerCase()));if(watchSort==="manual")return items;const changeOf=(w:WatchItem)=>{const value=(w.kind==="cex"?tickers[w.id]?.change:undefined)??w.change;return typeof value==="number"&&Number.isFinite(value)?value:null;};return items.sort((a,b)=>{const av=changeOf(a),bv=changeOf(b);if(av===null)return bv===null?0:1;if(bv===null)return -1;return watchSort==="gainers"?bv-av:av-bv;});},[watch,query,tickers,watchSort]);
  const searchGlobalWatch=async()=>{const q=query.trim();if(!q||externalBusy)return;setExternalBusy(true);setExternalResults([]);try{const rows=await searchExternalCoins(q);setExternalResults(rows);}catch{setExternalResults([]);}finally{setExternalBusy(false);}};
  const ensureWatchCapacity=(id:string)=>{if(watch.some(x=>x.id===id))return true;if(watch.length>=MAX_WATCHLIST){setError("ظرفیت واچ‌لیست تکمیل است؛ حداکثر ۷۰ دارایی می‌توان اضافه کرد.");return false;}return true;};
- const search=useCallback(async()=>{const q=searchInputRef.current?.value.trim()||"";if(!q||searchBusy)return;setSearchBusy(true);setSearchResultsOpen(true);setCexResults([]);setResults([]);setError("");const [cex,dex]=await Promise.allSettled([searchCexAssets(q),searchDexTokens(q)]);if(cex.status==="fulfilled")setCexResults(cex.value);if(dex.status==="fulfilled")setResults(dex.value);if(cex.status==="rejected"&&dex.status==="rejected")setError("جست‌وجو در منابع CEX و DEX ناموفق بود.");else if(cex.status==="fulfilled"&&!cex.value.length&&dex.status==="fulfilled"&&!dex.value.length)setError("در منابع بررسی‌شده توکنی پیدا نشد.");setSearchBusy(false);},[searchBusy]);
+ const search=useCallback(async()=>{const q=searchInputRef.current?.value.trim()||"";if(!q||searchBusy)return;setSearchBusy(true);setSearchResultsOpen(true);setCexResults([]);setResults([]);setError("");
+  const cexJob=searchCexAssets(q).then(value=>{setCexResults(value);return value;});
+  const dexJob=searchDexTokens(q).then(value=>{setResults(value);return value;});
+  const [cex,dex]=await Promise.allSettled([cexJob,dexJob]);
+  if(cex.status==="rejected"&&dex.status==="rejected")setError("جست‌وجو در منابع CEX و DEX ناموفق بود.");
+  else if(cex.status==="fulfilled"&&!cex.value.length&&dex.status==="fulfilled"&&!dex.value.length)setError("در منابع بررسی‌شده توکنی پیدا نشد.");
+  setSearchBusy(false);
+ },[searchBusy]);
  useEffect(()=>{if(!searchResultsOpen)return;const closeOutside=(event:PointerEvent)=>{if(!searchPanelRef.current?.contains(event.target as Node))setSearchResultsOpen(false);};document.addEventListener("pointerdown",closeOutside);return()=>document.removeEventListener("pointerdown",closeOutside);},[searchResultsOpen]);
  const searchRanking=async()=>{const q=rankingQueryRef.current?.value.trim()||"";if(!q||rankingSearchBusy)return;setRankingSearchBusy(true);setRankingSearchOpen(true);setRankingSearchError("");setRankingCexResults([]);setRankingDexResults([]);const [cex,dex]=await Promise.allSettled([searchCexAssets(q),searchDexTokens(q)]);if(cex.status==="fulfilled")setRankingCexResults(cex.value);if(dex.status==="fulfilled")setRankingDexResults(dex.value);if(cex.status==="rejected"&&dex.status==="rejected")setRankingSearchError("جست‌وجو در منابع CEX و DEX ناموفق بود.");else if(cex.status==="fulfilled"&&!cex.value.length&&dex.status==="fulfilled"&&!dex.value.length)setRankingSearchError("در منابع بررسی‌شده توکنی پیدا نشد.");setRankingSearchBusy(false);};
  const addDex=async(t:ChainToken)=>{const verified=await verifyDexTokenCexListing(t);const symbol=t.symbol.toUpperCase();const item:WatchItem={id:verified?symbol+"USDT":t.id,symbol,name:t.name,chain:t.chainId,address:t.address,pair:t.pairAddress,price:t.price,change:t.change24h,marketCap:t.marketCap,kind:verified?"cex":"dex"};if(!ensureWatchCapacity(item.id))return;setWatch(v=>v.some(x=>x.id===item.id)?v:[...v,item]);setSelected(item.id);setResults([]);setCexResults([]);setSearchResultsOpen(false);setRankingSearchOpen(false);if(searchInputRef.current)searchInputRef.current.value="";};
