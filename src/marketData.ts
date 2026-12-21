@@ -38,7 +38,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  if(jobs[0].status==="fulfilled")for(const x of jobs[0].value.symbols||[])if(x.status==="TRADING"&&x.quoteAsset==="USDT"&&x.baseAsset===base)rows.push({exchange:"Binance",symbol:base,pair:x.symbol});
  if(jobs[1].status==="fulfilled"){const x=jobs[1].value.data;if(x?.enableTrading&&x.quoteCurrency==="USDT"&&x.baseCurrency===base)rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol||kuPair});}
  if(jobs[2].status==="fulfilled")for(const x of jobs[2].value.result?.list||[])if(x.status==="Trading"&&x.quoteCoin==="USDT"&&x.baseCoin===base)rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
- cexListingCache.set(base,{at:Date.now(),rows});
+ const anySourceResponded=jobs.some(x=>x.status==="fulfilled");cexListingCache.set(base,{at:Date.now()-(anySourceResponded?0:4*60_000),rows});
  if(cexListingCache.size>250){const oldest=[...cexListingCache.keys()][0];cexListingCache.delete(oldest);}
  return rows;
 }
