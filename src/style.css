@@ -559,3 +559,37 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .summaryAlertBox .addRow{margin:0}
 .summaryAlertBox select{min-width:0;flex:1}
 @media(max-width:600px){.pageShareActions{width:100%;margin:4px 0 0}.pageShareActions button{flex:1}.panelMove button{padding:3px 5px}.panel{resize:vertical}}
+
+/* Screenshot sharing, compact controls and true vertical panel sizing */
+.panel{resize:none;box-sizing:border-box;min-width:0;max-width:100%;flex-shrink:0;overflow:visible}
+.panel[style*="height"]{overflow-y:auto}
+.panelHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+.panelHead>*{min-width:0;max-width:100%}
+.panelMove{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:3px;max-width:100%;min-width:0}
+.panelMove button{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;max-width:100%;padding:4px 6px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.pageNav{flex-wrap:wrap;overflow:visible;min-width:0}
+.pageNav>button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.pageShareActions{display:flex;align-items:stretch;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;margin-inline-start:auto}
+.pageShareActions button{display:flex;align-items:center;justify-content:center;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:center;padding:7px 9px}
+.addRow{flex-wrap:wrap;min-width:0}
+.addRow>*{min-width:0;max-width:100%}
+.addRow input,.addRow select{flex:1 1 120px;width:auto}
+.addRow button{flex:0 1 auto;white-space:normal;overflow-wrap:anywhere;line-height:1.35;justify-content:center}
+.panel button{box-sizing:border-box;min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal;line-height:1.35}
+.panel input,.panel select{box-sizing:border-box;min-width:0;max-width:100%}
+.alertItem{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.alertItem>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.summaryPanel,.devicePanel{margin:0 0 14px}
+.summaryEnable,.deviceTestRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.deviceConnected{padding:10px;border:1px solid #276b5b;border-radius:9px;color:#75dfbd;background:#102d29;overflow-wrap:anywhere}
+.deviceTestRow small{flex:1 1 160px;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .panel{padding:15px}
+ .panelHead{align-items:flex-start}
+ .panelMove{width:100%;justify-content:flex-start}
+ .pageNav{align-items:stretch}
+ .pageNav>button{flex:1 1 120px}
+ .pageShareActions{width:100%;margin:4px 0 0}
+ .pageShareActions button{flex:1 1 100%;min-height:36px}
+ .addRow button{flex:1 1 120px}
+}
