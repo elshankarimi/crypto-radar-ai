@@ -19,7 +19,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
    - Optional `AI_ALLOW_PAID_PROVIDERS`: set to `true` only if you explicitly accept paid-provider fallback. Leave unset for free-only operation.
    - Optional `TOKENOMIST_API_KEY`: enables the token unlock calendar.
    - Optional `CG_API_KEY`, `CMC_API_KEY`, `COINGLASS_API_KEY`: enable the respective paid market-data sources when available.
-7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.8.0`, `aiConfigured: true`, FCM and KV.
+7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.9.0`, `aiConfigured: true`, FCM and KV.
 8. Do not generate/install the next APK until the deployment workflow passes and the app reports the new Worker version with FCM configured.
 
 ## On-demand AI analysis
@@ -44,7 +44,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 
 ## Verification
 
-1. Open `GET /health`; it should return Worker version `3.8.0`, `fcmConfigured: true`, and `kvConfigured: true`.
+1. Open `GET /health`; it should return Worker version `3.9.0`, `fcmConfigured: true`, and `kvConfigured: true`.
 2. Enable Android notifications and allow notification permission.
 3. Confirm the app reports successful cloud sync. The health endpoint should also show `aiConfigured: true`.
 4. Create a test price rule close to the live price and verify the push after the next cron run.
