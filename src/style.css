@@ -615,10 +615,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
 /* Compact chart viewport: remove SVG letterboxing and reclaim unused chart margins */
 .contentGrid{grid-template-columns:minmax(0,1.9fr) minmax(250px,.9fr)}
-.chartMain{height:auto;aspect-ratio:1.55/1;min-height:360px;max-height:520px}
+.chartMain{height:auto;aspect-ratio:1.94/1;min-height:288px;max-height:416px}
 .digitalIndicators{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .deviceError{margin:8px 0 0;padding:9px 11px;border:1px solid rgba(255,104,123,.35);border-radius:9px;background:rgba(70,24,36,.28);color:#ff9aa7;font-size:11px;line-height:1.7;overflow-wrap:anywhere}
 .deviceHealth{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;font-size:9px;color:#aab8cc}
 .deviceHealth span{padding:4px 7px;border:1px solid rgba(139,169,204,.18);border-radius:7px;background:rgba(5,12,22,.35)}
 .deviceHealth .healthOk{color:#55d9a9;border-color:rgba(53,212,154,.25)}.deviceHealth .healthBad{color:#ff8794;border-color:rgba(255,104,123,.3)}
-@media(max-width:700px){.contentGrid{grid-template-columns:1fr}.chartMain{aspect-ratio:1/1;min-height:340px;max-height:460px}.digitalIndicators{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.contentGrid{grid-template-columns:1fr}.chartMain{aspect-ratio:1.25/1;min-height:272px;max-height:368px}.digitalIndicators{grid-template-columns:repeat(2,minmax(0,1fr))}}
