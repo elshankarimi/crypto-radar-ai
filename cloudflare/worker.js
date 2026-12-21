@@ -576,7 +576,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.11.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.12.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -783,6 +783,7 @@ export default {
     const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
     const key = "fired_state";
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
+    let firedChanged = false;
     const timestamp = now();
     if (config.summary?.enabled && config.summary.pair && /^[A-Z0-9]{5,20}$/.test(config.summary.pair)) {
       const lastSent = Number(await env.RADAR_KV.get("summary_last_sent") || 0);
@@ -823,21 +824,22 @@ export default {
       const actual = rule.kind === "change" ? quote.change : quote.price;
       if (!Number.isFinite(actual)) continue;
       const hit = rule.direction === "above" ? actual >= rule.value : actual <= rule.value;
-      if (!hit) { delete fired[rule.id]; continue; }
+      if (!hit) { if (Object.prototype.hasOwnProperty.call(fired, rule.id)) { delete fired[rule.id]; firedChanged = true; } continue; }
       if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
       try {
         const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
         await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
           `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`);
         fired[rule.id] = timestamp;
+        firedChanged = true;
       } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
     }
-    await env.RADAR_KV.put(key, JSON.stringify(fired));
+    if (firedChanged) await env.RADAR_KV.put(key, JSON.stringify(fired));
 
 
     // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
     const newsWindow = Math.floor(timestamp / (10 * 60 * 1000));
-    const previousNewsWindow = Math.floor((timestamp - 5 * 60 * 1000) / (10 * 60 * 1000));
+    const previousNewsWindow = Math.floor((timestamp - 60 * 1000) / (10 * 60 * 1000));
     if (config.newsAlerts !== false && newsWindow !== previousNewsWindow && config.newsAssets?.length) {
       const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
@@ -876,7 +878,9 @@ export default {
     }
 
     // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
-    if (config.symbols?.length) {
+    const flowWindow = Math.floor(timestamp / (5 * 60 * 1000));
+    const previousFlowWindow = Math.floor((timestamp - 60 * 1000) / (5 * 60 * 1000));
+    if (flowWindow !== previousFlowWindow && config.symbols?.length) {
       const flowState = JSON.parse((await env.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
