@@ -24,6 +24,22 @@ export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQ
  rows.sort((a,b)=>{if(a.sourceTime&&b.sourceTime&&a.sourceTime!==b.sourceTime)return b.sourceTime-a.sourceTime;if(!!a.sourceTime!==!!b.sourceTime)return a.sourceTime?-1:1;return priority[a.source]-priority[b.source];});
  const best=rows[0];return {...best,ageMs:best.sourceTime?Math.max(0,Date.now()-best.sourceTime):null};
 }
+
+export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
+/** Live Coinbase spot ticker plus rolling 24h stats for a selected Coinbase product. */
+export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker|null>{
+ const pair=rawPair.toUpperCase().replace(/[^A-Z0-9-]/g,"");
+ if(!/^[A-Z0-9]{2,15}-(USD|USDT|USDC)$/.test(pair))return null;
+ try{
+  const [ticker,stats]=await Promise.all([
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",6500),
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",6500).catch(()=>null)
+  ]);
+  const price=safeNum(ticker?.price);if(!price)return null;
+  const open=safeNum(stats?.open),change=open?(price-open)/open*100:0;
+  return {price,change:Number.isFinite(change)?change:0,high:safeNum(stats?.high)||price,low:safeNum(stats?.low)||price,volume:safeNum(stats?.volume)||0,sourceTime:Date.parse(ticker?.time)||null};
+ }catch{return null;}
+}
 export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
