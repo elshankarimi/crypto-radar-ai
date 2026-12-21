@@ -1,0 +1,14 @@
+const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
+const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com"]);
+export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
+ const method=String(init.method||"GET").toUpperCase();
+ let parsed:URL;
+ try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
+ if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET")return fetch(url,init);
+ try{
+  const direct=await fetch(url,init);
+  if(direct.ok)return direct;
+ }catch{}
+ const proxyUrl=WORKER+"/api/proxy?url="+encodeURIComponent(parsed.toString());
+ return fetch(proxyUrl,{method:"GET",cache:"no-store",signal:init.signal,headers:{accept:"application/json"}});
+}
