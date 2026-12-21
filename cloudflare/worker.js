@@ -565,7 +565,15 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.9.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      let kvOperational = false, kvError = null;
+      if (env.RADAR_KV) {
+        try {
+          const probe = String(Date.now()) + ":" + Math.random().toString(36).slice(2, 8);
+          await env.RADAR_KV.put("health_probe", probe, { expirationTtl: 60 });
+          kvOperational = (await env.RADAR_KV.get("health_probe")) === probe;
+        } catch (error) { kvError = String(error?.message || error).slice(0, 100); }
+      }
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.10.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvOperational, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -671,24 +679,31 @@ export default {
     }
 
     if (url.pathname === "/api/register" && request.method === "POST") {
+      let enrollmentStage = "request-parse";
       try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable", stage: "binding" }, 503);
         const raw = await request.text();
         if (raw.length > 5000) return response({ error: "request too large" }, 413);
         const payload = JSON.parse(raw);
         const token = payload?.token;
         if (typeof token !== "string" || token.length < 100 || token.length > 4096 || !/^[A-Za-z0-9:_-]+$/.test(token)) return response({ error: "invalid FCM token" }, 400);
+        enrollmentStage = "kv-read";
         const stored = await env.RADAR_KV.get("device_token");
         // Allow the already-paired device to refresh the same FCM token without re-entering its secret.
         if (stored !== token) {
           if (!env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
+          enrollmentStage = "rate-limit-kv";
           if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
           const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
           if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
         }
+        enrollmentStage = "kv-write";
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
-      } catch (error) { console.error("device enrollment storage failure", String(error?.message || error).slice(0, 160)); return response({ error: "device enrollment storage operation failed" }, 503); }
+      } catch (error) {
+        console.error("device enrollment storage failure", enrollmentStage, String(error?.message || error).slice(0, 160));
+        return response({ error: "device enrollment storage operation failed", stage: enrollmentStage }, 503);
+      }
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
