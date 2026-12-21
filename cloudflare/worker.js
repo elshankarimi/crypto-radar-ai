@@ -494,7 +494,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash) return response({ error: "market host is not allowlisted" }, 403);
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
