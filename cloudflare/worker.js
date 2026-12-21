@@ -308,9 +308,16 @@ async function getCexQuote(symbol, env = {}) {
       const t = x.result?.list?.[0];
       if (!t) throw new Error("pair not listed");
       return { source: "Bybit", market: "CEX", price: Number(t.lastPrice), change24h: Number(t.price24hPcnt) * 100, volume24h: Number(t.turnover24h), receivedAt: now() };
+    })(),
+    (async () => {
+      const ids={BTC:"btc-bitcoin",ETH:"eth-ethereum",BNB:"bnb-binance-coin",SOL:"sol-solana",XRP:"xrp-xrp",ADA:"ada-cardano",DOGE:"doge-dogecoin",TRX:"trx-tron",TON:"ton-toncoin",SUI:"sui-sui",AVAX:"avax-avalanche",LINK:"link-chainlink",DOT:"dot-polkadot",LTC:"ltc-litecoin",BCH:"bch-bitcoin-cash",UNI:"uni-uniswap",NEAR:"near-near-protocol",APT:"apt-aptos",ARB:"arb-arbitrum",OP:"op-optimism",PEPE:"pepe-pepe",SHIB:"shib-shiba-inu",WAL:"wal-walrus"};
+      const id=ids[symbol];if(!id)throw new Error("CoinPaprika mapping unavailable");
+      const x=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+id),q=x.quotes?.USD,price=Number(q?.price);
+      if(!validPrice(price))throw new Error("CoinPaprika quote unavailable");
+      return {source:"CoinPaprika",market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(x.last_updated||"")||null,receivedAt:now()};
     })()
   ];
-  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
+  const cgIds = { BTC:"bitcoin" },ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
   if (env.CG_API_KEY && cgIds[symbol]) requests.push((async () => {
     const id = cgIds[symbol];
     const x = await fetchJson("https://pro-api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
@@ -338,7 +345,7 @@ async function getCexQuote(symbol, env = {}) {
   })());
   const settled = await Promise.allSettled(requests);
   const candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
-  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5 };
+  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6 };
   candidates.sort((a, b) => {
     if (a.sourceTime && b.sourceTime && a.sourceTime !== b.sourceTime) return b.sourceTime - a.sourceTime;
     if (Boolean(a.sourceTime) !== Boolean(b.sourceTime)) return a.sourceTime ? -1 : 1;
@@ -587,6 +594,14 @@ export default {
     }
 
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
+
+    if (url.pathname === "/api/market/candles" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "market-candles", 180, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
+        if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
+        const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
+      } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
+    }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
       if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
