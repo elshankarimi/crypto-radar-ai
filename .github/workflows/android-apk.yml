@@ -45,6 +45,12 @@ jobs:
           node-version: 24
       - name: Refresh lockfile for pinned screenshot dependency
         run: npm install --package-lock-only --ignore-scripts
+      - name: Upload resolved npm lockfile
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v4.6.2
+        with:
+          name: resolved-package-lock
+          path: package-lock.json
+          retention-days: 1
       - name: Install dependencies
         run: npm ci
       - name: Audit dependencies
