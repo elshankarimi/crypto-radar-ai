@@ -627,3 +627,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .chartPanel .chart{margin:0!important;padding:0!important}.chartStack{gap:0!important}.chartMain{aspect-ratio:2.7/1;min-height:207px;max-height:300px;width:106%;margin-left:1.5%;}
 .searchResultsPanel{display:grid;gap:7px;margin:8px 0;padding:9px;border:1px solid rgba(112,164,196,.24);border-radius:10px;background:rgba(7,16,29,.72);min-width:0}.searchResultsHead{display:flex;align-items:center;justify-content:space-between;gap:8px}.searchResultsHead .iconBtn{width:30px;height:30px;display:grid;place-items:center;flex:0 0 30px}.searchResultsPanel .alertItem{padding:7px 0;border-top:1px solid rgba(112,164,196,.12)}.rankingSearchControls{margin-top:8px}.rankingSearchControls input{min-width:0;flex:1 1 180px}
 @media(max-width:700px){.chartMain{aspect-ratio:1.736/1;min-height:196px;max-height:265px;width:106%;margin-left:1.5%;}}
+
+
+/* Subtle ambient market effects: lightweight CSS-only particles, never intercepting touch input. */
+.heroActions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.ambientToggle{position:relative;z-index:25;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:7px 10px;border:1px solid rgba(112,164,196,.28);border-radius:10px;background:linear-gradient(135deg,rgba(17,35,52,.94),rgba(12,23,39,.94));color:#a9d8e8;font-size:10px;box-shadow:0 0 18px rgba(80,180,220,.08)}
+.ambientToggle:active{transform:scale(.97)}
+.ambientFxLayer{position:fixed;inset:0;z-index:20;overflow:hidden;pointer-events:none;contain:layout paint}
+.ambientFxLayer span{position:absolute;top:-35px;display:block;line-height:1;text-shadow:0 0 12px currentColor;will-change:transform;user-select:none}
+.ambient-snow span{color:#d8f4ff;animation:ambient-snowfall linear infinite}
+.ambient-coins span{color:#f5cf77;text-shadow:0 0 12px rgba(255,196,75,.65),0 0 25px rgba(255,196,75,.22);animation:ambient-coinfall linear infinite}
+.ambient-rise span{top:auto;bottom:-45px;color:#8fe8d2;text-shadow:0 0 13px rgba(74,225,183,.72),0 0 28px rgba(74,225,183,.22);animation:ambient-coinrise linear infinite}
+@keyframes ambient-snowfall{0%{transform:translate3d(0,-5vh,0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.65)}88%{opacity:var(--particle-opacity,.65)}100%{transform:translate3d(35px,110vh,0) rotate(260deg);opacity:0}}
+@keyframes ambient-coinfall{0%{transform:translate3d(0,-8vh,0) rotateY(0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.6)}88%{opacity:var(--particle-opacity,.6)}100%{transform:translate3d(-28px,112vh,0) rotateY(540deg) rotate(280deg);opacity:0}}
+@keyframes ambient-coinrise{0%{transform:translate3d(0,0,0) rotate(0) scale(.65);opacity:0}12%{opacity:var(--particle-opacity,.55)}85%{opacity:var(--particle-opacity,.55)}100%{transform:translate3d(26px,-112vh,0) rotate(340deg) scale(1.2);opacity:0}}
+@media(max-width:600px){.heroActions{gap:6px}.ambientToggle{min-height:32px;padding:6px 8px;font-size:9px}.ambientFxLayer span{filter:drop-shadow(0 0 3px rgba(255,255,255,.25))}}
+@media(prefers-reduced-motion:reduce){.ambientFxLayer{display:none!important}.ambientToggle{transition:none!important}}
