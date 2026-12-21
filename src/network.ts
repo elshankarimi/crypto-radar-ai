@@ -6,8 +6,9 @@ export async function fetchMarket(url:string,init:RequestInit={}):Promise<Respon
  try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
  if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET")return fetch(url,init);
  try{
-  const direct=await fetch(url,init);
-  if(direct.ok)return direct;
+  const direct=await fetch(url,{...init,signal:init.signal||AbortSignal.timeout(6500)});
+  const contentType=direct.headers.get("content-type")||"";
+  if(direct.ok&&contentType.toLowerCase().includes("json"))return direct;
  }catch{}
  const proxyUrl=WORKER+"/api/proxy?url="+encodeURIComponent(parsed.toString());
  return fetch(proxyUrl,{method:"GET",cache:"no-store",signal:init.signal,headers:{accept:"application/json"}});
