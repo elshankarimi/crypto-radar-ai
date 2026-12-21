@@ -7,10 +7,14 @@ export const CHAIN_LABELS:Record<string,string>={ethereum:"Ethereum",solana:"Sol
 export async function searchDexTokens(q:string):Promise<ChainToken[]>{
  const r=await fetchMarket(`${DS}/latest/dex/search?q=${encodeURIComponent(q)}`,{headers:{Accept:"application/json"}});
  if(!r.ok)throw new Error(`جست‌وجوی چندشبکه‌ای ناموفق بود (${r.status})`);
- const j=await r.json();const pairs=Array.isArray(j.pairs)?j.pairs:[];
- const best=new Map<string,ChainToken>();
- for(const p of pairs){const a=p.baseToken?.address;if(!a||!p.chainId||!p.priceUsd)continue;const id=`${p.chainId}:${a}`;const item:ChainToken={id,chainId:p.chainId,address:a,symbol:p.baseToken.symbol||"?",name:p.baseToken.name||p.baseToken.symbol||"Unknown",price:Number(p.priceUsd)||0,change24h:Number(p.priceChange?.h24)||0,liquidity:Number(p.liquidity?.usd)||0,marketCap:Number(p.marketCap||p.fdv)||0,source:"dexscreener",pairAddress:p.pairAddress};const old=best.get(id);if(!old||item.liquidity>old.liquidity)best.set(id,item);}
- return [...best.values()].sort((a,b)=>b.liquidity-a.liquidity).slice(0,30);
+ const j=await r.json();const pairs=Array.isArray(j.pairs)?j.pairs:[];const nq=q.toLowerCase().replace(/[^a-z0-9]/g,"");
+ const addressQuery=/^(0x[0-9a-f]{12,}|[1-9a-hj-np-z]{28,})$/i.test(q);
+ const best=new Map<string,{item:ChainToken;score:number}>();
+ for(const p of pairs){const a=String(p.baseToken?.address||"");if(!a||!p.chainId||!p.priceUsd)continue;const symbol=String(p.baseToken.symbol||""),name=String(p.baseToken.name||symbol),ns=symbol.toLowerCase().replace(/[^a-z0-9]/g,""),nn=name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const addressMatch=addressQuery&&a.toLowerCase().startsWith(q.toLowerCase());const exactSymbol=ns===nq,exactName=nn===nq,prefixSymbol=ns.startsWith(nq),prefixName=nn.startsWith(nq);if(!(addressMatch||exactSymbol||exactName||prefixSymbol||prefixName))continue;
+  const score=addressMatch||exactSymbol?0:exactName?1:prefixSymbol?2:3;const id=String(p.chainId)+":"+a;const item:ChainToken={id,chainId:p.chainId,address:a,symbol:symbol||"?",name,price:Number(p.priceUsd)||0,change24h:Number(p.priceChange?.h24)||0,liquidity:Number(p.liquidity?.usd)||0,marketCap:Number(p.marketCap||p.fdv)||0,source:"dexscreener",pairAddress:p.pairAddress};const old=best.get(id);if(!old||score<old.score||score===old.score&&item.liquidity>old.item.liquidity)best.set(id,{item,score});
+ }
+ return [...best.values()].sort((a,b)=>a.score-b.score||b.item.liquidity-a.item.liquidity).slice(0,30).map(x=>x.item);
 }
 export async function fetchTopCoins(page:number,apiKey:string):Promise<MarketCoin[]>{
  const headers:Record<string,string>={Accept:"application/json"};if(apiKey.trim())headers["x-cg-demo-api-key"]=apiKey.trim();
