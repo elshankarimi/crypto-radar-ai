@@ -124,6 +124,25 @@ async function getBybitSpotTickers() {
   if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit spot ticker unavailable");
   return data.result.list.map(normalizeBybitTicker).filter(x => validPrice(x.lastPrice));
 }
+async function getKucoinSpotTickers() {
+  const data = await fetchJson("https://api.kucoin.com/api/v1/market/allTickers");
+  const rows = data.data?.ticker;
+  if (!Array.isArray(rows)) throw new Error("KuCoin spot ticker unavailable");
+  return rows.filter(x => String(x.symbol || "").endsWith("-USDT")).map(x => {
+    const symbol = String(x.symbol).replace("-", ""), last = Number(x.last), changeRate = Number(x.changeRate);
+    return { symbol, lastPrice: last, priceChangePercent: changeRate * 100,
+      highPrice: Number(x.high), lowPrice: Number(x.low), quoteVolume: Number(x.volValue),
+      volume: Number(x.vol), priceChange: last * changeRate,
+      openPrice: last / Math.max(0.000001, 1 + changeRate), closeTime: now() };
+  }).filter(x => validPrice(x.lastPrice));
+}
+async function getFallbackSpotTickers() {
+  try { return await getFallbackSpotTickers(); }
+  catch (bybitError) {
+    console.warn("Bybit spot unavailable; trying KuCoin", String(bybitError?.message || bybitError).slice(0, 100));
+    return await getKucoinSpotTickers();
+  }
+}
 async function getSpotTickers() {
   try {
     const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
@@ -142,13 +161,24 @@ async function getSpotKlines(symbol, interval, limit) {
   } catch (error) {
     const bybitInterval = BYBIT_INTERVAL[interval];
     if (!bybitInterval) throw error;
-    const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
-    if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
-    return data.result.list.slice().reverse().map(row => {
-      const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
-      const end = interval === "1d" ? start + 86400000 - 1 : start;
-      return [start, open, high, low, close, volume, end, turnover, 0, 0, "NaN", 0];
-    });
+    try {
+      const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
+      if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
+      return data.result.list.slice().reverse().map(row => {
+        const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
+        return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
+      });
+    } catch (bybitError) {
+      const kucoinInterval = { "1m":"1min", "3m":"3min", "5m":"5min", "15m":"15min", "30m":"30min", "1h":"1hour", "2h":"2hour", "4h":"4hour", "6h":"6hour", "8h":"8hour", "12h":"12hour", "1d":"1day", "1w":"1week", "1M":"1month" }[interval];
+      if (!kucoinInterval) throw bybitError;
+      const pair = symbol.replace(/(USDT|USDC|BTC|ETH)$/, "-$1");
+      const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval);
+      if (!Array.isArray(data.data) || !data.data.length) throw new Error("KuCoin candles unavailable");
+      return data.data.slice(0, limit).reverse().map(row => {
+        const start = Number(row[0]) * 1000, open = row[1], close = row[2], high = row[3], low = row[4], volume = row[5], turnover = row[6];
+        return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
+      });
+    }
   }
 }
 async function proxyBinanceFallback(target) {
@@ -160,7 +190,7 @@ async function proxyBinanceFallback(target) {
     else if (single) symbols = [single];
     else return null;
     if (!Array.isArray(symbols) || !symbols.length || symbols.length > 100 || symbols.some(x => !/^[A-Z0-9]{5,20}$/.test(String(x)))) return null;
-    const rows = await getBybitSpotTickers(), wanted = new Set(symbols);
+    const rows = await getFallbackSpotTickers(), wanted = new Set(symbols);
     const selected = rows.filter(x => wanted.has(x.symbol));
     if (path.endsWith("/price")) { const prices = selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price)); return single ? (prices[0] || null) : prices; }
     return selected;
@@ -171,11 +201,19 @@ async function proxyBinanceFallback(target) {
     return await getSpotKlines(symbol, interval, limit);
   }
   if (path === "/api/v3/exchangeInfo") {
-    const data = await fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000");
-    const symbols = (data.result?.list || []).filter(x => x.status === "Trading" && x.quoteCoin === "USDT").map(x => ({
-      symbol: x.symbol, status: "TRADING", baseAsset: x.baseCoin, quoteAsset: x.quoteCoin, isSpotTradingAllowed: true
-    }));
-    return { symbols };
+    try {
+      const data = await fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000");
+      const symbols = (data.result?.list || []).filter(x => x.status === "Trading" && x.quoteCoin === "USDT").map(x => ({
+        symbol: x.symbol, status: "TRADING", baseAsset: x.baseCoin, quoteAsset: x.quoteCoin, isSpotTradingAllowed: true
+      }));
+      return { symbols };
+    } catch (_) {
+      const data = await fetchJson("https://api.kucoin.com/api/v2/symbols");
+      const symbols = (data.data || []).filter(x => x.enableTrading && x.quoteCurrency === "USDT").map(x => ({
+        symbol: String(x.symbol).replace("-", ""), status: "TRADING", baseAsset: x.baseCurrency, quoteAsset: x.quoteCurrency, isSpotTradingAllowed: true
+      }));
+      return { symbols };
+    }
   }
   return null;
 }
