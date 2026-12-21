@@ -2,12 +2,13 @@ const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
- const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),7000);
+ const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),1800);
  try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;return await fetch(url,{...init,signal});}
  finally{window.clearTimeout(timeout);}
 }
-async function proxyRequest(url:string):Promise<Response>{
- return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url),{method:"GET",cache:"no-store",signal:AbortSignal.timeout(9000),headers:{accept:"application/json"}});
+async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
+ const timeout=AbortSignal.timeout(4200),combined=signal?AbortSignal.any([signal,timeout]):timeout;
+ return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url),{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  const method=String(init.method||"GET").toUpperCase();let parsed:URL;
@@ -19,7 +20,7 @@ export async function fetchMarket(url:string,init:RequestInit={}):Promise<Respon
  const request=(async()=>{
   let directError:unknown;
   try{const direct=await directRequest(key,init);const type=direct.headers.get("content-type")||"";if(direct.ok&&type.toLowerCase().includes("json"))return direct;directError=new Error("Direct market API HTTP "+direct.status);}catch(error){directError=error;}
-  try{const proxy=await proxyRequest(key);if(proxy.ok&&((proxy.headers.get("content-type")||"").toLowerCase().includes("json")))return proxy;throw new Error("Market proxy HTTP "+proxy.status);}catch(error){throw new Error("منابع مستقیم و جایگزین بازار در دسترس نیستند: "+String((error as any)?.message||directError||"network"));}
+  try{const proxy=await proxyRequest(key,init.signal||undefined);if(proxy.ok&&((proxy.headers.get("content-type")||"").toLowerCase().includes("json")))return proxy;throw new Error("Market proxy HTTP "+proxy.status);}catch(error){throw new Error("منابع مستقیم و جایگزین بازار در دسترس نیستند: "+String((error as any)?.message||directError||"network"));}
  })();
  inFlight.set(key,request);try{return (await request).clone();}finally{inFlight.delete(key);}
 }
