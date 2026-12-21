@@ -53,29 +53,37 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const base=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");if(!base||base.length<2||base.length>15)return [];
  const cached=cexListingCache.get(base);if(cached&&Date.now()-cached.at<5*60_000)return cached.rows;
  const quotes=["USDT","USDC","USD"];
+ const rows:CexListing[]=[];
+ const add=(exchange:CexListing["exchange"],pair:string)=>{if(!rows.some(x=>x.exchange===exchange&&x.pair===pair))rows.push({exchange,symbol:base,pair});};
+ // Binance's exchangeInfo supports a combined symbols filter; verify each returned pair and
+ // retain a ticker-price fallback for cases where regional proxy responses omit metadata.
+ const binancePairs=quotes.map(q=>base+q);
+ try{
+  const url="https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(binancePairs));
+  const info=await get(url,9000);
+  const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];
+  for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
+ }catch{}
+ if(!rows.some(x=>x.exchange==="Binance")){
+  const checks=await Promise.allSettled(binancePairs.map(pair=>get("https://api.binance.com/api/v3/ticker/price?symbol="+pair,6500)));
+  for(const r of checks)if(r.status==="fulfilled"&&typeof r.value?.symbol==="string"&&r.value.symbol.startsWith(base)&&binancePairs.includes(r.value.symbol))add("Binance",r.value.symbol);
+ }
  const jobs=await Promise.allSettled([
-  ...quotes.map(quote=>get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+quote),7000)),
   getKucoinSymbols(),
   ...quotes.map(quote=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+quote),7000)),
   ...quotes.map(quote=>get("https://api.bybit.eu/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+quote),7000))
  ]);
- const rows:CexListing[]=[];let sourceResponded=false;
- for(let i=0;i<quotes.length;i++){
-  const result=jobs[i];if(result.status!=="fulfilled")continue;sourceResponded=true;
-  const fallbackSource=result.value.fallbackSource as CexListing["exchange"]|undefined;const exchange=fallbackSource&&["Bybit","KuCoin","Coinbase"].includes(fallbackSource)?fallbackSource:"Binance";for(const x of result.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange,symbol:base,pair:x.symbol});
- }
- const kucoin=jobs[quotes.length];if(kucoin.status==="fulfilled"){sourceResponded=true;for(const x of kucoin.value){if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol});}}
- for(let i=0;i<quotes.length;i++){const result=jobs[quotes.length+1+i];if(result.status!=="fulfilled")continue;sourceResponded=true;const x=result.value;if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))rows.push({exchange:"Coinbase",symbol:base,pair:x.id||base+"-"+x.quote_currency});}
- for(let i=0;i<quotes.length;i++){
-  const result=jobs[quotes.length+1+quotes.length+i];if(result.status!=="fulfilled")continue;sourceResponded=true;
-  if(Number(result.value.retCode)===0)for(const x of result.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
- }
- // Recovery path: if exact-pair endpoints return no listing, inspect each exchange's product catalogue.
- if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",9000);for(const x of info.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange:"Binance",symbol:base,pair:x.symbol});}catch{}}
- if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",9000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))rows.push({exchange:"Coinbase",symbol:base,pair:x.id||base+"-"+x.quote_currency});}catch{}}
- const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};const unique=[...new Map(rows.map(x=>[x.exchange+":"+x.pair,x])).values()].sort((a,b)=>exchangePriority[a.exchange]-exchangePriority[b.exchange]||a.pair.localeCompare(b.pair));
- // Cache positive listings for five minutes, but never let a transient empty/error response suppress CEX search for five minutes.\n cexListingCache.set(base,{at:Date.now()-(unique.length?0:4*60_000+45_000),rows:unique});
- if(cexListingCache.size>250){const oldest=[...cexListingCache.keys()][0];cexListingCache.delete(oldest);}
+ const kucoin=jobs[0];if(kucoin.status==="fulfilled")for(const x of kucoin.value)if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
+ for(let i=0;i<quotes.length;i++){const r=jobs[1+i];if(r.status==="fulfilled"){const x=r.value;if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}}
+ for(let i=0;i<quotes.length;i++){const r=jobs[1+quotes.length+i];if(r.status==="fulfilled"&&Number(r.value?.retCode)===0)for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
+ // Last-resort Binance catalogue lookup. Some proxies ignore the symbols query parameter.
+ if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",11000);const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}catch{}}
+ if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",9000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}catch{}}
+ const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};
+ const unique=rows.sort((x,y)=>exchangePriority[x.exchange]-exchangePriority[y.exchange]||x.pair.localeCompare(y.pair));
+ // Cache only successful lookups; empty results expire quickly so transient network failures recover.
+ cexListingCache.set(base,{at:Date.now()-(unique.length?0:4*60_000+45_000),rows:unique});
+ if(cexListingCache.size>250)cexListingCache.delete(cexListingCache.keys().next().value as string);
  return unique;
 }
 export function normalizeCexSymbol(symbol:string){return symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");}
