@@ -624,4 +624,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media(max-width:700px){.contentGrid{grid-template-columns:1fr}.chartMain{aspect-ratio:1.5625/1;min-height:218px;max-height:294px;width:103%;margin-left:-1.5%}.digitalIndicators{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Compact chart viewport: remove unused gaps and extend the plot slightly horizontally. */
-.chartPanel .chart{margin:0!important;padding:0!important}.chartStack{gap:0!important}.chartMain{width:103%;margin-left:-1.5%;}
+.chartPanel .chart{margin:0!important;padding:0!important}.chartStack{gap:0!important}.chartMain{aspect-ratio:2.7/1;min-height:207px;max-height:300px;width:106%;margin-left:1.5%;}
+.searchResultsPanel{display:grid;gap:7px;margin:8px 0;padding:9px;border:1px solid rgba(112,164,196,.24);border-radius:10px;background:rgba(7,16,29,.72);min-width:0}.searchResultsHead{display:flex;align-items:center;justify-content:space-between;gap:8px}.searchResultsHead .iconBtn{width:30px;height:30px;display:grid;place-items:center;flex:0 0 30px}.searchResultsPanel .alertItem{padding:7px 0;border-top:1px solid rgba(112,164,196,.12)}.rankingSearchControls{margin-top:8px}.rankingSearchControls input{min-width:0;flex:1 1 180px}
+@media(max-width:700px){.chartMain{aspect-ratio:1.736/1;min-height:196px;max-height:265px;width:106%;margin-left:1.5%;}}
