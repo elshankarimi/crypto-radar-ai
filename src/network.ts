@@ -11,5 +11,5 @@ export async function fetchMarket(url:string,init:RequestInit={}):Promise<Respon
   if(direct.ok&&contentType.toLowerCase().includes("json"))return direct;
  }catch{}
  const proxyUrl=WORKER+"/api/proxy?url="+encodeURIComponent(parsed.toString());
- return fetch(proxyUrl,{method:"GET",cache:"no-store",signal:init.signal,headers:{accept:"application/json"}});
+ return fetch(proxyUrl,{method:"GET",cache:"no-store",signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
 }
