@@ -1,6 +1,12 @@
 name: Deploy Cloudflare Worker
 on:
   workflow_dispatch:
+  push:
+    branches: [feature/lit-analysis]
+    paths:
+      - "cloudflare/worker.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
 permissions:
   contents: read
 concurrency:
