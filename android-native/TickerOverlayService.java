@@ -161,7 +161,7 @@ public class TickerOverlayService extends Service {
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}return e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL;}});
+      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){params.x=(int)(tx-(e.getRawX()-sx));params.y=(int)(ty+e.getRawY()-sy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}return e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL;}});
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
     }
     panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
