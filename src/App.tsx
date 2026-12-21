@@ -39,7 +39,7 @@ function detectRsiDivergence(rows:ReturnType<typeof buildChartSeries>){
 }
 function TradingChart({candles,support,resistance,chartType}:{candles:ChartCandle[];support:number;resistance:number;chartType:"candles"|"line"}){
  const rows=buildChartSeries(candles.slice(-150));if(rows.length<2)return <div className="chartEmpty">داده کافی برای نمودار وجود ندارد.</div>;
- const W=1000,H=500,L=22,R=970,top=14,bottom=385,volTop=398,volBottom=490,vals=rows.flatMap(r=>[r.low,r.high]),mn=Math.min(...vals),mx=Math.max(...vals),pad=(mx-mn)*.07||Math.abs(mx)*.01||1,lo=mn-pad,hi=mx+pad,y=(v:number)=>bottom-(v-lo)/(hi-lo)*(bottom-top),x=(i:number)=>L+i/Math.max(1,rows.length-1)*(R-L),bw=Math.max(2,Math.min(8,(R-L)/rows.length*.62)),maxVol=Math.max(...rows.map(r=>r.volume),1);
+ const W=1000,H=500,L=22,R=900,top=14,bottom=385,volTop=398,volBottom=490,vals=rows.flatMap(r=>[r.low,r.high]),mn=Math.min(...vals),mx=Math.max(...vals),pad=(mx-mn)*.07||Math.abs(mx)*.01||1,lo=mn-pad,hi=mx+pad,y=(v:number)=>bottom-(v-lo)/(hi-lo)*(bottom-top),x=(i:number)=>L+i/Math.max(1,rows.length-1)*(R-L),bw=Math.max(2,Math.min(8,(R-L)/rows.length*.62)),maxVol=Math.max(...rows.map(r=>r.volume),1);
  const line=()=>rows.map((r,i)=>(i?"L":"M")+" "+x(i).toFixed(1)+" "+y(r.close).toFixed(1)).join(" ");
  return <div className="chartStack"><div className="chartMain"><svg className="tradingSvg" viewBox={"0 0 "+W+" "+H} preserveAspectRatio="none" role="img" aria-label={chartType==="candles"?"نمودار شمعی قیمت و حجم":"نمودار خطی قیمت و حجم"}>
  {[0,1,2,3,4].map(i=>{const yy=top+i*(bottom-top)/4;return <g key={i}><line x1={L} x2={R} y1={yy} y2={yy} stroke="#243248" strokeDasharray="3 5"/><text x={R+12} y={yy+6} fill="#c0cde0" fontSize="16" fontWeight="600">{compactAxis(hi-i*(hi-lo)/4)}</text></g>;})}
