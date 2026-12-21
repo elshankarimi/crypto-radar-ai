@@ -50,7 +50,7 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const coins=(response.coins||[]).slice(0,30) as Array<{id:string;symbol:string;name:string}>;
  const unique=[...new Map(coins.map(c=>[c.symbol.toUpperCase(),c])).values()];
  const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await findCexListings(c.symbol)})));
- if(/^[a-z0-9]{2,15}$/i.test(q)){const symbol=q.toUpperCase();if(!results.some(x=>x.symbol===symbol)){const listings=await findCexListings(symbol);if(listings.length)results.unshift({id:"cex-symbol-"+symbol,symbol,name:coins.find(c=>c.symbol.toUpperCase()===symbol)?.name||symbol,listings});}}
+ if(/^[a-z0-9]{2,15}$/i.test(q)){const symbol=q.toUpperCase();if(!results.some(x=>x.symbol===symbol&&x.listings.length>0)){const listings=await findCexListings(symbol);if(listings.length){const existing=results.findIndex(x=>x.symbol===symbol);const exact={id:"cex-symbol-"+symbol,symbol,name:coins.find(c=>c.symbol.toUpperCase()===symbol)?.name||symbol,listings};if(existing>=0)results.splice(existing,1);results.unshift(exact);}}}
  return results.filter(x=>x.listings.length>0).slice(0,8);
 }
 
