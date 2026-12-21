@@ -377,7 +377,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.7.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.8.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
@@ -485,8 +485,17 @@ export default {
         const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
         const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, updatedAt: now() }));
-        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts });
+        const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
+        const summaryAsset = payload.watchlist.find(x => x && String(x.id) === String(summaryInput.assetId));
+        const summaryTimeframe = ["1h", "4h", "1d"].includes(summaryInput.timeframe) ? summaryInput.timeframe : "1h";
+        const summaryHours = Number(summaryInput.intervalHours) === 2 ? 2 : 3;
+        const summary = summaryInput.enabled === true && summaryAsset?.kind === "cex" &&
+          typeof summaryAsset.id === "string" && /^[A-Z0-9]{5,20}$/.test(summaryAsset.id) &&
+          typeof summaryAsset.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(summaryAsset.symbol)
+          ? { enabled: true, pair: summaryAsset.id, symbol: cleanSymbol(summaryAsset.symbol), timeframe: summaryTimeframe, intervalHours: summaryHours }
+          : null;
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, updatedAt: now() }));
+        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "periodic summaries currently require a valid CEX watchlist pair" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
 
@@ -511,11 +520,21 @@ export default {
     const [raw, token] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
     if (!raw || !token) return;
     const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length) return;
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
-      const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
-      tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
+      try {
+        const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
+        if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
+      } catch (error) {
+        console.warn("Bulk ticker scan failed; falling back to individual pairs", String(error?.message || error).slice(0, 160));
+        const pairs = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 40);
+        const settled = await Promise.allSettled(pairs.map(async pair => {
+          const row = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + encodeURIComponent(pair));
+          return [pair, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }];
+        }));
+        for (const item of settled) if (item.status === "fulfilled") tickers.set(item.value[0], item.value[1]);
+      }
     }
     const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
@@ -530,6 +549,39 @@ export default {
     const key = "fired_state";
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
     const timestamp = now();
+    if (config.summary?.enabled && config.summary.pair && /^[A-Z0-9]{5,20}$/.test(config.summary.pair)) {
+      const lastSent = Number(await env.RADAR_KV.get("summary_last_sent") || 0);
+      const lastAttempt = Number(await env.RADAR_KV.get("summary_last_attempt") || 0);
+      const intervalMs = (config.summary.intervalHours === 2 ? 2 : 3) * 60 * 60 * 1000;
+      if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 5 * 60 * 1000) {
+        await env.RADAR_KV.put("summary_last_attempt", String(timestamp));
+        try {
+          const timeframe = ["1h", "4h", "1d"].includes(config.summary.timeframe) ? config.summary.timeframe : "1h";
+          const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(config.summary.pair) + "&interval=" + timeframe + "&limit=60");
+          const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
+          if (closes.length < 25) throw new Error("not enough valid candles for periodic summary");
+          const ema = (values, period) => {
+            const k = 2 / (period + 1);
+            let value = values.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
+            for (const item of values.slice(period)) value = item * k + value * (1 - k);
+            return value;
+          };
+          const last = closes[closes.length - 1], ema9 = ema(closes.slice(-35), 9), ema21 = ema(closes.slice(-35), 21);
+          const reference = closes[Math.max(0, closes.length - 7)];
+          const move = reference > 0 ? (last / reference - 1) * 100 : 0;
+          const bias = last > ema9 && ema9 > ema21 && move > 0 ? "تمایل صعودی" :
+            last < ema9 && ema9 < ema21 && move < 0 ? "تمایل نزولی" : "خنثی / بدون هم‌جهتی";
+          const tfLabel = timeframe === "1h" ? "۱ ساعته" : timeframe === "4h" ? "۴ ساعته" : "روزانه";
+          const body = config.summary.symbol + " · تایم‌فریم " + tfLabel + ": " + bias +
+            "؛ تغییر " + (move >= 0 ? "+" : "") + move.toFixed(2) + "% در ۶ کندل اخیر. قیمت: " + last +
+            " USDT. این گزارش تحلیلی است، نه سیگنال قطعی یا توصیه معامله.";
+          await sendPush(env, token, "Crypto Radar AI · گزارش دوره‌ای بازار", body);
+          await env.RADAR_KV.put("summary_last_sent", String(timestamp));
+        } catch (error) {
+          console.error("Periodic token summary failed", config.summary.symbol, String(error?.message || error).slice(0, 180));
+        }
+      }
+    }
     for (const rule of (config.rules || [])) {
       const quote = tickers.get(rule.assetId) || dexQuotes.get(String(rule.assetId));
       if (!quote || !Number.isFinite(quote.price)) continue;
