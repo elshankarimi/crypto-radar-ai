@@ -212,7 +212,7 @@ public class TickerOverlayService extends Service {
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
   }
 
-  private void removePanel(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;statusView=null;}}
+  private void removePanel(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;}}
   @Override public void onDestroy(){
     handler.removeCallbacks(refreshTask);
     if(io!=null)io.shutdownNow();
