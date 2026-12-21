@@ -136,21 +136,84 @@ async function getKucoinSpotTickers() {
       openPrice: last / Math.max(0.000001, 1 + changeRate), closeTime: now() };
   }).filter(x => validPrice(x.lastPrice));
 }
-async function getFallbackSpotTickers() {
+async function getCoinbaseProducts() {
+  const data = await fetchJson("https://api.exchange.coinbase.com/products");
+  if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
+  return data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
+}
+async function findCoinbaseProduct(symbol) {
+  const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
+  const products = await getCoinbaseProducts();
+  const candidates = products.filter(x => x.base_currency === base);
+  candidates.sort((a,b) => ["USDT","USD","USDC"].indexOf(a.quote_currency) - ["USDT","USD","USDC"].indexOf(b.quote_currency));
+  return candidates[0] || null;
+}
+async function getCoinbaseSpotTickers(symbols = []) {
+  const products = await getCoinbaseProducts();
+  const requested = new Set(symbols);
+  const candidates = products.filter(x => requested.has(x.base_currency + "USDT") || requested.has(x.base_currency + "USDC") || requested.has(x.base_currency + "USD"));
+  const out = [];
+  for (let i=0;i<candidates.length;i+=8) {
+    const batch = candidates.slice(i,i+8);
+    const settled = await Promise.allSettled(batch.map(async product => {
+      const [ticker,stats] = await Promise.all([
+        fetchJson("https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/ticker"),
+        fetchJson("https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/stats")
+      ]);
+      const last = Number(ticker.price || stats.last), open = Number(stats.open), volume = Number(stats.volume);
+      if (!validPrice(last)) return null;
+      const symbol = product.base_currency + (product.quote_currency === "USDT" ? "USDT" : "USDT");
+      return { symbol, lastPrice: last, priceChangePercent: open > 0 ? (last / open - 1) * 100 : 0,
+        highPrice: Number(stats.high) || last, lowPrice: Number(stats.low) || last,
+        quoteVolume: Number.isFinite(volume) ? volume * last : 0, volume: Number.isFinite(volume) ? volume : 0,
+        priceChange: open > 0 ? last - open : 0, openPrice: open || last, closeTime: now() };
+    }));
+    for (const result of settled) if (result.status === "fulfilled" && result.value) out.push(result.value);
+  }
+  return out;
+}
+async function getCoinbaseKlines(symbol, interval, limit) {
+  const product = await findCoinbaseProduct(symbol);
+  if (!product) throw new Error("No matching Coinbase spot product for " + symbol);
+  const granularity = { "1m":60, "3m":300, "5m":300, "15m":900, "30m":1800, "1h":3600, "2h":3600, "4h":3600, "6h":21600, "12h":21600, "1d":86400, "1w":86400, "1M":86400 }[interval];
+  const factor = { "2h":2, "4h":4, "12h":2, "1w":7, "1M":30 }[interval] || 1;
+  if (!granularity) throw new Error("Unsupported Coinbase candle interval");
+  const count = Math.min(300, Math.max(50, limit * factor));
+  const end = Date.now(), start = end - count * granularity * 1000;
+  const url = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/candles?granularity=" + granularity + "&start=" + encodeURIComponent(new Date(start).toISOString()) + "&end=" + encodeURIComponent(new Date(end).toISOString());
+  const raw = await fetchJson(url);
+  if (!Array.isArray(raw) || !raw.length) throw new Error("Coinbase candles unavailable");
+  const rows = raw.slice().sort((a,b)=>Number(a[0])-Number(b[0]));
+  const output = [];
+  for (let i=0;i<rows.length;i+=factor) {
+    const group = rows.slice(i,i+factor);
+    if (!group.length) continue;
+    const time = Number(group[0][0]) * 1000, open = Number(group[0][3]), close = Number(group[group.length-1][4]);
+    const high = Math.max(...group.map(x=>Number(x[2]))), low = Math.min(...group.map(x=>Number(x[1])));
+    const volume = group.reduce((sum,x)=>sum+Number(x[5]||0),0), quoteVolume = group.reduce((sum,x)=>sum+Number(x[5]||0)*Number(x[4]||0),0);
+    output.push([time,open,high,low,close,volume,time,quoteVolume,0,0,"NaN",0]);
+  }
+  return output.slice(-limit);
+}
+async function getFallbackSpotTickers(symbols = []) {
   try { return await getBybitSpotTickers(); }
   catch (bybitError) {
     console.warn("Bybit spot unavailable; trying KuCoin", String(bybitError?.message || bybitError).slice(0, 100));
-    return await getKucoinSpotTickers();
+    try { return await getKucoinSpotTickers(); }
+    catch (kucoinError) {
+      console.warn("KuCoin spot unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
+      return await getCoinbaseSpotTickers(symbols);
+    }
   }
 }
-async function getSpotTickers() {
+async function getSpotTickers(symbols = []) {
   try {
     const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
     if (Array.isArray(data) && data.length) return data;
     throw new Error("Binance returned an empty ticker list");
   } catch (error) {
     console.warn("Binance ticker unavailable; using alternate spot source", String(error?.message || error).slice(0, 120));
-    return await getFallbackSpotTickers();
+    return await getFallbackSpotTickers(symbols);
   }
 }
 async function getSpotKlines(symbol, interval, limit) {
@@ -169,15 +232,20 @@ async function getSpotKlines(symbol, interval, limit) {
         return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
       });
     } catch (bybitError) {
-      const kucoinInterval = { "1m":"1min", "3m":"3min", "5m":"5min", "15m":"15min", "30m":"30min", "1h":"1hour", "2h":"2hour", "4h":"4hour", "6h":"6hour", "8h":"8hour", "12h":"12hour", "1d":"1day", "1w":"1week", "1M":"1month" }[interval];
-      if (!kucoinInterval) throw bybitError;
-      const pair = symbol.replace(/(USDT|USDC|BTC|ETH)$/, "-$1");
-      const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval);
-      if (!Array.isArray(data.data) || !data.data.length) throw new Error("KuCoin candles unavailable");
-      return data.data.slice(0, limit).reverse().map(row => {
-        const start = Number(row[0]) * 1000, open = row[1], close = row[2], high = row[3], low = row[4], volume = row[5], turnover = row[6];
-        return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
-      });
+      try {
+        const kucoinInterval = { "1m":"1min", "3m":"3min", "5m":"5min", "15m":"15min", "30m":"30min", "1h":"1hour", "2h":"2hour", "4h":"4hour", "6h":"6hour", "8h":"8hour", "12h":"12hour", "1d":"1day", "1w":"1week", "1M":"1month" }[interval];
+        if (!kucoinInterval) throw bybitError;
+        const pair = symbol.replace(/(USDT|USDC|BTC|ETH)$/, "-$1");
+        const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval);
+        if (!Array.isArray(data.data) || !data.data.length) throw new Error("KuCoin candles unavailable");
+        return data.data.slice(0, limit).reverse().map(row => {
+          const start = Number(row[0]) * 1000, open = row[1], close = row[2], high = row[3], low = row[4], volume = row[5], turnover = row[6];
+          return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
+        });
+      } catch (kucoinError) {
+        console.warn("KuCoin candles unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
+        return await getCoinbaseKlines(symbol, interval, limit);
+      }
     }
   }
 }
@@ -190,7 +258,7 @@ async function proxyBinanceFallback(target) {
     else if (single) symbols = [single];
     else return null;
     if (!Array.isArray(symbols) || !symbols.length || symbols.length > 100 || symbols.some(x => !/^[A-Z0-9]{5,20}$/.test(String(x)))) return null;
-    const rows = await getFallbackSpotTickers(), wanted = new Set(symbols);
+    const rows = await getFallbackSpotTickers(symbols), wanted = new Set(symbols);
     const selected = rows.filter(x => wanted.has(x.symbol));
     if (path.endsWith("/price")) { const prices = selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price)); return single ? (prices[0] || null) : prices; }
     return single ? (selected[0] || null) : selected;
@@ -657,7 +725,7 @@ export default {
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
-        const data = await getSpotTickers();
+        const data = await getSpotTickers(config.symbols || []);
         if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
       } catch (error) {
         console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
