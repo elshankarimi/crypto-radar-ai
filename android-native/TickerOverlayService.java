@@ -38,6 +38,7 @@ public class TickerOverlayService extends Service {
   private boolean refreshLoopStarted=false;
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
+  private int overlayWidth=250;
   private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
 
   @Override public void onCreate(){
@@ -70,7 +71,7 @@ public class TickerOverlayService extends Service {
     }
     String data=intent==null?null:intent.getStringExtra("items");
     String settingsRaw=intent==null?null:intent.getStringExtra("settings");
-    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);}
+    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(180,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     if(!refreshLoopStarted){
@@ -121,13 +122,13 @@ public class TickerOverlayService extends Service {
       TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20*overlayScale);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
       statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9*overlayScale);statusView.setPadding(2,0,2,6);panel.addView(statusView);
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-      params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;params.width=dp(250*overlayScale);
+      params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;params.width=dp(overlayWidth*overlayScale);
       panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
       wm.addView(panel,params);
     }
     panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
     panel.setPadding(dp(12*overlayScale),dp(10*overlayScale),dp(12*overlayScale),dp(10*overlayScale));
-    if(params!=null)params.width=dp(250*overlayScale);
+    if(params!=null)params.width=dp(overlayWidth*overlayScale);
     if(panel.getChildCount()>0)((TextView)panel.getChildAt(0)).setTextSize(11*overlayScale);
     if(panel.getChildCount()>1)((TextView)panel.getChildAt(1)).setTextSize(20*overlayScale);
     if(panel.getChildCount()>2)((TextView)panel.getChildAt(2)).setTextSize(9*overlayScale);
