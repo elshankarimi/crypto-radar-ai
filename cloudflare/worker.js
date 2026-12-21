@@ -569,7 +569,8 @@ export default {
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429);
+      try { if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429); }
+      catch (rateError) { console.warn("Market proxy rate limiter unavailable; continuing with strict host validation", String(rateError?.message || rateError).slice(0,100)); }
       const target = url.searchParams.get("url") || "";
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
