@@ -1,10 +1,11 @@
+import {fetchMarket} from "./network";
 export type ChainToken={id:string;chainId:string;address:string;symbol:string;name:string;price:number;change24h:number;liquidity:number;marketCap:number;source:"dexscreener"|"coingecko";pairAddress?:string;};
 export type MarketCoin={id:string;symbol:string;name:string;rank:number;price:number;change24h:number;marketCap:number;volume24h:number;};
 const CG="https://api.coingecko.com/api/v3";
 const DS="https://api.dexscreener.com";
 export const CHAIN_LABELS:Record<string,string>={ethereum:"Ethereum",solana:"Solana",bsc:"BNB Chain",base:"Base",arbitrum:"Arbitrum",optimism:"Optimism",tron:"TRON",sui:"Sui",near:"NEAR",polygon:"Polygon",avalanche:"Avalanche",aptos:"Aptos",ton:"TON",fantom:"Fantom",linea:"Linea",zksync:"zkSync",osmosis:"Osmosis",injective:"Injective",sei:"Sei",mantle:"Mantle",cronos:"Cronos",gnosis:"Gnosis"};
 export async function searchDexTokens(q:string):Promise<ChainToken[]>{
- const r=await fetch(`${DS}/latest/dex/search?q=${encodeURIComponent(q)}`,{headers:{Accept:"application/json"}});
+ const r=await fetchMarket(`${DS}/latest/dex/search?q=${encodeURIComponent(q)}`,{headers:{Accept:"application/json"}});
  if(!r.ok)throw new Error(`جست‌وجوی چندشبکه‌ای ناموفق بود (${r.status})`);
  const j=await r.json();const pairs=Array.isArray(j.pairs)?j.pairs:[];
  const best=new Map<string,ChainToken>();
@@ -16,7 +17,7 @@ export async function fetchTopCoins(page:number,apiKey:string):Promise<MarketCoi
  const url=`${CG}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page=${page}&sparkline=false&price_change_percentage=24h`;
  let lastStatus=0,rows:any[]=[];
  for(let attempt=0;attempt<3;attempt++){
-  const r=await fetch(url,{headers,cache:"no-store"});lastStatus=r.status;
+  const r=await fetchMarket(url,{headers,cache:"no-store"});lastStatus=r.status;
   if(r.ok){const data=await r.json();if(Array.isArray(data)&&data.length){rows=data;break;}throw new Error("CoinGecko فهرست خالی برگرداند.");}
   if(r.status!==429&&r.status<500)break;
   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,800*(attempt+1)));
