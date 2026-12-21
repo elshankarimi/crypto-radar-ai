@@ -1,4 +1,5 @@
 name: Build Android APK
+# Rebuild from the latest targeted search, KV, and chart fixes.
 on:
   workflow_dispatch:
   push:
