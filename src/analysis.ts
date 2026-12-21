@@ -56,7 +56,8 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
   {name:"قدرت روند ADX",score:trendStrength,weight:.13,rationale:"جهت DI و قدرت روند"}
  ];
  const ensembleScore=strategies.reduce((s,x)=>s+x.score*x.weight,0);
- const agreement=Math.abs(strategies.reduce((s,x)=>s+x.score*x.weight,0));
+ const positiveVotes=strategies.reduce((s,x)=>s+Math.max(0,x.score)*x.weight,0),negativeVotes=strategies.reduce((s,x)=>s+Math.max(0,-x.score)*x.weight,0);
+ const agreement=positiveVotes+negativeVotes>0?Math.abs(positiveVotes-negativeVotes)/(positiveVotes+negativeVotes):0;
  const confidence=Math.round(Math.min(95,Math.max(5,20+Math.abs(ensembleScore)*50+agreement*25+Math.max(0,adx-15)*.4)));
  const bias=ensembleScore>=.20&&agreement>=.30?"bullish":ensembleScore<=-.20&&agreement>=.30?"bearish":"neutral";
  const notes=[`RSI وایلدر: ${r.toFixed(1)}`,`نسبت حجم به میانگین ۲۰ کندل: ${volRatio.toFixed(2)}x`,`ADX: ${adx.toFixed(1)} · DI+ ${plusDI.toFixed(1)} / DI− ${minusDI.toFixed(1)}`,`امتیاز ترکیبی: ${ensembleScore.toFixed(2)} از ۱- تا ۱+`,`توافق وزنی مدل‌ها: ${Math.round(agreement*100)}٪`];
