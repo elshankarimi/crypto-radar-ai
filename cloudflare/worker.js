@@ -110,6 +110,76 @@ async function getDexQuote(chain, address) {
   };
 }
 
+const BYBIT_INTERVAL = { "1m":"1", "3m":"3", "5m":"5", "15m":"15", "30m":"30", "1h":"60", "2h":"120", "4h":"240", "6h":"360", "12h":"720", "1d":"D", "1w":"W", "1M":"M" };
+function normalizeBybitTicker(row) {
+  const last = Number(row.lastPrice), previous = Number(row.prevPrice24h);
+  return { symbol: row.symbol, lastPrice: last, priceChangePercent: Number(row.price24hPcnt) * 100,
+    highPrice: Number(row.highPrice24h), lowPrice: Number(row.lowPrice24h),
+    quoteVolume: Number(row.turnover24h), volume: Number(row.volume24h),
+    priceChange: Number.isFinite(previous) ? last - previous : 0,
+    openPrice: previous, closeTime: now() };
+}
+async function getBybitSpotTickers() {
+  const data = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot");
+  if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit spot ticker unavailable");
+  return data.result.list.map(normalizeBybitTicker).filter(x => validPrice(x.lastPrice));
+}
+async function getSpotTickers() {
+  try {
+    const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
+    if (Array.isArray(data) && data.length) return data;
+    throw new Error("Binance returned an empty ticker list");
+  } catch (error) {
+    console.warn("Binance ticker unavailable; using Bybit spot", String(error?.message || error).slice(0, 120));
+    return await getBybitSpotTickers();
+  }
+}
+async function getSpotKlines(symbol, interval, limit) {
+  try {
+    const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + encodeURIComponent(interval) + "&limit=" + limit);
+    if (Array.isArray(rows) && rows.length) return rows;
+    throw new Error("Binance returned no candles");
+  } catch (error) {
+    const bybitInterval = BYBIT_INTERVAL[interval];
+    if (!bybitInterval) throw error;
+    const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
+    if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
+    return data.result.list.slice().reverse().map(row => {
+      const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
+      const end = interval === "1d" ? start + 86400000 - 1 : start;
+      return [start, open, high, low, close, volume, end, turnover, 0, 0, "NaN", 0];
+    });
+  }
+}
+async function proxyBinanceFallback(target) {
+  const path = target.pathname, params = target.searchParams;
+  if (path === "/api/v3/ticker/price" || path === "/api/v3/ticker/24hr") {
+    let symbols = [];
+    const packed = params.get("symbols"), single = params.get("symbol");
+    if (packed) { try { symbols = JSON.parse(packed); } catch (_) { return null; } }
+    else if (single) symbols = [single];
+    else return null;
+    if (!Array.isArray(symbols) || !symbols.length || symbols.length > 100 || symbols.some(x => !/^[A-Z0-9]{5,20}$/.test(String(x)))) return null;
+    const rows = await getBybitSpotTickers(), wanted = new Set(symbols);
+    const selected = rows.filter(x => wanted.has(x.symbol));
+    if (path.endsWith("/price")) return selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price));
+    return selected;
+  }
+  if (path === "/api/v3/klines") {
+    const symbol = cleanSymbol(params.get("symbol")), interval = params.get("interval") || "1h", limit = Math.max(1, Math.min(1000, Number(params.get("limit")) || 200));
+    if (!/^[A-Z0-9]{5,20}$/.test(symbol)) return null;
+    return await getSpotKlines(symbol, interval, limit);
+  }
+  if (path === "/api/v3/exchangeInfo") {
+    const data = await fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000");
+    const symbols = (data.result?.list || []).filter(x => x.status === "Trading" && x.quoteCoin === "USDT").map(x => ({
+      symbol: x.symbol, status: "TRADING", baseAsset: x.baseCoin, quoteAsset: x.quoteCoin, isSpotTradingAllowed: true
+    }));
+    return { symbols };
+  }
+  return null;
+}
+
 async function getCexQuote(symbol, env = {}) {
   const requests = [
     (async () => {
@@ -391,6 +461,10 @@ export default {
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
         const contentType = upstreamResponse.headers.get("content-type") || "";
+        if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
+          const fallback = await proxyBinanceFallback(upstream);
+          if (fallback !== null) return new Response(JSON.stringify(fallback), { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
+        }
         if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
         if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
         const body = await upstreamResponse.text();
@@ -545,16 +619,10 @@ export default {
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
-        const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
+        const data = await getSpotTickers();
         if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
       } catch (error) {
-        console.warn("Bulk ticker scan failed; falling back to individual pairs", String(error?.message || error).slice(0, 160));
-        const pairs = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 40);
-        const settled = await Promise.allSettled(pairs.map(async pair => {
-          const row = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + encodeURIComponent(pair));
-          return [pair, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }];
-        }));
-        for (const item of settled) if (item.status === "fulfilled") tickers.set(item.value[0], item.value[1]);
+        console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
       }
     }
     const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
@@ -578,7 +646,7 @@ export default {
         await env.RADAR_KV.put("summary_last_attempt", String(timestamp));
         try {
           const timeframe = ["1h", "4h", "1d"].includes(config.summary.timeframe) ? config.summary.timeframe : "1h";
-          const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(config.summary.pair) + "&interval=" + timeframe + "&limit=60");
+          const rows = await getSpotKlines(config.summary.pair, timeframe, 60);
           const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
           if (closes.length < 25) throw new Error("not enough valid candles for periodic summary");
           const ema = (values, period) => {
