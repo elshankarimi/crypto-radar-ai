@@ -120,6 +120,7 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void shareImage(PluginCall call) {
     String base64=call.getString("base64","");
     String filename=call.getString("filename","crypto-radar-share.png");
+    String platform=call.getString("platform","native");
     if(base64.isEmpty() || base64.length()>12000000){call.reject("تصویر اشتراک معتبر نیست یا بیش از حد بزرگ است.");return;}
     byte[] bytes;
     try { bytes=android.util.Base64.decode(base64,android.util.Base64.DEFAULT); }
@@ -139,7 +140,10 @@ public class RadarNativePlugin extends Plugin {
       try(java.io.OutputStream stream=resolver.openOutputStream(uri)){if(stream==null)throw new java.io.IOException("نوشتن تصویر ناموفق بود.");stream.write(bytes);stream.flush();}
       if(Build.VERSION.SDK_INT>=29){android.content.ContentValues ready=new android.content.ContentValues();ready.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);resolver.update(uri,ready,null,null);}
       Intent send=new Intent(Intent.ACTION_SEND);send.setType("image/png");send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      getActivity().startActivity(Intent.createChooser(send,"اشتراک تصویر Crypto Radar AI"));
+      String target="telegram".equals(platform)?"org.telegram.messenger":"x".equals(platform)?"com.twitter.android":"instagram".equals(platform)?"com.instagram.android":null;
+      if(target!=null)send.setPackage(target);
+      try { getActivity().startActivity(target==null?Intent.createChooser(send,"اشتراک تصویر Crypto Radar AI"):send); }
+      catch(android.content.ActivityNotFoundException unavailable){send.setPackage(null);getActivity().startActivity(Intent.createChooser(send,"اشتراک تصویر Crypto Radar AI"));}
       call.resolve(new JSObject().put("uri",uri.toString()));
     } catch(Exception e){if(uri!=null)resolver.delete(uri,null,null);call.reject("اشتراک تصویر ناموفق بود: "+e.getMessage(),e);}
   }
