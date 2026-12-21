@@ -80,3 +80,6 @@ jobs:
               console.log("Worker",h.version,"is live; FCM, KV and secure enrollment are configured. AI:",h.aiConfigured?"configured":"optional / not configured");
             });
           '
+      - name: Smoke-test VPN-independent market proxy
+        run: |
+          node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")).then(async r=>{if(!r.ok)throw Error("proxy HTTP "+r.status);const d=await r.json();if(!(Number(d.price)>0))throw Error("proxy returned no valid BTC price");console.log("Market proxy returned a valid Binance quote.");}).catch(e=>{console.error(e);process.exit(1);})'
