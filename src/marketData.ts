@@ -23,7 +23,7 @@ export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQ
  rows.sort((a,b)=>{if(a.sourceTime&&b.sourceTime&&a.sourceTime!==b.sourceTime)return b.sourceTime-a.sourceTime;if(!!a.sourceTime!==!!b.sourceTime)return a.sourceTime?-1:1;return priority[a.source]-priority[b.source];});
  const best=rows[0];return {...best,ageMs:best.sourceTime?Math.max(0,Date.now()-best.sourceTime):null};
 }
-export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit";symbol:string;pair:string;};
+export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
 async function getKucoinSymbols():Promise<any[]>{
@@ -44,7 +44,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const rows:CexListing[]=[];let sourceResponded=false;
  for(let i=0;i<quotes.length;i++){
   const result=jobs[i];if(result.status!=="fulfilled")continue;sourceResponded=true;
-  for(const x of result.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange:"Binance",symbol:base,pair:x.symbol});
+  const fallbackSource=result.value.fallbackSource as CexListing["exchange"]|undefined;const exchange=fallbackSource&&["Bybit","KuCoin","Coinbase"].includes(fallbackSource)?fallbackSource:"Binance";for(const x of result.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange,symbol:base,pair:x.symbol});
  }
  const kucoin=jobs[quotes.length];if(kucoin.status==="fulfilled"){sourceResponded=true;for(const x of kucoin.value){if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol});}}
  for(let i=0;i<quotes.length;i++){
