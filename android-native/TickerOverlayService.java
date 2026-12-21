@@ -31,7 +31,6 @@ public class TickerOverlayService extends Service {
   private WindowManager wm;
   private LinearLayout panel;
   private WindowManager.LayoutParams params;
-  private TextView statusView;
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private final List<JSONObject> items=new ArrayList<>();
@@ -71,7 +70,7 @@ public class TickerOverlayService extends Service {
     }
     String data=intent==null?null:intent.getStringExtra("items");
     String settingsRaw=intent==null?null:intent.getStringExtra("settings");
-    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(180,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
+    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     if(!refreshLoopStarted){
@@ -117,19 +116,18 @@ public class TickerOverlayService extends Service {
 
   private void showPanel(){
     if(panel==null){
-      panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12*overlayScale),dp(10*overlayScale),dp(12*overlayScale),dp(10*overlayScale));panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
-      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11*overlayScale);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
+      panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+      TextView title=new TextView(this);title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize((overlayWidth<150?8:11)*overlayScale);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
       TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20*overlayScale);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
-      statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9*overlayScale);statusView.setPadding(2,0,2,6);panel.addView(statusView);
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;params.width=dp(overlayWidth*overlayScale);
       panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
       wm.addView(panel,params);
     }
     panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
-    panel.setPadding(dp(12*overlayScale),dp(10*overlayScale),dp(12*overlayScale),dp(10*overlayScale));
+    int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
     if(params!=null)params.width=dp(overlayWidth*overlayScale);
-    if(panel.getChildCount()>0)((TextView)panel.getChildAt(0)).setTextSize(11*overlayScale);
+    if(panel.getChildCount()>0){TextView title=(TextView)panel.getChildAt(0);title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR   ·   LIVE");title.setTextSize((overlayWidth<150?8:11)*overlayScale);}
     if(panel.getChildCount()>1)((TextView)panel.getChildAt(1)).setTextSize(20*overlayScale);
     if(panel.getChildCount()>2)((TextView)panel.getChildAt(2)).setTextSize(9*overlayScale);
     while(panel.getChildCount()>3)panel.removeViewAt(3);
@@ -140,18 +138,12 @@ public class TickerOverlayService extends Service {
         String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}boolean negative=item.optBoolean("changeNegative",d<0);
         long updated=item.optLong("updatedAt",0);boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,dp(5*overlayScale),2,dp(5*overlayScale));
-        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12*overlayScale);sym.setTypeface(null,1);
-        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11*overlayScale);price.setGravity(Gravity.END);
+        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize((overlayWidth<150?9:12)*overlayScale);sym.setTypeface(null,1);
+        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize((overlayWidth<150?8:11)*overlayScale);price.setGravity(Gravity.END);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
-        TextView pct=new TextView(this);pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);pct.setTextSize(11*overlayScale);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
+        TextView pct=new TextView(this);pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);pct.setTextSize((overlayWidth<150?8:11)*overlayScale);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
         row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
       }
-    }
-    if(statusView!=null){
-      if(latest>0){
-        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault());
-        statusView.setText("آخرین دریافت: "+f.format(new java.util.Date(latest))+" · بروزرسانی خودکار هر ۶۰ ثانیه");
-      }else statusView.setText("قیمت ذخیره‌شده · در انتظار اتصال سرور");
     }
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(Exception ignored){}
   }
