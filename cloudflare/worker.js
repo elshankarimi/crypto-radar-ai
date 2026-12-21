@@ -277,11 +277,17 @@ async function proxyBinanceFallback(target) {
       }));
       return { symbols };
     } catch (_) {
-      const data = await fetchJson("https://api.kucoin.com/api/v2/symbols");
-      const symbols = (data.data || []).filter(x => x.enableTrading && x.quoteCurrency === "USDT").map(x => ({
-        symbol: String(x.symbol).replace("-", ""), status: "TRADING", baseAsset: x.baseCurrency, quoteAsset: x.quoteCurrency, isSpotTradingAllowed: true
-      }));
-      return { symbols };
+      try {
+        const data = await fetchJson("https://api.kucoin.com/api/v2/symbols");
+        const symbols = (data.data || []).filter(x => x.enableTrading && x.quoteCurrency === "USDT").map(x => ({
+          symbol: String(x.symbol).replace("-", ""), status: "TRADING", baseAsset: x.baseCurrency, quoteAsset: x.quoteCurrency, isSpotTradingAllowed: true
+        }));
+        return { symbols };
+      } catch (_) {
+        const products = await getCoinbaseProducts();
+        const symbols = products.map(x => ({ symbol: String(x.base_currency) + String(x.quote_currency), status: "TRADING", baseAsset: x.base_currency, quoteAsset: x.quote_currency, isSpotTradingAllowed: true }));
+        return { symbols };
+      }
     }
   }
   return null;
