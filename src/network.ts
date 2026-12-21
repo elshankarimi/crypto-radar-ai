@@ -5,11 +5,16 @@ export async function fetchMarket(url:string,init:RequestInit={}):Promise<Respon
  let parsed:URL;
  try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
  if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET")return fetch(url,init);
+ const proxy=()=>fetch(WORKER+"/api/proxy?url="+encodeURIComponent(parsed.toString()),{method:"GET",cache:"no-store",signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
+ let proxyResponse:Response|undefined;
+ if(parsed.hostname.toLowerCase()==="api.binance.com"){
+  try{proxyResponse=await proxy();if(proxyResponse.ok)return proxyResponse;}catch{}
+ }
  try{
   const direct=await fetch(url,{...init,signal:init.signal||AbortSignal.timeout(6500)});
   const contentType=direct.headers.get("content-type")||"";
   if(direct.ok&&contentType.toLowerCase().includes("json"))return direct;
+  if(proxyResponse)return proxyResponse;
  }catch{}
- const proxyUrl=WORKER+"/api/proxy?url="+encodeURIComponent(parsed.toString());
- return fetch(proxyUrl,{method:"GET",cache:"no-store",signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
+ return await proxy();
 }
