@@ -117,6 +117,33 @@ public class RadarNativePlugin extends Plugin {
       call.resolve();
     } catch(Exception e){call.reject("نمایش اعلان ناموفق بود: "+e.getMessage(),e);}
   }
+  @PluginMethod public void shareImage(PluginCall call) {
+    String base64=call.getString("base64","");
+    String filename=call.getString("filename","crypto-radar-share.png");
+    if(base64.isEmpty() || base64.length()>12000000){call.reject("تصویر اشتراک معتبر نیست یا بیش از حد بزرگ است.");return;}
+    byte[] bytes;
+    try { bytes=android.util.Base64.decode(base64,android.util.Base64.DEFAULT); }
+    catch(Exception e){call.reject("داده تصویر معتبر نیست.");return;}
+    if(bytes.length<8 || bytes.length>8*1024*1024 || bytes[0]!=(byte)0x89 || bytes[1]!=0x50 || bytes[2]!=0x4e || bytes[3]!=0x47){call.reject("فقط تصویر PNG معتبر پذیرفته می‌شود.");return;}
+    android.content.ContentResolver resolver=getContext().getContentResolver();
+    android.content.ContentValues values=new android.content.ContentValues();
+    String safeName=filename.replaceAll("[^A-Za-z0-9._-]","_");
+    if(!safeName.toLowerCase(java.util.Locale.ROOT).endsWith(".png"))safeName="crypto-radar-share.png";
+    values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME,safeName);
+    values.put(android.provider.MediaStore.Images.Media.MIME_TYPE,"image/png");
+    if(Build.VERSION.SDK_INT>=29){values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,android.os.Environment.DIRECTORY_PICTURES+"/Crypto Radar AI");values.put(android.provider.MediaStore.Images.Media.IS_PENDING,1);}
+    android.net.Uri uri=null;
+    try {
+      uri=resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+      if(uri==null)throw new java.io.IOException("ساخت تصویر اشتراک ناموفق بود.");
+      try(java.io.OutputStream stream=resolver.openOutputStream(uri)){if(stream==null)throw new java.io.IOException("نوشتن تصویر ناموفق بود.");stream.write(bytes);stream.flush();}
+      if(Build.VERSION.SDK_INT>=29){android.content.ContentValues ready=new android.content.ContentValues();ready.put(android.provider.MediaStore.Images.Media.IS_PENDING,0);resolver.update(uri,ready,null,null);}
+      Intent send=new Intent(Intent.ACTION_SEND);send.setType("image/png");send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      getActivity().startActivity(Intent.createChooser(send,"اشتراک تصویر Crypto Radar AI"));
+      call.resolve(new JSObject().put("uri",uri.toString()));
+    } catch(Exception e){if(uri!=null)resolver.delete(uri,null,null);call.reject("اشتراک تصویر ناموفق بود: "+e.getMessage(),e);}
+  }
+
   @PluginMethod public void saveBackup(PluginCall call) {
     if (Build.VERSION.SDK_INT < 29) { call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد."); return; }
     String filename=call.getString("filename"), content=call.getString("content");
