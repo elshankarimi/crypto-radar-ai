@@ -55,7 +55,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   if(Number(result.value.retCode)===0)for(const x of result.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
  }
  const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};const unique=[...new Map(rows.map(x=>[x.exchange+":"+x.pair,x])).values()].sort((a,b)=>exchangePriority[a.exchange]-exchangePriority[b.exchange]||a.pair.localeCompare(b.pair));
- cexListingCache.set(base,{at:Date.now()-(sourceResponded?0:4*60_000),rows:unique});
+ // Cache positive listings for five minutes, but never let a transient empty/error response suppress CEX search for five minutes.\n cexListingCache.set(base,{at:Date.now()-(unique.length?0:4*60_000),rows:unique});
  if(cexListingCache.size>250){const oldest=[...cexListingCache.keys()][0];cexListingCache.delete(oldest);}
  return unique;
 }
