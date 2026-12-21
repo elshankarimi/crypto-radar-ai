@@ -137,7 +137,7 @@ async function getKucoinSpotTickers() {
   }).filter(x => validPrice(x.lastPrice));
 }
 async function getFallbackSpotTickers() {
-  try { return await getFallbackSpotTickers(); }
+  try { return await getBybitSpotTickers(); }
   catch (bybitError) {
     console.warn("Bybit spot unavailable; trying KuCoin", String(bybitError?.message || bybitError).slice(0, 100));
     return await getKucoinSpotTickers();
@@ -149,8 +149,8 @@ async function getSpotTickers() {
     if (Array.isArray(data) && data.length) return data;
     throw new Error("Binance returned an empty ticker list");
   } catch (error) {
-    console.warn("Binance ticker unavailable; using Bybit spot", String(error?.message || error).slice(0, 120));
-    return await getBybitSpotTickers();
+    console.warn("Binance ticker unavailable; using alternate spot source", String(error?.message || error).slice(0, 120));
+    return await getFallbackSpotTickers();
   }
 }
 async function getSpotKlines(symbol, interval, limit) {
