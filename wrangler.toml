@@ -7,7 +7,7 @@ binding = "RADAR_KV"
 id = "9283ae348bef411db61c8b103d9ac6c6"
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 [ai]
 binding = "AI"
