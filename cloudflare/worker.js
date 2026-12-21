@@ -688,7 +688,7 @@ export default {
         }
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
-      } catch (_) { return response({ error: "device enrollment failed" }, 400); }
+      } catch (error) { console.error("device enrollment storage failure", String(error?.message || error).slice(0, 160)); return response({ error: "device enrollment storage operation failed" }, 503); }
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
