@@ -438,7 +438,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .chartPanel{width:100%;min-width:0;overflow:visible}
 .chartPanel .chart{height:auto;overflow:visible;width:100%;margin:6px 0 4px}
 .chartStack{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;min-width:0}
-.chartMain{height:clamp(350px,76vw,510px);width:100%;min-width:0;overflow:hidden}
+.chartMain{height:clamp(360px,78vw,530px);width:100%;min-width:0;overflow:hidden}
 .tradingSvg{display:block;width:100%;height:100%;overflow:visible}
 .digitalIndicators{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:7px;width:100%;min-width:0}
 .digitalIndicator{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 11px;border:1px solid rgba(139,169,204,.16);border-radius:10px;background:rgba(5,12,22,.5)}
@@ -459,7 +459,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .smartFlowRow{padding:8px 2px;border-bottom:1px solid rgba(139,169,204,.11);font-size:11px;line-height:1.6}
 .analysis .multiTimeframeGrid .insight{display:grid;align-content:start;gap:5px}
 @media(max-width:700px){
- .chartMain{height:clamp(350px,94vw,440px)}
+ .chartMain{height:clamp(360px,96vw,460px)}
  .digitalIndicators{grid-template-columns:minmax(0,.65fr) minmax(0,1.35fr);gap:5px}
  .digitalIndicator{padding:8px 7px;gap:5px}
  .digitalIndicator>strong{font-size:18px}
