@@ -179,9 +179,7 @@ async function getCoinbaseKlines(symbol, interval, limit) {
   const granularity = { "1m":60, "3m":300, "5m":300, "15m":900, "30m":1800, "1h":3600, "2h":3600, "4h":3600, "6h":21600, "12h":21600, "1d":86400, "1w":86400, "1M":86400 }[interval];
   const factor = { "2h":2, "4h":4, "12h":2, "1w":7, "1M":30 }[interval] || 1;
   if (!granularity) throw new Error("Unsupported Coinbase candle interval");
-  const count = Math.min(300, Math.max(50, limit * factor));
-  const end = Date.now(), start = end - count * granularity * 1000;
-  const url = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/candles?granularity=" + granularity + "&start=" + encodeURIComponent(new Date(start).toISOString()) + "&end=" + encodeURIComponent(new Date(end).toISOString());
+  const url = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/candles?granularity=" + granularity;
   const raw = await fetchJson(url);
   if (!Array.isArray(raw) || !raw.length) throw new Error("Coinbase candles unavailable");
   const rows = raw.slice().sort((a,b)=>Number(a[0])-Number(b[0]));
