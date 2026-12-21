@@ -1,5 +1,5 @@
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
+const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  const method=String(init.method||"GET").toUpperCase();
  let parsed:URL;
