@@ -68,7 +68,7 @@ jobs:
           curl -fsS https://crypto-radar-alerts.love-elshan.workers.dev/health | node -e '
             let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
               const h=JSON.parse(s);
-              if(h.version!=="3.7.0"||!h.fcmConfigured||!h.kvConfigured||!h.enrollmentSecretConfigured) {
+              if(h.version!=="3.8.0"||!h.fcmConfigured||!h.kvConfigured||!h.enrollmentSecretConfigured) {
                 console.error("Worker health check failed:", JSON.stringify(h));process.exit(1);
               }
               console.log("Worker",h.version,"is live; FCM, KV and secure enrollment are configured. AI:",h.aiConfigured?"configured":"optional / not configured");
