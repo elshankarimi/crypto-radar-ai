@@ -1,3 +1,4 @@
+import {fetchMarket} from "./network";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
   website:string|null; github:string|null; twitter:string|null; reddit:string|null;
@@ -12,7 +13,7 @@ export type NewsDigest = {symbol:string;items:NewsItem[];score:number;label:stri
 
 const timeoutFetch=async(url:string,timeout=10000)=>{
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
- try{const response=await fetch(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
+ try{const response=await fetchMarket(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
  }finally{clearTimeout(timer);}
 };
