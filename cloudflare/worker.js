@@ -136,10 +136,14 @@ async function getKucoinSpotTickers() {
       openPrice: last / Math.max(0.000001, 1 + changeRate), closeTime: now() };
   }).filter(x => validPrice(x.lastPrice));
 }
+let coinbaseProductsCache = null, coinbaseProductsCachedAt = 0;
 async function getCoinbaseProducts() {
+  if (coinbaseProductsCache && now() - coinbaseProductsCachedAt < 600000) return coinbaseProductsCache;
   const data = await fetchJson("https://api.exchange.coinbase.com/products");
   if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
-  return data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
+  coinbaseProductsCache = data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
+  coinbaseProductsCachedAt = now();
+  return coinbaseProductsCache;
 }
 async function findCoinbaseProduct(symbol) {
   const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
@@ -156,11 +160,8 @@ async function getCoinbaseSpotTickers(symbols = []) {
   for (let i=0;i<candidates.length;i+=8) {
     const batch = candidates.slice(i,i+8);
     const settled = await Promise.allSettled(batch.map(async product => {
-      const [ticker,stats] = await Promise.all([
-        fetchJson("https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/ticker"),
-        fetchJson("https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/stats")
-      ]);
-      const last = Number(ticker.price || stats.last), open = Number(stats.open), volume = Number(stats.volume);
+      const stats = await fetchJson("https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/stats");
+      const last = Number(stats.last), open = Number(stats.open), volume = Number(stats.volume);
       if (!validPrice(last)) return null;
       const symbol = product.base_currency + (product.quote_currency === "USDT" ? "USDT" : "USDT");
       return { symbol, lastPrice: last, priceChangePercent: open > 0 ? (last / open - 1) * 100 : 0,
