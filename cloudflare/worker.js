@@ -380,6 +380,27 @@ export default {
       return response({ ok: true, service: "crypto-radar-alerts", version: "3.8.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
+    if (url.pathname === "/api/proxy" && request.method === "GET") {
+      if (!await allowRateLimit(env, request, "market-proxy", 240, 60)) return response({ error: "market proxy rate limit reached" }, 429);
+      const target = url.searchParams.get("url") || "";
+      if (target.length > 2048) return response({ error: "market URL too long" }, 414);
+      let upstream;
+      try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com"]);
+      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash) return response({ error: "market host is not allowlisted" }, 403);
+      try {
+        const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "error", cf: { cacheTtl: 10, cacheEverything: true } });
+        const contentType = upstreamResponse.headers.get("content-type") || "";
+        if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
+        if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
+        const body = await upstreamResponse.text();
+        if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
+        return new Response(body, { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
+      } catch (error) {
+        return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 120) }, 502);
+      }
+    }
+
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
