@@ -48,17 +48,17 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const q=query.trim();if(!q||/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(q))return [];
  const norm=(v:string)=>v.toUpperCase().replace(/[^A-Z0-9]/g,""),nq=norm(q);if(!nq)return [];
  const symbolLike=/^[A-Z0-9]{2,15}$/i.test(q);
- const [direct,searchResponse]=await Promise.all([
-  symbolLike?findCexListings(nq):Promise.resolve([]),
-  get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),7000).catch(()=>({coins:[]} as any))
- ]);
+ if(symbolLike){
+  const direct=await findCexListings(nq);
+  if(direct.length)return [{id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:direct}];
+ }
+ const searchResponse=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),7000).catch(()=>({coins:[]} as any));
  const coins=(searchResponse.coins||[]) as Array<{id:string;symbol:string;name:string}>;
  const exactSymbol=coins.filter(c=>norm(c.symbol)===nq);
  const exactName=coins.filter(c=>norm(c.name)===nq);
  const relevant=exactSymbol.length?exactSymbol:exactName.length?exactName:coins.filter(c=>norm(c.name).startsWith(nq)||norm(c.symbol).startsWith(nq));
  const unique=[...new Map(relevant.map(c=>[c.symbol.toUpperCase(),c])).values()].slice(0,8);
  const results=await Promise.all(unique.map(async c=>({id:c.id,symbol:c.symbol.toUpperCase(),name:c.name,listings:await findCexListings(c.symbol)})));
- if(direct.length&&!results.some(x=>x.symbol===nq))results.unshift({id:"cex-symbol-"+nq,symbol:nq,name:exactSymbol[0]?.name||nq,listings:direct});
  return results.filter(x=>x.listings.length>0).sort((a,b)=>(a.symbol===nq?0:1)-(b.symbol===nq?0:1)).slice(0,8);
 }
 
