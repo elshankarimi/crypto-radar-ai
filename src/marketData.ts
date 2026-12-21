@@ -25,22 +25,36 @@ export async function fetchAggregatedQuote(rawSymbol:string):Promise<AggregatedQ
 }
 export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
+let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
+async function getKucoinSymbols():Promise<any[]>{
+ if(kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000)return kucoinSymbolsCache.rows;
+ const data=await get("https://api.kucoin.com/api/v2/symbols",7000);
+ if(!Array.isArray(data.data))throw Error("KuCoin symbols unavailable");
+ kucoinSymbolsCache={at:Date.now(),rows:data.data};return data.data;
+}
 export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const base=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");if(!base||base.length<2||base.length>15)return [];
  const cached=cexListingCache.get(base);if(cached&&Date.now()-cached.at<5*60_000)return cached.rows;
- const pair=base+"USDT",kuPair=base+"-USDT";
+ const quotes=["USDT","USDC","USD"];
  const jobs=await Promise.allSettled([
-  get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(pair),7000),
-  get("https://api.kucoin.com/api/v2/symbols/"+encodeURIComponent(kuPair),7000),
-  get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(pair),7000)
+  ...quotes.map(quote=>get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+quote),7000)),
+  getKucoinSymbols(),
+  ...quotes.map(quote=>get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+quote),7000))
  ]);
- const rows:CexListing[]=[];
- if(jobs[0].status==="fulfilled")for(const x of jobs[0].value.symbols||[])if(x.status==="TRADING"&&x.quoteAsset==="USDT"&&x.baseAsset===base)rows.push({exchange:"Binance",symbol:base,pair:x.symbol});
- if(jobs[1].status==="fulfilled"){const x=jobs[1].value.data;if(x?.enableTrading&&x.quoteCurrency==="USDT"&&x.baseCurrency===base)rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol||kuPair});}
- if(jobs[2].status==="fulfilled")for(const x of jobs[2].value.result?.list||[])if(x.status==="Trading"&&x.quoteCoin==="USDT"&&x.baseCoin===base)rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
- const anySourceResponded=jobs.some(x=>x.status==="fulfilled");cexListingCache.set(base,{at:Date.now()-(anySourceResponded?0:4*60_000),rows});
+ const rows:CexListing[]=[];let sourceResponded=false;
+ for(let i=0;i<quotes.length;i++){
+  const result=jobs[i];if(result.status!=="fulfilled")continue;sourceResponded=true;
+  for(const x of result.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))rows.push({exchange:"Binance",symbol:base,pair:x.symbol});
+ }
+ const kucoin=jobs[quotes.length];if(kucoin.status==="fulfilled"){sourceResponded=true;for(const x of kucoin.value){if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))rows.push({exchange:"KuCoin",symbol:base,pair:x.symbol});}}
+ for(let i=0;i<quotes.length;i++){
+  const result=jobs[quotes.length+1+i];if(result.status!=="fulfilled")continue;sourceResponded=true;
+  if(Number(result.value.retCode)===0)for(const x of result.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))rows.push({exchange:"Bybit",symbol:base,pair:x.symbol});
+ }
+ const unique=[...new Map(rows.map(x=>[x.exchange+":"+x.pair,x])).values()];
+ cexListingCache.set(base,{at:Date.now()-(sourceResponded?0:4*60_000),rows:unique});
  if(cexListingCache.size>250){const oldest=[...cexListingCache.keys()][0];cexListingCache.delete(oldest);}
- return rows;
+ return unique;
 }
 export function normalizeCexSymbol(symbol:string){return symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");}
 export type CexAssetSearch={id:string;symbol:string;name:string;listings:CexListing[];};
