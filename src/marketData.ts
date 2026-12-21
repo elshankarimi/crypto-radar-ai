@@ -40,6 +40,24 @@ export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker
   return {price,change:Number.isFinite(change)?change:0,high:safeNum(stats?.high)||price,low:safeNum(stats?.low)||price,volume:safeNum(stats?.volume)||0,sourceTime:Date.parse(ticker?.time)||null};
  }catch{return null;}
 }
+/** Fetch a ticker from the exact CEX selected by the user. */
+export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase",rawPair:string):Promise<ExchangeTicker|null>{
+ const pair=rawPair.toUpperCase().replace(/[^A-Z0-9-]/g,"");
+ try{
+  if(exchange==="Coinbase")return fetchCoinbaseTicker(pair);
+  if(exchange==="Binance"){
+   const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500);
+   const price=safeNum(j.lastPrice);return price?{price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null}:null;
+  }
+  if(exchange==="Bybit"){
+   const j=await get("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500),x=j.result?.list?.[0],price=safeNum(x?.lastPrice);
+   return price?{price,change:Number(x.price24hPcnt)*100||0,high:safeNum(x.highPrice24h)||price,low:safeNum(x.lowPrice24h)||price,volume:Number(x.turnover24h)||0,sourceTime:Number(j.time)||null}:null;
+  }
+  const kucoinPair=pair.includes("-")?pair:pair.replace(/(USDT|USDC|USD)$/,"-$1");
+  const j=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(kucoinPair),6500),x=j.data,price=safeNum(x?.last);
+  return price?{price,change:Number(x.changeRate)*100||0,high:safeNum(x.high)||price,low:safeNum(x.low)||price,volume:Number(x.volValue)||0,sourceTime:Number(x.time)||null}:null;
+ }catch{return null;}
+}
 export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
