@@ -126,7 +126,7 @@ function normalizeBybitTicker(row) {
     openPrice: previous, closeTime: now() };
 }
 async function getBybitSpotTickers() {
-  const data = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot");
+  const data = await fetchJson("https://api.bytick.com/v5/market/tickers?category=spot");
   if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit spot ticker unavailable");
   return data.result.list.map(normalizeBybitTicker).filter(x => validPrice(x.lastPrice));
 }
@@ -230,7 +230,7 @@ async function getSpotKlines(symbol, interval, limit) {
     const bybitInterval = BYBIT_INTERVAL[interval];
     if (!bybitInterval) throw error;
     try {
-      const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
+      const data = await fetchJson("https://api.bytick.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
       if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
       return data.result.list.slice().reverse().map(row => {
         const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
@@ -275,7 +275,7 @@ async function proxyBinanceFallback(target) {
   }
   if (path === "/api/v3/exchangeInfo") {
     try {
-      const data = await fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000");
+      const data = await fetchJson("https://api.bytick.com/v5/market/instruments-info?category=spot&limit=1000");
       const symbols = (data.result?.list || []).filter(x => x.status === "Trading" && x.quoteCoin === "USDT").map(x => ({
         symbol: x.symbol, status: "TRADING", baseAsset: x.baseCoin, quoteAsset: x.quoteCoin, isSpotTradingAllowed: true
       }));
@@ -310,7 +310,7 @@ async function getCexQuote(symbol, env = {}) {
       return { source: "KuCoin", market: "CEX", price: Number(t.last), change24h: Number(t.changeRate) * 100, volume24h: Number(t.volValue), receivedAt: now() };
     })(),
     (async () => {
-      const x = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
+      const x = await fetchJson("https://api.bytick.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
       const t = x.result?.list?.[0];
       if (!t) throw new Error("pair not listed");
       return { source: "Bybit", market: "CEX", price: Number(t.lastPrice), change24h: Number(t.price24hPcnt) * 100, volume24h: Number(t.turnover24h), receivedAt: now() };
@@ -586,7 +586,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
