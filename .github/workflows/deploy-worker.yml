@@ -87,7 +87,6 @@ jobs:
         run: |
           node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.exchange.coinbase.com/products/BTC-USD/ticker")).then(async r=>{const body=await r.text();if(!r.ok)throw Error("Coinbase proxy HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!(Number(d.price)>0))throw Error("Coinbase returned no valid BTC price");console.log("Coinbase public market data is reachable.");}).catch(e=>{console.error(e);process.exit(1);})'
       - name: Smoke-test VPN-independent candle data
-        continue-on-error: true
         run: |
           node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=5")).then(async r=>{const body=await r.text();if(!r.ok)throw Error("candle proxy HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!Array.isArray(d)||!d.length||!(Number(d[d.length-1][4])>0))throw Error("proxy returned no valid BTC candles");console.log("VPN-independent Binance-compatible candles are reachable.");}).catch(e=>{console.error(e);process.exit(1);})'
 
