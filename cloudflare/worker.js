@@ -19,15 +19,21 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
-  if (!env.RADAR_KV) return false;
+// Best-effort isolate-local rate limiting. High-volume public market requests must
+// never consume the small daily KV write allowance needed for device registration.
+const rateLimitBuckets = new Map();
+async function allowRateLimit(_env, request, scope, limit, ttlSeconds) {
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-  const hash = Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-  const key = "rate:" + scope + ":" + hash;
-  const count = Number(await env.RADAR_KV.get(key) || 0);
-  if (count >= limit) return false;
-  await env.RADAR_KV.put(key, String(count + 1), { expirationTtl: ttlSeconds });
+  const key = scope + ":" + ip;
+  const timestamp = Date.now();
+  let bucket = rateLimitBuckets.get(key);
+  if (!bucket || timestamp >= bucket.expiresAt) bucket = { count: 0, expiresAt: timestamp + ttlSeconds * 1000 };
+  if (bucket.count >= limit) return false;
+  bucket.count++;
+  rateLimitBuckets.set(key, bucket);
+  if (rateLimitBuckets.size > 10000) {
+    for (const [k, value] of rateLimitBuckets) if (timestamp >= value.expiresAt) rateLimitBuckets.delete(k);
+  }
   return true;
 }
 
@@ -565,15 +571,12 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      let kvOperational = false, kvError = null;
+      let kvReadable = false, kvError = null;
       if (env.RADAR_KV) {
-        try {
-          const probe = String(Date.now()) + ":" + Math.random().toString(36).slice(2, 8);
-          await env.RADAR_KV.put("health_probe", probe, { expirationTtl: 60 });
-          kvOperational = (await env.RADAR_KV.get("health_probe")) === probe;
-        } catch (error) { kvError = String(error?.message || error).slice(0, 100); }
+        try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
+        catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.10.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvOperational, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.11.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -701,8 +704,9 @@ export default {
         await env.RADAR_KV.put("device_token", token);
         return response({ ok: true });
       } catch (error) {
-        console.error("device enrollment storage failure", enrollmentStage, String(error?.message || error).slice(0, 160));
-        return response({ error: "device enrollment storage operation failed", stage: enrollmentStage }, 503);
+        const detail = String(error?.message || error).slice(0, 120);
+        console.error("device enrollment storage failure", enrollmentStage, detail);
+        return response({ error: "device enrollment storage operation failed", stage: enrollmentStage, detail }, 503);
       }
     }
 
@@ -832,9 +836,9 @@ export default {
 
 
     // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
-    const lastNewsScan = Number(await env.RADAR_KV.get("news_scan_at") || 0);
-    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 10 * 60 * 1000 && config.newsAssets?.length) {
-      await env.RADAR_KV.put("news_scan_at", String(timestamp));
+    const newsWindow = Math.floor(timestamp / (10 * 60 * 1000));
+    const previousNewsWindow = Math.floor((timestamp - 5 * 60 * 1000) / (10 * 60 * 1000));
+    if (config.newsAlerts !== false && newsWindow !== previousNewsWindow && config.newsAssets?.length) {
       const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
       const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
@@ -872,9 +876,7 @@ export default {
     }
 
     // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
-    const lastFlowScan = Number(await env.RADAR_KV.get("flow_scan_at") || 0);
-    if (timestamp - lastFlowScan >= 5 * 60 * 1000 && config.symbols?.length) {
-      await env.RADAR_KV.put("flow_scan_at", String(timestamp));
+    if (config.symbols?.length) {
       const flowState = JSON.parse((await env.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
