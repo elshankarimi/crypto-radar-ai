@@ -42,21 +42,27 @@ export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker
  }catch{return null;}
 }
 /** Fetch a ticker from the exact CEX selected by the user. */
-export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase",rawPair:string):Promise<ExchangeTicker|null>{
+export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase",rawPair:string,assetName=""):Promise<ExchangeTicker|null>{
  const pair=rawPair.toUpperCase().replace(/[^A-Z0-9-]/g,"");
  try{
-  if(exchange==="Coinbase")return fetchCoinbaseTicker(pair);
+  if(exchange==="Coinbase"){const result=await fetchCoinbaseTicker(pair);if(result)return result;}
   if(exchange==="Binance"){
    const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500);
-   const price=safeNum(j.lastPrice);return price?{price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null}:null;
-  }
-  if(exchange==="Bybit"){
+   const price=safeNum(j.lastPrice);if(price)return {price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null};
+  }else if(exchange==="Bybit"){
    const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500),x=j.result?.list?.[0],price=safeNum(x?.lastPrice);
-   return price?{price,change:Number(x.price24hPcnt)*100||0,high:safeNum(x.highPrice24h)||price,low:safeNum(x.lowPrice24h)||price,volume:Number(x.turnover24h)||0,sourceTime:Number(j.time)||null}:null;
+   if(price)return {price,change:Number(x.price24hPcnt)*100||0,high:safeNum(x.highPrice24h)||price,low:safeNum(x.lowPrice24h)||price,volume:Number(x.turnover24h)||0,sourceTime:Number(j.time)||null};
+  }else if(exchange==="KuCoin"){
+   const kucoinPair=pair.includes("-")?pair:pair.replace(/(USDT|USDC|USD)$/,"-$1");
+   const j=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(kucoinPair),6500),x=j.data,price=safeNum(x?.last);
+   if(price)return {price,change:Number(x.changeRate)*100||0,high:safeNum(x.high)||price,low:safeNum(x.low)||price,volume:Number(x.volValue)||0,sourceTime:Number(x.time)||null};
   }
-  const kucoinPair=pair.includes("-")?pair:pair.replace(/(USDT|USDC|USD)$/,"-$1");
-  const j=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(kucoinPair),6500),x=j.data,price=safeNum(x?.last);
-  return price?{price,change:Number(x.changeRate)*100||0,high:safeNum(x.high)||price,low:safeNum(x.low)||price,volume:Number(x.volValue)||0,sourceTime:Number(x.time)||null}:null;
+ }catch{}
+ try{
+  const base=pair.replace(/[-_/]/g,"").replace(/(USDT|USDC|USD)$/,"");
+  const j=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName),12000);
+  const x=j.selected,price=safeNum(x?.price);
+  return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
  }catch{return null;}
 }
 export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase";symbol:string;pair:string;};
