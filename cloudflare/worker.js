@@ -685,7 +685,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.12.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.13.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -832,7 +832,7 @@ export default {
         if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
-        const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 30);
+        const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 70);
         const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
         const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
@@ -953,7 +953,7 @@ export default {
       const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
         ? config.newsAssets
         : [...new Set((config.symbols || []).filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20).map(pair => ({ pair, symbol: baseAssetSymbol(pair), name: "" }));
-      const digests = await Promise.allSettled(assets.slice(0, 30).map(async asset => {
+      const digests = await Promise.allSettled(assets.slice(0, 70).map(async asset => {
         const symbol = cleanSymbol(asset.symbol);
         if (!symbol || symbol.length < 2) return null;
         return { pair: String(asset.pair || symbol), symbol, digest: await getNewsDigest(symbol, String(asset.name || ""), env) };
@@ -967,7 +967,7 @@ export default {
           const kind = importantNewsKind(item.title);
           if (!kind) continue;
           const published = Date.parse(item.publishedAt || "");
-          if (!Number.isFinite(published) || timestamp - published > 36 * 60 * 60 * 1000 || published > timestamp + 5 * 60 * 1000) continue;
+          if (!Number.isFinite(published) || timestamp - published > 24 * 60 * 60 * 1000 || published > timestamp + 14 * 24 * 60 * 60 * 1000) continue;
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
