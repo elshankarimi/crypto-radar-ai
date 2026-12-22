@@ -329,15 +329,7 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
       if(!validPrice(price))throw new Error("Coinbase quote unavailable");
       return {source:"Coinbase",market:"CEX",price,change24h:open>0?(price/open-1)*100:0,volume24h:Number.isFinite(volume)?volume*price:null,receivedAt:now()};
     })(),
-    (async () => {
-      const search=await fetchJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20");
-      const matches=(search.currencies||[]).filter(x=>String(x.symbol||"").toUpperCase()===symbol);
-      const token=matches.find(x=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase())||(matches.length===1?matches[0]:matches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]);
-      if(!token?.id)throw new Error("CoinPaprika symbol match unavailable");
-      const x=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(token.id)),q=x.quotes?.USD,price=Number(q?.price);
-      if(!validPrice(price))throw new Error("CoinPaprika quote unavailable");
-      return {source:"CoinPaprika",market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(x.last_updated||"")||null,receivedAt:now()};
-    })()
+
   ];
   const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
   if (env.CG_API_KEY && cgIds[symbol]) requests.push((async () => {
@@ -367,6 +359,17 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
   })());
   const settled = await Promise.allSettled(requests);
   const candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
+  if (!candidates.length) {
+    try {
+      const search = await fetchJson("https://api.coinpaprika.com/v1/search?q=" + encodeURIComponent(symbol) + "&c=currencies&limit=20");
+      const matches = (search.currencies || []).filter(x => String(x.symbol || "").toUpperCase() === symbol);
+      const token = matches.find(x => assetName && String(x.name || "").toLowerCase() === assetName.toLowerCase()) || (matches.length === 1 ? matches[0] : matches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]);
+      if (token?.id) {
+        const x = await fetchJson("https://api.coinpaprika.com/v1/tickers/" + encodeURIComponent(token.id)), q = x.quotes?.USD, price = Number(q?.price);
+        if (validPrice(price)) candidates.push({source:"CoinPaprika",market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(x.last_updated||"")||null,receivedAt:now()});
+      }
+    } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
+  }
   const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6 };
   candidates.sort((a, b) => {
     if (a.sourceTime && b.sourceTime && a.sourceTime !== b.sourceTime) return b.sourceTime - a.sourceTime;
