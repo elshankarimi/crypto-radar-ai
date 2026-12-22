@@ -682,11 +682,16 @@ async function handleAiAnalysis(request, env) {
   const extract = value => {
     if (typeof value === "string") return value;
     if (typeof value?.response === "string") return value.response;
+    if (typeof value?.result?.response === "string") return value.result.response;
     if (typeof value?.output_text === "string") return value.output_text;
+    if (typeof value?.result?.output_text === "string") return value.result.output_text;
     if (typeof value?.choices?.[0]?.message?.content === "string") return value.choices[0].message.content;
-    const parts = value?.candidates?.[0]?.content?.parts;
+    if (typeof value?.result?.choices?.[0]?.message?.content === "string") return value.result.choices[0].message.content;
+    if (typeof value?.text === "string") return value.text;
+    const parts = value?.candidates?.[0]?.content?.parts || value?.result?.candidates?.[0]?.content?.parts;
     if (Array.isArray(parts)) return parts.map(x => x.text || "").join("\n");
     if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\n");
+    if (Array.isArray(value?.result?.output)) return value.result.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\n");
     return "";
   };
   const providers = [];
