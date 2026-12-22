@@ -680,25 +680,21 @@ async function handleAiAnalysis(request, env) {
   ].join("\n");
   const userInput = JSON.stringify(context), errors = [];
   const extract = value => {
-    if (typeof value === "string") return value;
-    if (typeof value?.response === "string") return value.response;
-    if (typeof value?.result?.response === "string") return value.result.response;
-    if (typeof value?.output_text === "string") return value.output_text;
-    if (typeof value?.result?.output_text === "string") return value.result.output_text;
-    if (typeof value?.choices?.[0]?.message?.content === "string") return value.choices[0].message.content;
-    if (typeof value?.result?.choices?.[0]?.message?.content === "string") return value.result.choices[0].message.content;
-    if (typeof value?.text === "string") return value.text;
-    const parts = value?.candidates?.[0]?.content?.parts || value?.result?.candidates?.[0]?.content?.parts;
-    if (Array.isArray(parts)) return parts.map(x => x.text || "").join("\n");
-    if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\n");
-    if (Array.isArray(value?.result?.output)) return value.result.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\n");
+    const candidates = [value, value?.result].filter(Boolean);
+    for (const item of candidates) {
+      const strings = [item.response,item.output_text,item.text,item.choices?.[0]?.message?.content,item.choices?.[0]?.message?.reasoning_content];
+      for (const candidate of strings) if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+      const parts = item.candidates?.[0]?.content?.parts;
+      if (Array.isArray(parts)) { const joined=parts.map(x=>x.text||"").join("\\n").trim(); if(joined)return joined; }
+      if (Array.isArray(item.output)) { const joined=item.output.flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\\n").trim(); if(joined)return joined; }
+    }
     return "";
   };
   const providers = [];
   // Prefer the account-bound Workers AI runtime: no third-party API key is needed.
   if (env.AI && typeof env.AI.run === "function") {
     providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2,reasoning_effort:"low"})) });
-    providers.push({ provider:"Cloudflare Workers AI fallback", model:"@cf/google/gemma-4-26b-a4b-it", run:async()=>extract(await env.AI.run("@cf/google/gemma-4-26b-a4b-it",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2})) });
+    providers.push({ provider:"Cloudflare Workers AI · Llama 3.3", model:"@cf/meta/llama-3.3-70b-instruct-fp8-fast", run:async()=>extract(await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2})) });
   }
   // Optional external providers are fallbacks only.
   if (env.GROQ_API_KEY) providers.push({ provider:"Groq", model:"openai/gpt-oss-120b", run:async()=>{
@@ -724,7 +720,7 @@ async function handleAiAnalysis(request, env) {
       const rawOutput=String(await p.run()||"").trim().replace(/^\u0060{3}(?:json)?\s*/i,"").replace(/\s*\u0060{3}$/,"");
       if(!rawOutput) throw new Error("empty model response");
       const jsonStart=rawOutput.indexOf("{"),jsonEnd=rawOutput.lastIndexOf("}");
-      if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("model returned no JSON object");
+      if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("model returned no JSON object: "+rawOutput.slice(0,220));
       const a=JSON.parse(rawOutput.slice(jsonStart,jsonEnd+1));
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary),bullishFactors:list(a.bullishFactors),bearishFactors:list(a.bearishFactors),entryZone:clean(a.entryZone),invalidation:clean(a.invalidation),targets:list(a.targets),scenarios:list(a.scenarios),risks:list(a.risks),timeHorizon:clean(a.timeHorizon,100),disclaimer:clean(a.disclaimer,300)};
