@@ -497,6 +497,30 @@ async function getTokenUnlocks(symbol, name, env) {
   const cacheKey = "token-unlocks:multi:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const providers = [];
+  let tokenUnlocksPublicAvailable=false;
+  try {
+    let publicData;
+    const cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v1");
+    if(cachedPublic) publicData=JSON.parse(cachedPublic);
+    else {
+      publicData=await fetchJson("https://tokenunlocks.org/api/unlocks.json");
+      await env.RADAR_KV.put("tokenunlocks:events:v1",JSON.stringify(publicData),{expirationTtl:43200});
+    }
+    const publicRows=Array.isArray(publicData?.events)?publicData.events:[];
+    tokenUnlocksPublicAvailable=true;
+    let tokenList=[];
+    try {
+      const cachedTokens=await env.RADAR_KV.get("tokenunlocks:tokens:v1");
+      const tokenData=cachedTokens?JSON.parse(cachedTokens):await fetchJson("https://tokenunlocks.org/api/tokens.json");
+      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v1",JSON.stringify(tokenData),{expirationTtl:43200});
+      tokenList=Array.isArray(tokenData?.tokens)?tokenData.tokens:Array.isArray(tokenData?.data)?tokenData.data:Array.isArray(tokenData)?tokenData:[];
+    } catch (_) {}
+    const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
+    const token=tokenMatches.find(x=>name&&String(x.name||"").toLowerCase()===String(name).toLowerCase())||(tokenMatches.length===1?tokenMatches[0]:null);
+    const rows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol&&(!name||!x.name||String(x.name).toLowerCase()===String(name).toLowerCase()));
+    const events=rows.map(x=>({date:String(x.date||""),tokenAmount:Number(x.amount||0),usdValue:Number(x.usd||0),pctCirc:Number(x.pctCirc||0),allocations:x.streams?[String(x.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter(x=>x.date&&Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
+    if(token||rows.length)providers.push({provider:"TokenUnlocks.org",events,token:token?{id:String(token.id||token.slug||""),name:token.name||name,symbol:token.symbol||symbol}:rows[0]?{id:String(rows[0].id||""),name:rows[0].name||name,symbol}:undefined});
+  } catch (error) { console.warn("TokenUnlocks.org source failed",String(error?.message||error).slice(0,140)); }
   if (env.TOKENOMIST_API_KEY) {
     try {
       const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
@@ -533,6 +557,15 @@ async function getTokenUnlocks(symbol, name, env) {
       if (match && date && Number.isFinite(Date.parse(String(date)))) providers.push({ provider:"CoinMarketCap", events:[{date:String(date),tokenAmount:Number(next.amount || next.token_amount || 0),usdValue:Number(next.value || next.usd_value || 0),allocations:[],precision:"next unlock only"}], token:{id:String(match.id || ""),name:match.name,symbol:match.symbol,lastUpdatedDate:match.schedule_last_updated || null} });
     } catch (error) { console.warn("CoinMarketCap unlock source failed", String(error?.message || error).slice(0,140)); }
   }
+  if (env.CRYPTORANK_API_KEY) {
+    try {
+      const j=await fetchJson("https://api.cryptorank.io/v3/currencies/upcoming-token-unlocks?daysAhead=180&limit=300",{headers:{"X-Api-Key":env.CRYPTORANK_API_KEY,"accept":"application/json"}});
+      const rows=Array.isArray(j.data)?j.data:[];
+      const matches=rows.filter(x=>String(x.symbol||"").toUpperCase()===symbol&&(!name||String(x.name||"").toLowerCase()===String(name).toLowerCase()));
+      const events=matches.map(x=>({date:new Date(Number(x.time)).toISOString(),tokenAmount:Number(x.unlockTokens||0),usdValue:Number(x.unlockValue||0),allocations:[],precision:"CryptoRank"})).filter(x=>Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
+      if(matches.length)providers.push({provider:"CryptoRank",events,token:{id:String(matches[0].id||""),name:matches[0].name,symbol:matches[0].symbol}});
+    } catch (error) { console.warn("CryptoRank unlock source failed",String(error?.message||error).slice(0,140)); }
+  }
   if (env.DEFILLAMA_API_KEY) {
     try {
       const list = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emissions");
@@ -559,9 +592,9 @@ async function getTokenUnlocks(symbol, name, env) {
     if (!old || Number(event.usdValue || 0) > Number(old.usdValue || 0)) merged.set(key,{...event,date:new Date(ts).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});
   }
   const events = [...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
-  const configuredSources = [env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
+  const configuredSources = [tokenUnlocksPublicAvailable?"TokenUnlocks.org":null,env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.CRYPTORANK_API_KEY?"CryptoRank":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
   const sources = providers.map(x=>x.provider);
-  const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "Configure TOKENOMIST_API_KEY, CMC_API_KEY or DEFILLAMA_API_KEY for unlock schedules" };
+  const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "TokenUnlocks.org is public; add TOKENOMIST_API_KEY, CMC_API_KEY, CRYPTORANK_API_KEY or DEFILLAMA_API_KEY for additional providers" };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 900 }); } catch (_) {}
   return result;
 }
