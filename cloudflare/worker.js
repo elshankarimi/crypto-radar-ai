@@ -443,7 +443,8 @@ async function searchCexListings(query){
  const rank={Binance:0,Coinbase:1,KuCoin:2,Bybit:3};listings.sort((a,b)=>rank[a.exchange]-rank[b.exchange]||a.pair.localeCompare(b.pair));return {...asset,listings};};
  return (await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length).slice(0,8);
 }
-\nasync function translateGoogleToPersian(title){const clean=String(title||"").slice(0,240);if(!clean)return "";const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","auto");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q",clean);const j=await fetchJson(u.toString(),{headers:{accept:"application/json"}});const t=Array.isArray(j?.[0])?j[0].map(x=>String(x?.[0]||"")).join("").trim():"";if(!t||!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate returned no Persian text");return t.slice(0,300);}
+
+async function translateGoogleToPersian(title){const clean=String(title||"").slice(0,240);if(!clean)return "";const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","auto");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q",clean);const j=await fetchJson(u.toString(),{headers:{accept:"application/json"}});const t=Array.isArray(j?.[0])?j[0].map(x=>String(x?.[0]||"")).join("").trim():"";if(!t||!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate returned no Persian text");return t.slice(0,300);}
 async function translateNewsTitleToPersian(title,env){const clean=String(title||"").slice(0,240);if(!clean)return clean;if(env.AI){try{const j=await env.AI.run("@cf/meta/m2m100-1.2b",{text:clean,source_lang:"en",target_lang:"fa"});const t=String(j?.translated_text||"").trim();if(t&&/[\u0600-\u06FF]/.test(t))return t.slice(0,300);}catch(e){console.warn("Workers AI translation failed; using Google fallback",String(e?.message||e).slice(0,100));}}try{return await translateGoogleToPersian(clean);}catch(e){console.warn("Google Translate fallback failed",String(e?.message||e).slice(0,100));}return clean;}
 
 async function getNewsDigest(symbol, name, env) {
@@ -652,7 +653,8 @@ async function handleAiAnalysis(request, env) {
     "Do not give guaranteed predictions or direct buy/sell instructions. Present conditional scenarios, invalidation and risks.",
     "Return ONLY a valid JSON object with keys: bias (bullish|bearish|neutral), confidence (integer 0-100 evidence strength, not probability), summary, bullishFactors (string array), bearishFactors (string array), entryZone, invalidation, targets (string array), scenarios (string array), risks (string array), timeHorizon, disclaimer.",
     "If exact levels are not defensible, return 'نامشخص؛ داده کافی نیست'. Keep each array to at most 4 concise Persian items."
-  ].join("\n");
+  ].join("
+");
   const userInput = JSON.stringify(context), errors = [];
   const extract = value => {
     if (typeof value === "string") return value;
@@ -660,8 +662,10 @@ async function handleAiAnalysis(request, env) {
     if (typeof value?.output_text === "string") return value.output_text;
     if (typeof value?.choices?.[0]?.message?.content === "string") return value.choices[0].message.content;
     const parts = value?.candidates?.[0]?.content?.parts;
-    if (Array.isArray(parts)) return parts.map(x => x.text || "").join("\n");
-    if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\n");
+    if (Array.isArray(parts)) return parts.map(x => x.text || "").join("
+");
+    if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("
+");
     return "";
   };
   const providers = [];
@@ -750,7 +754,8 @@ export default {
       try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
       catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
     }
-\n    if (url.pathname === "/api/market/quote" && request.method === "GET") {
+
+    if (url.pathname === "/api/market/quote" && request.method === "GET") {
       if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const chainId = url.searchParams.get("chainId");
@@ -946,7 +951,8 @@ export default {
           }
         }
         if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
+          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("
+"), config.notificationChannelId);
           await env.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
