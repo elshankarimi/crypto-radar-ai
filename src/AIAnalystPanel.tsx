@@ -15,22 +15,34 @@ type Props={
  flow:unknown;news:Array<{title:string;source?:string;publishedAt?:string}>;
  security?:unknown;learningProfile?:LearningProfile;hidden?:boolean;order?:number;controls?:ReactNode;
 };
+type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}};
+const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
+function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
+function saveAiCache(key:string,value:CachedAIResult){try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const next={...(all&&typeof all==="object"?all:{}),[key]:value};const entries=Object.entries(next).sort((x,y)=>Number((y[1] as any)?.generatedAt||0)-Number((x[1] as any)?.generatedAt||0)).slice(0,60);localStorage.setItem(AI_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));}catch{}}
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
- const [result,setResult]=useState<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}|null>(null);
+ const cacheKey=[p.kind,p.symbol.toUpperCase(),p.chain||"",p.address||"",p.pair||"",p.timeframe].join("|");
+ const [result,setResult]=useState<CachedAIResult|null>(()=>readAiCache(cacheKey));
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[fallbackNotice,setFallbackNotice]=useState(""),[cloudBlocked,setCloudBlocked]=useState(false),[providerStatus,setProviderStatus]=useState<AIStatus|null>(null);
  const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<(force?:boolean)=>Promise<void>>(async()=>{});
  latest.current=p;
- useEffect(()=>{const key=p.symbol+"|"+p.timeframe;activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(null);setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[p.symbol,p.timeframe]);
+ useEffect(()=>{activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(readAiCache(cacheKey));setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[cacheKey]);
  useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,300000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
  requestRef.current=async(force=false)=>{
-  const current=latest.current,key=current.symbol+"|"+current.timeframe;
+  const current=latest.current,key=[current.kind,current.symbol.toUpperCase(),current.chain||"",current.address||"",current.pair||"",current.timeframe].join("|");
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
   const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");if(force)setCloudBlocked(false);
   let freshFallback:{candles:Candle[];price:number;indicators:unknown;levels:unknown;flow:unknown;change24h:number;marketData:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}|null=null;
   try{
    let candles:Candle[]=[],livePrice=0,liveChange=0,quoteSource="",candleSource="",quoteTime=Date.now(),liveFlow:unknown=null,liveNews:Array<{title:string;source?:string;publishedAt?:string}>=[];
-   if(current.kind==="cex"){
+   const frameMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000};
+   const inAppCandles=current.candles.filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.close>0);
+   const inAppLast=inAppCandles[inAppCandles.length-1];
+   const inAppFresh=inAppCandles.length>=20&&Number.isFinite(current.price)&&current.price>0&&!!inAppLast&&Date.now()-inAppLast.time<=frameMs[current.timeframe]*3;
+   if(inAppFresh){
+    candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource="داده زنده داخل برنامه";candleSource="کندل‌های تازه برنامه";quoteTime=Date.now();liveFlow=current.flow||null;liveNews=current.news||[];
+    if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
+   }else if(current.kind==="cex"){
     const pair=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"")+"USDT";
     const [tickerResponse,candleResponse]=await Promise.all([
      fetchMarket("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair),{cache:"no-store",signal:controller.signal}),
@@ -56,10 +68,9 @@ export default function AIAnalystPanel(p:Props){
    if(candles.length<20||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("داده زنده و معتبر کافی برای این دارایی دریافت نشد.");
    candles=candles.slice(-60);
    const snapshot=analyze(candles),freshLevels=snapshot?riskLevels(livePrice,snapshot.atr,snapshot.bias):current.levels||null;
-   const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));
+   if(!liveNews.length){const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));}
    const marketData={fetchedAt:Date.now(),candleTime:candles[candles.length-1].time,quoteTime,quoteSource,candleSource};
-   const timeframeMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000};
-   if(Date.now()-marketData.candleTime>timeframeMs[current.timeframe]*3)throw new Error("آخرین کندل دریافتی بیش از حد قدیمی است؛ تحلیل متوقف شد تا داده تازه برسد.");
+   if(Date.now()-marketData.candleTime>frameMs[current.timeframe]*3)throw new Error("آخرین کندل دریافتی بیش از حد قدیمی است؛ تحلیل متوقف شد تا داده تازه برسد.");
    freshFallback={candles,price:livePrice,indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,change24h:liveChange,marketData};
    const data=await fetchAIAnalysis({
     symbol:current.symbol,name:current.name,market:current.kind==="cex"?"CEX":"DEX",chain:current.chain||"",
@@ -69,9 +80,9 @@ export default function AIAnalystPanel(p:Props){
     learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,
     candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))
    },controller.signal);
-   const latestKey=latest.current.symbol+"|"+latest.current.timeframe;
-   if(!controller.signal.aborted&&latestKey===key){setResult(data);setFallbackNotice("");setCloudBlocked(false);}
-  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),stale=message.includes("قدیمی است")||message.includes("داده بازار تازه نیست"),local=freshFallback&&!stale?buildLocalQuantAnalysis(freshFallback.candles,freshFallback.price,freshFallback.indicators,freshFallback.levels,freshFallback.flow,freshFallback.change24h,current.timeframe):null;if(local&&freshFallback){setResult({analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now(),marketData:freshFallback.marketData});setFallbackNotice("مدل ابری پاسخ نداد؛ نتیجه فقط با داده تازه‌ای که همین حالا دریافت شد و محاسبات کمی داخل برنامه ساخته شده است. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(stale?message:"دریافت داده زنده بازار ناموفق بود؛ برای جلوگیری از تحلیل با اطلاعات قدیمی، نتیجه قبلی یا محلی تولید نشد. "+message);}}
+   const latestP=latest.current,latestKey=[latestP.kind,latestP.symbol.toUpperCase(),latestP.chain||"",latestP.address||"",latestP.pair||"",latestP.timeframe].join("|");
+   if(!controller.signal.aborted&&latestKey===key){setResult(data);saveAiCache(key,data);setFallbackNotice("");setCloudBlocked(false);}
+  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),stale=message.includes("قدیمی است")||message.includes("داده بازار تازه نیست"),local=freshFallback&&!stale?buildLocalQuantAnalysis(freshFallback.candles,freshFallback.price,freshFallback.indicators,freshFallback.levels,freshFallback.flow,freshFallback.change24h,current.timeframe):null;if(local&&freshFallback){const localResult={analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now(),marketData:freshFallback.marketData};setResult(localResult);saveAiCache(key,localResult);setFallbackNotice("مدل ابری پاسخ نداد؛ نتیجه فقط با داده تازه‌ای که همین حالا دریافت شد و محاسبات کمی داخل برنامه ساخته شده است. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(stale?message:"دریافت داده زنده بازار ناموفق بود؛ برای جلوگیری از تحلیل با اطلاعات قدیمی، نتیجه قبلی یا محلی تولید نشد. "+message);}}
   finally{if(activeController.current===controller){activeController.current=null;requestLock.current=null;setBusy(false);}}
  };
  // AI inference is deliberately user-initiated. Opening the app, changing panels,
