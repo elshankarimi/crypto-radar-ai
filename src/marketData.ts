@@ -139,7 +139,7 @@ async function quickFindCexListings(rawSymbol:string):Promise<CexListing[]>{
  for(let i=0;i<quotes.length;i++){const r=jobs[quotes.length+i];if(r.status!=="fulfilled")continue;const x=r.value;if(x?.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}
  for(let i=0;i<quotes.length;i++){const r=jobs[quotes.length*2+i];if(r.status!=="fulfilled"||Number(r.value?.retCode)!==0)continue;for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
  const kucoin=jobs[quotes.length*3];if(kucoin.status==="fulfilled")for(const x of kucoin.value||[])if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
- const priority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};
+ const priority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,Bybit:5,KuCoin:6};
  const unique=rows.sort((a,b)=>priority[a.exchange]-priority[b.exchange]||a.pair.localeCompare(b.pair));
  if(unique.length)cexListingCache.set(base,{at:Date.now(),rows:unique});
  return unique;
