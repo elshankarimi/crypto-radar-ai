@@ -1,4 +1,5 @@
 import {fetchMarket} from "./network";
+import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
   website:string|null; github:string|null; twitter:string|null; reddit:string|null;
@@ -93,6 +94,23 @@ export type AIAnalysis = {
  invalidation:string; targets:string[]; scenarios:string[]; risks:string[];
  timeHorizon:string; disclaimer:string;
 };
+export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators:unknown,levels:unknown,flow:unknown,change24h:number,timeframe:string):AIAnalysis|null{
+ const snapshot=(indicators as IndicatorSnapshot|null)||analyze(candles);if(!snapshot||candles.length<60)return null;
+ const last=candles[candles.length-1],px=Number.isFinite(price)&&price>0?price:last.close,side=snapshot.bias==="bearish"?-1:1,calculated=riskLevels(px,snapshot.atr,snapshot.bias),risk=(levels&&typeof levels==="object"?levels:calculated) as {stop?:number;target1?:number;target2?:number};
+ const fmt=(v:number)=>Number.isFinite(v)?new Intl.NumberFormat("en-US",{maximumSignificantDigits:7}).format(v):"نامشخص";
+ const leading=snapshot.leadingBias==="bullish"?"هشدار پیش‌نگر صعودی":snapshot.leadingBias==="bearish"?"هشدار پیش‌نگر نزولی":"سیگنال پیش‌نگر خنثی";
+ const bullish=snapshot.strategies.filter(x=>x.score>.05).sort((a,b)=>b.weight*Math.abs(b.score)-a.weight*Math.abs(a.score)).slice(0,4).map(x=>x.name+" · "+x.rationale);
+ const bearish=snapshot.strategies.filter(x=>x.score<-.05).sort((a,b)=>b.weight*Math.abs(b.score)-a.weight*Math.abs(a.score)).slice(0,4).map(x=>x.name+" · "+x.rationale);
+ const f=flow&&typeof flow==="object"?flow as Record<string,unknown>:{},net=Number(f.netUsd),buyRatio=Number(f.buyRatio);
+ if(Number.isFinite(net)&&net!==0)(net>0?bullish:bearish).push("جریان خالص معاملات "+(net>0?"ورودی":"خروجی")+" · "+fmt(Math.abs(net))+" دلار");
+ if(Number.isFinite(buyRatio)&&buyRatio>0)(buyRatio>=.55?bullish:buyRatio<=.45?bearish:[]).push("نسبت خرید به فروش "+(buyRatio*100).toFixed(1)+"٪");
+ const entry=snapshot.bias==="bullish"?"ورود فقط در پولبک و تثبیت بالای EMA20 حدود "+fmt(snapshot.ema20):snapshot.bias==="bearish"?"ورود فروش فقط پس از پولبک ناموفق و تثبیت زیر EMA20 حدود "+fmt(snapshot.ema20):"ورود معتبر ندارد؛ تا شکست ساختار و هم‌جهتی مومنتوم صبر کن.";
+ const invalidation=snapshot.bias==="bullish"?"ابطال در بسته‌شدن زیر "+fmt(Number(risk.stop)||px-1.5*snapshot.atr):snapshot.bias==="bearish"?"ابطال در بسته‌شدن بالای "+fmt(Number(risk.stop)||px+1.5*snapshot.atr):"تا مشخص‌شدن جهت غالب، سطح ابطال معاملاتی تعریف نمی‌شود.";
+ const targets=snapshot.bias==="neutral"?["هدف معاملاتی معتبر هنوز شکل نگرفته است."]:["هدف اول: "+fmt(Number(risk.target1)||px+side*2*snapshot.atr),"هدف دوم: "+fmt(Number(risk.target2)||px+side*3*snapshot.atr)];
+ const leadConflict=snapshot.leadingBias!=="neutral"&&snapshot.bias!=="neutral"&&snapshot.leadingBias!==snapshot.bias;
+ const summary="حکم روند فعلی: "+(snapshot.bias==="bullish"?"صعودی":snapshot.bias==="bearish"?"نزولی":"خنثی")+"؛ "+leading+" با امتیاز "+snapshot.leadingScore.toFixed(2)+" و قدرت شواهد "+snapshot.leadingConfidence+"٪. "+(leadConflict?"تعارض سیگنال پیش‌نگر و روند غالب وجود دارد؛ از ورود عجولانه پرهیز کن.":snapshot.leadingBias!=="neutral"?"شتاب کوتاه‌مدت می‌تواند پیش از تأیید روند هشدار بدهد؛ منتظر تأیید قیمت بمان.":"شتاب پیش‌نگر هنوز جهت قابل اتکایی ندارد.")+" تغییر ۲۴ساعته: "+(change24h>=0?"+":"")+change24h.toFixed(2)+"٪.";
+ return {bias:snapshot.bias,confidence:snapshot.confidence,summary,bullishFactors:bullish,bearishFactors:bearish,entryZone:entry,invalidation,targets,scenarios:[leadConflict?"سناریوی اول: واگرایی سیگنال پیش‌نگر و روند؛ سناریوی پایه انتظار تا رفع تعارض.":snapshot.leadingBias==="bullish"?"سناریوی صعودی: عبور از سقف کوتاه‌مدت با حجم تأییدکننده می‌تواند حرکت را ادامه دهد.":snapshot.leadingBias==="bearish"?"سناریوی نزولی: شکست حمایت نزدیک با افزایش فشار فروش می‌تواند افت را تشدید کند.":"سناریوی پایه: نوسان خنثی تا شکل‌گیری شکست معتبر.","سناریوی جایگزین: برگشت قیمت از EMA20 یا سطح ساختاری نزدیک، حکم روند را تضعیف می‌کند."],risks:["این خروجی موتور کمی محلی است و مدل زبانی ابری در تولید آن دخالت ندارد.","داده دفتر سفارش، فاندینگ، Open Interest و اخبار لحظه‌ای ممکن است برای این دارایی موجود نباشد.","کارمزد، لغزش قیمت و ریسک نقدشوندگی می‌تواند نسبت ریسک به بازده را تغییر دهد."],timeHorizon:"افق کوتاه‌مدت · "+timeframe+" · ۱ تا ۳ کندل بعدی",disclaimer:"قدرت شواهد احتمال برد نیست؛ سیگنال پیش‌نگر قطعی نیست و سود تضمین نمی‌شود."};
+}
 export type AIStatus={configured:boolean;providers:string[]};
 export async function fetchAIStatus():Promise<AIStatus>{
  const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={workersAI:"Cloudflare Workers AI",groq:"Groq",gemini:"Google Gemini",grok:"xAI Grok",openAI:"OpenAI"};
