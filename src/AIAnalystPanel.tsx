@@ -27,8 +27,9 @@ export default function AIAnalystPanel(p:Props){
   const current=latest.current,key=current.symbol+"|"+current.timeframe;
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
   const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");if(force)setCloudBlocked(false);
+  let freshFallback:{candles:Candle[];price:number;indicators:unknown;levels:unknown;flow:unknown;change24h:number;marketData:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}|null=null;
   try{
-   let candles:Candle[]=[],livePrice=0,liveChange=current.change24h,quoteSource="",candleSource="",quoteTime=Date.now(),liveFlow=current.flow||null,liveNews=current.news.slice(0,5);
+   let candles:Candle[]=[],livePrice=0,liveChange=0,quoteSource="",candleSource="",quoteTime=Date.now(),liveFlow:unknown=null,liveNews:Array<{title:string;source?:string;publishedAt?:string}>=[];
    if(current.kind==="cex"){
     const pair=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"")+"USDT";
     const [tickerResponse,candleResponse]=await Promise.all([
@@ -57,6 +58,9 @@ export default function AIAnalystPanel(p:Props){
    const snapshot=analyze(candles),freshLevels=snapshot?riskLevels(livePrice,snapshot.atr,snapshot.bias):current.levels||null;
    const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));
    const marketData={fetchedAt:Date.now(),candleTime:candles[candles.length-1].time,quoteTime,quoteSource,candleSource};
+   const timeframeMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000};
+   if(Date.now()-marketData.candleTime>timeframeMs[current.timeframe]*3)throw new Error("آخرین کندل دریافتی بیش از حد قدیمی است؛ تحلیل متوقف شد تا داده تازه برسد.");
+   freshFallback={candles,price:livePrice,indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,change24h:liveChange,marketData};
    const data=await fetchAIAnalysis({
     symbol:current.symbol,name:current.name,market:current.kind==="cex"?"CEX":"DEX",chain:current.chain||"",
     timeframe:current.timeframe,price:livePrice,change24h:liveChange,
@@ -67,7 +71,7 @@ export default function AIAnalystPanel(p:Props){
    },controller.signal);
    const latestKey=latest.current.symbol+"|"+latest.current.timeframe;
    if(!controller.signal.aborted&&latestKey===key){setResult(data);setFallbackNotice("");setCloudBlocked(false);}
-  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),local=buildLocalQuantAnalysis(current.candles,current.price,current.indicators,current.levels,current.flow,current.change24h,current.timeframe);if(local){setResult({analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now()});setFallbackNotice("سرویس AI ابری پاسخ نداد؛ این نتیجه با محاسبات کمی داخل برنامه ساخته شده است، نه مدل زبانی. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(message);}}
+  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),stale=message.includes("قدیمی است")||message.includes("داده بازار تازه نیست"),local=freshFallback&&!stale?buildLocalQuantAnalysis(freshFallback.candles,freshFallback.price,freshFallback.indicators,freshFallback.levels,freshFallback.flow,freshFallback.change24h,current.timeframe):null;if(local&&freshFallback){setResult({analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now(),marketData:freshFallback.marketData});setFallbackNotice("مدل ابری پاسخ نداد؛ نتیجه فقط با داده تازه‌ای که همین حالا دریافت شد و محاسبات کمی داخل برنامه ساخته شده است. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(stale?message:"دریافت داده زنده بازار ناموفق بود؛ برای جلوگیری از تحلیل با اطلاعات قدیمی، نتیجه قبلی یا محلی تولید نشد. "+message);}}
   finally{if(activeController.current===controller){activeController.current=null;requestLock.current=null;setBusy(false);}}
  };
  // AI inference is deliberately user-initiated. Opening the app, changing panels,
