@@ -77,7 +77,7 @@ export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDig
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;allocations:string[];precision:string|null};
-export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];matchedSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
+export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
  return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
 }
