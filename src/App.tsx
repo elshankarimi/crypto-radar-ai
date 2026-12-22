@@ -68,9 +68,9 @@ export default function App(){
  const [visualTheme,setVisualTheme]=useState<"aurora"|"ocean"|"violet">(()=>read("cra-visual-theme","aurora"));
  const cycleTheme=()=>setVisualTheme(current=>{const next=current==="aurora"?"ocean":current==="ocean"?"violet":"aurora";localStorage.setItem("cra-visual-theme",next);return next;});
  const themeLabel=visualTheme==="aurora"?"شفق":visualTheme==="ocean"?"اقیانوس ژرف":"سحابی";
- type AppPage="overview"|"analysis"|"market"|"tools";
- const APP_PAGES:AppPage[]=["overview","analysis","market","tools"];
- const PAGE_LABELS:Record<AppPage,string>={overview:"نمای کلی",analysis:"تحلیل",market:"بازار",tools:"ابزارها"};
+ type AppPage="overview"|"analysis"|"market"|"flow"|"tools";
+ const APP_PAGES:AppPage[]=["overview","analysis","market","flow","tools"];
+ const PAGE_LABELS:Record<AppPage,string>={overview:"نمای کلی",analysis:"تحلیل",market:"بازار",flow:"جریان معاملات",tools:"ابزارها"};
  const [activePage,setActivePage]=useState<AppPage>(()=>{const saved=read<AppPage>("cra-active-page","overview");return APP_PAGES.includes(saved)?saved:"overview";});
  const navigatePage=(page:AppPage)=>{setActivePage(page);localStorage.setItem("cra-active-page",page);window.scrollTo({top:0,behavior:"smooth"});};
  const [watch,setWatch]=useState<WatchItem[]>(()=>read("cra-watch-v2",DEFAULT)),[tickers,setTickers]=useState<Record<string,Ticker>>({});
@@ -93,8 +93,8 @@ export default function App(){
  const PANEL_IDS=["chart","oscillators","watch","smartFlow","unlocks","verdict","backup","analysis","lit","aiAnalyst","intelligence","research","search","ranking","overlay","alerts","summary","device"];
  const [panelOrder,setPanelOrder]=useState<string[]>(()=>{const saved=read<string[]>("cra-panel-order",[]);const order=[...saved.filter(id=>PANEL_IDS.includes(id)),...PANEL_IDS.filter(id=>!saved.includes(id))];if(!saved.includes("lit")){const i=order.indexOf("lit");if(i>=0)order.splice(i,1);order.splice(Math.max(0,order.indexOf("analysis")+1),0,"lit");}return order;});
  const [reorderPanel,setReorderPanel]=useState<string|null>(null),reorderTimer=useRef<number|undefined>(undefined);
- const defaultPanelPage=(id:string):AppPage=>["chart","oscillators","watch"].includes(id)?"overview":["verdict","analysis","lit","aiAnalyst","intelligence"].includes(id)?"analysis":["smartFlow","unlocks","research","search","ranking"].includes(id)?"market":"tools";
- const [panelPages,setPanelPages]=useState<Record<string,AppPage>>(()=>{const saved=read<Record<string,string>>("cra-panel-pages",{});const migrated:Record<string,AppPage>={};for(const [id,page] of Object.entries(saved)){migrated[id]=page==="watch"?("market" as AppPage):(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}return {...migrated,watch:"overview"};});
+ const defaultPanelPage=(id:string):AppPage=>id==="intelligence"?"flow":["chart","oscillators","watch"].includes(id)?"overview":["verdict","analysis","lit","aiAnalyst"].includes(id)?"analysis":["smartFlow","unlocks","research","search","ranking"].includes(id)?"market":"tools";
+ const [panelPages,setPanelPages]=useState<Record<string,AppPage>>(()=>{const saved=read<Record<string,string>>("cra-panel-pages",{});const migrated:Record<string,AppPage>={};for(const [id,page] of Object.entries(saved)){migrated[id]=page==="watch"?("market" as AppPage):(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}return {...migrated,watch:"overview",intelligence:"flow"};});
  useEffect(()=>{localStorage.setItem("cra-panel-pages",JSON.stringify(panelPages));},[panelPages]);
  useEffect(()=>{localStorage.setItem("cra-panel-order",JSON.stringify(panelOrder));},[panelOrder]);
  const pageForPanel=(id:string):AppPage=>{const saved=panelPages[id];return saved&&APP_PAGES.includes(saved)?saved:defaultPanelPage(id);};
