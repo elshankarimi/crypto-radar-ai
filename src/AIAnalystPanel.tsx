@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import type {Candle} from "./analysis";
 import {fetchAIAnalysis,type AIAnalysis} from "./research";
+import type {LearningProfile} from "./learning";
 
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w";
 type Props={
@@ -8,7 +9,7 @@ type Props={
  candles:Candle[];price:number;change24h:number;
  indicators:unknown;levels:unknown;
  flow:unknown;news:Array<{title:string;source?:string;publishedAt?:string}>;
- security?:unknown;hidden?:boolean;order?:number;controls?:ReactNode;
+ security?:unknown;learningProfile?:LearningProfile;hidden?:boolean;order?:number;controls?:ReactNode;
 };
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
@@ -31,7 +32,7 @@ export default function AIAnalystPanel(p:Props){
      symbol:current.symbol,name:current.name,market:current.kind==="cex"?"CEX":"DEX",chain:current.chain||"",
      timeframe:current.timeframe,price:current.price,change24h:current.change24h,
      indicators:current.indicators||{},levels:current.levels||null,flow:current.flow||null,
-     news:current.news.slice(0,5),security:current.security||null,candles
+     news:current.news.slice(0,5),security:current.security||null,learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,candles
     });
     if(active)setResult(data);
    }catch(e:any){if(active)setError(String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."));}
@@ -55,6 +56,6 @@ export default function AIAnalystPanel(p:Props){
    {(a.risks||[]).length>0&&<div className="aiScenario"><b>⚠️ ریسک‌ها</b>{(a.risks||[]).map((x,i)=><small key={i}>• {x}</small>)}</div>}
    <small className="muted">{a.timeHorizon} · {a.disclaimer}</small>
   </>:<small className="muted">{busy?"در حال ارزیابی ساختار بازار، نقدینگی، حجم و هم‌جهتی تایم‌فریم‌ها…":error||"تحلیل AI هنوز آماده نیست."}</small>}
-  <small className="aiAnalystFoot">چارچوب AI کمّی و تحلیل‌گر حرفه‌ای؛ بدون ادعای سود تضمینی. قدرت شواهد، احتمال برد نیست.</small>
+  <div className="aiScenario"><b>📊 عملکرد واقعی سیگنال‌های ثبت‌شده</b>{p.learningProfile&&p.learningProfile.stats.trades>=30?<><small>{p.learningProfile.stats.trades} معامله بسته · نرخ برد {p.learningProfile.stats.winRate.toFixed(1)}٪ · امید ریاضی {p.learningProfile.stats.expectancyPct.toFixed(2)}٪ · ضریب سود {Number.isFinite(p.learningProfile.stats.profitFactor)?p.learningProfile.stats.profitFactor.toFixed(2):"∞"}</small>{(()=>{const best=Object.entries(p.learningProfile.byTimeframe).filter(([,s])=>s.trades>=30&&s.expectancyPct>0).sort((x,y)=>y[1].expectancyPct-x[1].expectancyPct)[0];return best?<small>بازه تاریخی برتر: {best[0]} · امید ریاضی {best[1].expectancyPct.toFixed(2)}٪</small>:<small>هنوز تایم‌فریم سودده با حداقل ۳۰ نمونه تأیید نشده است.</small>;})()}</>:<small>برای رتبه‌بندی سودآوری، حداقل ۳۰ معامله بسته‌شده لازم است.</small>}</div><small className="aiAnalystFoot">چارچوب AI کمّی و تحلیل‌گر حرفه‌ای؛ بدون ادعای سود تضمینی. قدرت شواهد، احتمال برد نیست.</small>
  </section>;
 }
