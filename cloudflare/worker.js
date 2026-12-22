@@ -456,11 +456,8 @@ async function searchCexListings(query){
  return results.slice(0,8);
 }
 
-async function translateGoogleToPersian(title){const clean=String(title||"").slice(0,240);if(!clean)return "";const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","auto");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q",clean);const j=await fetchJson(u.toString(),{headers:{accept:"application/json"}});const t=Array.isArray(j?.[0])?j[0].map(x=>String(x?.[0]||"")).join("").trim():"";if(!t||!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate returned no Persian text");return t.slice(0,300);}
-async function translateNewsTitleToPersian(title,env){const clean=String(title||"").slice(0,240);if(!clean)return clean;if(env.AI){try{const j=await env.AI.run("@cf/meta/m2m100-1.2b",{text:clean,source_lang:"en",target_lang:"fa"});const t=String(j?.translated_text||"").trim();if(t&&/[\u0600-\u06FF]/.test(t))return t.slice(0,300);}catch(e){console.warn("Workers AI translation failed; using Google fallback",String(e?.message||e).slice(0,100));}}try{return await translateGoogleToPersian(clean);}catch(e){console.warn("Google Translate fallback failed",String(e?.message||e).slice(0,100));}return clean;}
-
 async function getNewsDigest(symbol, name, env) {
-  const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "news-digest:v2:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
     { source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/" },
@@ -504,7 +501,7 @@ async function getNewsDigest(symbol, name, env) {
   const uniqueRaw=[...new Map(items.map(item=>[item.url,item])).values()]
     .filter(item => { const published=Date.parse(item.publishedAt||""); return Number.isFinite(published) && published >= newsWindowNow-24*60*60*1000 && published <= newsWindowNow+14*24*60*60*1000; })
     .sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,12);
-  const unique=await Promise.all(uniqueRaw.map(async item=>({...item,originalTitle:item.title,title:await translateNewsTitleToPersian(item.title,env)})));
+  const unique=uniqueRaw.map(item=>({...item,originalTitle:item.title}));
   const digest={items:unique,source:"CoinDesk + Cointelegraph + Decrypt + The Block + Blockworks RSS",updatedAt:now(),note:"Sentiment is keyword-based and is not a predictive model."};
   try { await env.RADAR_KV.put(cacheKey,JSON.stringify(digest),{expirationTtl:60}); } catch (_) {}
   return digest;
