@@ -697,7 +697,7 @@ async function handleAiAnalysis(request, env) {
     "Return ONLY a valid JSON object with keys: bias (bullish|bearish|neutral), confidence (integer 0-100 evidence strength, not probability), summary, bullishFactors (string array), bearishFactors (string array), entryZone, invalidation, targets (string array), scenarios (string array), risks (string array), timeHorizon, disclaimer.",
     "If exact levels are not defensible, return 'نامشخص؛ داده کافی نیست'. Keep each array to at most 4 concise Persian items."
   ].join("\n");
-  const userInput = JSON.stringify(context), errors = [];
+  const userInput = JSON.stringify(context), openRouterInput = JSON.stringify({...context, learningProfile:undefined}), errors = [];
   const extract = value => {
     const candidates = [value, value?.result].filter(Boolean);
     for (const item of candidates) {
@@ -714,7 +714,7 @@ async function handleAiAnalysis(request, env) {
   // Pinned NVIDIA Nemotron is the secondary route if automatic free routing fails.
   if (env.OPENROUTER_API_KEY) {
     const openRouterRequest = async model => {
-      const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json","HTTP-Referer":"https://crypto-radar-alerts.love-elshan.workers.dev","X-Title":"Crypto Radar AI"},body:JSON.stringify({model,messages:[{role:"system",content:instructions+"\nReturn a single raw JSON object only; do not use markdown."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
+      const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json","HTTP-Referer":"https://crypto-radar-alerts.love-elshan.workers.dev","X-Title":"Crypto Radar AI"},body:JSON.stringify({model,messages:[{role:"system",content:instructions+"\nReturn a single raw JSON object only; do not use markdown."},{role:"user",content:openRouterInput}],max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
       const d=await r.json(); if(!r.ok) throw new Error("OpenRouter HTTP "+r.status+": "+String(d?.error?.message||d?.message||"").slice(0,160)); return extract(d);
     };
     providers.push({provider:"OpenRouter · Free model router",model:"openrouter/free",run:()=>openRouterRequest("openrouter/free")});
