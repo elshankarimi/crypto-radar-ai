@@ -451,7 +451,9 @@ async function searchCexListings(query){
   for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
  }
  const rank={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,KuCoin:5,Bybit:6};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings};};
- return (await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length).slice(0,8);
+ const results=(await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length);
+ if(!results.length){const aliases={BITCOIN:"BTC",ETHEREUM:"ETH",SOLANA:"SOL",BINANCECOIN:"BNB",RIPPLE:"XRP",DOGECOIN:"DOGE",CARDANO:"ADA",SUI:"SUI",ONDO:"ONDO",CHAINLINK:"LINK",POLKADOT:"DOT",AVALANCHE:"AVAX"};const symbol=aliases[clean(raw)];if(symbol){const item=await listingsFor({id:"alias-"+symbol,symbol,name:raw});if(item.listings.length)results.push(item);}}
+ return results.slice(0,8);
 }
 
 async function translateGoogleToPersian(title){const clean=String(title||"").slice(0,240);if(!clean)return "";const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","auto");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q",clean);const j=await fetchJson(u.toString(),{headers:{accept:"application/json"}});const t=Array.isArray(j?.[0])?j[0].map(x=>String(x?.[0]||"")).join("").trim():"";if(!t||!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate returned no Persian text");return t.slice(0,300);}
@@ -717,7 +719,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.4", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.5", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
