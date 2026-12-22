@@ -30,3 +30,5 @@
 .litMetrics b{color:#e5eef9;font-weight:700}
 .litMetrics small{color:#8495ad}
 @media(max-width:760px){.litFrame{padding:8px 9px}.litMetrics{gap:4px 9px;font-size:9px}.litVerdict{font-size:11px;padding:4px 10px}}
+
+.litPanelControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
