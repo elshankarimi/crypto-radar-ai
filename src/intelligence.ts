@@ -1,6 +1,6 @@
 import {fetchMarket} from "./network";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:1|4|24|168;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;};
+export type FlowSnapshot={symbol:string;windowHours:1|4|24|168;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=9000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
@@ -22,20 +22,20 @@ function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
 export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
- const pair=base+"USDT";
- // Use closed Binance OHLCV candles so each requested horizon is measured over its own
- // full window, rather than incorrectly filtering only the latest 1,000 individual trades.
- const spec:Record<1|4|24|168,{interval:string;limit:number}>={1:{interval:"1m",limit:90},4:{interval:"1m",limit:260},24:{interval:"5m",limit:300},168:{interval:"1h",limit:180}};
- const {interval,limit}=spec[windowHours];
- const rows=await getJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+interval+"&limit="+limit,12000);
- if(!Array.isArray(rows))throw new Error("داده کندل Binance معتبر نیست.");
- const now=Date.now(),start=now-windowHours*3600_000,closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start&&Number(r[7])>=0&&Number(r[11])>=0);
- if(!closed.length)throw new Error("کندل بسته‌شده‌ای برای این بازه در Binance موجود نیست.");
- let buyUsd=0,totalUsd=0,tradeCount=0;
- for(const r of closed){const quote=Number(r[7]),takerBuy=Number(r[11]),count=Number(r[8]);if(![quote,takerBuy].every(Number.isFinite)||quote<0||takerBuy<0)continue;totalUsd+=quote;buyUsd+=Math.min(quote,takerBuy);tradeCount+=Number.isFinite(count)&&count>0?count:0;}
- if(!(totalUsd>0))throw new Error("حجم دلاری معتبر برای این بازه دریافت نشد.");
- const sellUsd=Math.max(0,totalUsd-buyUsd),netUsd=buyUsd-sellUsd;
- return {symbol:base,windowHours,buyUsd,sellUsd,netUsd,buyRatio:buyUsd/totalUsd,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,tradeCount,coverage:"sampled",sampleNote:"حجم خرید/فروش از Taker Buy Quote Volume کندل‌های بسته‌شده Binance محاسبه شده؛ این داده حجم تهاجمی بازار است، نه شمارش نهنگ‌ها.",updatedAt:Date.now(),marketKind:"CEX",source:"Binance OHLCV",sources:["Binance"],sourceCount:1};
+ const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
+ const spec:Record<1|4|24|168,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={1:{interval:"1m",limit:90,coinbase:60,kucoin:"1min",bybit:"1"},4:{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},24:{interval:"5m",limit:300,coinbase:900,kucoin:"5min",bybit:"5"},168:{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"}};
+ const cfg=spec[windowHours],now=Date.now(),start=now-windowHours*3600_000;
+ const settled=await Promise.allSettled([
+  (async()=>{const rows=await getJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,12000);if(!Array.isArray(rows))throw Error("Binance candles unavailable");const closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start);if(!closed.length)throw Error("Binance closed candles unavailable");let total=0,buy=0,count=0;for(const r of closed){const q=Number(r[7]),b=Number(r[11]);if(Number.isFinite(q)&&q>=0){total+=q;if(Number.isFinite(b)&&b>=0)buy+=Math.min(q,b);}count+=Math.max(0,Number(r[8])||0);}if(total<=0)throw Error("Binance quote volume unavailable");return {name:"Binance",volume:total,buy,sell:Math.max(0,total-buy),tradeCount:count};})(),
+  (async()=>{const from=Math.floor(start/1000),to=Math.floor(now/1000);const rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/candles?granularity="+cfg.coinbase+"&start="+encodeURIComponent(new Date(start).toISOString())+"&end="+encodeURIComponent(new Date(now).toISOString()),12000);if(!Array.isArray(rows)||!rows.length)throw Error("Coinbase candles unavailable");const bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=from&&Number(r[0])<=to);const volume=bars.reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[4])||0)*Math.max(0,Number(r[5])||0),0);if(volume<=0)throw Error("Coinbase quote volume unavailable");return {name:"Coinbase",volume};})(),
+  (async()=>{const rows=await getJson("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(kucoinPair)+"&type="+cfg.kucoin+"&startAt="+Math.floor(start/1000)+"&endAt="+Math.floor(now/1000),12000);const bars=Array.isArray(rows?.data)?rows.data:[];const volume=bars.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now).reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[6])||0),0);if(volume<=0)throw Error("KuCoin quote volume unavailable");return {name:"KuCoin",volume};})(),
+  (async()=>{const rows=await getJson("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+cfg.bybit+"&start="+Math.floor(start)+"&end="+now+"&limit=1000",12000);const bars=rows.result?.list||[];const volume=bars.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=start&&Number(r[0])<=now).reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[6])||0),0);if(volume<=0)throw Error("Bybit quote volume unavailable");return {name:"Bybit",volume};})()
+ ]);
+ const valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
+ if(!valid.length)throw new Error("هیچ‌یک از چهار صرافی داده حجم معتبر برای این بازه ارائه نکرد.");
+ const volumeUsd=valid.reduce((sum,x)=>sum+x.volume,0),binance=valid.find(x=>x.name==="Binance") as any|undefined;
+ const buyUsd=binance?.buy??0,sellUsd=binance?.sell??0,totalDirectional=buyUsd+sellUsd;
+ return {symbol:base,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:totalDirectional>0?buyUsd/totalDirectional:0,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,tradeCount:binance?.tradeCount??0,coverage:"sampled",sampleNote:"حجم کل برابر مجموع حجم دلاری معتبر Binance، Coinbase، KuCoin و Bybit است. تفکیک خرید/فروش فقط از Taker Buy Quote Volume بایننس می‌آید؛ سایر صرافی‌ها در این API تفکیک سمت معامله را برای این بازه ارائه نمی‌کنند.",updatedAt:Date.now(),marketKind:"CEX",source:valid.map(x=>x.name).join(" + "),sources:valid.map(x=>x.name),sourceCount:valid.length,volumeUsd,directionalSource:binance?"Binance":undefined};
 }
 
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
