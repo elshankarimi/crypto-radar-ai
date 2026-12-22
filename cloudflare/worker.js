@@ -536,7 +536,7 @@ async function getTokenUnlocks(symbol, name, env) {
   let tokenUnlocksPublicAvailable=false;
   try {
     let publicData;
-    const cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v1");
+    let cachedPublic=null;try{cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v1");}catch(_){}
     if(cachedPublic) publicData=JSON.parse(cachedPublic);
     else {
       publicData=await fetchJson("https://tokenunlocks.org/api/unlocks.json");
@@ -561,7 +561,7 @@ async function getTokenUnlocks(symbol, name, env) {
   let patternPlusAvailable=false;
   try {
     let patternData;
-    const cachedPattern=await env.RADAR_KV.get("patternplus:unlocks:v1");
+    let cachedPattern=null;try{cachedPattern=await env.RADAR_KV.get("patternplus:unlocks:v1");}catch(_){}
     if(cachedPattern)patternData=JSON.parse(cachedPattern);
     else {
       patternData=await fetchJson("https://pattern.plus/api/v1/unlocks.json");
