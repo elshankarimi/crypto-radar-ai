@@ -48,6 +48,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
@@ -62,7 +63,7 @@ jobs:
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
         shell: bash
         run: |
-          for name in GROQ_API_KEY GEMINI_API_KEY XAI_API_KEY OPENAI_API_KEY AI_ALLOW_PAID_PROVIDERS TOKENOMIST_API_KEY CG_API_KEY CMC_API_KEY CMC_PRO_API_KEY CRYPTORANK_API_KEY DEFILLAMA_API_KEY COINGLASS_API_KEY; do
+          for name in OPENROUTER_API_KEY GROQ_API_KEY GEMINI_API_KEY XAI_API_KEY OPENAI_API_KEY AI_ALLOW_PAID_PROVIDERS TOKENOMIST_API_KEY CG_API_KEY CMC_API_KEY CMC_PRO_API_KEY CRYPTORANK_API_KEY DEFILLAMA_API_KEY COINGLASS_API_KEY; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf "%s" "$value" | npx --yes wrangler@4 secret put "$name" --name crypto-radar-alerts
@@ -75,10 +76,10 @@ jobs:
         run: npx --yes wrangler@4 deploy
       - name: Verify live Worker health
         run: |
-          node -e '(async()=>{let last=null;for(let i=0;i<8;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"});last=await r.json();if(last.version==="3.17.0"&&last.fcmConfigured&&last.kvConfigured&&last.kvReadable&&last.enrollmentSecretConfigured){console.log("Worker",last.version,"is live; FCM, KV and secure enrollment are configured. AI:",last.aiConfigured?"configured":"optional / not configured");return;}}catch(e){last=String(e);}await new Promise(resolve=>setTimeout(resolve,2000));}console.error("Worker health check did not converge after deployment:",JSON.stringify(last));process.exit(1);})()'
+          node -e '(async()=>{let last=null;for(let i=0;i<8;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"});last=await r.json();if(last.version==="3.18.0"&&last.fcmConfigured&&last.kvConfigured&&last.kvReadable&&last.enrollmentSecretConfigured){console.log("Worker",last.version,"is live; FCM, KV and secure enrollment are configured. AI:",last.aiConfigured?"configured":"optional / not configured");return;}}catch(e){last=String(e);}await new Promise(resolve=>setTimeout(resolve,2000));}console.error("Worker health check did not converge after deployment:",JSON.stringify(last));process.exit(1);})()'
       - name: Smoke-test Workers AI analysis endpoint
         run: |
-          node -e 'const candles=Array.from({length:20},(_,i)=>({time:Date.now()-(20-i)*3600000,open:100+i,high:102+i,low:99+i,close:101+i,volume:1000+i}));fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol:"BTC",name:"Bitcoin",market:"CEX",timeframe:"1h",price:120,change24h:1.2,candles})}).then(async r=>{const d=await r.json();if(r.ok&&d.analysis&&["bullish","bearish","neutral"].includes(d.analysis.bias)&&typeof d.analysis.summary==="string"&&d.aiEngineVersion==="3.17.0"){console.log("AI analysis passed via",d.provider,d.model);return;}const quota=r.status===503&&d.aiEngineVersion==="3.17.0"&&Array.isArray(d.providersTried)&&d.providersTried.length>0&&d.providersTried.every(x=>/daily free allocation|neurons/i.test(String(x.error||"")));if(quota){console.warn("Cloudflare Workers AI daily free allocation is exhausted; the app local quantitative fallback remains available.");return;}throw Error("AI analysis HTTP "+r.status+": "+JSON.stringify(d));}).catch(e=>{console.error(e);process.exit(1);})'
+          node -e 'const candles=Array.from({length:20},(_,i)=>({time:Date.now()-(20-i)*3600000,open:100+i,high:102+i,low:99+i,close:101+i,volume:1000+i}));fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol:"BTC",name:"Bitcoin",market:"CEX",timeframe:"1h",price:120,change24h:1.2,candles})}).then(async r=>{const d=await r.json();if(r.ok&&d.analysis&&["bullish","bearish","neutral"].includes(d.analysis.bias)&&typeof d.analysis.summary==="string"&&d.aiEngineVersion==="3.18.0"){console.log("AI analysis passed via",d.provider,d.model);return;}const quota=r.status===503&&d.aiEngineVersion==="3.18.0"&&Array.isArray(d.providersTried)&&d.providersTried.length>0&&d.providersTried.every(x=>/daily free allocation|neurons/i.test(String(x.error||"")));if(quota){console.warn("Cloudflare Workers AI daily free allocation is exhausted; the app local quantitative fallback remains available.");return;}throw Error("AI analysis HTTP "+r.status+": "+JSON.stringify(d));}).catch(e=>{console.error(e);process.exit(1);})'
       - name: Smoke-test public multi-source token unlock feeds
         run: |
           node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol=BTC&name=Bitcoin",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok||!Array.isArray(d.configuredSources)||!d.configuredSources.includes("TokenUnlocks.org"))throw Error("Public unlock feed unavailable: "+JSON.stringify(d));console.log("Public unlock feed active:",d.configuredSources.join(", "));}).catch(e=>{console.error(e);process.exit(1);})'
