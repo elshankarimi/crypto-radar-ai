@@ -271,7 +271,7 @@ export default function App(){
   <div className="panelHead"><h2>حکم نهایی · {chosen.symbol}</h2><span className={"signalBadge "+(analysis?.bias||"neutral")}>{analysis?biasText:"در انتظار داده"}</span></div>
   <div className="verdictGrid compactVerdict">
    <div><small>نتیجه فعلی</small><b className={analysis?.bias==="bullish"?"up":analysis?.bias==="bearish"?"down":""}>{analysis?biasText:"داده کافی نیست"}</b></div>
-   <div><small>قدرت شواهد</small><b>{analysis?analysis.confidence+"٪":"—"}</b></div><div><small>عملکرد تاریخی</small><b>{learningProfile.stats.trades>=30?learningProfile.stats.winRate.toFixed(1)+"٪ برد":"نمونه ناکافی"}</b></div><div><small>{learningScore?.sampleCount>=30?"امتیاز تعدیل‌شده":"امتیاز پایه"}</small><b>{learningScore?learningScore.score.toFixed(2):"—"}</b></div>
+   <div><small>قدرت شواهد</small><b>{analysis?analysis.confidence+"٪":"—"}</b></div><div><small>عملکرد تاریخی</small><b>{learningProfile.stats.trades>=30?learningProfile.stats.winRate.toFixed(1)+"٪ برد":"نمونه ناکافی"}</b></div><div><small>{(learningScore?.sampleCount??0)>=30?"امتیاز تعدیل‌شده":"امتیاز پایه"}</small><b>{learningScore?learningScore.score.toFixed(2):"—"}</b></div>
    <div><small>حمایت تقریبی · ۶۰ کندل</small><b>{candles.length?money(Math.min(...candles.slice(-60).map(c=>c.low))):"—"}</b></div>
    <div><small>مقاومت تقریبی · ۶۰ کندل</small><b>{candles.length?money(Math.max(...candles.slice(-60).map(c=>c.high))):"—"}</b></div>
   </div>
