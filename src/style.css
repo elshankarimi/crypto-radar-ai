@@ -715,3 +715,25 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .panelHead{gap:9px;flex-wrap:wrap}.panelHead>h2{flex:0 1 auto}.panelHead>.panelMove{flex:0 0 auto}.alertPanelHead>h2{font-size:16px}
 .cexListingChoice{display:inline-flex;align-items:center;gap:5px;margin:3px 4px;white-space:nowrap}.cexListingChoice button{font-size:10px;padding:5px 7px;border-radius:7px}
 @media(max-width:600px){.topbar.compactTopbar{align-items:flex-start}.topbar.compactTopbar>.pageShareActions{width:auto;margin-inline-start:auto}.topbarStatus{width:100%;justify-content:space-between}.panelHead{align-items:center}.topbar.compactTopbar>.pageShareActions button{flex:0 0 auto;min-height:30px}}
+
+
+/* Final responsive polish: keep social actions in one row and watch controls beside title. */
+.topbar.compactTopbar>.pageShareActions{display:grid!important;grid-template-columns:repeat(4,36px)!important;grid-auto-flow:column;gap:6px;width:auto!important;min-width:0;flex:0 0 auto!important;align-items:center;justify-content:end;margin:0 0 0 auto!important}
+.topbar.compactTopbar>.pageShareActions button{display:grid!important;place-items:center;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;padding:0!important;flex:none!important;border:1px solid rgba(89,210,177,.42)!important;border-radius:11px!important;background:linear-gradient(145deg,rgba(23,66,66,.96),rgba(12,31,47,.98))!important;color:#a6f2dc!important;box-shadow:inset 0 1px rgba(255,255,255,.09),0 5px 14px rgba(0,0,0,.2)!important}
+.topbar.compactTopbar>.pageShareActions button:active{transform:translateY(1px) scale(.96)}
+.watchPanel>.panelHead{display:flex;flex-wrap:nowrap!important;align-items:center;justify-content:flex-start;gap:6px;min-width:0;overflow:hidden}
+.watchPanel>.panelHead>h2{flex:0 0 auto;white-space:nowrap;margin:0;font-size:15px}
+.watchPanel>.panelHead>.panelMove{display:inline-flex!important;flex:1 1 auto!important;width:auto!important;min-width:0;max-width:none;flex-wrap:nowrap!important;overflow-x:auto;overflow-y:hidden;justify-content:flex-start;margin:0!important;scrollbar-width:none}
+.watchPanel>.panelHead>.panelMove::-webkit-scrollbar{display:none}
+.watchPanel>.panelHead>.panelMove button{flex:0 0 auto;min-width:22px;min-height:25px;padding:2px 4px;font-size:9px;white-space:nowrap}
+.watchPanel>.panelHead>.watchCount{flex:0 0 auto;margin-inline-start:auto;font-size:9px}
+.watchPanel>.panelHead>svg{flex:0 0 16px;width:16px;height:16px}
+.newsTickerBanner>a{direction:ltr!important;text-align:left;unicode-bidi:plaintext;animation:newsTickerTravel 24s linear infinite!important}
+@keyframes newsTickerTravel{from{transform:translateX(105%)}to{transform:translateX(-105%)}}
+button{font-family:inherit;border:1px solid rgba(112,164,196,.34);border-radius:10px;background:linear-gradient(145deg,rgba(31,52,76,.96),rgba(14,26,43,.98));color:#dcecff;box-shadow:inset 0 1px rgba(255,255,255,.055),0 4px 12px rgba(0,0,0,.14);transition:transform .16s ease,border-color .16s ease,filter .16s ease,box-shadow .16s ease}
+button:hover:not(:disabled){border-color:rgba(95,220,184,.62);filter:brightness(1.12);box-shadow:inset 0 1px rgba(255,255,255,.08),0 6px 16px rgba(0,0,0,.2)}
+button:active:not(:disabled){transform:scale(.97)}button:disabled{opacity:.48;cursor:not-allowed;filter:saturate(.6)}
+select{appearance:none;border:1px solid rgba(112,164,196,.4)!important;border-radius:10px!important;background:linear-gradient(145deg,rgba(24,43,65,.98),rgba(10,21,36,.98))!important;color:#e3f2ff!important;box-shadow:inset 0 1px rgba(255,255,255,.06),0 4px 12px rgba(0,0,0,.12);padding-inline:10px!important;outline:none}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid rgba(90,220,184,.72);outline-offset:2px}
+.panel input:not([type=checkbox]):not([type=radio]),.panel textarea{border:1px solid rgba(112,164,196,.28)!important;border-radius:10px!important;background:linear-gradient(145deg,rgba(11,22,38,.98),rgba(16,28,45,.98))!important;color:#eaf3ff!important;box-shadow:inset 0 1px 5px rgba(0,0,0,.2)}
+@media(max-width:600px){.topbar.compactTopbar>.pageShareActions{grid-template-columns:repeat(4,34px)!important;gap:5px;width:auto!important;flex:0 0 auto!important}.topbar.compactTopbar>.pageShareActions button{width:34px!important;min-width:34px!important;height:34px!important;min-height:34px!important}.watchPanel>.panelHead>.panelMove button{min-width:20px;min-height:23px;padding:2px 3px;font-size:8px}.watchPanel>.panelHead>h2{font-size:13px}}
