@@ -49,9 +49,9 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.kucoin.com/api/v1/market/stats?symbol="+base+"-USDT"),getJson("https://api.kucoin.com/api/v1/market/candles?symbol="+base+"-USDT&type=1day")]);const row=t.data||{},rows=k.data||[],hist=rows.slice(1,31).map((x:any)=>Number(x[6])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"KuCoin",volume:Number(row.volValue),change:Number(row.changeRate)*100,baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT"),getJson("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_USDT&interval=1d&limit=31")]);const row=Array.isArray(t)?t[0]:null,rows=Array.isArray(k)?k:[],hist=rows.slice(1,31).map((x:any)=>Number(x[1])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Gate.io",volume:Number(row?.quote_volume),change:Number(row?.change_percentage),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})()
  ]);
- const valid=settled.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
+ const valid=settled.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&r.value.baseline!==null&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
  if(valid.length<2)throw new Error("at least two exchanges must provide both live and 30-day volume data");
- const volumeUsd=valid.reduce((s,x)=>s+x.volume,0)/valid.length,baselineUsd=valid.reduce((s,x)=>s+x.baseline,0)/valid.length,multiple=baselineUsd>0?volumeUsd/baselineUsd:0;
+ const volumeUsd=valid.reduce((s,x)=>s+x.volume,0)/valid.length,baselineUsd=valid.reduce((s,x)=>s+Number(x.baseline),0)/valid.length,multiple=baselineUsd>0?volumeUsd/baselineUsd:0;
  const changes=valid.map(x=>x.change).filter(Number.isFinite);
  return {volumeUsd,baselineUsd,multiple,change24h:changes.length?changes.reduce((s,x)=>s+x,0)/changes.length:null,sourceCount:valid.length,sources:valid.map(x=>x.name),abnormal:multiple>=2.5};
 }
