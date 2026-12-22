@@ -1,11 +1,15 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import type {Candle} from "./analysis";
+import {analyze,riskLevels,type Candle} from "./analysis";
+import {fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
+import {fetchNewsDigest} from "./research";
+import {fetchMarket} from "./network";
 import {buildLocalQuantAnalysis,fetchAIAnalysis,fetchAIStatus,type AIAnalysis,type AIStatus} from "./research";
 import type {LearningProfile} from "./learning";
 
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w";
 type Props={
- symbol:string;name:string;kind:"cex"|"dex";chain?:string;timeframe:Frame;
+ symbol:string;name:string;kind:"cex"|"dex";chain?:string;address?:string;pair?:string;timeframe:Frame;
  candles:Candle[];price:number;change24h:number;
  indicators:unknown;levels:unknown;
  flow:unknown;news:Array<{title:string;source?:string;publishedAt?:string}>;
@@ -13,7 +17,7 @@ type Props={
 };
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
- const [result,setResult]=useState<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}|null>(null);
+ const [result,setResult]=useState<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[fallbackNotice,setFallbackNotice]=useState(""),[cloudBlocked,setCloudBlocked]=useState(false),[providerStatus,setProviderStatus]=useState<AIStatus|null>(null);
  const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<(force?:boolean)=>Promise<void>>(async()=>{});
  latest.current=p;
@@ -22,16 +26,44 @@ export default function AIAnalystPanel(p:Props){
  requestRef.current=async(force=false)=>{
   const current=latest.current,key=current.symbol+"|"+current.timeframe;
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
-  if(current.candles.length<20){setError("حداقل ۲۰ کندل بسته برای تحلیل AI لازم است؛ داده نمودار هنوز کامل نشده.");return;}
   const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");if(force)setCloudBlocked(false);
   try{
-   const candles=current.candles.slice(-60).map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}));
+   let candles:Candle[]=[],livePrice=0,liveChange=current.change24h,quoteSource="",candleSource="",quoteTime=Date.now(),liveFlow=current.flow||null,liveNews=current.news.slice(0,5);
+   if(current.kind==="cex"){
+    const pair=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"")+"USDT";
+    const [tickerResponse,candleResponse]=await Promise.all([
+     fetchMarket("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair),{cache:"no-store",signal:controller.signal}),
+     fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(current.timeframe)+"&limit=60",{cache:"no-store",signal:controller.signal})
+    ]);
+    if(!tickerResponse.ok||!candleResponse.ok)throw new Error("دریافت قیمت یا کندل زنده از منابع بازار ناموفق بود.");
+    const ticker=await tickerResponse.json(),rows=await candleResponse.json();
+    livePrice=Number(ticker.lastPrice||ticker.price);liveChange=Number(ticker.priceChangePercent??current.change24h);
+    if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("پاسخ زنده بازار معتبر نیست.");
+    candles=rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite));
+    quoteSource="Binance / Worker market fallback";candleSource="Binance / Worker market fallback";quoteTime=Number(ticker.closeTime)||Date.now();
+    const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
+   }else{
+    if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
+    const [dexCandles,quote,change,flow]=await Promise.all([
+     fetchDexCandles(current.chain,current.pair,current.address,current.timeframe),
+     fetchDexQuote(current.chain,current.address),
+     fetchDexChange24h(current.chain,current.address),
+     fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null)
+    ]);
+    candles=dexCandles;livePrice=Number(quote?.price);liveChange=change??current.change24h;quoteSource=quote?.source||"DexScreener / GeckoTerminal";candleSource="GeckoTerminal OHLCV";quoteTime=Number(quote?.receivedAt)||Date.now();if(flow)liveFlow=flow;
+   }
+   if(candles.length<20||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("داده زنده و معتبر کافی برای این دارایی دریافت نشد.");
+   candles=candles.slice(-60);
+   const snapshot=analyze(candles),freshLevels=snapshot?riskLevels(livePrice,snapshot.atr,snapshot.bias):current.levels||null;
+   const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));
+   const marketData={fetchedAt:Date.now(),candleTime:candles[candles.length-1].time,quoteTime,quoteSource,candleSource};
    const data=await fetchAIAnalysis({
     symbol:current.symbol,name:current.name,market:current.kind==="cex"?"CEX":"DEX",chain:current.chain||"",
-    timeframe:current.timeframe,price:current.price,change24h:current.change24h,
-    indicators:current.indicators||{},levels:current.levels||null,flow:current.flow||null,
-    news:current.news.slice(0,5),security:current.security||null,
-    learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,candles
+    timeframe:current.timeframe,price:livePrice,change24h:liveChange,
+    indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,
+    news:liveNews,security:current.security||null,marketData,
+    learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,
+    candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))
    },controller.signal);
    const latestKey=latest.current.symbol+"|"+latest.current.timeframe;
    if(!controller.signal.aborted&&latestKey===key){setResult(data);setFallbackNotice("");setCloudBlocked(false);}
@@ -43,8 +75,8 @@ export default function AIAnalystPanel(p:Props){
  // fetchAIStatus above is a lightweight status check and does not run inference.
  const a=result?.analysis;
  return <section data-panel-id="aiAnalyst" className="panel aiAnalystPanel" hidden={p.hidden} style={{order:p.order}}>
-  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy||p.candles.length<20}>تحلیل با درخواست من</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
-  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias)} · قدرت شواهد {a.confidence}٪</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("fa-IR"):""}</small></div>
+  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy}>تحلیل با درخواست من</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
+  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias)} · قدرت شواهد {a.confidence}٪</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · تحلیل {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("fa-IR"):""}</small>{result?.marketData&&<small>داده تازه بازار: {result.marketData.quoteSource} · کندل: {result.marketData.candleSource} · دریافت {new Date(result.marketData.fetchedAt).toLocaleTimeString("fa-IR")} · آخرین کندل {new Date(result.marketData.candleTime).toLocaleTimeString("fa-IR")}</small>}</div>
    <div className="aiAnalystGrid">
     <div><b>🟢 عوامل مثبت</b>{(a.bullishFactors||[]).map((x,i)=><small key={"p"+i}>{x}</small>)}</div>
     <div><b>🔴 عوامل منفی</b>{(a.bearishFactors||[]).map((x,i)=><small key={"n"+i}>{x}</small>)}</div>
