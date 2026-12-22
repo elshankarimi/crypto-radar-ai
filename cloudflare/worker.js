@@ -828,6 +828,28 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/news/translate" && request.method === "POST") {
+      if (!await allowRateLimit(env, request, "news-translate", 12, 60)) return response({ error: "تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن." }, 429);
+      try {
+        const raw = await request.text();
+        if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
+        const payload = JSON.parse(raw);
+        if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
+        const translations = await Promise.all(payload.titles.map(async title => {
+          const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(title);
+          const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+          if (!upstream.ok) throw new Error("translation provider HTTP " + upstream.status);
+          const data = await upstream.json();
+          const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("") : "";
+          if (!translated) throw new Error("translation provider returned an empty result");
+          return translated;
+        }));
+        return response({ translations, provider: "Google Translate", target: "fa", translatedAt: now() });
+      } catch (error) {
+        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
+      }
+    }
+
     if (url.pathname === "/api/register" && request.method === "POST") {
       let enrollmentStage = "request-parse";
       try {
