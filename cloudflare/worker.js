@@ -435,12 +435,15 @@ async function searchCexListings(query){
  if(symbolLike)assets=[{id:"cex-"+clean(raw),symbol:clean(raw),name:clean(raw)}];else{try{const j=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(raw));const coins=Array.isArray(j.coins)?j.coins:[],exact=coins.filter(x=>clean(x.name)===clean(raw)||clean(x.symbol)===clean(raw));assets=(exact.length?exact:coins).slice(0,6).map(x=>({id:String(x.id),symbol:clean(x.symbol),name:String(x.name||x.symbol)})).filter(x=>x.symbol.length>=2&&x.symbol.length<=15);}catch(_){}}
  const quotes=["USDT","USDC","USD"];
  const listingsFor=async asset=>{const base=asset.symbol,listings=[],add=(exchange,pair)=>{const p=String(pair||"").toUpperCase();if(p&&!listings.some(x=>x.exchange===exchange&&x.pair===p))listings.push({exchange,pair:p});};
- const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q)))]);
+ const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q))),fetchJson("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base)),fetchJson("https://www.okx.com/api/v5/public/instruments?instType=SPOT"),fetchJson("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT"))]);
  const b=jobs[0];if(b.status==="fulfilled")for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
  const c=jobs[1];if(c.status==="fulfilled")for(const x of c.value||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);
  const k=jobs[2];if(k.status==="fulfilled")for(const x of k.value.data||[])if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
  for(let i=0;i<quotes.length;i++){const r=jobs[3+i];if(r.status==="fulfilled"&&Number(r.value.retCode)===0)for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
- const rank={Binance:0,Coinbase:1,KuCoin:2,Bybit:3};listings.sort((a,b)=>rank[a.exchange]-rank[b.exchange]||a.pair.localeCompare(b.pair));return {...asset,listings};};
+ const gate=jobs[6];if(gate.status==="fulfilled")for(const x of gate.value||[])if(String(x.base||"").toUpperCase()===base&&quotes.includes(String(x.quote||"").toUpperCase())&&String(x.trade_status||"tradable")==="tradable")add("Gate.io",x.id||base+"_"+x.quote);
+ const okx=jobs[7];if(okx.status==="fulfilled"&&Number(okx.value.code)===0)for(const x of okx.value.data||[])if(String(x.baseCcy||"").toUpperCase()===base&&quotes.includes(String(x.quoteCcy||"").toUpperCase())&&x.state==="live")add("OKX",x.instId);
+ const bitget=jobs[8];if(bitget.status==="fulfilled"&&String(bitget.value.code)==="00000")for(const x of bitget.value.data||[])if(String(x.baseCoin||"").toUpperCase()===base&&quotes.includes(String(x.quoteCoin||"").toUpperCase())&&String(x.status||"").toLowerCase()==="online")add("Bitget",x.symbol);
+ const rank={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,KuCoin:5,Bybit:6};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings};};
  return (await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length).slice(0,8);
 }
 
@@ -707,7 +710,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.1", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -717,7 +720,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
@@ -748,7 +751,7 @@ export default {
 
     if(url.pathname==="/api/market/search"&&request.method==="GET"){
       if(!await allowRateLimit(env,request,"market-search-cex",90,60))return response({error:"request limit reached; retry later"},429);
-      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
+      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
       catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
     }
 
