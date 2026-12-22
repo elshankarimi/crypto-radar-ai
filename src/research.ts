@@ -100,7 +100,7 @@ export async function fetchAIStatus():Promise<AIStatus>{
  return {configured:Boolean(data?.aiConfigured),providers};
 }
 export async function fetchAIAnalysis(payload:Record<string,unknown>):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}>{
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
  try{
   const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
   const data=await response.json();
