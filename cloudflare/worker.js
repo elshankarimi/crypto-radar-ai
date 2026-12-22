@@ -483,7 +483,7 @@ function importantNewsKind(title) {
     { kind: "security", label: "هشدار امنیتی", words: ["hack","hacked","exploit","exploited","breach","drained","stolen","vulnerability","compromised","rug pull","attack"] },
     { kind: "regulatory", label: "خبر حقوقی/رگولاتوری", words: ["sec sues","sec charges","sec investigation","lawsuit","charged","indicted","subpoena","ban crypto","regulator"] },
     { kind: "market", label: "رویداد مهم بازار", words: ["spot etf","etf approved","etf approval","etf rejected","exchange listing","listed on","delisted","bankruptcy","insolvency","mainnet launch","network outage","halt trading"] },
-    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["token unlock","large unlock","vesting cliff","supply unlock","token burn","token buyback","emission schedule","treasury sale"] },
+    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["token unlock","large unlock","unlock","unlocks","vesting","vesting cliff","supply unlock","token burn","token buyback","emission schedule","treasury sale"] },
     { kind: "adoption", label: "رویداد مهم پروژه", words: ["major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","airdrop announced","launch date"] }
   ];
   for (const group of groups) if (group.words.some(word => t.includes(word))) return group;
