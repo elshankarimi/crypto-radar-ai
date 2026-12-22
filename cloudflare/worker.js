@@ -699,7 +699,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.13.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.13.1", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -793,7 +793,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "news-research", 60, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      if (!await allowRateLimit(env, request, "news-research", 150, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
