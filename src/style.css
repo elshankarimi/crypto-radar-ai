@@ -806,7 +806,7 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 
 /* Continuous ticker: every headline follows the previous without an empty gap. */
 .newsTickerBanner .newsTickerText{display:block;flex:1 1 0;min-width:0;overflow:hidden;white-space:nowrap;}
-.newsTickerBanner .newsTickerTrack{display:flex;width:max-content;align-items:center;animation:newsTickerContinuous 75s linear infinite;will-change:transform;}
+.newsTickerBanner .newsTickerTrack{display:flex;width:max-content;align-items:center;animation:newsTickerContinuous 37.5s linear infinite;will-change:transform;}
 .newsTickerBanner .newsTickerGroup{display:flex;align-items:center;flex:0 0 auto;gap:32px;padding-inline-end:32px;}
 .newsTickerBanner .newsTickerEntry{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;direction:rtl;}
 .newsTickerBanner .newsTickerEntry b{color:#ffd27a;font-size:10px;}
@@ -817,4 +817,15 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .summaryPanel>.panelHead>.panelTitleGroup .panelMove{display:inline-flex;align-items:center;flex:0 0 auto;margin:0;white-space:nowrap;}
 .watchPanel>.panelHead{align-items:center;flex-wrap:nowrap;}
 .watchPanel>.panelHead>.panelMove{display:inline-flex;align-items:center;flex:0 0 auto;margin:0;white-space:nowrap;}
-@media(max-width:520px){.newsTickerBanner .newsTickerTrack{animation-duration:90s}.newsTickerBanner .newsTickerGroup{gap:22px;padding-inline-end:22px}.summaryPanel>.panelHead>.panelTitleGroup{gap:5px}.summaryPanel>.panelHead>.panelTitleGroup h2{font-size:13px}}
+@media(max-width:520px){.newsTickerBanner .newsTickerTrack{animation-duration:45s}.newsTickerBanner .newsTickerGroup{gap:22px;padding-inline-end:22px}.summaryPanel>.panelHead>.panelTitleGroup{gap:5px}.summaryPanel>.panelHead>.panelTitleGroup h2{font-size:13px}}
+
+
+/* Keep the device panel title and move controls on one compact header row. */
+.devicePanel>.panelHead{align-items:center;}
+.devicePanel>.panelHead>.panelTitleGroup{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;flex-direction:row;flex-wrap:nowrap;}
+.devicePanel>.panelHead>.panelTitleGroup h2{flex:0 1 auto;min-width:0;margin:0;}
+.devicePanel>.panelHead>.panelTitleGroup .panelMove{display:inline-flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;margin:0;white-space:nowrap;}
+.devicePanel>.panelHead>.panelTitleGroup .panelMove button{width:auto;flex:0 0 auto;}
+.summaryPanel>.panelHead>.panelTitleGroup{width:100%;}
+.summaryPanel>.panelHead>.panelTitleGroup .panelMove{width:auto;}
+@media(max-width:600px){.devicePanel>.panelHead>.panelTitleGroup{flex-wrap:nowrap;}.devicePanel>.panelHead>.panelTitleGroup h2{font-size:14px;}.devicePanel>.panelHead>.panelTitleGroup .panelMove{width:auto;}}
