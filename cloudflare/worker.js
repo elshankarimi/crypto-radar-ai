@@ -533,6 +533,17 @@ async function getTokenUnlocks(symbol, name, env) {
   const cacheKey = "token-unlocks:multi:v3:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const providers = [];
+  // OpenRouter free-model routing: one key, automatic selection among currently available open-weight free models.
+  // Pinned NVIDIA Nemotron is the secondary route if the free router is unavailable.
+  if (env.OPENROUTER_API_KEY) {
+    const openRouterRequest = async model => {
+      const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json","HTTP-Referer":"https://crypto-radar-alerts.love-elshan.workers.dev","X-Title":"Crypto Radar AI"},body:JSON.stringify({model,messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
+      const d=await r.json(); if(!r.ok) throw new Error("OpenRouter HTTP "+r.status+": "+String(d?.error?.message||d?.message||"").slice(0,160)); return extract(d);
+    };
+    providers.push({provider:"OpenRouter · Free model router",model:"openrouter/free",run:()=>openRouterRequest("openrouter/free")});
+    providers.push({provider:"OpenRouter · NVIDIA Nemotron 3 Ultra (free)",model:"nvidia/nemotron-3-ultra:free",run:()=>openRouterRequest("nvidia/nemotron-3-ultra:free")});
+  }
+
   let tokenUnlocksPublicAvailable=false;
   try {
     let publicData;
@@ -744,10 +755,10 @@ async function handleAiAnalysis(request, env) {
       const a=JSON.parse(rawOutput.slice(jsonStart,jsonEnd+1));
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary),bullishFactors:list(a.bullishFactors),bearishFactors:list(a.bearishFactors),entryZone:clean(a.entryZone),invalidation:clean(a.invalidation),targets:list(a.targets),scenarios:list(a.scenarios),risks:list(a.risks),timeHorizon:clean(a.timeHorizon,100),disclaimer:clean(a.disclaimer,300)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),aiEngineVersion:"3.17.0",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),aiEngineVersion:"3.18.0",fallbackUsed:errors.length>0,fallbackCount:errors.length});
     } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
-  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.17.0"},503);
+  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.18.0"},503);
 }
 
 export default {
@@ -761,7 +772,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.17.0", aiEngineVersion:"3.17.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.18.0", aiEngineVersion:"3.18.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
