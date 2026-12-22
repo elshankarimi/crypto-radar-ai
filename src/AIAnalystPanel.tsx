@@ -13,7 +13,7 @@ type Props={
 };
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
- const [result,setResult]=useState<{analysis:AIAnalysis;model:string;generatedAt:number}|null>(null);
+ const [result,setResult]=useState<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[retry,setRetry]=useState(0),[providerStatus,setProviderStatus]=useState<AIStatus|null>(null);
  const lastRequest=useRef(0),latest=useRef(p),lastKey=useRef(p.symbol+"|"+p.timeframe);
  latest.current=p;
