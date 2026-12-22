@@ -661,14 +661,7 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (!env.RADAR_KV) return response({ error: "AI rate limiting is unavailable" }, 503);
-  try {
-    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-    const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("") + ":" + symbol + ":" + timeframe;
-    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
-    await env.RADAR_KV.put(key, "1", { expirationTtl: 20 });
-  } catch (_) { return response({ error: "AI rate limiting is temporarily unavailable" }, 503); }
+  if (!allowRateLimit(env, request, "ai-analysis:" + symbol + ":" + timeframe, 1, 20)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const context = { symbol, name: String(payload.name || symbol).slice(0,80), market, chain: String(payload.chain || "").slice(0,40), timeframe, price: Number(payload.price) || candles[candles.length-1].close, change24h: Number(payload.change24h) || 0, indicators: payload.indicators || {}, levels: payload.levels || null, fundamentals: payload.fundamentals || null, flow: payload.flow || null, news: Array.isArray(payload.news) ? payload.news.slice(0,5) : [], security: payload.security || null, learningProfile: payload.learningProfile && typeof payload.learningProfile === "object" ? payload.learningProfile : null, candles, fourYearComparison: payload.fourYearComparison && typeof payload.fourYearComparison === "object" ? payload.fourYearComparison : null };
@@ -699,8 +692,8 @@ async function handleAiAnalysis(request, env) {
   const providers = [];
   // Prefer the account-bound Workers AI runtime: no third-party API key is needed.
   if (env.AI && typeof env.AI.run === "function") {
-    providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2,chat_template_kwargs:{enable_thinking:false}})) });
-    providers.push({ provider:"Cloudflare Workers AI fallback", model:"@cf/google/gemma-4-26b-a4b-it", run:async()=>extract(await env.AI.run("@cf/google/gemma-4-26b-a4b-it",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2})) });
+    providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2,reasoning_effort:"low"})) });
+    providers.push({ provider:"Cloudflare Workers AI fallback", model:"@cf/google/gemma-4-26b-a4b-it", run:async()=>extract(await env.AI.run("@cf/google/gemma-4-26b-a4b-it",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2})) });
   }
   // Optional external providers are fallbacks only.
   if (env.GROQ_API_KEY) providers.push({ provider:"Groq", model:"openai/gpt-oss-120b", run:async()=>{
