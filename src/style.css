@@ -829,3 +829,9 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .summaryPanel>.panelHead>.panelTitleGroup{width:100%;}
 .summaryPanel>.panelHead>.panelTitleGroup .panelMove{width:auto;}
 @media(max-width:600px){.devicePanel>.panelHead>.panelTitleGroup{flex-wrap:nowrap;}.devicePanel>.panelHead>.panelTitleGroup h2{font-size:14px;}.devicePanel>.panelHead>.panelTitleGroup .panelMove{width:auto;}}
+
+/* Bottom controls keep ranking pagination reachable without scrolling back up. */
+.rankingPagerBottom{margin-top:8px;padding-top:12px;border-top:1px solid #253044}
+.unlockRefreshButton{border:1px solid #2b3a50;background:#111d2e;color:#c7d7ed;border-radius:8px;padding:6px 10px;font-size:11px;white-space:nowrap}
+.unlockRefreshButton:disabled{opacity:.5;cursor:wait}
+.unlockError{display:block;color:#ffb28e;padding:4px 0}
