@@ -653,8 +653,7 @@ async function handleAiAnalysis(request, env) {
     "Do not give guaranteed predictions or direct buy/sell instructions. Present conditional scenarios, invalidation and risks.",
     "Return ONLY a valid JSON object with keys: bias (bullish|bearish|neutral), confidence (integer 0-100 evidence strength, not probability), summary, bullishFactors (string array), bearishFactors (string array), entryZone, invalidation, targets (string array), scenarios (string array), risks (string array), timeHorizon, disclaimer.",
     "If exact levels are not defensible, return 'نامشخص؛ داده کافی نیست'. Keep each array to at most 4 concise Persian items."
-  ].join("
-");
+  ].join("\\n");
   const userInput = JSON.stringify(context), errors = [];
   const extract = value => {
     if (typeof value === "string") return value;
@@ -662,10 +661,8 @@ async function handleAiAnalysis(request, env) {
     if (typeof value?.output_text === "string") return value.output_text;
     if (typeof value?.choices?.[0]?.message?.content === "string") return value.choices[0].message.content;
     const parts = value?.candidates?.[0]?.content?.parts;
-    if (Array.isArray(parts)) return parts.map(x => x.text || "").join("
-");
-    if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("
-");
+    if (Array.isArray(parts)) return parts.map(x => x.text || "").join("\\n");
+    if (Array.isArray(value?.output)) return value.output.flatMap(x => x.content || []).filter(x => x.type === "output_text").map(x => x.text).join("\\n");
     return "";
   };
   const providers = [];
@@ -951,8 +948,7 @@ export default {
           }
         }
         if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("
-"), config.notificationChannelId);
+          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\\n"), config.notificationChannelId);
           await env.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
