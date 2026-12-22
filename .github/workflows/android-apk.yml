@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build Android APK v3.19.0
 # Rebuild from the latest targeted search, KV, and chart fixes.
 on:
   workflow_dispatch:
@@ -95,6 +95,7 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace assembleDebug
       - name: Verify APK output
         run: |
+          echo "Building Crypto Radar AI version 3.19.0"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.19.0.apk"
