@@ -18,8 +18,9 @@ export default function AIAnalystPanel(p:Props){
  useEffect(()=>{
   if(p.hidden)return;
   let active=true,inFlight=false;
+  setResult(null);setError("");
   const run=async()=>{
-   if(inFlight||Date.now()-lastRequest.current<55000)return;
+   if(inFlight||Date.now()-lastRequest.current<295000)return;
    if(p.candles.length<20){setError("حداقل ۲۰ کندل بسته برای تحلیل AI لازم است.");return;}
    inFlight=true;lastRequest.current=Date.now();setBusy(true);setError("");
    try{
