@@ -19,11 +19,11 @@ export default function AIAnalystPanel(p:Props){
  latest.current=p;
  useEffect(()=>{const key=p.symbol+"|"+p.timeframe;activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(null);setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[p.symbol,p.timeframe]);
  useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,300000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
- requestRef.current=async()=>{
+ requestRef.current=async(force=false)=>{
   const current=latest.current,key=current.symbol+"|"+current.timeframe;
-  if(current.hidden||requestLock.current===key)return;
+  if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
   if(current.candles.length<20){setError("حداقل ۲۰ کندل بسته برای تحلیل AI لازم است؛ داده نمودار هنوز کامل نشده.");return;}
-  const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");
+  const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");if(force)setCloudBlocked(false);
   try{
    const candles=current.candles.slice(-60).map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}));
    const data=await fetchAIAnalysis({
