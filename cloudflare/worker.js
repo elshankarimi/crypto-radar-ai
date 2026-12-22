@@ -440,9 +440,9 @@ async function getNewsDigest(symbol, name, env) {
     { source:"Blockworks",url:"https://blockworks.co/feed" }
   ];
   const feedCacheKey="news:all-feeds:v1";
-  let feedItems=[];
-  try { const cached=await env.RADAR_KV.get(feedCacheKey); if(cached) feedItems=JSON.parse(cached); } catch (_) {}
-  if (!Array.isArray(feedItems) || !feedItems.length) {
+  let feedItems=[],feedCacheLoaded=false;
+  try { const cached=await env.RADAR_KV.get(feedCacheKey); if(cached){feedItems=JSON.parse(cached);feedCacheLoaded=Array.isArray(feedItems);} } catch (_) {}
+  if (!feedCacheLoaded) {
     const responses=await Promise.allSettled(feeds.map(async feed=>{
       const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
       try { const r=await fetch(feed.url,{signal:controller.signal,headers:{"user-agent":"CryptoRadarAI/1.0","accept":"application/rss+xml, application/xml, text/xml"}});if(!r.ok)throw new Error("RSS "+r.status);return {feed,xml:await r.text()}; }
