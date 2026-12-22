@@ -846,3 +846,5 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .oscillatorVerdict.neutral{color:#c4cbd7}
 .stochRsiDigital{border-color:rgba(79,170,244,.32)}
 .mfiDigital{border-color:rgba(186,142,255,.3)}
+
+.aiFallbackNotice{display:block;margin:7px 0;padding:7px 9px;border-radius:8px;border:1px solid rgba(232,180,75,.35);background:rgba(160,105,25,.1);color:#e9c47a;line-height:1.55}
