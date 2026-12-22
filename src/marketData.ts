@@ -139,6 +139,7 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const q=query.trim();if(!q||/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(q))return [];
  const norm=(v:string)=>v.toUpperCase().replace(/[^A-Z0-9]/g,""),nq=norm(q);if(!nq)return [];
  const cached=cexSearchCache.get(nq);if(cached&&Date.now()-cached.at<120_000)return cached.rows;
+ try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/search?q="+encodeURIComponent(q),{cache:"no-store",signal:AbortSignal.timeout(16000)});if(r.ok){const j=await r.json(),items=(j.items||[]) as Array<{id:string;symbol:string;name:string;listings:Array<{exchange:CexListing["exchange"];pair:string}>}>;const remote=items.map(x=>({id:String(x.id),symbol:String(x.symbol).toUpperCase(),name:String(x.name||x.symbol),listings:x.listings.map(v=>({exchange:v.exchange,symbol:String(x.symbol).toUpperCase(),pair:String(v.pair)}))}));if(remote.length){cexSearchCache.set(nq,{at:Date.now(),rows:remote});return remote;}}}catch{/* Direct exchange API fallback below. */}
  const symbolLike=/^[A-Z0-9]{2,15}$/i.test(q);
  const [direct,searchResponse]=await Promise.all([
   symbolLike?quickFindCexListings(nq):Promise.resolve([] as CexListing[]),
