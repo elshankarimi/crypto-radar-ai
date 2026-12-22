@@ -31,7 +31,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promi
  ];
  const names=["Binance","Bybit","KuCoin","Gate.io","Coinbase"],settled=await Promise.allSettled(requests);
  const samples=settled.flatMap((r,i)=>r.status==="fulfilled"&&r.value.length?[summarizeExchangeTrades(r.value,pair,names[i])]:[]);
- if(!samples.length)throw new Error("داده معاملات این توکن در صرافی‌های بررسی‌شده در دسترس نیست.");
+ if(samples.length<4)throw new Error("برای میانگین معتبر، داده حداقل ۴ صرافی لازم است؛ فعلاً "+samples.length+" منبع پاسخ داده است.");
  const n=samples.length,avg=(key:"buyUsd"|"sellUsd"|"largeBuyUsd"|"largeSellUsd")=>samples.reduce((sum,x)=>sum+x[key],0)/n;
  const buyUsd=avg("buyUsd"),sellUsd=avg("sellUsd"),total=buyUsd+sellUsd;
  const whaleBuyCount=samples.reduce((sum,x)=>sum+x.whaleBuyCount,0),whaleSellCount=samples.reduce((sum,x)=>sum+x.whaleSellCount,0);
@@ -50,7 +50,7 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT"),getJson("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_USDT&interval=1d&limit=31")]);const row=Array.isArray(t)?t[0]:null,rows=Array.isArray(k)?k:[],hist=rows.slice(1,31).map((x:any)=>Number(x[1])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Gate.io",volume:Number(row?.quote_volume),change:Number(row?.change_percentage),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})()
  ]);
  const valid=settled.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
- if(!valid.length)throw new Error("no exchange has both live and 30-day volume data");
+ if(valid.length<2)throw new Error("at least two exchanges must provide both live and 30-day volume data");
  const volumeUsd=valid.reduce((s,x)=>s+x.volume,0)/valid.length,baselineUsd=valid.reduce((s,x)=>s+x.baseline,0)/valid.length,multiple=baselineUsd>0?volumeUsd/baselineUsd:0;
  const changes=valid.map(x=>x.change).filter(Number.isFinite);
  return {volumeUsd,baselineUsd,multiple,change24h:changes.length?changes.reduce((s,x)=>s+x,0)/changes.length:null,sourceCount:valid.length,sources:valid.map(x=>x.name),abnormal:multiple>=2.5};
