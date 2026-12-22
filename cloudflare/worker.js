@@ -457,7 +457,7 @@ async function searchCexListings(query){
 }
 
 async function getNewsDigest(symbol, name, env) {
-  const cacheKey = "news-digest:v3:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "news-digest:v4:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
     { source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/" },
@@ -497,6 +497,7 @@ async function getNewsDigest(symbol, name, env) {
     const haystack=(item.title+" "+item.description).toLowerCase();
     const matches=terms.some(term=>term===String(symbol||"").toLowerCase()?haystack.split(/[^a-z0-9]+/).includes(term):haystack.includes(term));
     if(!matches)continue;
+    if(!importantNewsKind(item.title+" "+item.description))continue;
     const p=positive.reduce((n,word)=>n+(haystack.includes(word)?1:0),0),n=negative.reduce((v,word)=>v+(haystack.includes(word)?1:0),0);
     const score=Math.max(-1,Math.min(1,(p-n)/Math.max(2,p+n)));
     items.push({title:item.title,url:item.url,source:item.source,publishedAt:item.publishedAt,sentiment:score>.15?"positive":score<-.15?"negative":"neutral",score});
@@ -664,9 +665,9 @@ async function handleAiAnalysis(request, env) {
   try {
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip));
-    const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("");
-    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۶۰ ثانیه فقط یک تحلیل AI مجاز است." }, 429);
-    await env.RADAR_KV.put(key, "1", { expirationTtl: 60 });
+    const key = "ai-rate:" + Array.from(new Uint8Array(digest)).map(x => x.toString(16).padStart(2, "0")).join("") + ":" + symbol + ":" + timeframe;
+    if (await env.RADAR_KV.get(key)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
+    await env.RADAR_KV.put(key, "1", { expirationTtl: 20 });
   } catch (_) { return response({ error: "AI rate limiting is temporarily unavailable" }, 503); }
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
@@ -697,7 +698,10 @@ async function handleAiAnalysis(request, env) {
   };
   const providers = [];
   // Prefer the account-bound Workers AI runtime: no third-party API key is needed.
-  if (env.AI && typeof env.AI.run === "function") providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2})) });
+  if (env.AI && typeof env.AI.run === "function") {
+    providers.push({ provider:"Cloudflare Workers AI", model:"@cf/qwen/qwen3.8-27b", run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2,chat_template_kwargs:{enable_thinking:false}})) });
+    providers.push({ provider:"Cloudflare Workers AI fallback", model:"@cf/google/gemma-4-26b-a4b-it", run:async()=>extract(await env.AI.run("@cf/google/gemma-4-26b-a4b-it",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2})) });
+  }
   // Optional external providers are fallbacks only.
   if (env.GROQ_API_KEY) providers.push({ provider:"Groq", model:"openai/gpt-oss-120b", run:async()=>{
     const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.GROQ_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
@@ -721,7 +725,9 @@ async function handleAiAnalysis(request, env) {
     try {
       const rawOutput=String(await p.run()||"").trim().replace(/^\u0060{3}(?:json)?\s*/i,"").replace(/\s*\u0060{3}$/,"");
       if(!rawOutput) throw new Error("empty model response");
-      const a=JSON.parse(rawOutput);
+      const jsonStart=rawOutput.indexOf("{"),jsonEnd=rawOutput.lastIndexOf("}");
+      if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("model returned no JSON object");
+      const a=JSON.parse(rawOutput.slice(jsonStart,jsonEnd+1));
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary),bullishFactors:list(a.bullishFactors),bearishFactors:list(a.bearishFactors),entryZone:clean(a.entryZone),invalidation:clean(a.invalidation),targets:list(a.targets),scenarios:list(a.scenarios),risks:list(a.risks),timeHorizon:clean(a.timeHorizon,100),disclaimer:clean(a.disclaimer,300)};
       return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),fallbackUsed:errors.length>0,fallbackCount:errors.length});
@@ -741,7 +747,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.15.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.16.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
