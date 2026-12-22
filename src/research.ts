@@ -99,12 +99,12 @@ export async function fetchAIStatus():Promise<AIStatus>{
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
  return {configured:Boolean(data?.aiConfigured),providers};
 }
-export async function fetchAIAnalysis(payload:Record<string,unknown>):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}>{
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
+export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}>{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
-  const data=await response.json();
-  if(!response.ok)throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست."));
+  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){const attempts=Array.isArray(data?.providersTried)?data.providersTried.map((x:any)=>String(x.provider||"AI")+": "+String(x.error||"ناموفق")).join(" | "):"";throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست.")+(attempts?" · "+attempts:""));}
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
   return {analysis:a as AIAnalysis,model:String(data.model||"AI"),provider:typeof data.provider==="string"?data.provider:undefined,generatedAt:Number(data.generatedAt)||Date.now()};
