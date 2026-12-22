@@ -714,7 +714,7 @@ async function handleAiAnalysis(request, env) {
     return "";
   };
   const providers = [];
-  // Ordered by the preferred quality/availability: Gemini, Groq, OpenRouter, then Cloudflare.
+  // Keep the established primary chain unchanged; the two additional routers are last-resort fallbacks.
   if (env.GEMINI_API_KEY) providers.push({ provider:"Google Gemini", model:env.GEMINI_MODEL||"gemini-3.8-flash", run:async()=>{
     const model=env.GEMINI_MODEL||"gemini-3.8-flash";
     const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
@@ -736,6 +736,28 @@ async function handleAiAnalysis(request, env) {
     providers.push({provider:"Cloudflare Workers AI · DeepSeek V4.1 Flash",model:"@cf/deepseek-ai/deepseek-v4.1-flash-1017",run:async()=>extract(await env.AI.run("@cf/deepseek-ai/deepseek-v4.1-flash-1017",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2}))});
     providers.push({provider:"Cloudflare Workers AI · Qwen 3.8 27B",model:"@cf/qwen/qwen3.8-27b",run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2,reasoning_effort:"low"}))});
   }
+  // OpenAI-compatible gateway calls are sequential fallbacks. Secrets never enter client code or logs.
+  const gatewayRequest = async (baseUrl, apiKey, model, label) => {
+    const r=await fetch(baseUrl+"/chat/completions",{method:"POST",headers:{authorization:"Bearer "+apiKey,"content-type":"application/json","cache-control":"no-store"},body:JSON.stringify({model,messages:[{role:"system",content:instructions+"\\nReturn exactly one valid JSON object; no markdown."},{role:"user",content:openRouterInput}],max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
+    let d={}; try { d=await r.json(); } catch (_) {}
+    if(!r.ok) throw new Error(label+" HTTP "+r.status+": "+String(d?.error?.message||d?.message||"request failed").slice(0,140));
+    const output=extract(d); if(!output) throw new Error(label+" returned an empty response"); return output;
+  };
+  if (env.NARAROUTER_API_KEY) {
+    const base="https://router.bynara.id/v1", models=[
+      env.NARAROUTER_MODEL||"deepseek-v4.1-flash",
+      "qwen3.8-flash",
+      "glm-5.3-flash-free"
+    ];
+    for (const model of [...new Set(models)]) providers.push({provider:"NaraRouter · "+model,model,run:()=>gatewayRequest(base,env.NARAROUTER_API_KEY,model,"NaraRouter")});
+  }
+  if (env.TOKENHARBOR_API_KEY) {
+    const base="https://tokenharbor.ai/v1", models=[
+      env.TOKENHARBOR_MODEL||"deepseek-v4.1-flash-1017",
+      "mimo-v2.6-flash:free"
+    ];
+    for (const model of [...new Set(models)]) providers.push({provider:"Token Harbor · "+model,model,run:()=>gatewayRequest(base,env.TOKENHARBOR_API_KEY,model,"Token Harbor")});
+  }
   if (env.XAI_API_KEY) providers.push({ provider:"xAI Grok", model:env.XAI_MODEL||"grok-4.7", run:async()=>{
     const r=await fetch("https://api.x.ai/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.XAI_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:env.XAI_MODEL||"grok-4.7",messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_completion_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
     const d=await r.json();if(!r.ok)throw new Error("Grok HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140));return extract(d);
@@ -755,10 +777,10 @@ async function handleAiAnalysis(request, env) {
       const a=JSON.parse(rawOutput.slice(jsonStart,jsonEnd+1));
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary),bullishFactors:list(a.bullishFactors),bearishFactors:list(a.bearishFactors),entryZone:clean(a.entryZone),invalidation:clean(a.invalidation),targets:list(a.targets),scenarios:list(a.scenarios),risks:list(a.risks),timeHorizon:clean(a.timeHorizon,100),disclaimer:clean(a.disclaimer,300)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.19.0",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.20.0",fallbackUsed:errors.length>0,fallbackCount:errors.length});
     } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
-  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.19.0"},503);
+  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.0"},503);
 }
 
 export default {
@@ -772,7 +794,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.19.0", aiEngineVersion:"3.19.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.0", aiEngineVersion:"3.20.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
