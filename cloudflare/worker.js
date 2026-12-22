@@ -430,42 +430,48 @@ async function getNewsDigest(symbol, name, env) {
   const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
-    { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
-    { source: "Cointelegraph", url: "https://cointelegraph.com/rss" },
-    { source: "Decrypt", url: "https://decrypt.co/feed" },
-    { source: "The Block", url: "https://www.theblock.co/rss.xml" },
-    { source: "Blockworks", url: "https://blockworks.co/feed" }
+    { source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/" },
+    { source:"Cointelegraph",url:"https://cointelegraph.com/rss" },
+    { source:"Decrypt",url:"https://decrypt.co/feed" },
+    { source:"The Block",url:"https://www.theblock.co/rss.xml" },
+    { source:"Blockworks",url:"https://blockworks.co/feed" }
   ];
-  const positive = ["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
-  const negative = ["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
-  const terms = [String(symbol || "").toUpperCase(), String(name || "").toLowerCase()].filter(x => x.length > 2);
-  const responses = await Promise.allSettled(feeds.map(async feed => {
-    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 7000);
-    try { const r = await fetch(feed.url, { signal: controller.signal, headers: { "user-agent": "CryptoRadarAI/1.0", "accept": "application/rss+xml, application/xml, text/xml" } }); if (!r.ok) throw new Error("RSS " + r.status); return { feed, xml: await r.text() }; }
-    finally { clearTimeout(timer); }
-  }));
-  const items = [];
-  for (const result of responses) {
-    if (result.status !== "fulfilled") continue;
-    const { feed, xml } = result.value;
-    const blocks = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
-    for (const block of blocks) {
-      const title = xmlText(block, "title"); const description = xmlText(block, "description");
-      const haystack = (title + " " + description).toLowerCase();
-      const matches = terms.some(term => term === String(symbol || "").toUpperCase() ? haystack.split(/[^a-z0-9]+/).includes(term.toLowerCase()) : haystack.includes(term));
-      if (!title || !matches) continue;
-      const p = positive.reduce((n, word) => n + (haystack.includes(word) ? 1 : 0), 0);
-      const n = negative.reduce((v, word) => v + (haystack.includes(word) ? 1 : 0), 0);
-      const score = Math.max(-1, Math.min(1, (p - n) / Math.max(2, p + n)));
-      items.push({ title, url: safeNewsUrl(xmlText(block, "link")), source: feed.source, publishedAt: xmlText(block, "pubDate"), sentiment: score > .15 ? "positive" : score < -.15 ? "negative" : "neutral", score });
+  const feedCacheKey="news:all-feeds:v1";
+  let feedItems=[];
+  try { const cached=await env.RADAR_KV.get(feedCacheKey); if(cached) feedItems=JSON.parse(cached); } catch (_) {}
+  if (!Array.isArray(feedItems) || !feedItems.length) {
+    const responses=await Promise.allSettled(feeds.map(async feed=>{
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);
+      try { const r=await fetch(feed.url,{signal:controller.signal,headers:{"user-agent":"CryptoRadarAI/1.0","accept":"application/rss+xml, application/xml, text/xml"}});if(!r.ok)throw new Error("RSS "+r.status);return {feed,xml:await r.text()}; }
+      finally { clearTimeout(timer); }
+    }));
+    for(const result of responses){
+      if(result.status!=="fulfilled")continue;
+      const {feed,xml}=result.value,blocks=xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[];
+      for(const block of blocks){
+        const title=xmlText(block,"title"),description=xmlText(block,"description"),url=safeNewsUrl(xmlText(block,"link")),publishedAt=xmlText(block,"pubDate");
+        if(title&&url)feedItems.push({title,description,url,publishedAt,source:feed.source});
+      }
     }
+    feedItems=[...new Map(feedItems.map(x=>[x.url,x])).values()].slice(0,500);
+    try { await env.RADAR_KV.put(feedCacheKey,JSON.stringify(feedItems),{expirationTtl:60}); } catch (_) {}
   }
-  const unique = [...new Map(items.filter(item => item.url).map(item => [item.url, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
-  const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 60 }); } catch (_) {}
+  const positive=["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
+  const negative=["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
+  const terms=[String(symbol||"").toUpperCase(),String(name||"").toLowerCase()].filter(x=>x.length>2),items=[];
+  for(const item of feedItems){
+    const haystack=(item.title+" "+item.description).toLowerCase();
+    const matches=terms.some(term=>term===String(symbol||"").toUpperCase()?haystack.split(/[^a-z0-9]+/).includes(term.toLowerCase()):haystack.includes(term));
+    if(!matches)continue;
+    const p=positive.reduce((n,word)=>n+(haystack.includes(word)?1:0),0),n=negative.reduce((v,word)=>v+(haystack.includes(word)?1:0),0);
+    const score=Math.max(-1,Math.min(1,(p-n)/Math.max(2,p+n)));
+    items.push({title:item.title,url:item.url,source:item.source,publishedAt:item.publishedAt,sentiment:score>.15?"positive":score<-.15?"negative":"neutral",score});
+  }
+  const unique=[...new Map(items.map(item=>[item.url,item])).values()].sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,12);
+  const digest={items:unique,source:"CoinDesk + Cointelegraph + Decrypt + The Block + Blockworks RSS",updatedAt:now(),note:"Sentiment is keyword-based and is not a predictive model."};
+  try { await env.RADAR_KV.put(cacheKey,JSON.stringify(digest),{expirationTtl:60}); } catch (_) {}
   return digest;
 }
-
 
 
 function importantNewsKind(title) {
@@ -511,9 +517,10 @@ async function getTokenUnlocks(symbol, name, env) {
       }
     } catch (error) { console.warn("Tokenomist unlock source failed", String(error?.message || error).slice(0,140)); }
   }
-  if (env.CMC_PRO_API_KEY) {
+  const cmcUnlockKey = env.CMC_PRO_API_KEY || env.CMC_API_KEY;
+  if (cmcUnlockKey) {
     try {
-      const j = await fetchJson("https://pro-api.coinmarketcap.com/v5/cryptocurrency/token-unlocks/latest?symbol=" + encodeURIComponent(symbol) + "&include_small_unlocks=true", { headers: { "X-CMC_PRO_API_KEY": env.CMC_PRO_API_KEY, "accept":"application/json" } });
+      const j = await fetchJson("https://pro-api.coinmarketcap.com/v5/cryptocurrency/token-unlocks/latest?symbol=" + encodeURIComponent(symbol) + "&include_small_unlocks=true", { headers: { "X-CMC_PRO_API_KEY": cmcUnlockKey, "accept":"application/json" } });
       const raw = j.data, rows = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.values(raw).flatMap(x => Array.isArray(x) ? x : x ? [x] : []) : [];
       const match = rows.find(x => String(x.symbol || "").toUpperCase() === symbol && (!name || String(x.name || "").toLowerCase() === String(name).toLowerCase())) || rows.find(x => String(x.symbol || "").toUpperCase() === symbol);
       const next = match?.next_unlock || match?.nextUnlock || null;
@@ -903,7 +910,7 @@ export default {
       const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
         ? config.newsAssets
         : [...new Set((config.symbols || []).filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20).map(pair => ({ pair, symbol: baseAssetSymbol(pair), name: "" }));
-      const digests = await Promise.allSettled(assets.slice(0, 20).map(async asset => {
+      const digests = await Promise.allSettled(assets.slice(0, 30).map(async asset => {
         const symbol = cleanSymbol(asset.symbol);
         if (!symbol || symbol.length < 2) return null;
         return { pair: String(asset.pair || symbol), symbol, digest: await getNewsDigest(symbol, String(asset.name || ""), env) };
