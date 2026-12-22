@@ -18,16 +18,31 @@ import org.json.JSONArray;
 
 @CapacitorPlugin(name = "RadarNative")
 public class RadarNativePlugin extends Plugin {
+  private String notificationChannelId(boolean sound,boolean vibration){return "radar_s"+(sound?"1":"0")+"_v"+(vibration?"1":"0");}
+  private void ensureNotificationChannel(boolean sound,boolean vibration){
+    if(Build.VERSION.SDK_INT<26)return;
+    android.app.NotificationManager manager=(android.app.NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+    if(manager==null)return;
+    String id=notificationChannelId(sound,vibration);
+    android.app.NotificationChannel channel=new android.app.NotificationChannel(id,"Crypto Radar Alerts",android.app.NotificationManager.IMPORTANCE_HIGH);
+    channel.setDescription("هشدارهای قیمت و اخبار مهم واچ‌لیست");
+    channel.enableVibration(vibration);
+    channel.setVibrationPattern(new long[]{0,250,120,250});
+    if(sound)channel.setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION),new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+    else channel.setSound(null,null);
+    manager.createNotificationChannel(channel);
+  }
   @Override public void load() {
     super.load();
-    if(Build.VERSION.SDK_INT>=26){
-      android.app.NotificationManager manager=(android.app.NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-      if(manager!=null){
-        android.app.NotificationChannel channel=new android.app.NotificationChannel("radar_alerts","Crypto Radar Alerts",android.app.NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("هشدارهای قیمت و اخبار مهم واچ‌لیست");
-        manager.createNotificationChannel(channel);
-      }
-    }
+    android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
+    ensureNotificationChannel(prefs.getBoolean("notification_sound",true),prefs.getBoolean("notification_vibration",true));
+  }
+  @PluginMethod public void setNotificationPreferences(PluginCall call){
+    boolean sound=call.getBoolean("sound",true),vibration=call.getBoolean("vibration",true);
+    android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
+    if(!prefs.edit().putBoolean("notification_sound",sound).putBoolean("notification_vibration",vibration).commit()){call.reject("ذخیره تنظیمات اعلان ناموفق بود.");return;}
+    ensureNotificationChannel(sound,vibration);
+    call.resolve(new JSObject().put("channelId",notificationChannelId(sound,vibration)));
   }
   @PluginMethod public void getEnrollmentCode(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
@@ -102,13 +117,11 @@ public class RadarNativePlugin extends Plugin {
     if(title==null||body==null||title.length()>120||body.length()>500){call.reject("متن اعلان نامعتبر است.");return;}
     if(Build.VERSION.SDK_INT>=33 && getContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){call.reject("مجوز اعلان اندروید فعال نیست.");return;}
     try {
+      android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
+      boolean sound=prefs.getBoolean("notification_sound",true),vibration=prefs.getBoolean("notification_vibration",true);
+      String channelId=notificationChannelId(sound,vibration);
+      ensureNotificationChannel(sound,vibration);
       android.app.NotificationManager manager=(android.app.NotificationManager)getContext().getSystemService(Context.NOTIFICATION_SERVICE);
-      String channelId="radar_alerts";
-      if(Build.VERSION.SDK_INT>=26){
-        android.app.NotificationChannel channel=new android.app.NotificationChannel(channelId,"Crypto Radar Alerts",android.app.NotificationManager.IMPORTANCE_HIGH);
-        channel.setDescription("هشدارهای قیمت و اخبار مهم واچ‌لیست");
-        manager.createNotificationChannel(channel);
-      }
       android.app.Notification.Builder builder=Build.VERSION.SDK_INT>=26?new android.app.Notification.Builder(getContext(),channelId):new android.app.Notification.Builder(getContext());
       builder.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new android.app.Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setCategory(android.app.Notification.CATEGORY_MESSAGE);
       Intent launch=getContext().getPackageManager().getLaunchIntentForPackage(getContext().getPackageName());
