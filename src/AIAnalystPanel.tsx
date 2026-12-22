@@ -15,15 +15,15 @@ const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bi
 export default function AIAnalystPanel(p:Props){
  const [result,setResult]=useState<{analysis:AIAnalysis;model:string;generatedAt:number}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
- const lastRequest=useRef(0),latest=useRef(p),lastSymbol=useRef(p.symbol);
+ const lastRequest=useRef(0),latest=useRef(p),lastKey=useRef(p.symbol+"|"+p.timeframe);
  latest.current=p;
  useEffect(()=>{
-  if(lastSymbol.current!==p.symbol){lastSymbol.current=p.symbol;setResult(null);setError("");lastRequest.current=0;}
+  const currentKey=p.symbol+"|"+p.timeframe;if(lastKey.current!==currentKey){lastKey.current=currentKey;setResult(null);setError("");lastRequest.current=0;}
   if(p.hidden){setBusy(false);return;}
   let active=true,inFlight=false;
   const run=async()=>{
    const current=latest.current;
-   if(inFlight||Date.now()-lastRequest.current<295000)return;
+   if(inFlight||Date.now()-lastRequest.current<55000)return;
    if(current.candles.length<20){if(active)setError("حداقل ۲۰ کندل بسته برای تحلیل AI لازم است.");return;}
    inFlight=true;lastRequest.current=Date.now();setBusy(true);setError("");
    try{
