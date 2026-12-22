@@ -530,7 +530,7 @@ function baseAssetSymbol(pair) {
 }
 
 async function getTokenUnlocks(symbol, name, env) {
-  const cacheKey = "token-unlocks:multi:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "token-unlocks:multi:v2:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const providers = [];
   let tokenUnlocksPublicAvailable=false;
@@ -554,7 +554,7 @@ async function getTokenUnlocks(symbol, name, env) {
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
     const hasRealName=Boolean(name)&&String(name).toLowerCase()!==symbol.toLowerCase();
     const token=tokenMatches.find(x=>hasRealName&&String(x.name||"").toLowerCase()===String(name).toLowerCase())||(tokenMatches.length?tokenMatches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]:null);
-    const rows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol&&(!token?.id||!x.id||String(x.id)===String(token.id)));
+    const symbolRows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol); const idRows=token?.id?symbolRows.filter(x=>!x.id||String(x.id)===String(token.id)):symbolRows; const nameRows=token?.name?symbolRows.filter(x=>String(x.name||"").toLowerCase()===String(token.name).toLowerCase()):[]; const rows=idRows.length?idRows:nameRows.length?nameRows:tokenMatches.length<=1?symbolRows:[];
     const events=rows.map(x=>({date:String(x.date||""),tokenAmount:Number(x.amount||0),usdValue:Number(x.usd||0),pctCirc:Number(x.pctCirc||0),allocations:x.streams?[String(x.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter(x=>x.date&&Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
     if(token||rows.length)providers.push({provider:"TokenUnlocks.org",events,token:token?{id:String(token.id||token.slug||""),name:token.name||name,symbol:token.symbol||symbol}:rows[0]?{id:String(rows[0].id||""),name:rows[0].name||name,symbol}:undefined});
   } catch (error) { console.warn("TokenUnlocks.org source failed",String(error?.message||error).slice(0,140)); }
