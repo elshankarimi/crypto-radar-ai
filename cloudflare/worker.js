@@ -429,15 +429,22 @@ function safeNewsUrl(value) {
   } catch (_) { return ""; }
 }
 
-async function translateNewsTitleToPersian(title, env) {
-  const clean = String(title || "").slice(0, 240);
-  if (!env.AI || !clean) return clean;
-  try {
-    const result = await env.AI.run("@cf/meta/m2m100-1.2b", { text: clean, source_lang: "english", target_lang: "persian" });
-    const translated = String(result?.translated_text || "").trim();
-    return translated && translated.length > 3 ? translated.slice(0, 300) : clean;
-  } catch (_) { return clean; }
+async function searchCexListings(query){
+ const raw=String(query||"").trim();if(!raw||raw.length>80||/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(raw))return [];
+ const clean=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,""),symbolLike=/^[A-Z0-9]{2,15}$/i.test(raw);let assets=[];
+ if(symbolLike)assets=[{id:"cex-"+clean(raw),symbol:clean(raw),name:clean(raw)}];else{try{const j=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(raw));const coins=Array.isArray(j.coins)?j.coins:[],exact=coins.filter(x=>clean(x.name)===clean(raw)||clean(x.symbol)===clean(raw));assets=(exact.length?exact:coins).slice(0,6).map(x=>({id:String(x.id),symbol:clean(x.symbol),name:String(x.name||x.symbol)})).filter(x=>x.symbol.length>=2&&x.symbol.length<=15);}catch(_){}}
+ const quotes=["USDT","USDC","USD"];
+ const listingsFor=async asset=>{const base=asset.symbol,listings=[],add=(exchange,pair)=>{const p=String(pair||"").toUpperCase();if(p&&!listings.some(x=>x.exchange===exchange&&x.pair===p))listings.push({exchange,pair:p});};
+ const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q)))]);
+ const b=jobs[0];if(b.status==="fulfilled")for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
+ const c=jobs[1];if(c.status==="fulfilled")for(const x of c.value||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);
+ const k=jobs[2];if(k.status==="fulfilled")for(const x of k.value.data||[])if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
+ for(let i=0;i<quotes.length;i++){const r=jobs[3+i];if(r.status==="fulfilled"&&Number(r.value.retCode)===0)for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
+ const rank={Binance:0,Coinbase:1,KuCoin:2,Bybit:3};listings.sort((a,b)=>rank[a.exchange]-rank[b.exchange]||a.pair.localeCompare(b.pair));return {...asset,listings};};
+ return (await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length).slice(0,8);
 }
+\nasync function translateGoogleToPersian(title){const clean=String(title||"").slice(0,240);if(!clean)return "";const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","auto");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q",clean);const j=await fetchJson(u.toString(),{headers:{accept:"application/json"}});const t=Array.isArray(j?.[0])?j[0].map(x=>String(x?.[0]||"")).join("").trim():"";if(!t||!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate returned no Persian text");return t.slice(0,300);}
+async function translateNewsTitleToPersian(title,env){const clean=String(title||"").slice(0,240);if(!clean)return clean;if(env.AI){try{const j=await env.AI.run("@cf/meta/m2m100-1.2b",{text:clean,source_lang:"en",target_lang:"fa"});const t=String(j?.translated_text||"").trim();if(t&&/[\u0600-\u06FF]/.test(t))return t.slice(0,300);}catch(e){console.warn("Workers AI translation failed; using Google fallback",String(e?.message||e).slice(0,100));}}try{return await translateGoogleToPersian(clean);}catch(e){console.warn("Google Translate fallback failed",String(e?.message||e).slice(0,100));}return clean;}
 
 async function getNewsDigest(symbol, name, env) {
   const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
@@ -699,7 +706,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.13.1", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -738,7 +745,12 @@ export default {
       } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
     }
 
-    if (url.pathname === "/api/market/quote" && request.method === "GET") {
+    if(url.pathname==="/api/market/search"&&request.method==="GET"){
+      if(!await allowRateLimit(env,request,"market-search-cex",90,60))return response({error:"request limit reached; retry later"},429);
+      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
+      catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
+    }
+\n    if (url.pathname === "/api/market/quote" && request.method === "GET") {
       if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const chainId = url.searchParams.get("chainId");
