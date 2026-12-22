@@ -657,3 +657,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .summaryTokenPicker,.summaryTimeframePicker{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
 .summaryTokenPicker label,.summaryTimeframePicker label{display:flex;align-items:center;gap:5px;border:1px solid var(--panel-border,rgba(140,160,190,.2));border-radius:9px;padding:5px 8px;font-size:11px}
 .summaryTimeframePicker label{font-weight:800}
+
+.notificationPreferences{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:10px 0}
+.notificationPreferences label{display:flex;align-items:center;gap:6px;font-size:12px}
+.aiAnalystPanel{gap:10px}
+.aiAnalystControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.aiBias{font-size:11px;font-weight:800;white-space:nowrap}
+.aiAnalystSummary{padding:10px 12px;border:1px solid var(--panel-border,rgba(140,160,190,.18));border-radius:12px}
+.aiAnalystSummary p{font-size:13px;line-height:1.7;margin:6px 0}
+.aiAnalystSummary small,.aiAnalystFoot{font-size:10px;opacity:.65}
+.aiAnalystGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.aiAnalystGrid>div,.aiScenario{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--panel-border,rgba(140,160,190,.15));border-radius:10px;min-width:0}
+.aiAnalystGrid b,.aiScenario b{font-size:11px}
+.aiAnalystGrid small,.aiScenario small{font-size:11px;line-height:1.55}
+.aiAnalystFoot{display:block;margin-top:3px}
+.litPanelControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:520px){.aiAnalystGrid{grid-template-columns:1fr}.newsTickerBanner>small{display:none}}
