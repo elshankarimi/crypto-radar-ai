@@ -537,11 +537,11 @@ async function getTokenUnlocks(symbol, name, env) {
   // Pinned NVIDIA Nemotron is the secondary route if the free router is unavailable.
   if (env.OPENROUTER_API_KEY) {
     const openRouterRequest = async model => {
-      const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json","HTTP-Referer":"https://crypto-radar-alerts.love-elshan.workers.dev","X-Title":"Crypto Radar AI"},body:JSON.stringify({model,messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
+      const r=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.OPENROUTER_API_KEY,"content-type":"application/json","HTTP-Referer":"https://crypto-radar-alerts.love-elshan.workers.dev","X-Title":"Crypto Radar AI"},body:JSON.stringify({model,messages:[{role:"system",content:instructions+"\nReturn a single raw JSON object only; do not use markdown."},{role:"user",content:userInput}],max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
       const d=await r.json(); if(!r.ok) throw new Error("OpenRouter HTTP "+r.status+": "+String(d?.error?.message||d?.message||"").slice(0,160)); return extract(d);
     };
     providers.push({provider:"OpenRouter · Free model router",model:"openrouter/free",run:()=>openRouterRequest("openrouter/free")});
-    providers.push({provider:"OpenRouter · NVIDIA Nemotron 3 Ultra (free)",model:"nvidia/nemotron-3-ultra:free",run:()=>openRouterRequest("nvidia/nemotron-3-ultra:free")});
+    providers.push({provider:"OpenRouter · NVIDIA Nemotron 3 Ultra (free)",model:"nvidia/nemotron-3-ultra-550b-a55b:free",run:()=>openRouterRequest("nvidia/nemotron-3-ultra-550b-a55b:free")});
   }
 
   let tokenUnlocksPublicAvailable=false;
