@@ -38,15 +38,12 @@ export default function AIAnalystPanel(p:Props){
   }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),local=buildLocalQuantAnalysis(current.candles,current.price,current.indicators,current.levels,current.flow,current.change24h,current.timeframe);if(local){setResult({analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now()});setFallbackNotice("سرویس AI ابری پاسخ نداد؛ این نتیجه با محاسبات کمی داخل برنامه ساخته شده است، نه مدل زبانی. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(message);}}
   finally{if(activeController.current===controller){activeController.current=null;requestLock.current=null;setBusy(false);}}
  };
- useEffect(()=>{
-  if(p.hidden)return;
-  void requestRef.current();
-  const timer=window.setInterval(()=>void requestRef.current(),300000);
-  return()=>window.clearInterval(timer);
- },[p.symbol,p.kind,p.chain,p.timeframe,p.candles.length,p.hidden]);
+ // AI inference is deliberately user-initiated. Opening the app, changing panels,
+ // refreshing market data, or switching timeframes must never spend model quota.
+ // fetchAIStatus above is a lightweight status check and does not run inference.
  const a=result?.analysis;
  return <section data-panel-id="aiAnalyst" className="panel aiAnalystPanel" hidden={p.hidden} style={{order:p.order}}>
-  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy||p.candles.length<20}>↻ تحلیل مجدد</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
+  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy||p.candles.length<20}>تحلیل با درخواست من</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
   {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias)} · قدرت شواهد {a.confidence}٪</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("fa-IR"):""}</small></div>
    <div className="aiAnalystGrid">
     <div><b>🟢 عوامل مثبت</b>{(a.bullishFactors||[]).map((x,i)=><small key={"p"+i}>{x}</small>)}</div>
