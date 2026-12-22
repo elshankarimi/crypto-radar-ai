@@ -723,8 +723,8 @@ async function handleAiAnalysis(request, env) {
       const a=JSON.parse(rawOutput.slice(jsonStart,jsonEnd+1));
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary),bullishFactors:list(a.bullishFactors),bearishFactors:list(a.bearishFactors),entryZone:clean(a.entryZone),invalidation:clean(a.invalidation),targets:list(a.targets),scenarios:list(a.scenarios),risks:list(a.risks),timeHorizon:clean(a.timeHorizon,100),disclaimer:clean(a.disclaimer,300)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),aiEngineVersion:"3.16.1",fallbackUsed:errors.length>0,fallbackCount:errors.length});
-    } catch(error) { errors.push(p.provider); console.warn("AI fallback:",p.provider,String(error?.message||error).slice(0,160)); }
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),aiEngineVersion:"3.16.2",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+    } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.16.1"},503);
 }
@@ -740,7 +740,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.16.1", aiEngineVersion:"3.16.1", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.16.2", aiEngineVersion:"3.16.2", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
