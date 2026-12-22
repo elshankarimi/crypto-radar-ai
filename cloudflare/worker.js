@@ -424,7 +424,7 @@ function safeNewsUrl(value) {
   try {
     const url = new URL(String(value || ""));
     const host = url.hostname.toLowerCase();
-    const trusted = ["coindesk.com","cointelegraph.com","decrypt.co","theblock.co","blockworks.co"].some(domain => host === domain || host.endsWith("." + domain));
+    const trusted = ["coindesk.com","cointelegraph.com","decrypt.co","theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net"].some(domain => host === domain || host.endsWith("." + domain));
     return url.protocol === "https:" && trusted ? url.href : "";
   } catch (_) { return ""; }
 }
@@ -457,16 +457,19 @@ async function searchCexListings(query){
 }
 
 async function getNewsDigest(symbol, name, env) {
-  const cacheKey = "news-digest:v2:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "news-digest:v3:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
     { source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/" },
     { source:"Cointelegraph",url:"https://cointelegraph.com/rss" },
     { source:"Decrypt",url:"https://decrypt.co/feed" },
     { source:"The Block",url:"https://www.theblock.co/rss.xml" },
-    { source:"Blockworks",url:"https://blockworks.co/feed" }
+    { source:"Blockworks",url:"https://blockworks.co/feed" },
+    { source:"CryptoSlate",url:"https://cryptoslate.com/feed/" },
+    { source:"Bitcoin Magazine",url:"https://bitcoinmagazine.com/feed" },
+    { source:"CoinJournal",url:"https://coinjournal.net/news/feed" }
   ];
-  const feedCacheKey="news:all-feeds:v1";
+  const feedCacheKey="news:all-feeds:v2";
   let feedItems=[],feedCacheLoaded=false;
   try { const cached=await env.RADAR_KV.get(feedCacheKey); if(cached){feedItems=JSON.parse(cached);feedCacheLoaded=Array.isArray(feedItems);} } catch (_) {}
   if (!feedCacheLoaded) {
@@ -483,15 +486,16 @@ async function getNewsDigest(symbol, name, env) {
         if(title&&url)feedItems.push({title,description,url,publishedAt,source:feed.source});
       }
     }
-    feedItems=[...new Map(feedItems.map(x=>[x.url,x])).values()].slice(0,500);
+    feedItems=[...new Map(feedItems.map(x=>[x.url,x])).values()].sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,800);
     try { await env.RADAR_KV.put(feedCacheKey,JSON.stringify(feedItems),{expirationTtl:60}); } catch (_) {}
   }
   const positive=["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
   const negative=["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
-  const terms=[String(symbol||"").toUpperCase(),String(name||"").toLowerCase()].filter(x=>x.length>2),items=[];
+  const newsAliases={BTC:["bitcoin"],ETH:["ethereum"],SOL:["solana"],BNB:["binance coin"],XRP:["ripple"],ADA:["cardano"],DOGE:["dogecoin"],SUI:["sui"],ONDO:["ondo"],LINK:["chainlink"],AVAX:["avalanche"],DOT:["polkadot"],LTC:["litecoin"],TRX:["tron"],TON:["toncoin"],HYPE:["hyperliquid"],ARB:["arbitrum"],OP:["optimism"],APT:["aptos"],SEI:["sei"],SHIB:["shiba inu"],PEPE:["pepe"]};
+  const terms=[...new Set([String(symbol||"").toUpperCase(),String(name||"").toLowerCase(),...(newsAliases[String(symbol||"").toUpperCase()]||[])].map(x=>String(x).toLowerCase()))].filter(x=>x.length>2),items=[];
   for(const item of feedItems){
     const haystack=(item.title+" "+item.description).toLowerCase();
-    const matches=terms.some(term=>term===String(symbol||"").toUpperCase()?haystack.split(/[^a-z0-9]+/).includes(term.toLowerCase()):haystack.includes(term));
+    const matches=terms.some(term=>term===String(symbol||"").toLowerCase()?haystack.split(/[^a-z0-9]+/).includes(term):haystack.includes(term));
     if(!matches)continue;
     const p=positive.reduce((n,word)=>n+(haystack.includes(word)?1:0),0),n=negative.reduce((v,word)=>v+(haystack.includes(word)?1:0),0);
     const score=Math.max(-1,Math.min(1,(p-n)/Math.max(2,p+n)));
@@ -549,7 +553,7 @@ async function getTokenUnlocks(symbol, name, env) {
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
     const hasRealName=Boolean(name)&&String(name).toLowerCase()!==symbol.toLowerCase();
     const token=tokenMatches.find(x=>hasRealName&&String(x.name||"").toLowerCase()===String(name).toLowerCase())||(tokenMatches.length?tokenMatches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]:null);
-    const rows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol&&(!token?.id||!x.id||String(x.id)===String(token.id))&&(!hasRealName||!x.name||String(x.name).toLowerCase()===String(name).toLowerCase()));
+    const rows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol&&(!token?.id||!x.id||String(x.id)===String(token.id)));
     const events=rows.map(x=>({date:String(x.date||""),tokenAmount:Number(x.amount||0),usdValue:Number(x.usd||0),pctCirc:Number(x.pctCirc||0),allocations:x.streams?[String(x.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter(x=>x.date&&Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
     if(token||rows.length)providers.push({provider:"TokenUnlocks.org",events,token:token?{id:String(token.id||token.slug||""),name:token.name||name,symbol:token.symbol||symbol}:rows[0]?{id:String(rows[0].id||""),name:rows[0].name||name,symbol}:undefined});
   } catch (error) { console.warn("TokenUnlocks.org source failed",String(error?.message||error).slice(0,140)); }
@@ -577,6 +581,23 @@ async function getTokenUnlocks(symbol, name, env) {
         providers.push({ provider:"Tokenomist", events, token:{id:token.id,name:token.name,symbol:token.symbol,websiteUrl:token.websiteUrl,listedMethod:token.listedMethod,lastUpdatedDate:token.lastUpdatedDate} });
       }
     } catch (error) { console.warn("Tokenomist unlock source failed", String(error?.message || error).slice(0,140)); }
+  }
+  if (env.COINGLASS_API_KEY) {
+    try {
+      const cacheKeyCG="coinglass:unlock-list:v1";
+      let cgList;
+      const cachedCG=await env.RADAR_KV.get(cacheKeyCG);
+      if(cachedCG)cgList=JSON.parse(cachedCG);
+      else {
+        cgList=await fetchJson("https://open-api-v4.coinglass.com/api/coin/unlock-list?page=1&per_page=500",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,"accept":"application/json"}});
+        if(String(cgList?.code)==="0")await env.RADAR_KV.put(cacheKeyCG,JSON.stringify(cgList),{expirationTtl:300});
+      }
+      const cgRows=Array.isArray(cgList?.data)?cgList.data:[];
+      const matches=cgRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
+      const token=matches.find(x=>String(x.name||"").toLowerCase()===String(name||"").toLowerCase())||(matches.length===1?matches[0]:null);
+      const date=Number(token?.next_unlock_date),nowMs=Date.now();
+      if(token&&Number.isFinite(date)&&date>=nowMs&&date<=nowMs+180*86400000)providers.push({provider:"CoinGlass",events:[{date:new Date(date).toISOString(),tokenAmount:Number(token.next_unlock_tokens||0),usdValue:Number(token.next_unlock_usd||0),pctCirc:Number(token.next_unlock_of_circulating||0)/100,allocations:["Next unlock"],precision:"CoinGlass"}],token:{id:String(token.symbol||symbol),name:token.name||name,symbol:token.symbol||symbol}});
+    } catch(error) { console.warn("CoinGlass unlock source failed",String(error?.message||error).slice(0,140)); }
   }
   const cmcUnlockKey = env.CMC_PRO_API_KEY || env.CMC_API_KEY;
   if (cmcUnlockKey) {
@@ -624,9 +645,9 @@ async function getTokenUnlocks(symbol, name, env) {
     if (!old || Number(event.usdValue || 0) > Number(old.usdValue || 0)) merged.set(key,{...event,date:new Date(ts).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});
   }
   const events = [...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
-  const configuredSources = [tokenUnlocksPublicAvailable?"TokenUnlocks.org":null,env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.CRYPTORANK_API_KEY?"CryptoRank":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
+  const configuredSources = [tokenUnlocksPublicAvailable?"TokenUnlocks.org":null,env.COINGLASS_API_KEY?"CoinGlass":null,env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.CRYPTORANK_API_KEY?"CryptoRank":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
   const sources = providers.map(x=>x.provider);
-  const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "TokenUnlocks.org is public; add TOKENOMIST_API_KEY, CMC_API_KEY, CRYPTORANK_API_KEY or DEFILLAMA_API_KEY for additional providers" };
+  const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "TokenUnlocks.org is public; add COINGLASS_API_KEY, TOKENOMIST_API_KEY, CMC_API_KEY, CRYPTORANK_API_KEY or DEFILLAMA_API_KEY for additional providers" };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 900 }); } catch (_) {}
   return result;
 }
@@ -682,9 +703,13 @@ async function handleAiAnalysis(request, env) {
     const r=await fetch("https://api.groq.com/openai/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.GROQ_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:"openai/gpt-oss-120b",messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
     const d=await r.json(); if(!r.ok) throw new Error("Groq HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
   }});
-  if (env.GEMINI_API_KEY) providers.push({ provider:"Google Gemini", model:"gemini-3.1-flash-lite", run:async()=>{
-    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
+  if (env.GEMINI_API_KEY) providers.push({ provider:"Google Gemini", model:env.GEMINI_MODEL||"gemini-3.7-flash", run:async()=>{
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(env.GEMINI_MODEL||"gemini-3.7-flash")+":generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:instructions}]},contents:[{role:"user",parts:[{text:userInput}]}],generationConfig:{responseMimeType:"application/json",maxOutputTokens:1400,temperature:0.2}}),signal:AbortSignal.timeout(35000)});
     const d=await r.json(); if(!r.ok) throw new Error("Gemini HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140)); return extract(d);
+  }});
+  if (env.XAI_API_KEY) providers.push({ provider:"xAI Grok", model:env.XAI_MODEL||"grok-4.7", run:async()=>{
+    const r=await fetch("https://api.x.ai/v1/chat/completions",{method:"POST",headers:{authorization:"Bearer "+env.XAI_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:env.XAI_MODEL||"grok-4.7",messages:[{role:"system",content:instructions},{role:"user",content:userInput}],response_format:{type:"json_object"},max_completion_tokens:1400,temperature:0.2}),signal:AbortSignal.timeout(35000)});
+    const d=await r.json();if(!r.ok)throw new Error("Grok HTTP "+r.status+": "+String(d?.error?.message||"").slice(0,140));return extract(d);
   }});
   if (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") providers.push({ provider:"OpenAI", model:env.OPENAI_MODEL||"gpt-6.3-astra", run:async()=>{
     const r=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{authorization:"Bearer "+env.OPENAI_API_KEY,"content-type":"application/json"},body:JSON.stringify({model:env.OPENAI_MODEL||"gpt-6.3-astra",instructions,input:userInput,text:{format:{type:"json_object"}},max_output_tokens:1400,store:false}),signal:AbortSignal.timeout(40000)});
@@ -716,7 +741,7 @@ export default {
         try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.14.5", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.15.0", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
