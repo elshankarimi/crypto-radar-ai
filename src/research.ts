@@ -70,10 +70,9 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
  const j=await timeoutFetch(url,12000);const items=(j.items||[]) as NewsItem[];
- const impact=/\b(listing|delisting|exploit|hack|breach|lawsuit|sec|etf|approval|rejection|partnership|integration|mainnet|upgrade|hard fork|token unlock|unlock|vesting|burn|buyback|treasury|insolvency|bankruptcy|investigation|regulation|sanction|airdrop|funding|acquisition|merger|outage|depeg|liquidation|bridge|security flaw|governance vote|token launch|launch date)\b/i;
- const relevant=items.filter(x=>impact.test(x.title)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12);
+ const relevant=items.slice().sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12);
  const score=relevant.length?relevant.reduce((a,x)=>a+x.score,0)/relevant.length:0;
- return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"اخبار رویدادمحور RSS · فیلتر اثر احتمالی بر قیمت"};
+ return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"CoinDesk، Cointelegraph، Decrypt، The Block، Blockworks، CryptoSlate، Bitcoin Magazine و CoinJournal"};
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
