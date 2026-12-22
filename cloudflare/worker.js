@@ -559,9 +559,9 @@ async function getTokenUnlocks(symbol, name, env) {
     if (!old || Number(event.usdValue || 0) > Number(old.usdValue || 0)) merged.set(key,{...event,date:new Date(ts).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});
   }
   const events = [...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
-  const sources = [env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
-  const matchedSources = providers.map(x=>x.provider);
-  const result = { available:sources.length>0, tokenFound:matchedSources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || "no unlock provider configured", sources, matchedSources, updatedAt:now(), reason:sources.length ? (matchedSources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Token symbol/name not matched by configured unlock providers") : "Configure TOKENOMIST_API_KEY, CMC_API_KEY or DEFILLAMA_API_KEY for unlock schedules" };
+  const configuredSources = [env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
+  const sources = providers.map(x=>x.provider);
+  const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "Configure TOKENOMIST_API_KEY, CMC_API_KEY or DEFILLAMA_API_KEY for unlock schedules" };
   try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 900 }); } catch (_) {}
   return result;
 }
