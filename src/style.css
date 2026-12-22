@@ -787,3 +787,18 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .chartPriceRow .intervals{display:flex;flex-wrap:wrap;gap:3px;margin:0}
 .chartPriceRow .intervals button{min-height:27px;padding:3px 7px;font-size:9px;border-radius:7px}
 @media(max-width:520px){.chartPriceRow{align-items:flex-start}.chartPriceRow .intervals{justify-content:flex-end;flex:1 1 190px}}
+
+/* Reliable, continuous headline marquee and compact LIT panel */
+.newsTickerBanner{overflow:hidden!important;position:relative!important;display:flex!important;align-items:center!important;gap:8px!important;white-space:nowrap!important}
+.newsTickerBanner .newsTickerText{display:block;position:relative;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:clip;white-space:nowrap;direction:ltr!important;text-align:left!important;unicode-bidi:plaintext}
+.newsTickerBanner .newsTickerRun{display:inline-block;width:max-content;min-width:max-content;padding-inline-start:100%;animation:newsTickerTravel 28s linear infinite!important;will-change:transform}
+@keyframes newsTickerTravel{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+.newsTickerBanner:hover .newsTickerRun{animation-play-state:paused!important}
+.litHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
+.litTitleRow{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto}
+.litTitleRow h2{margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.litBrand{display:inline-flex;align-items:center;justify-content:center;min-width:34px;height:26px;padding:0 7px;border-radius:8px;border:1px solid rgba(112,201,255,.36);background:linear-gradient(135deg,rgba(49,121,176,.3),rgba(99,76,184,.24));color:#a7dcff;font-weight:900;font-size:12px;letter-spacing:.5px}
+.litHead .litPanelControls{display:flex;align-items:center;gap:5px;flex:0 0 auto;flex-wrap:nowrap}
+.litHead .litPanelControls .litBadge{font-size:9px;padding:4px 6px;white-space:nowrap}
+.litHead .litPanelControls button{min-width:24px!important;min-height:23px!important;padding:2px 5px!important;font-size:9px!important}
+@media(max-width:520px){.litHead{gap:5px}.litTitleRow{gap:5px}.litTitleRow h2{font-size:13px}.litBrand{min-width:29px;height:23px;font-size:10px}.litHead .litPanelControls .litBadge{display:none}}
