@@ -113,7 +113,7 @@ export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators
 }
 export type AIStatus={configured:boolean;providers:string[]};
 export async function fetchAIStatus():Promise<AIStatus>{
- const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={workersAI:"Cloudflare Workers AI",groq:"Groq",gemini:"Google Gemini",grok:"xAI Grok",openAI:"OpenAI"};
+ const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
  return {configured:Boolean(data?.aiConfigured),providers};
 }
