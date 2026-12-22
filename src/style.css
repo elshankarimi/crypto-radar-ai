@@ -703,3 +703,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .chartTypeSwitch{display:flex;justify-content:flex-end;align-items:center;gap:6px;}
 .chartTypeSwitch button{min-width:38px;min-height:32px;font-size:17px;padding:3px 8px;}
 @media(max-width:520px){.pageNav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:7px 6px}.pageNav>button{font-size:10px;padding:8px 2px}.panelHead{gap:6px}.panelHead>.panelTransferControls .panelMove button{min-width:22px;min-height:22px;padding:2px 4px}.summaryTokenMenu{grid-template-columns:1fr;max-height:240px;}}
+
+/* Compact premium selectors and price-alert header */
+.overlayTokenDropdown{margin:8px 0 12px}.alertPanelHead{flex-wrap:wrap}.alertSelectedSymbol{margin-inline-start:auto;padding:5px 12px;border-radius:20px;font-size:12px;font-weight:900;letter-spacing:.3px;direction:ltr;border:1px solid rgba(140,160,190,.25);background:rgba(130,145,165,.10);color:#c6d3e4}.alertSelectedSymbol.bullish{color:#55e0ae;background:rgba(39,201,149,.13);border-color:rgba(39,201,149,.4)}.alertSelectedSymbol.bearish{color:#ff8493;background:rgba(239,98,117,.13);border-color:rgba(239,98,117,.4)}.alertSelectedSymbol.neutral{color:#8acbff;background:rgba(80,160,230,.12);border-color:rgba(80,160,230,.35)}.overlaySettingsPanel .panelHead>.muted{display:none}
