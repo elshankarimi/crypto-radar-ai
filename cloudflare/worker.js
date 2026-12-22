@@ -839,15 +839,15 @@ export default {
         const notificationPreferences = payload.notificationPreferences && typeof payload.notificationPreferences === "object" ? payload.notificationPreferences : {};
         const notificationChannelId = "radar_s" + (notificationPreferences.sound === false ? "0" : "1") + "_v" + (notificationPreferences.vibration === false ? "0" : "1");
         const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
-        const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 30) : [];
+        const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 5) : [];
         const requestedTimeframes = Array.isArray(summaryInput.timeframes) ? [...new Set(summaryInput.timeframes.filter(x => ["1h","4h","8h"].includes(x)))].slice(0, 3) : [];
         const summaryHours = [1,3,5,12].includes(Number(summaryInput.intervalHours)) ? Number(summaryInput.intervalHours) : 3;
         const summaryAssets = requestedIds.map(id => payload.watchlist.find(x => x && String(x.id) === id)).filter(x => x?.kind === "cex" && typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({pair:String(x.pair || x.id).replace(/__[^_]+$/,"").replace(/[-_/]/g,"").toUpperCase(),symbol:cleanSymbol(x.symbol)})).filter(x => /^[A-Z0-9]{5,20}$/.test(x.pair));
-        const summary = summaryInput.enabled === true && summaryAssets.length >= 5 && requestedTimeframes.length >= 2
-          ? { enabled:true, assets:summaryAssets.slice(0,20), timeframes:requestedTimeframes, intervalHours:summaryHours }
+        const summary = summaryInput.enabled === true && summaryAssets.length >= 1 && requestedTimeframes.length >= 2
+          ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
         await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
-        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select at least five valid CEX assets and two timeframes" : undefined });
+        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
 
