@@ -405,7 +405,7 @@ function safeNewsUrl(value) {
   try {
     const url = new URL(String(value || ""));
     const host = url.hostname.toLowerCase();
-    const trusted = host === "coindesk.com" || host.endsWith(".coindesk.com") || host === "cointelegraph.com" || host.endsWith(".cointelegraph.com");
+    const trusted = ["coindesk.com","cointelegraph.com","decrypt.co","theblock.co","blockworks.co"].some(domain => host === domain || host.endsWith("." + domain));
     return url.protocol === "https:" && trusted ? url.href : "";
   } catch (_) { return ""; }
 }
@@ -415,7 +415,10 @@ async function getNewsDigest(symbol, name, env) {
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const feeds = [
     { source: "CoinDesk", url: "https://www.coindesk.com/arc/outboundfeeds/rss/" },
-    { source: "Cointelegraph", url: "https://cointelegraph.com/rss" }
+    { source: "Cointelegraph", url: "https://cointelegraph.com/rss" },
+    { source: "Decrypt", url: "https://decrypt.co/feed" },
+    { source: "The Block", url: "https://www.theblock.co/rss.xml" },
+    { source: "Blockworks", url: "https://blockworks.co/feed" }
   ];
   const positive = ["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
   const negative = ["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
@@ -443,7 +446,7 @@ async function getNewsDigest(symbol, name, env) {
   }
   const unique = [...new Map(items.filter(item => item.url).map(item => [item.url, item])).values()].sort((a,b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || "")).slice(0, 12);
   const digest = { items: unique, source: "CoinDesk RSS + Cointelegraph RSS", updatedAt: now(), note: "Sentiment is keyword-based and is not a predictive model." };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 300 }); } catch (_) {}
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(digest), { expirationTtl: 60 }); } catch (_) {}
   return digest;
 }
 
@@ -464,33 +467,73 @@ function baseAssetSymbol(pair) {
 }
 
 async function getTokenUnlocks(symbol, name, env) {
-  if (!env.TOKENOMIST_API_KEY) return { available: false, reason: "TOKENOMIST_API_KEY is not configured" };
-  const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
-  const cacheKey = "tokenomist:unlocks:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "token-unlocks:multi:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
-  let listResponse;
-  try {
-    const cachedList = await env.RADAR_KV.get("tokenomist:token-list:v4");
-    listResponse = cachedList ? JSON.parse(cachedList) : await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
-    if (!cachedList) await env.RADAR_KV.put("tokenomist:token-list:v4", JSON.stringify(listResponse), { expirationTtl: 86400 });
-  } catch (_) { listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers }); }
-  const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
-  const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
-  const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
-  const token = exact || matches[0];
-  if (!token) return { available: true, tokenFound: false, events: [], reason: "Token not listed by Tokenomist" };
-  const start = new Date().toISOString().slice(0, 10);
-  const endDate = new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10);
-  const url = "https://api.unlocks.app/v4/unlock/events?tokenId=" + encodeURIComponent(token.id) + "&start=" + start + "&end=" + endDate;
-  const eventResponse = await fetchJson(url, { headers });
-  const rows = Array.isArray(eventResponse.data) ? eventResponse.data : Array.isArray(eventResponse) ? eventResponse : [];
-  const events = rows.map(event => {
-    const cliff = event.cliffUnlocks || {};
-    const allocations = Array.isArray(cliff.allocationBreakdown) ? cliff.allocationBreakdown : [];
-    return { date: event.unlockDate || event.date || null, tokenAmount: Number(cliff.cliffAmount || 0), usdValue: Number(cliff.cliffValue || 0), allocations: allocations.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: allocations[0]?.unlockPrecision || null };
-  }).filter(x => x.date).sort((a,b) => Date.parse(a.date) - Date.parse(b.date));
-  const result = { available: true, tokenFound: true, token: { id: token.id, name: token.name, symbol: token.symbol, websiteUrl: token.websiteUrl, listedMethod: token.listedMethod, lastUpdatedDate: token.lastUpdatedDate }, events, source: "Tokenomist API v4", updatedAt: now() };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 21600 }); } catch (_) {}
+  const providers = [];
+  if (env.TOKENOMIST_API_KEY) {
+    try {
+      const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
+      let listResponse;
+      try {
+        const cachedList = await env.RADAR_KV.get("tokenomist:token-list:v4");
+        listResponse = cachedList ? JSON.parse(cachedList) : await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
+        if (!cachedList) await env.RADAR_KV.put("tokenomist:token-list:v4", JSON.stringify(listResponse), { expirationTtl: 86400 });
+      } catch (_) { listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers }); }
+      const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
+      const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
+      const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
+      const token = exact || (matches.length === 1 ? matches[0] : null);
+      if (token) {
+        const start = new Date().toISOString().slice(0, 10), endDate = new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10);
+        const eventResponse = await fetchJson("https://api.unlocks.app/v4/unlock/events?tokenId=" + encodeURIComponent(token.id) + "&start=" + start + "&end=" + endDate, { headers });
+        const rows = Array.isArray(eventResponse.data) ? eventResponse.data : Array.isArray(eventResponse) ? eventResponse : [];
+        const events = rows.map(event => {
+          const cliff = event.cliffUnlocks || {}, allocations = Array.isArray(cliff.allocationBreakdown) ? cliff.allocationBreakdown : [];
+          return { date: event.unlockDate || event.date || null, tokenAmount: Number(cliff.cliffAmount || 0), usdValue: Number(cliff.cliffValue || 0), allocations: allocations.map(x => x.allocationName).filter(Boolean).slice(0, 8), precision: allocations[0]?.unlockPrecision || null };
+        }).filter(x => x.date && Number.isFinite(Date.parse(x.date))).sort((a,b) => Date.parse(a.date)-Date.parse(b.date));
+        providers.push({ provider:"Tokenomist", events, token:{id:token.id,name:token.name,symbol:token.symbol,websiteUrl:token.websiteUrl,listedMethod:token.listedMethod,lastUpdatedDate:token.lastUpdatedDate} });
+      }
+    } catch (error) { console.warn("Tokenomist unlock source failed", String(error?.message || error).slice(0,140)); }
+  }
+  if (env.CMC_PRO_API_KEY) {
+    try {
+      const j = await fetchJson("https://pro-api.coinmarketcap.com/v5/cryptocurrency/token-unlocks/latest?symbol=" + encodeURIComponent(symbol) + "&include_small_unlocks=true", { headers: { "X-CMC_PRO_API_KEY": env.CMC_PRO_API_KEY, "accept":"application/json" } });
+      const raw = j.data, rows = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.values(raw).flatMap(x => Array.isArray(x) ? x : x ? [x] : []) : [];
+      const match = rows.find(x => String(x.symbol || "").toUpperCase() === symbol && (!name || String(x.name || "").toLowerCase() === String(name).toLowerCase())) || rows.find(x => String(x.symbol || "").toUpperCase() === symbol);
+      const next = match?.next_unlock || match?.nextUnlock || null;
+      const date = next?.date || next?.unlock_date || next?.timestamp || null;
+      if (match && date && Number.isFinite(Date.parse(String(date)))) providers.push({ provider:"CoinMarketCap", events:[{date:String(date),tokenAmount:Number(next.amount || next.token_amount || 0),usdValue:Number(next.value || next.usd_value || 0),allocations:[],precision:"next unlock only"}], token:{id:String(match.id || ""),name:match.name,symbol:match.symbol,lastUpdatedDate:match.schedule_last_updated || null} });
+    } catch (error) { console.warn("CoinMarketCap unlock source failed", String(error?.message || error).slice(0,140)); }
+  }
+  if (env.DEFILLAMA_API_KEY) {
+    try {
+      const list = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emissions");
+      const rows = Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : [];
+      const matches = rows.filter(x => String(x.token || x.symbol || "").toUpperCase() === symbol || String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
+      const match = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase()) || (matches.length === 1 ? matches[0] : null);
+      if (match) {
+        const protocol = String(match.protocolId || match.slug || match.token || "").toLowerCase();
+        if (protocol) {
+          const detail = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emission/" + encodeURIComponent(protocol));
+          const sourceEvents = detail?.events || detail?.documentedData || match.events || [];
+          const events = (Array.isArray(sourceEvents) ? sourceEvents : []).map(x => ({date:x.date || x.timestamp || x.unlockDate,tokenAmount:Number(x.amount || x.tokens || x.tokenAmount || 0),usdValue:Number(x.value || x.usdValue || 0),allocations:Array.isArray(x.allocations)?x.allocations.slice(0,8):[],precision:"DefiLlama"})).filter(x => x.date && Number.isFinite(Date.parse(String(x.date))) && Date.parse(String(x.date)) >= Date.now() && Date.parse(String(x.date)) <= Date.now()+180*86400000);
+          if (events.length) providers.push({provider:"DefiLlama",events,token:{id:protocol,name:match.name || name,symbol}});
+        }
+      }
+    } catch (error) { console.warn("DefiLlama unlock source failed", String(error?.message || error).slice(0,140)); }
+  }
+  const nowMs = Date.now(), limit = nowMs + 180 * 86400000, merged = new Map();
+  for (const provider of providers) for (const event of provider.events || []) {
+    const ts = Date.parse(event.date || "");
+    if (!Number.isFinite(ts) || ts < nowMs || ts > limit) continue;
+    const key = new Date(ts).toISOString().slice(0,16);
+    const old = merged.get(key);
+    if (!old || Number(event.usdValue || 0) > Number(old.usdValue || 0)) merged.set(key,{...event,date:new Date(ts).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});
+  }
+  const events = [...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+  const sources = providers.map(x=>x.provider);
+  const result = { available:sources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || "no unlock provider configured", sources, updatedAt:now(), reason:sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configure TOKENOMIST_API_KEY, CMC_PRO_API_KEY or DEFILLAMA_API_KEY for unlock schedules" };
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 900 }); } catch (_) {}
   return result;
 }
 
@@ -727,16 +770,15 @@ export default {
         const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
         const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
-        const summaryAsset = payload.watchlist.find(x => x && String(x.id) === String(summaryInput.assetId));
-        const summaryTimeframe = ["1h", "4h", "1d"].includes(summaryInput.timeframe) ? summaryInput.timeframe : "1h";
-        const summaryHours = Number(summaryInput.intervalHours) === 2 ? 2 : 3;
-        const summary = summaryInput.enabled === true && summaryAsset?.kind === "cex" &&
-          typeof summaryAsset.id === "string" && /^[A-Z0-9]{5,20}$/.test(summaryAsset.id) &&
-          typeof summaryAsset.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(summaryAsset.symbol)
-          ? { enabled: true, pair: summaryAsset.id, symbol: cleanSymbol(summaryAsset.symbol), timeframe: summaryTimeframe, intervalHours: summaryHours }
+        const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 30) : [];
+        const requestedTimeframes = Array.isArray(summaryInput.timeframes) ? [...new Set(summaryInput.timeframes.filter(x => ["1h","4h","8h"].includes(x)))].slice(0, 3) : [];
+        const summaryHours = [1,3,5,12].includes(Number(summaryInput.intervalHours)) ? Number(summaryInput.intervalHours) : 3;
+        const summaryAssets = requestedIds.map(id => payload.watchlist.find(x => x && String(x.id) === id)).filter(x => x?.kind === "cex" && typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({pair:String(x.pair || x.id).replace(/__[^_]+$/,"").replace(/[-_/]/g,"").toUpperCase(),symbol:cleanSymbol(x.symbol)})).filter(x => /^[A-Z0-9]{5,20}$/.test(x.pair));
+        const summary = summaryInput.enabled === true && summaryAssets.length >= 5 && requestedTimeframes.length >= 2
+          ? { enabled:true, assets:summaryAssets.slice(0,20), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
         await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, updatedAt: now() }));
-        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "periodic summaries currently require a valid CEX watchlist pair" : undefined });
+        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select at least five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
 
@@ -785,36 +827,31 @@ export default {
     const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
     let firedChanged = false;
     const timestamp = now();
-    if (config.summary?.enabled && config.summary.pair && /^[A-Z0-9]{5,20}$/.test(config.summary.pair)) {
+    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
       const lastSent = Number(await env.RADAR_KV.get("summary_last_sent") || 0);
       const lastAttempt = Number(await env.RADAR_KV.get("summary_last_attempt") || 0);
-      const intervalMs = (config.summary.intervalHours === 2 ? 2 : 3) * 60 * 60 * 1000;
-      if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 5 * 60 * 1000) {
+      const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;
+      const intervalMs = intervalHours * 60 * 60 * 1000;
+      if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 55 * 1000) {
         await env.RADAR_KV.put("summary_last_attempt", String(timestamp));
-        try {
-          const timeframe = ["1h", "4h", "1d"].includes(config.summary.timeframe) ? config.summary.timeframe : "1h";
-          const rows = await getSpotKlines(config.summary.pair, timeframe, 60);
-          const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
-          if (closes.length < 25) throw new Error("not enough valid candles for periodic summary");
-          const ema = (values, period) => {
-            const k = 2 / (period + 1);
-            let value = values.slice(0, period).reduce((sum, item) => sum + item, 0) / period;
-            for (const item of values.slice(period)) value = item * k + value * (1 - k);
-            return value;
-          };
-          const last = closes[closes.length - 1], ema9 = ema(closes.slice(-35), 9), ema21 = ema(closes.slice(-35), 21);
-          const reference = closes[Math.max(0, closes.length - 7)];
-          const move = reference > 0 ? (last / reference - 1) * 100 : 0;
-          const bias = last > ema9 && ema9 > ema21 && move > 0 ? "تمایل صعودی" :
-            last < ema9 && ema9 < ema21 && move < 0 ? "تمایل نزولی" : "خنثی / بدون هم‌جهتی";
-          const tfLabel = timeframe === "1h" ? "۱ ساعته" : timeframe === "4h" ? "۴ ساعته" : "روزانه";
-          const body = config.summary.symbol + " · تایم‌فریم " + tfLabel + ": " + bias +
-            "؛ تغییر " + (move >= 0 ? "+" : "") + move.toFixed(2) + "% در ۶ کندل اخیر. قیمت: " + last +
-            " USDT. این گزارش تحلیلی است، نه سیگنال قطعی یا توصیه معامله.";
-          await sendPush(env, token, "Crypto Radar AI · گزارش دوره‌ای بازار", body);
+        const lines = [];
+        for (const asset of config.summary.assets.slice(0,20)) {
+          for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
+            try {
+              const rows = await getSpotKlines(asset.pair, timeframe, 80);
+              const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
+              if (closes.length < 25) continue;
+              const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
+              const last=closes[closes.length-1],e9=ema(closes.slice(-35),9),e21=ema(closes.slice(-35),21),reference=closes[Math.max(0,closes.length-7)],move=reference>0?(last/reference-1)*100:0;
+              const bias=last>e9&&e9>e21&&move>0?"🟢 صعودی":last<e9&&e9<e21&&move<0?"🔴 اصلاح/نزولی":"🟡 خنثی";
+              const tfLabel=timeframe==="1h"?"۱ ساعت":timeframe==="4h"?"۴ ساعت":"۸ ساعت";
+              lines.push(asset.symbol+" "+tfLabel+" "+bias);
+            } catch (error) { console.warn("Summary candle failed",asset.symbol,timeframe,String(error?.message||error).slice(0,100)); }
+          }
+        }
+        if (lines.length) {
+          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"));
           await env.RADAR_KV.put("summary_last_sent", String(timestamp));
-        } catch (error) {
-          console.error("Periodic token summary failed", config.summary.symbol, String(error?.message || error).slice(0, 180));
         }
       }
     }
@@ -838,9 +875,9 @@ export default {
 
 
     // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
-    const newsWindow = Math.floor(timestamp / (10 * 60 * 1000));
-    const previousNewsWindow = Math.floor((timestamp - 60 * 1000) / (10 * 60 * 1000));
-    if (config.newsAlerts !== false && newsWindow !== previousNewsWindow && config.newsAssets?.length) {
+    const lastNewsScan = Number(await env.RADAR_KV.get("news_last_scan") || 0);
+    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 55 * 1000 && config.newsAssets?.length) {
+      await env.RADAR_KV.put("news_last_scan", String(timestamp), { expirationTtl: 86400 });
       const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
       const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
