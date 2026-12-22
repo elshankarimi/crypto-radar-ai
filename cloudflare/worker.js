@@ -447,7 +447,7 @@ async function getNewsDigest(symbol, name, env) {
     }));
     for(const result of responses){
       if(result.status!=="fulfilled")continue;
-      const {feed,xml}=result.value,blocks=xml.match(/<item(?:\\s[^>]*)?>[\\s\\S]*?<\\/item>/gi)||[];
+      const {feed,xml}=result.value,blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
       for(const block of blocks){
         const title=xmlText(block,"title"),description=xmlText(block,"description"),url=safeNewsUrl(xmlText(block,"link")),publishedAt=xmlText(block,"pubDate");
         if(title&&url)feedItems.push({title,description,url,publishedAt,source:feed.source});
