@@ -9,6 +9,11 @@ cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
+# Keep the installed Android package version aligned with the visible app name.
+if [ -f "$APP_GRADLE" ]; then
+  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 31900/' "$APP_GRADLE"
+  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.19.0"/' "$APP_GRADLE"
+fi
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
 fi
