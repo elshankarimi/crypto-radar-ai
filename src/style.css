@@ -742,3 +742,43 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .pageNav{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 .pageNav>button{min-width:0;padding:8px 3px;font-size:11px;white-space:normal;line-height:1.25}
 @media(max-width:600px){.pageNav{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:4px;padding:7px 5px}.pageNav>button{font-size:9px;padding:8px 2px;min-height:36px}}
+
+/* News queue, compact top controls, and aligned panel headings */
+.topbar.compactTopbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;min-width:0}
+.topbar.compactTopbar .topbarStatus{display:flex;align-items:center;min-width:0}
+.topbar.compactTopbar .pageShareActions{display:flex!important;align-items:center;justify-content:center;gap:4px;width:auto!important;margin:0!important;min-width:0}
+.topbar.compactTopbar .pageShareActions button{width:30px!important;height:30px!important;min-height:30px!important;padding:4px!important}
+.topbar.compactTopbar .pageShareActions button svg{width:14px;height:14px;flex-basis:14px}
+.topbar.compactTopbar .refreshButton{min-height:30px;padding:5px 8px;font-size:9px;white-space:nowrap}
+.panelTitleGroup{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap}
+.panelTitleGroup h2{margin:0}
+.panelTitleGroup .panelMove button{min-width:23px;min-height:22px;padding:2px 4px;font-size:9px}
+.alertPanelHead .panelTitleGroup .panelMove button{min-width:22px;min-height:22px}
+.newsTickerBanner{width:100%;cursor:pointer;text-align:right;color:inherit;min-height:42px}
+.newsTickerText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;font-weight:650}
+.newsTickerHint{font-size:9px;color:#ffca78;white-space:nowrap}
+.newsPopupBackdrop{position:fixed;inset:0;z-index:500;display:grid;place-items:center;padding:16px;background:rgba(2,7,15,.78);backdrop-filter:blur(8px)}
+.newsPopup{width:min(620px,100%);max-height:min(82dvh,720px);overflow:auto;border:1px solid rgba(118,168,205,.34);border-radius:16px;padding:14px;background:linear-gradient(145deg,#142338,#091321);box-shadow:0 24px 80px rgba(0,0,0,.55)}
+.newsPopupHead{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-14px;z-index:2;padding:10px 0;background:#122137}
+.newsPopupHead h2{font-size:15px;margin:0}
+.newsPopupHead>div{display:flex;align-items:center;gap:6px}
+.newsTranslateButton{display:flex;align-items:center;gap:5px;border:1px solid rgba(80,197,164,.4);border-radius:8px;background:rgba(31,119,95,.18);color:#9cebd1;padding:7px 9px;font-size:10px}
+.newsTranslateButton:disabled{opacity:.55}
+.newsPopupList{display:grid;gap:8px}
+.newsPopupItem{display:grid;grid-template-columns:26px minmax(0,1fr);gap:9px;padding:10px;border:1px solid rgba(139,169,204,.16);border-radius:10px;background:rgba(255,255,255,.025)}
+.newsPopupNumber{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(73,155,190,.16);color:#a7e6f4;font-weight:800}
+.newsPopupItem p{margin:5px 0;line-height:1.7;font-size:12px}
+.newsPopupItem small{display:block;color:#90a4bd;font-size:9px}
+.newsPopupItem a{display:inline-block;margin-top:5px;color:#80d8bc;font-size:10px;text-decoration:none}
+.newsTranslateError{display:block;color:#ff9da8;padding:5px 0}
+@media(max-width:520px){
+ .topbar.compactTopbar{grid-template-columns:auto minmax(0,1fr) auto;gap:4px;padding-inline:6px}
+ .topbar.compactTopbar .connection{font-size:9px;white-space:nowrap}
+ .topbar.compactTopbar .pageShareActions{gap:2px}
+ .topbar.compactTopbar .pageShareActions button{width:25px!important;height:27px!important;min-height:27px!important;padding:3px!important}
+ .topbar.compactTopbar .pageShareActions button svg{width:12px;height:12px;flex-basis:12px}
+ .topbar.compactTopbar .refreshButton{font-size:8px;padding:4px 5px}
+ .newsPopupBackdrop{padding:9px}
+ .newsPopup{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){.newsTickerBanner,.newsPopupItem{animation:none!important;transition:none!important}}
