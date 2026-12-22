@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import type {Candle} from "./analysis";
-import {fetchAIAnalysis,fetchAIStatus,type AIAnalysis,type AIStatus} from "./research";
+import {buildLocalQuantAnalysis,fetchAIAnalysis,fetchAIStatus,type AIAnalysis,type AIStatus} from "./research";
 import type {LearningProfile} from "./learning";
 
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w";
@@ -14,10 +14,10 @@ type Props={
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
  const [result,setResult]=useState<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number}|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState(""),[providerStatus,setProviderStatus]=useState<AIStatus|null>(null);
- const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<()=>Promise<void>>(async()=>{});
+ const [busy,setBusy]=useState(false),[error,setError]=useState(""),[fallbackNotice,setFallbackNotice]=useState(""),[cloudBlocked,setCloudBlocked]=useState(false),[providerStatus,setProviderStatus]=useState<AIStatus|null>(null);
+ const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<(force?:boolean)=>Promise<void>>(async()=>{});
  latest.current=p;
- useEffect(()=>{const key=p.symbol+"|"+p.timeframe;activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(null);setError("");setBusy(false);},[p.symbol,p.timeframe]);
+ useEffect(()=>{const key=p.symbol+"|"+p.timeframe;activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(null);setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[p.symbol,p.timeframe]);
  useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,300000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
  requestRef.current=async()=>{
   const current=latest.current,key=current.symbol+"|"+current.timeframe;
@@ -34,8 +34,8 @@ export default function AIAnalystPanel(p:Props){
     learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,candles
    },controller.signal);
    const latestKey=latest.current.symbol+"|"+latest.current.timeframe;
-   if(!controller.signal.aborted&&latestKey===key)setResult(data);
-  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key)setError(String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."));}
+   if(!controller.signal.aborted&&latestKey===key){setResult(data);setFallbackNotice("");setCloudBlocked(false);}
+  }catch(e:any){if(!controller.signal.aborted&&latest.current.symbol+"|"+latest.current.timeframe===key){const message=String(e?.message||"تحلیل هوش مصنوعی در دسترس نیست."),local=buildLocalQuantAnalysis(current.candles,current.price,current.indicators,current.levels,current.flow,current.change24h,current.timeframe);if(local){setResult({analysis:local,model:"Local Quant Engine 1.0",provider:"موتور کمی داخلی · جایگزین محلی",generatedAt:Date.now()});setFallbackNotice("سرویس AI ابری پاسخ نداد؛ این نتیجه با محاسبات کمی داخل برنامه ساخته شده است، نه مدل زبانی. "+(message.includes("free allocation")?"سهمیه رایگان روزانه Cloudflare تمام شده است.":"جزئیات سرویس: "+message.slice(0,180)));setError("");if(message.includes("free allocation")||message.includes("HTTP 503")||message.includes("سرویس‌های هوش مصنوعی"))setCloudBlocked(true);}else setError(message);}}
   finally{if(activeController.current===controller){activeController.current=null;requestLock.current=null;setBusy(false);}}
  };
  useEffect(()=>{
@@ -46,8 +46,8 @@ export default function AIAnalystPanel(p:Props){
  },[p.symbol,p.kind,p.chain,p.timeframe,p.candles.length,p.hidden]);
  const a=result?.analysis;
  return <section data-panel-id="aiAnalyst" className="panel aiAnalystPanel" hidden={p.hidden} style={{order:p.order}}>
-  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current()} disabled={busy||p.candles.length<20}>↻ تحلیل مجدد</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
-  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias)} · قدرت شواهد {a.confidence}٪</b><p>{a.summary}</p><small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("fa-IR"):""}</small></div>
+  <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>تحلیلگر هوش مصنوعی · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy||p.candles.length<20}>↻ تحلیل مجدد</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?"در حال تحلیل…":a?biasLabel(a.bias):error?"نیازمند بررسی":"در انتظار داده"}</span></div></div>
+  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias)} · قدرت شواهد {a.confidence}٪</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("fa-IR"):""}</small></div>
    <div className="aiAnalystGrid">
     <div><b>🟢 عوامل مثبت</b>{(a.bullishFactors||[]).map((x,i)=><small key={"p"+i}>{x}</small>)}</div>
     <div><b>🔴 عوامل منفی</b>{(a.bearishFactors||[]).map((x,i)=><small key={"n"+i}>{x}</small>)}</div>
