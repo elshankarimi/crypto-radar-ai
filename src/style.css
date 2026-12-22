@@ -782,3 +782,8 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
  .newsPopup{padding:10px}
 }
 @media(prefers-reduced-motion:reduce){.newsTickerBanner,.newsPopupItem{animation:none!important;transition:none!important}}
+
+.chartPriceRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chartPriceRow .intervals{display:flex;flex-wrap:wrap;gap:3px;margin:0}
+.chartPriceRow .intervals button{min-height:27px;padding:3px 7px;font-size:9px;border-radius:7px}
+@media(max-width:520px){.chartPriceRow{align-items:flex-start}.chartPriceRow .intervals{justify-content:flex-end;flex:1 1 190px}}
