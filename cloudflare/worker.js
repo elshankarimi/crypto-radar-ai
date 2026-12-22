@@ -126,7 +126,7 @@ function normalizeBybitTicker(row) {
     openPrice: previous, closeTime: now() };
 }
 async function getBybitSpotTickers() {
-  const data = await fetchJson("https://api.bybit.eu/v5/market/tickers?category=spot");
+  const data = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot");
   if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit spot ticker unavailable");
   return data.result.list.map(normalizeBybitTicker).filter(x => validPrice(x.lastPrice));
 }
@@ -230,7 +230,7 @@ async function getSpotKlines(symbol, interval, limit) {
     const bybitInterval = BYBIT_INTERVAL[interval];
     if (!bybitInterval) throw error;
     try {
-      const data = await fetchJson("https://api.bybit.eu/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
+      const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
       if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
       return data.result.list.slice().reverse().map(row => {
         const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
@@ -275,7 +275,7 @@ async function proxyBinanceFallback(target) {
   }
   if (path === "/api/v3/exchangeInfo") {
     try {
-      const data = await fetchJson("https://api.bybit.eu/v5/market/instruments-info?category=spot&limit=1000");
+      const data = await fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&limit=1000");
       const symbols = (data.result?.list || []).filter(x => x.status === "Trading" && x.quoteCoin === "USDT").map(x => ({
         symbol: x.symbol, status: "TRADING", baseAsset: x.baseCoin, quoteAsset: x.quoteCoin, isSpotTradingAllowed: true
       }));
@@ -297,7 +297,7 @@ async function proxyBinanceFallback(target) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}) {
+async function getCexQuote(symbol, env = {}, assetName = "") {
   const requests = [
     (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
@@ -310,15 +310,31 @@ async function getCexQuote(symbol, env = {}) {
       return { source: "KuCoin", market: "CEX", price: Number(t.last), change24h: Number(t.changeRate) * 100, volume24h: Number(t.volValue), receivedAt: now() };
     })(),
     (async () => {
-      const x = await fetchJson("https://api.bybit.eu/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
+      const x = await fetchJson("https://api.bybit.com/v5/market/tickers?category=spot&symbol=" + symbol + "USDT");
       const t = x.result?.list?.[0];
       if (!t) throw new Error("pair not listed");
       return { source: "Bybit", market: "CEX", price: Number(t.lastPrice), change24h: Number(t.price24hPcnt) * 100, volume24h: Number(t.turnover24h), receivedAt: now() };
     })(),
     (async () => {
-      const ids={BTC:"btc-bitcoin",ETH:"eth-ethereum",BNB:"bnb-binance-coin",SOL:"sol-solana",XRP:"xrp-xrp",ADA:"ada-cardano",DOGE:"doge-dogecoin",TRX:"trx-tron",TON:"ton-toncoin",SUI:"sui-sui",AVAX:"avax-avalanche",LINK:"link-chainlink",DOT:"dot-polkadot",LTC:"ltc-litecoin",BCH:"bch-bitcoin-cash",UNI:"uni-uniswap",NEAR:"near-near-protocol",APT:"apt-aptos",ARB:"arb-arbitrum",OP:"op-optimism",PEPE:"pepe-pepe",SHIB:"shib-shiba-inu",WAL:"wal-walrus"};
-      const id=ids[symbol];if(!id)throw new Error("CoinPaprika mapping unavailable");
-      const x=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+id),q=x.quotes?.USD,price=Number(q?.price);
+      const rows=await fetchJson("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+symbol+"_USDT");
+      const t=Array.isArray(rows)?rows[0]:null,price=Number(t?.last);
+      if(!validPrice(price))throw new Error("Gate.io quote unavailable");
+      return {source:"Gate.io",market:"CEX",price,change24h:Number(t.change_percentage)||0,volume24h:Number(t.quote_volume)||null,receivedAt:now()};
+    })(),
+    (async () => {
+      const product=await findCoinbaseProduct(symbol+"USDT");
+      if(!product)throw new Error("Coinbase pair unavailable");
+      const stats=await fetchJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product.id)+"/stats");
+      const price=Number(stats.last),open=Number(stats.open),volume=Number(stats.volume);
+      if(!validPrice(price))throw new Error("Coinbase quote unavailable");
+      return {source:"Coinbase",market:"CEX",price,change24h:open>0?(price/open-1)*100:0,volume24h:Number.isFinite(volume)?volume*price:null,receivedAt:now()};
+    })(),
+    (async () => {
+      const search=await fetchJson("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(symbol)+"&c=currencies&limit=20");
+      const matches=(search.currencies||[]).filter(x=>String(x.symbol||"").toUpperCase()===symbol);
+      const token=matches.find(x=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase())||(matches.length===1?matches[0]:matches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]);
+      if(!token?.id)throw new Error("CoinPaprika symbol match unavailable");
+      const x=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(token.id)),q=x.quotes?.USD,price=Number(q?.price);
       if(!validPrice(price))throw new Error("CoinPaprika quote unavailable");
       return {source:"CoinPaprika",market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(x.last_updated||"")||null,receivedAt:now()};
     })()
@@ -629,7 +645,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.com","api.coinpaprika.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
@@ -683,7 +699,8 @@ export default {
           const cached = await env.RADAR_KV.get(cacheKey);
           if (cached) return response(JSON.parse(cached));
         } catch (_) {}
-        const result = await getCexQuote(symbol, env);
+        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
+        const result = await getCexQuote(symbol, env, assetName);
         if (result.selected) {
           try {
             // Cloudflare KV requires expirationTtl >= 60 seconds.
