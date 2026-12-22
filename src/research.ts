@@ -79,7 +79,12 @@ export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDig
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;allocations:string[];precision:string|null};
 export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
- return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
+ const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+ const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(12000)});
+ const data=await response.json();
+ if(!response.ok&&data&&typeof data==="object"&&"available" in data)return data as UnlockDigest;
+ if(!response.ok)throw new Error(data?.error||"Unlock source request failed: "+response.status);
+ return data as UnlockDigest;
 }
 
 
