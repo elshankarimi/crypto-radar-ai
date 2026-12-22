@@ -400,13 +400,13 @@ async function getAccessToken(sa) {
   return tokenRes.access_token;
 }
 
-async function sendPush(env, token, title, body) {
+async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
   if (!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
   const accessToken = await getAccessToken(sa);
   const res = await fetch("https://fcm.googleapis.com/v1/projects/" + sa.project_id + "/messages:send", {
     method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
-    body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH", notification: { channel_id: "radar_alerts" } } } })
+    body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH", notification: { channel_id: /^[a-z0-9_]{3,80}$/.test(String(channelId)) ? String(channelId) : "radar_s1_v1" } } } })
   });
   if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
 }
@@ -786,6 +786,8 @@ export default {
         const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
         const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
+        const notificationPreferences = payload.notificationPreferences && typeof payload.notificationPreferences === "object" ? payload.notificationPreferences : {};
+        const notificationChannelId = "radar_s" + (notificationPreferences.sound === false ? "0" : "1") + "_v" + (notificationPreferences.vibration === false ? "0" : "1");
         const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
         const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 30) : [];
         const requestedTimeframes = Array.isArray(summaryInput.timeframes) ? [...new Set(summaryInput.timeframes.filter(x => ["1h","4h","8h"].includes(x)))].slice(0, 3) : [];
@@ -794,7 +796,7 @@ export default {
         const summary = summaryInput.enabled === true && summaryAssets.length >= 5 && requestedTimeframes.length >= 2
           ? { enabled:true, assets:summaryAssets.slice(0,20), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, updatedAt: now() }));
+        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select at least five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
@@ -805,7 +807,8 @@ export default {
         if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
         const stored = await env.RADAR_KV.get("device_token");
         if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
-        await sendPush(env, stored, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.");
+        const savedConfig = JSON.parse((await env.RADAR_KV.get("config")) || "{}");
+        await sendPush(env, stored, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
         return response({ ok: true, deliveredToFcm: true });
       } catch (error) {
         console.error("Test push failed", String(error?.message || error));
@@ -867,7 +870,7 @@ export default {
           }
         }
         if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"));
+          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
           await env.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
@@ -883,7 +886,7 @@ export default {
       try {
         const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
         await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
-          `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`);
+          `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`, config.notificationChannelId);
         fired[rule.id] = timestamp;
         firedChanged = true;
       } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
@@ -918,7 +921,7 @@ export default {
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
-            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source);
+            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
             newsState[fingerprint] = timestamp;
             pushed++;
           } catch (error) {
@@ -960,7 +963,7 @@ export default {
         const signal = check.value, last = Number(flowState[signal.pair] || 0);
         if (timestamp - last < 30 * 60 * 1000) continue;
         const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
-        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body); flowState[signal.pair] = timestamp; }
+        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
         catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
       }
       await env.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
