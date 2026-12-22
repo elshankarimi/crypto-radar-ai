@@ -1,6 +1,6 @@
 import {fetchMarket} from "./network";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:1|4;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;buyCount?:number;sellCount?:number;volumeUsd?:number;};
+export type FlowSnapshot={symbol:string;windowHours:1|4|24|168;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount:number;whaleSellCount:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=9000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
@@ -8,33 +8,35 @@ export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|n
  const marketCap=num(m.market_cap?.usd),fdv=num(m.fully_diluted_valuation?.usd);
  return {id:j.id,name:j.name,symbol:String(j.symbol||"").toUpperCase(),marketCap,fdv,circulating:num(m.circulating_supply),totalSupply:num(m.total_supply),maxSupply:num(m.max_supply),volume24h:num(m.total_volume?.usd),marketCapFdv:marketCap&&fdv?marketCap/fdv:null,athChange:num(m.ath_change_percentage?.usd),source:"CoinGecko public API",sources:["CoinGecko"],updatedAt:Date.now()};
 }
-function summarizeCexFlow(trades:Array<{price:number;quantity:number;sell:boolean}>,pair:string,windowHours:1|4,source:string):FlowSnapshot{
- const notionals=trades.map(t=>t.price*t.quantity).filter(Number.isFinite),median=[...notionals].sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,largeThreshold=Math.max(10000,median*10);
- let buyUsd=0,sellUsd=0,largeBuyUsd=0,largeSellUsd=0,largeTradeCount=0;
- for(const t of trades){const usd=t.price*t.quantity;if(!Number.isFinite(usd))continue;if(t.sell){sellUsd+=usd;if(usd>=largeThreshold){largeSellUsd+=usd;largeTradeCount++;}}else{buyUsd+=usd;if(usd>=largeThreshold){largeBuyUsd+=usd;largeTradeCount++;}}}
- const total=buyUsd+sellUsd;
- return {symbol:pair,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total?buyUsd/total:.5,largeBuyUsd,largeSellUsd,largeTradeCount,tradeCount:trades.length,coverage:"sampled",sampleNote:`نمونه حداکثر ۱۰۰۰ معامله اخیر از ${source}؛ پوشش کامل حجم بازه ${windowHours} ساعته تضمین نمی‌شود.`,updatedAt:Date.now(),marketKind:"CEX",source};
+type RawTrade={price:number;quantity:number;sell:boolean;time:number};
+function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
+ const notionals=trades.map(t=>t.price*t.quantity).filter(Number.isFinite).sort((a,b)=>a-b);
+ const median=notionals[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8);
+ let buyUsd=0,sellUsd=0,largeBuyUsd=0,largeSellUsd=0,whaleBuyCount=0,whaleSellCount=0,buyCount=0,sellCount=0;
+ for(const t of trades){const usd=t.price*t.quantity;if(!Number.isFinite(usd)||usd<=0)continue;
+  if(t.sell){sellUsd+=usd;sellCount++;if(usd>=threshold){largeSellUsd+=usd;whaleSellCount++;}}
+  else{buyUsd+=usd;buyCount++;if(usd>=threshold){largeBuyUsd+=usd;whaleBuyCount++;}}
+ }
+ return {source,buyUsd,sellUsd,largeBuyUsd,largeSellUsd,whaleBuyCount,whaleSellCount,buyCount,sellCount,tradeCount:trades.length};
 }
-export async function fetchTradeFlow(symbol:string,windowHours:1|4):Promise<FlowSnapshot>{
- const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),pair=base+"USDT",end=Date.now(),start=end-windowHours*3600_000,errors:string[]=[];
- try{
-  const rows=await getJson(`https://api.binance.com/api/v3/aggTrades?symbol=${pair}&endTime=${end}&limit=1000`,10000);
-  const trades=(rows as Array<{p:string;q:string;m:boolean;T:number}>).filter(t=>Number(t.T)>=start).map(t=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m)})).filter(t=>Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&t.price>0&&t.quantity>0);
-  if(trades.length)return summarizeCexFlow(trades,pair,windowHours,"Binance");
- }catch(e:any){errors.push("Binance "+(e?.message||"unavailable"));}
- try{
-  const data=await getJson("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+encodeURIComponent(pair)+"&limit=1000",10000);
-  const rows=(data?.result?.list||[]) as Array<{price:string;size:string;side:string;time:string}>;
-  const trades=rows.filter(t=>Number(t.time)>=start).map(t=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell"})).filter(t=>Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&t.price>0&&t.quantity>0);
-  if(trades.length)return summarizeCexFlow(trades,pair,windowHours,"Bybit");
- }catch(e:any){errors.push("Bybit "+(e?.message||"unavailable"));}
- try{
-  const data=await getJson("https://api.kucoin.com/api/v1/market/histories?symbol="+encodeURIComponent(base+"-USDT"),10000);
-  const rows=(data?.data||[]) as Array<{price:string;size:string;side:string;time:number}>;
-  const trades=rows.filter(t=>Number(t.time)>=start).map(t=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell"})).filter(t=>Number.isFinite(t.price)&&Number.isFinite(t.quantity)&&t.price>0&&t.quantity>0);
-  if(trades.length)return summarizeCexFlow(trades,pair,windowHours,"KuCoin");
- }catch(e:any){errors.push("KuCoin "+(e?.message||"unavailable"));}
- throw new Error("جریان معاملات این جفت در Binance، Bybit و KuCoin در دسترس نیست. "+errors.join(" · "));
+export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promise<FlowSnapshot>{
+ const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
+ if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
+ const pair=base+"USDT",start=Date.now()-windowHours*3600_000,requests=[
+  (async()=>{const rows=await getJson("https://api.binance.com/api/v3/aggTrades?symbol="+pair+"&limit=1000",9000);return (rows||[]).map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
+  (async()=>{const j=await getJson("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+pair+"&limit=1000",9000);return (j.result?.list||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
+  (async()=>{const j=await getJson("https://api.kucoin.com/api/v1/market/histories?symbol="+base+"-USDT",9000);return (j.data||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)>1e12?Number(t.time):Number(t.time)*1000})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
+  (async()=>{const j=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+base+"_USDT&limit=1000",9000);return (j||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time)*1000})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
+  (async()=>{const quote="USDT",j=await getJson("https://api.exchange.coinbase.com/products/"+base+"-"+quote+"/trades?limit=100",9000);return (j||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Date.parse(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})()
+ ];
+ const names=["Binance","Bybit","KuCoin","Gate.io","Coinbase"],settled=await Promise.allSettled(requests);
+ const samples=settled.flatMap((r,i)=>r.status==="fulfilled"&&r.value.length?[summarizeExchangeTrades(r.value,pair,names[i])]:[]);
+ if(!samples.length)throw new Error("داده معاملات این توکن در صرافی‌های بررسی‌شده در دسترس نیست.");
+ const n=samples.length,avg=(key:"buyUsd"|"sellUsd"|"largeBuyUsd"|"largeSellUsd")=>samples.reduce((sum,x)=>sum+x[key],0)/n;
+ const buyUsd=avg("buyUsd"),sellUsd=avg("sellUsd"),total=buyUsd+sellUsd;
+ const whaleBuyCount=samples.reduce((sum,x)=>sum+x.whaleBuyCount,0),whaleSellCount=samples.reduce((sum,x)=>sum+x.whaleSellCount,0);
+ const buyCount=samples.reduce((sum,x)=>sum+x.buyCount,0),sellCount=samples.reduce((sum,x)=>sum+x.sellCount,0);
+ return {symbol:base,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total?buyUsd/total:.5,largeBuyUsd:avg("largeBuyUsd"),largeSellUsd:avg("largeSellUsd"),largeTradeCount:whaleBuyCount+whaleSellCount,whaleBuyCount,whaleSellCount,tradeCount:buyCount+sellCount,buyCount,sellCount,coverage:"sampled",sampleNote:"میانگین "+n+" صرافی · نمونه معاملات؛ پوشش کامل بازه تضمین نمی‌شود.",updatedAt:Date.now(),marketKind:"CEX",source:samples.map(x=>x.source).join(" + "),sources:samples.map(x=>x.source),sourceCount:n};
 }
 
 export async function fetchFundamentalsForSymbol(symbol:string):Promise<FundamentalSnapshot|null>{
