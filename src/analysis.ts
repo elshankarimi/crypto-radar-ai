@@ -1,6 +1,6 @@
 export type Candle = { time:number; open:number; high:number; low:number; close:number; volume:number };
 export type StrategyVote = { name:string; score:number; weight:number; rationale:string };
-export type IndicatorSnapshot = { rsi:number; ema20:number; ema50:number; macd:number; signal:number; histogram:number; atr:number; score:number; bias:"bullish"|"bearish"|"neutral"; notes:string[]; ensembleScore:number; confidence:number; agreement:number; strategies:StrategyVote[] };
+export type IndicatorSnapshot = { rsi:number; ema20:number; ema50:number; macd:number; signal:number; histogram:number; atr:number; score:number; bias:"bullish"|"bearish"|"neutral"; notes:string[]; ensembleScore:number; confidence:number; agreement:number; strategies:StrategyVote[]; mfi:number; stochRsi:number; leadingScore:number; leadingBias:"bullish"|"bearish"|"neutral"; leadingConfidence:number; leadingNotes:string[] };
 const mean=(a:number[])=>a.reduce((s,v)=>s+v,0)/Math.max(1,a.length);
 export function ema(values:number[],period:number){if(!values.length)return 0;const k=2/(period+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
 export function rsi(values:number[],period=14){
@@ -13,6 +13,9 @@ export function rsi(values:number[],period=14){
  if(avgLoss===0)return 100;
  return 100-100/(1+avgGain/avgLoss);
 }
+function clamp(value:number,min=-1,max=1){return Math.max(min,Math.min(max,value));}
+function moneyFlowIndex(rows:Candle[],period=14){if(rows.length<period+1)return 50;let positive=0,negative=0;for(let i=rows.length-period;i<rows.length;i++){const cur=rows[i],prev=rows[i-1],tp=(cur.high+cur.low+cur.close)/3,prior=(prev.high+prev.low+prev.close)/3,flow=tp*Math.max(0,cur.volume);if(tp>prior)positive+=flow;else if(tp<prior)negative+=flow;}return positive+negative===0?50:negative===0?100:100-100/(1+positive/negative);}
+function stochasticRsi(values:number[],period=14){if(values.length<period+15)return {current:50,previous:50};const series:number[]=[];for(let i=Math.max(14,values.length-period-1);i<values.length;i++)series.push(rsi(values.slice(0,i+1)));const window=series.slice(-period),previousWindow=series.slice(-period-1,-1),value=(w:number[])=>{const lo=Math.min(...w),hi=Math.max(...w);return hi===lo?50:((w[w.length-1]-lo)/(hi-lo))*100;};return {current:value(window),previous:previousWindow.length?value(previousWindow):value(window)};}
 export function analyze(candles:Candle[]):IndicatorSnapshot|null{
  const rows=candles.filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.high>=c.low&&c.close>0).slice(-300);
  if(rows.length<60)return null;
@@ -59,12 +62,13 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
  const positiveVotes=strategies.reduce((s,x)=>s+Math.max(0,x.score)*x.weight,0),negativeVotes=strategies.reduce((s,x)=>s+Math.max(0,-x.score)*x.weight,0);
  const agreement=positiveVotes+negativeVotes>0?Math.abs(positiveVotes-negativeVotes)/(positiveVotes+negativeVotes):0;
  const confidence=Math.round(Math.min(95,Math.max(5,20+Math.abs(ensembleScore)*50+agreement*25+Math.max(0,adx-15)*.4)));
+ const mfiValue=moneyFlowIndex(rows),stoch=stochasticRsi(closes),obvTail=rows.slice(-21);let obvDelta=0,totalObvVolume=0;for(let i=1;i<obvTail.length;i++){const v=obvTail[i].volume;totalObvVolume+=v;if(obvTail[i].close>obvTail[i-1].close)obvDelta+=v;else if(obvTail[i].close<obvTail[i-1].close)obvDelta-=v;}const obvMomentum=totalObvVolume>0?clamp(obvDelta/totalObvVolume*3):0,stochAcceleration=clamp((stoch.current-stoch.previous)/30),moneyFlowMomentum=clamp((mfiValue-50)/35),leadingScore=stochAcceleration*.4+moneyFlowMomentum*.35+obvMomentum*.25,leadingBias=leadingScore>=.22?"bullish":leadingScore<=-.22?"bearish":"neutral",leadingConfidence=Math.round(Math.min(80,Math.abs(leadingScore)*85)),leadingNotes=[`شتاب Stoch RSI: ${stoch.current.toFixed(1)} (تغییر ${(stoch.current-stoch.previous).toFixed(1)})`,`MFI: ${mfiValue.toFixed(1)}`,`جهت OBV در ۲۰ کندل: ${obvMomentum>0?"ورود حجم":obvMomentum<0?"خروج حجم":"خنثی"}`,`امتیاز پیش‌نگر: ${leadingScore.toFixed(2)}`];
  const bias=ensembleScore>=.20&&agreement>=.30?"bullish":ensembleScore<=-.20&&agreement>=.30?"bearish":"neutral";
  const notes=[`RSI وایلدر: ${r.toFixed(1)}`,`نسبت حجم به میانگین ۲۰ کندل: ${volRatio.toFixed(2)}x`,`ADX: ${adx.toFixed(1)} · DI+ ${plusDI.toFixed(1)} / DI− ${minusDI.toFixed(1)}`,`امتیاز ترکیبی: ${ensembleScore.toFixed(2)} از ۱- تا ۱+`,`توافق وزنی مدل‌ها: ${Math.round(agreement*100)}٪`];
  if(last.close>e20)notes.push("قیمت بالاتر از EMA20 است");else notes.push("قیمت پایین‌تر از EMA20 است");
  if(r>=70)notes.push("RSI در محدوده اشباع خرید است");else if(r<=30)notes.push("RSI در محدوده اشباع فروش است");
  if(adx<18)notes.push("قدرت روند پایین است؛ سیگنال‌های شکست با احتیاط ارزیابی شوند");
- return {rsi:r,ema20:e20,ema50:e50,macd,signal,histogram,atr,score:Math.round(ensembleScore*4),bias,notes,ensembleScore,confidence,agreement,strategies};
+ return {rsi:r,ema20:e20,ema50:e50,macd,signal,histogram,atr,score:Math.round(ensembleScore*4),bias,notes,ensembleScore,confidence,agreement,strategies,mfi:mfiValue,stochRsi:stoch.current,leadingScore,leadingBias,leadingConfidence,leadingNotes};
 }
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
 
