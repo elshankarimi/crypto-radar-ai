@@ -22,21 +22,20 @@ function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
 export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
- const pair=base+"USDT",start=Date.now()-windowHours*3600_000,requests=[
-  (async()=>{const rows=await getJson("https://api.binance.com/api/v3/aggTrades?symbol="+pair+"&limit=1000",9000);return (rows||[]).map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
-  (async()=>{const j=await getJson("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+pair+"&limit=1000",9000);return (j.result?.list||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
-  (async()=>{const j=await getJson("https://api.kucoin.com/api/v1/market/histories?symbol="+base+"-USDT",9000);return (j.data||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)>1e12?Number(t.time):Number(t.time)*1000})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
-  (async()=>{const j=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+base+"_USDT&limit=1000",9000);return (j||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time)*1000})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})(),
-  (async()=>{let j:any;try{j=await getJson("https://api.exchange.coinbase.com/products/"+base+"-USDT/trades?limit=100",9000);}catch{j=await getJson("https://api.exchange.coinbase.com/products/"+base+"-USD/trades?limit=100",9000);}return (j||[]).map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Date.parse(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.price>0&&t.quantity>0);})()
- ];
- const names=["Binance","Bybit","KuCoin","Gate.io","Coinbase"],settled=await Promise.allSettled(requests);
- const samples=settled.flatMap((r,i)=>r.status==="fulfilled"&&r.value.length?[summarizeExchangeTrades(r.value,pair,names[i])]:[]);
- if(samples.length<4)throw new Error("برای میانگین معتبر، داده حداقل ۴ صرافی لازم است؛ فعلاً "+samples.length+" منبع پاسخ داده است.");
- const n=samples.length,avg=(key:"buyUsd"|"sellUsd"|"largeBuyUsd"|"largeSellUsd")=>samples.reduce((sum,x)=>sum+x[key],0)/n;
- const buyUsd=avg("buyUsd"),sellUsd=avg("sellUsd"),total=buyUsd+sellUsd;
- const whaleBuyCount=samples.reduce((sum,x)=>sum+x.whaleBuyCount,0),whaleSellCount=samples.reduce((sum,x)=>sum+x.whaleSellCount,0);
- const buyCount=samples.reduce((sum,x)=>sum+x.buyCount,0),sellCount=samples.reduce((sum,x)=>sum+x.sellCount,0);
- return {symbol:base,windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total?buyUsd/total:.5,largeBuyUsd:avg("largeBuyUsd"),largeSellUsd:avg("largeSellUsd"),largeTradeCount:whaleBuyCount+whaleSellCount,whaleBuyCount,whaleSellCount,tradeCount:buyCount+sellCount,buyCount,sellCount,coverage:"sampled",sampleNote:"میانگین "+n+" صرافی · نمونه معاملات؛ پوشش کامل بازه تضمین نمی‌شود.",updatedAt:Date.now(),marketKind:"CEX",source:samples.map(x=>x.source).join(" + "),sources:samples.map(x=>x.source),sourceCount:n};
+ const pair=base+"USDT";
+ // Use closed Binance OHLCV candles so each requested horizon is measured over its own
+ // full window, rather than incorrectly filtering only the latest 1,000 individual trades.
+ const spec:Record<1|4|24|168,{interval:string;limit:number}>={1:{interval:"1m",limit:90},4:{interval:"1m",limit:260},24:{interval:"5m",limit:300},168:{interval:"1h",limit:180}};
+ const {interval,limit}=spec[windowHours];
+ const rows=await getJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+interval+"&limit="+limit,12000);
+ if(!Array.isArray(rows))throw new Error("داده کندل Binance معتبر نیست.");
+ const now=Date.now(),start=now-windowHours*3600_000,closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start&&Number(r[7])>=0&&Number(r[11])>=0);
+ if(!closed.length)throw new Error("کندل بسته‌شده‌ای برای این بازه در Binance موجود نیست.");
+ let buyUsd=0,totalUsd=0,tradeCount=0;
+ for(const r of closed){const quote=Number(r[7]),takerBuy=Number(r[11]),count=Number(r[8]);if(![quote,takerBuy].every(Number.isFinite)||quote<0||takerBuy<0)continue;totalUsd+=quote;buyUsd+=Math.min(quote,takerBuy);tradeCount+=Number.isFinite(count)&&count>0?count:0;}
+ if(!(totalUsd>0))throw new Error("حجم دلاری معتبر برای این بازه دریافت نشد.");
+ const sellUsd=Math.max(0,totalUsd-buyUsd),netUsd=buyUsd-sellUsd;
+ return {symbol:base,windowHours,buyUsd,sellUsd,netUsd,buyRatio:buyUsd/totalUsd,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,tradeCount,coverage:"sampled",sampleNote:"حجم خرید/فروش از Taker Buy Quote Volume کندل‌های بسته‌شده Binance محاسبه شده؛ این داده حجم تهاجمی بازار است، نه شمارش نهنگ‌ها.",updatedAt:Date.now(),marketKind:"CEX",source:"Binance OHLCV",sources:["Binance"],sourceCount:1};
 }
 
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
@@ -109,7 +108,7 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
 
 
 /** DEX flow uses pool transaction counts; it never invents USD buy/sell volume. */
-export async function fetchDexTradeFlow(chain:string,address:string,windowHours:1|4):Promise<FlowSnapshot>{
+export async function fetchDexTradeFlow(chain:string,address:string,windowHours:1|4|24):Promise<FlowSnapshot>{
  const aliases:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
  const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase();
  const response=await getJson("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),10000);
