@@ -745,7 +745,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "news-research", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      if (!await allowRateLimit(env, request, "news-research", 60, 60)) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
