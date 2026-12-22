@@ -431,7 +431,7 @@ function safeNewsUrl(value) {
 
 async function searchCexListings(query){
  const raw=String(query||"").trim();if(!raw||raw.length>80||/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(raw))return [];
- const clean=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,""),symbolLike=/^[A-Z0-9]{2,15}$/i.test(raw);let assets=[];
+ const clean=v=>String(v||"").toUpperCase().replace(/[^A-Z0-9]/g,""),symbolLike=/^[A-Z0-9]{2,15}$/.test(raw);let assets=[];
  if(symbolLike)assets=[{id:"cex-"+clean(raw),symbol:clean(raw),name:clean(raw)}];else{try{const j=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(raw));const coins=Array.isArray(j.coins)?j.coins:[],exact=coins.filter(x=>clean(x.name)===clean(raw)||clean(x.symbol)===clean(raw));assets=(exact.length?exact:coins).slice(0,6).map(x=>({id:String(x.id),symbol:clean(x.symbol),name:String(x.name||x.symbol)})).filter(x=>x.symbol.length>=2&&x.symbol.length<=15);}catch(_){}}
  const quotes=["USDT","USDC","USD"];
  const listingsFor=async asset=>{const base=asset.symbol,listings=[],add=(exchange,pair)=>{const p=String(pair||"").toUpperCase();if(p&&!listings.some(x=>x.exchange===exchange&&x.pair===p))listings.push({exchange,pair:p});};
