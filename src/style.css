@@ -835,3 +835,14 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .unlockRefreshButton{border:1px solid #2b3a50;background:#111d2e;color:#c7d7ed;border-radius:8px;padding:6px 10px;font-size:11px;white-space:nowrap}
 .unlockRefreshButton:disabled{opacity:.5;cursor:wait}
 .unlockError{display:block;color:#ffb28e;padding:4px 0}
+
+/* Compact multi-signal verdict and forward-looking oscillators. */
+.oscillatorVerdict{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px;padding:8px 11px;border:1px solid rgba(139,169,204,.2);border-radius:10px;background:rgba(5,12,22,.58)}
+.oscillatorVerdict b{font-size:10px;color:#dbe7f6}
+.oscillatorVerdict strong{font-size:13px;font-weight:900}
+.oscillatorVerdict small{grid-column:1/-1;font-size:8px;color:#91a1b7}
+.oscillatorVerdict.bullish{border-color:rgba(46,211,151,.55);background:rgba(24,128,91,.12);color:#55dfaa}
+.oscillatorVerdict.bearish{border-color:rgba(242,100,121,.55);background:rgba(151,47,65,.13);color:#ff8798}
+.oscillatorVerdict.neutral{color:#c4cbd7}
+.stochRsiDigital{border-color:rgba(79,170,244,.32)}
+.mfiDigital{border-color:rgba(186,142,255,.3)}
