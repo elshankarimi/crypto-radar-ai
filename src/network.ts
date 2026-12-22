@@ -1,5 +1,5 @@
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com"]);
+const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
  const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),1800);
