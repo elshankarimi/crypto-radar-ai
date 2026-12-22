@@ -673,3 +673,33 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 .aiAnalystFoot{display:block;margin-top:3px}
 .litPanelControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:520px){.aiAnalystGrid{grid-template-columns:1fr}.newsTickerBanner>small{display:none}}
+
+/* Four-page navigation, inline panel controls and premium summary-token drawer */
+.pageNav{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;}
+.pageNav>button{min-width:0;padding:9px 6px;font-size:12px;white-space:nowrap;}
+.panelHead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.panelHead>.panelTransferControls{display:flex;align-items:center;justify-content:flex-start;min-height:0;margin:0;flex:0 0 auto;order:0;}
+.panelHead>.panelTransferControls .panelMove{display:inline-flex;align-items:center;gap:3px;margin:0;flex-wrap:nowrap;}
+.panelHead>.panelTransferControls .panelMove button{min-width:24px;min-height:24px;padding:2px 5px;font-size:10px;border-radius:7px;}
+.panelHead>h2,.panelHead>div:not(.panelTransferControls){min-width:0;flex:1 1 auto;}
+.summaryTokenDropdown{position:relative;margin:8px 0;z-index:5;}
+.summaryTokenDropdown>summary{list-style:none;display:flex;align-items:center;gap:10px;min-height:43px;padding:9px 12px;border:1px solid rgba(var(--accent-rgb),.35);border-radius:12px;background:linear-gradient(120deg,rgba(var(--accent-rgb),.11),rgba(17,29,47,.94));box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 8px 22px rgba(0,0,0,.16);cursor:pointer;user-select:none;}
+.summaryTokenDropdown>summary::-webkit-details-marker{display:none;}
+.summaryTokenDropdown>summary>span:first-child{font-weight:800;color:#eaf4ff;}
+.summaryTokenDropdown>summary>b{margin-inline-start:auto;min-width:36px;text-align:center;padding:3px 8px;border-radius:20px;color:var(--accent);background:rgba(var(--accent-rgb),.12);font-size:11px;font-variant-numeric:tabular-nums;}
+.summaryDropdownChevron{font-size:19px;color:var(--accent);transition:transform .2s ease;}
+.summaryTokenDropdown[open] .summaryDropdownChevron{transform:rotate(180deg);}
+.summaryTokenMenu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px;padding:9px;border:1px solid rgba(var(--accent-rgb),.22);border-radius:13px;background:linear-gradient(145deg,rgba(13,23,39,.98),rgba(8,15,27,.98));box-shadow:0 16px 38px rgba(0,0,0,.32);max-height:270px;overflow:auto;}
+.summaryTokenMenu label{display:grid;grid-template-columns:17px minmax(0,auto) 1fr 18px;align-items:center;gap:7px;min-width:0;padding:8px 9px;border:1px solid rgba(139,169,204,.14);border-radius:9px;background:rgba(255,255,255,.025);cursor:pointer;transition:border-color .18s ease,background .18s ease,transform .18s ease;}
+.summaryTokenMenu label.selected{border-color:rgba(var(--accent-rgb),.52);background:rgba(var(--accent-rgb),.095);}
+.summaryTokenMenu label:has(input:disabled){opacity:.42;cursor:not-allowed;}
+.summaryTokenMenu input{width:14px;height:14px;margin:0;accent-color:var(--accent);}
+.summaryTokenSymbol{font-size:11px;font-weight:900;color:#f0f6ff;letter-spacing:.2px;}
+.summaryTokenName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8798ae;font-size:10px;}
+.summaryTokenCheck{display:grid;place-items:center;width:18px;height:18px;border-radius:6px;color:#91a2b8;background:rgba(255,255,255,.05);font-size:11px;font-weight:900;}
+.summaryTokenMenu label.selected .summaryTokenCheck{color:#071b16;background:var(--accent);}
+.summaryTimeframePicker{display:flex;gap:7px;flex-wrap:wrap;}
+.summaryTimeframePicker label{min-width:52px;justify-content:center;padding:7px 10px;border-radius:9px;background:rgba(var(--accent-rgb),.07);}
+.chartTypeSwitch{display:flex;justify-content:flex-end;align-items:center;gap:6px;}
+.chartTypeSwitch button{min-width:38px;min-height:32px;font-size:17px;padding:3px 8px;}
+@media(max-width:520px){.pageNav{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:7px 6px}.pageNav>button{font-size:10px;padding:8px 2px}.panelHead{gap:6px}.panelHead>.panelTransferControls .panelMove button{min-width:22px;min-height:22px;padding:2px 4px}.summaryTokenMenu{grid-template-columns:1fr;max-height:240px;}}
