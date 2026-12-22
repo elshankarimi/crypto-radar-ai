@@ -6,9 +6,9 @@ type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w";
 type Props={
  symbol:string;name:string;kind:"cex"|"dex";chain?:string;timeframe:Frame;
  candles:Candle[];price:number;change24h:number;
- indicators:Record<string,unknown>|null;levels:Record<string,unknown>|null;
- flow:Record<string,unknown>|null;news:Array<{title:string;source?:string;publishedAt?:string}>;
- security?:Record<string,unknown>|null;hidden?:boolean;order?:number;controls?:ReactNode;
+ indicators:unknown;levels:unknown;
+ flow:unknown;news:Array<{title:string;source?:string;publishedAt?:string}>;
+ security?:unknown;hidden?:boolean;order?:number;controls?:ReactNode;
 };
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
 export default function AIAnalystPanel(p:Props){
