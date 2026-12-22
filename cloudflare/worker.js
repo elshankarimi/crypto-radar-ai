@@ -429,6 +429,16 @@ function safeNewsUrl(value) {
   } catch (_) { return ""; }
 }
 
+async function translateNewsTitleToPersian(title, env) {
+  const clean = String(title || "").slice(0, 240);
+  if (!env.AI || !clean) return clean;
+  try {
+    const result = await env.AI.run("@cf/meta/m2m100-1.2b", { text: clean, source_lang: "english", target_lang: "persian" });
+    const translated = String(result?.translated_text || "").trim();
+    return translated && translated.length > 3 ? translated.slice(0, 300) : clean;
+  } catch (_) { return clean; }
+}
+
 async function getNewsDigest(symbol, name, env) {
   const cacheKey = "news-digest:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
@@ -470,7 +480,11 @@ async function getNewsDigest(symbol, name, env) {
     const score=Math.max(-1,Math.min(1,(p-n)/Math.max(2,p+n)));
     items.push({title:item.title,url:item.url,source:item.source,publishedAt:item.publishedAt,sentiment:score>.15?"positive":score<-.15?"negative":"neutral",score});
   }
-  const unique=[...new Map(items.map(item=>[item.url,item])).values()].sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,12);
+  const newsWindowNow = now();
+  const uniqueRaw=[...new Map(items.map(item=>[item.url,item])).values()]
+    .filter(item => { const published=Date.parse(item.publishedAt||""); return Number.isFinite(published) && published >= newsWindowNow-24*60*60*1000 && published <= newsWindowNow+14*24*60*60*1000; })
+    .sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,12);
+  const unique=await Promise.all(uniqueRaw.map(async item=>({...item,originalTitle:item.title,title:await translateNewsTitleToPersian(item.title,env)})));
   const digest={items:unique,source:"CoinDesk + Cointelegraph + Decrypt + The Block + Blockworks RSS",updatedAt:now(),note:"Sentiment is keyword-based and is not a predictive model."};
   try { await env.RADAR_KV.put(cacheKey,JSON.stringify(digest),{expirationTtl:60}); } catch (_) {}
   return digest;
