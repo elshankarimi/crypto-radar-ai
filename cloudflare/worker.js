@@ -443,6 +443,10 @@ async function searchCexListings(query){
  const gate=jobs[6];if(gate.status==="fulfilled")for(const x of gate.value||[])if(String(x.base||"").toUpperCase()===base&&quotes.includes(String(x.quote||"").toUpperCase())&&String(x.trade_status||"tradable")==="tradable")add("Gate.io",x.id||base+"_"+x.quote);
  const okx=jobs[7];if(okx.status==="fulfilled"&&Number(okx.value.code)===0)for(const x of okx.value.data||[])if(String(x.baseCcy||"").toUpperCase()===base&&quotes.includes(String(x.quoteCcy||"").toUpperCase())&&x.state==="live")add("OKX",x.instId);
  const bitget=jobs[8];if(bitget.status==="fulfilled"&&String(bitget.value.code)==="00000")for(const x of bitget.value.data||[])if(String(x.baseCoin||"").toUpperCase()===base&&quotes.includes(String(x.quoteCoin||"").toUpperCase())&&String(x.status||"").toLowerCase()==="online")add("Bitget",x.symbol);
+ if(!listings.some(x=>x.exchange==="Binance")){
+  const checks=await Promise.allSettled(quotes.map(q=>fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q))));
+  for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
+ }
  const rank={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,KuCoin:5,Bybit:6};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings};};
  return (await Promise.all(assets.map(listingsFor))).filter(x=>x.listings.length).slice(0,8);
 }
