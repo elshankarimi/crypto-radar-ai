@@ -114,7 +114,7 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  // Last-resort Binance catalogue lookup. Some proxies ignore the symbols query parameter.
  if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",11000);const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}catch{}}
  if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",9000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}catch{}}
- const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,Bybit:2,KuCoin:3};
+ const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,Bybit:5,KuCoin:6};
  const unique=rows.sort((x,y)=>exchangePriority[x.exchange]-exchangePriority[y.exchange]||x.pair.localeCompare(y.pair));
  // Cache only successful lookups; empty results expire quickly so transient network failures recover.
  cexListingCache.set(base,{at:Date.now()-(unique.length?0:4*60_000+45_000),rows:unique});
