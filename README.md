@@ -58,9 +58,12 @@ npm run build
 GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys.
 
 ## Data and privacy
-Only public market data endpoints are queried. API keys, when configured, belong in Cloudflare Worker secrets. Watchlist and alert data are stored locally and synchronized to the configured Worker for push alerts.
+The app does not request wallet seed phrases, private keys or exchange login credentials. Watchlists, alert rules and preferences are stored on the device; when push alerts are enabled, selected watchlist and alert configuration is sent to the configured Cloudflare Worker. Provider API credentials and the Firebase service-account key must remain in Worker secrets, never in the Android package or repository.
+
+## Public release gate
+The Android workflow currently produces an installable **debug APK**, not a store-ready signed release. Google Play distribution requires a production-signed Android App Bundle and a private upload key held only in protected CI secrets. Before enabling public multi-user push alerts, replace the current single-device Worker KV registration/configuration with authenticated per-user/device identities and isolated storage. The present Worker uses one global device token/configuration and an app-wide enrollment secret, so it is not a safe multi-user notification backend. Its isolate-local rate limiter is best-effort and is not a production abuse-control boundary. Do not advertise public multi-user push service until these backend controls are implemented and tested.
 
 
 ## Deploying the updated alert worker
 
-After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports version `3.3.0`, then enable notifications in the Android app and confirm Cloud Sync reports success.
+After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports the deployed Worker version, then enable notifications in the Android app and confirm Cloud Sync reports success.
