@@ -3,7 +3,7 @@ import {analyze,riskLevels,type Candle} from "./analysis";
 import {fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
-import {fetchMarket} from "./network";
+
 import {buildLocalQuantAnalysis,fetchAIAnalysis,fetchAIStatus,type AIAnalysis,type AIStatus} from "./research";
 import type {LearningProfile} from "./learning";
 
@@ -20,7 +20,6 @@ const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
 function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
 function saveAiCache(key:string,value:CachedAIResult){try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const next={...(all&&typeof all==="object"?all:{}),[key]:value};const entries=Object.entries(next).sort((x,y)=>Number((y[1] as any)?.generatedAt||0)-Number((x[1] as any)?.generatedAt||0)).slice(0,60);localStorage.setItem(AI_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));}catch{}}
 const biasLabel=(bias:AIAnalysis["bias"])=>bias==="bullish"?"🟢 صعودی":bias==="bearish"?"🔴 نزولی / اصلاح":"🟡 خنثی";
-function resolveCexPair(pair:string|undefined,symbol:string){const raw=String(pair||symbol).toUpperCase().replace(/__[^_]+$/,"").replace(/[-_/]/g,"").replace(/[^A-Z0-9]/g,"");return /(USDT|USDC|USD)$/.test(raw)?raw:raw+"USDT";}
 export default function AIAnalystPanel(p:Props){
  const cacheKey=[p.kind,p.symbol.toUpperCase(),p.chain||"",p.address||"",p.pair||"",p.timeframe].join("|");
  const [result,setResult]=useState<CachedAIResult|null>(()=>readAiCache(cacheKey));
@@ -44,17 +43,17 @@ export default function AIAnalystPanel(p:Props){
     candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource="داده زنده داخل برنامه";candleSource="کندل‌های تازه برنامه";quoteTime=Date.now();liveFlow=current.flow||null;liveNews=current.news||[];
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
-    const pair=resolveCexPair(current.pair,current.symbol);
+    const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
     const [tickerResponse,candleResponse]=await Promise.all([
-     fetchMarket("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair),{cache:"no-store",signal:controller.signal}),
-     fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(current.timeframe)+"&limit=60",{cache:"no-store",signal:controller.signal})
+     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(current.name),{cache:"no-store",signal:controller.signal}),
+     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(current.timeframe)+"&limit=60",{cache:"no-store",signal:controller.signal})
     ]);
-    if(!tickerResponse.ok||!candleResponse.ok)throw new Error("دریافت قیمت یا کندل زنده از منابع بازار ناموفق بود.");
-    const ticker=await tickerResponse.json(),rows=await candleResponse.json();
-    livePrice=Number(ticker.lastPrice||ticker.price);liveChange=Number(ticker.priceChangePercent??current.change24h);
-    if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("پاسخ زنده بازار معتبر نیست.");
+    if(!tickerResponse.ok||!candleResponse.ok)throw new Error("دریافت قیمت یا کندل زنده از سرویس چندمنبعی بازار ناموفق بود.");
+    const tickerData=await tickerResponse.json(),candleData=await candleResponse.json(),ticker=tickerData?.selected,rows=candleData?.candles;
+    livePrice=Number(ticker?.price);const change=Number(ticker?.change24h);liveChange=Number.isFinite(change)?change:current.change24h;
+    if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("سرویس چندمنبعی پاسخ معتبر قیمت یا کندل برنگرداند.");
     candles=rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite));
-    quoteSource="Binance / Worker market fallback";candleSource="Binance / Worker market fallback";quoteTime=Number(ticker.closeTime)||Date.now();
+    quoteSource=String(ticker.source||"Worker multi-source CEX");candleSource="Worker Binance / Bybit / KuCoin / Coinbase fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
     const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
    }else{
     if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
