@@ -966,7 +966,7 @@ export default {
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
         const results = await Promise.all(payload.titles.map(async title => {
           const source = title.trim();
-          if (/[\\u0600-\\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
+          if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
           let googleError = null;
           try {
             const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
@@ -980,7 +980,7 @@ export default {
             googleError = String(error?.message || error).slice(0, 100);
           }
           // Backup provider: MyMemory requires an explicit source language and accepts at most 500 UTF-8 bytes per request.
-          const words = source.split(/\\s+/);
+          const words = source.split(/\s+/);
           const chunks = [];
           let chunk = "";
           for (const word of words) {
