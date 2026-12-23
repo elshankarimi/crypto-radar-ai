@@ -37,6 +37,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build web application
         run: npm run build
+      - name: Run LIT walk-forward tests
+        run: npm run test:lit
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
       - name: Generate Capacitor Android project
