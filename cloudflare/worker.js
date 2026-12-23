@@ -869,6 +869,17 @@ export default {
       return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.6", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
+    if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
+      try {
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/revoker/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
+        if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
+        const release = await upstream.json();
+        if (!release || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) return response({ error: "invalid release metadata" }, 502);
+        const assets = release.assets.filter(asset => typeof asset.name === "string" && asset.name.endsWith(".apk") && Number(asset.size) > 1000000).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
+        return response({ tag_name: release.tag_name, draft: Boolean(release.draft), prerelease: Boolean(release.prerelease), assets });
+      } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
+    }
+
     if (url.pathname === "/api/proxy" && request.method === "GET") {
       try { if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429); }
       catch (rateError) { console.warn("Market proxy rate limiter unavailable; continuing with strict host validation", String(rateError?.message || rateError).slice(0,100)); }
