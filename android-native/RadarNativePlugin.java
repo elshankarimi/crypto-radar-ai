@@ -93,7 +93,7 @@ public class RadarNativePlugin extends Plugin {
       String encrypted=encryptDeviceSecret(code);
       if(!prefs.edit().putString("device_secret_enc",encrypted).remove("enrollment_code").commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
       call.resolve();
-    } catch(Exception error){call.reject("رمزگذاری شناسه دستگاه ناموفق بود: "+error.getMessage(),error);}
+    } catch(Exception error){call.reject("رمزگذاری شناسه دستگاه ناموفق بود: "+error.getMessage());}
   }
   @PluginMethod public void getPersistentSettings(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE);
