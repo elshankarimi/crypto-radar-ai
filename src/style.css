@@ -898,7 +898,7 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 @keyframes ambient-snowfall{0%{transform:translate3d(0,-5vh,0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.65)}88%{opacity:var(--particle-opacity,.65)}100%{transform:translate3d(35px,110vh,0) rotate(260deg);opacity:0}}
 @keyframes ambient-coinfall{0%{transform:translate3d(0,-8vh,0) rotateY(0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.6)}88%{opacity:var(--particle-opacity,.6)}100%{transform:translate3d(-28px,110vh,0) rotateY(540deg) rotate(280deg);opacity:0}}
 @keyframes ambient-coinrise{0%{transform:translate3d(0,0,0) rotate(0) scale(.65);opacity:0}12%{opacity:var(--particle-opacity,.55)}85%{opacity:var(--particle-opacity,.55)}100%{transform:translate3d(26px,-112vh,0) rotate(340deg) scale(1.2);opacity:0}}
-@media(max-width:520px){.overlaySettings{grid-template-columns:1fr}.smartFlowPanel>.panelHead h2{font-size:12px}.unlockWatchRow{font-size:9px}}
+@media(max-width:520px){.overlaySettings{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.overlayStepControl{grid-template-columns:minmax(0,1fr) 22px minmax(30px,auto) 22px;gap:3px;padding:5px;font-size:9px}.overlayStepControl>span{white-space:nowrap;overflow:hidden;text-overflow:clip}.overlayStepControl button{width:22px;height:24px;font-size:15px}.overlayStepControl strong{font-size:9px}.smartFlowPanel>.panelHead h2{font-size:12px}.unlockWatchRow{font-size:9px}}
 
 .ambient-top-only.ambient-snow span{animation-name:ambient-top-snowfall}
 .ambient-top-only.ambient-coins span,.ambient-top-only.ambient-crypto span{animation-name:ambient-top-coinfall}
