@@ -72,10 +72,10 @@ export default function AIAnalystPanel(p:Props){
     try{
      if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
      if(current.kind==="cex"){
-      const pair=resolveCexPair(current.pair,current.symbol);
-      const response=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+timeframe+"&limit=40",{cache:"no-store",signal:controller.signal});
-      if(!response.ok)throw Error("candle source unavailable");
-      const rows=await response.json();
+      const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
+      const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+timeframe+"&limit=40",{cache:"no-store",signal:controller.signal});
+      if(!response.ok)throw Error("multi-source candle source unavailable");
+      const data=await response.json(),rows=data?.candles;
       const frameCandles=Array.isArray(rows)?rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)):[];
       return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
      }
