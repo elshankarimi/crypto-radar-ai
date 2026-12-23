@@ -3,7 +3,7 @@ name: Build Android APK v3.20.5
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/lit-analysis, feature/crypto-radar-v3.20.5-multidevice]
+    branches: [main, feature/lit-analysis, feature/crypto-radar-v3.20.4-multidevice]
     paths:
       - "src/**"
       - "cloudflare/**"
