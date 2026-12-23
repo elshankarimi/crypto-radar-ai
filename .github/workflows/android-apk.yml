@@ -120,11 +120,14 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug
       - name: Verify APK output
+        env:
+          APP_VERSION_CODE: ${{ 32000 + github.run_number }}
         run: |
-          echo "Building Crypto Radar AI version ${APP_VERSION_NAME:-3.20.2} (versionCode ${APP_VERSION_CODE})"
+          APP_VERSION_NAME="$(node -p "require('./package.json').version")"
+          echo "Building Crypto Radar AI version ${APP_VERSION_NAME} (versionCode ${APP_VERSION_CODE})"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-${APP_VERSION_NAME:-3.20.2}.apk"
+          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-${APP_VERSION_NAME}.apk"
           mv "$APK" "$VERSIONED_APK"
           sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
