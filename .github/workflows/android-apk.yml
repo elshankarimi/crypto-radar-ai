@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: android-apk-release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   build:
