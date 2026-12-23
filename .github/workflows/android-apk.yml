@@ -17,6 +17,8 @@ on:
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [feature/lit-analysis]
 permissions:
   contents: write
 concurrency:
@@ -122,6 +124,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
