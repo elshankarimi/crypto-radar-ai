@@ -55,13 +55,13 @@ npm run build
 ```
 
 ## Android APK
-GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys. The CI debug keystore is now persisted in a repository-scoped Actions cache so subsequent debug APKs retain the same signing identity and can update the installed app. APKs built before this cache was introduced may require a one-time uninstall because their ephemeral debug signing keys cannot be recovered from the APK.
+GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys. The CI debug keystore is persisted in a repository-scoped Actions cache. The workflow verifies the package ID, version and certificate fingerprint for every APK. After the one-time migration to this stable key, later debug APKs can update in place. APKs signed with a different historical key still require one uninstall because Android signature verification cannot be bypassed.
 
 ## Data and privacy
 The app does not request wallet seed phrases, private keys or exchange login credentials. Watchlists, alert rules and preferences are stored on the device; when push alerts are enabled, selected watchlist and alert configuration is sent to the configured Cloudflare Worker. Provider API credentials and the Firebase service-account key must remain in Worker secrets, never in the Android package or repository.
 
 ## Public release gate
-The Android workflow currently produces an installable **debug APK**, not a store-ready signed release. Google Play distribution requires a production-signed Android App Bundle and a private upload key held only in protected CI secrets. The Worker now provisions random per-install device identities, stores only a SHA-256 hash of each device secret, and namespaces each device token, alert configuration and scheduled-notification state separately in KV. The Android secret is encrypted at rest with an Android Keystore AES-GCM key. Registration is self-service and no app-wide enrollment secret is shipped in the APK. The isolate-local IP rate limiter remains best-effort rather than a production-grade abuse-control boundary; add Cloudflare Rate Limiting or a Durable Object before large-scale public rollout.
+The Android workflow currently produces an installable **debug APK**, not a store-ready signed release. Google Play distribution requires a production-signed Android App Bundle and a private upload key held only in protected CI secrets. The Worker now provisions random per-install device identities, stores only a SHA-256 hash of each device secret, and namespaces each device token, alert configuration and scheduled-notification state separately in KV. The Android secret is encrypted at rest with an Android Keystore AES-GCM key. Registration is self-service and no app-wide enrollment secret is shipped in the APK. IP rate limiting now uses 64 sharded transactional Durable Objects and fails closed if the binding is unavailable. Device owners can explicitly delete their device token and all device-scoped Worker data from the alert settings.
 
 
 ## Deploying the updated alert worker
@@ -75,3 +75,16 @@ The `Deploy Cloudflare Worker` GitHub Actions workflow deploys this branch when 
 - Watchlist page placement is now enforced after restoring Android-native persisted settings, which previously could overwrite the market-page migration with the stale overview-page value.
 - Cloudflare request limits now use 64 sharded Durable Objects with transactional counters, rather than isolate-local memory. The Worker fails closed when the durable limiter is unavailable.
 - Public release signing is distinct from debug signing. A production release must use an owner-controlled private keystore held in protected CI secrets; do not reuse or publish the debug key.
+
+
+### Production signing workflow
+
+The manual `Build production-signed Android release` workflow creates a signed APK and AAB. Before running it, the repository owner must add these protected GitHub Actions secrets (Settings → Secrets and variables → Actions):
+- `ANDROID_RELEASE_KEYSTORE_BASE64`: base64-encoded private release keystore.
+- `ANDROID_RELEASE_KEYSTORE_PASSWORD`
+- `ANDROID_RELEASE_KEY_ALIAS`
+- `ANDROID_RELEASE_KEY_PASSWORD`
+
+Generate and retain the production keystore securely outside the repository. Keep at least two encrypted offline backups. Never use the cached debug keystore for public distribution, and never send the private keystore or its passwords in chat or commit them to Git. The production workflow intentionally fails closed when any signing secret is missing.
+
+The Worker uses a `RATE_LIMITER` Durable Object binding (64 sharded objects, SQLite-backed transactional counters). The deployment workflow checks that this binding is present before considering the Worker healthy. Device data deletion is available from the alert panel and removes the device's FCM token, configuration and notification state from KV.
