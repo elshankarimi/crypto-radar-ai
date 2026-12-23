@@ -11,8 +11,8 @@ ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
 # Keep the installed Android package version aligned with the visible app name.
 if [ -f "$APP_GRADLE" ]; then
-  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32003/' "$APP_GRADLE"
-  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.20.3"/' "$APP_GRADLE"
+  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32004/' "$APP_GRADLE"
+  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.20.4"/' "$APP_GRADLE"
 fi
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
@@ -39,6 +39,9 @@ public class MainActivity extends BridgeActivity {
 JAVA
 fi
 MANIFEST="$APP/src/main/AndroidManifest.xml"
+if ! grep -q 'POST_NOTIFICATIONS' "$MANIFEST"; then
+  sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' "$MANIFEST"
+fi
 if ! grep -q 'SYSTEM_ALERT_WINDOW' "$MANIFEST"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application#' "$MANIFEST"
 fi
