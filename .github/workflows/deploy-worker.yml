@@ -7,6 +7,13 @@ on:
       - "cloudflare/worker.js"
       - "wrangler.toml"
       - ".github/workflows/deploy-worker.yml"
+  pull_request:
+    branches: [main]
+    types: [ready_for_review]
+    paths:
+      - "cloudflare/worker.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
 permissions:
   contents: read
 concurrency:
@@ -14,6 +21,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
