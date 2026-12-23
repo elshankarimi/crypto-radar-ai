@@ -12,7 +12,7 @@ APP_GRADLE="$APP/build.gradle"
 # Keep the installed Android package version aligned with the visible app name.
 if [ -f "$APP_GRADLE" ]; then
   sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32012/' "$APP_GRADLE"
-  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.20.12"/' "$APP_GRADLE"
+  sed -i -E "s/versionName[[:space:]]*=?[[:space:]]*['\"]([^'\"]*)['\"]/versionName \"3.20.12\"/" "$APP_GRADLE"
 fi
 if [ -f "$APP_GRADLE" ]; then
   grep -Eq 'versionCode[[:space:]]+32012' "$APP_GRADLE" || { echo "Android versionCode was not updated." >&2; exit 1; }
