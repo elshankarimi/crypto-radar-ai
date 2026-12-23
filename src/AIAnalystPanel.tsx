@@ -67,6 +67,23 @@ export default function AIAnalystPanel(p:Props){
    }
    if(candles.length<20||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("داده زنده و معتبر کافی برای این دارایی دریافت نشد.");
    candles=candles.slice(-60);
+   const analysisFrames=["15m","1h","4h","1d","1w"] as const;
+   const multiTimeframeData=(await Promise.all(analysisFrames.map(async timeframe=>{
+    try{
+     if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
+     if(current.kind==="cex"){
+      const pair=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"")+"USDT";
+      const response=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+timeframe+"&limit=40",{cache:"no-store",signal:controller.signal});
+      if(!response.ok)throw Error("candle source unavailable");
+      const rows=await response.json();
+      const frameCandles=Array.isArray(rows)?rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)):[];
+      return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
+     }
+     if(!current.chain||!current.address)return null;
+     const frameCandles=await fetchDexCandles(current.chain,current.pair,current.address,timeframe);
+     return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
+    }catch{return null;}
+   }))).filter(frame=>!!frame&&Date.now()-frame!.candles[frame!.candles.length-1].time<=({ "15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000 } as const)[frame!.timeframe]);
    const snapshot=analyze(candles),freshLevels=snapshot?riskLevels(livePrice,snapshot.atr,snapshot.bias):current.levels||null;
    if(!liveNews.length){const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));}
    const marketData={fetchedAt:Date.now(),candleTime:candles[candles.length-1].time,quoteTime,quoteSource,candleSource};
@@ -78,7 +95,8 @@ export default function AIAnalystPanel(p:Props){
     indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,
     news:liveNews,security:current.security||null,marketData,
     learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,
-    candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))
+    candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume})),
+    multiTimeframeData:multiTimeframeData.filter(Boolean).map(frame=>({timeframe:frame!.timeframe,candles:frame!.candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))}))
    },controller.signal);
    const latestP=latest.current,latestKey=[latestP.kind,latestP.symbol.toUpperCase(),latestP.chain||"",latestP.address||"",latestP.pair||"",latestP.timeframe].join("|");
    if(!controller.signal.aborted&&latestKey===key){setResult(data);saveAiCache(key,data);setFallbackNotice("");setCloudBlocked(false);}
@@ -98,6 +116,7 @@ export default function AIAnalystPanel(p:Props){
     <div><b>🎯 محدوده ورود مشروط</b><small>{a.entryZone}</small><b>⛔ ابطال سناریو</b><small>{a.invalidation}</small></div>
     <div><b>📍 اهداف احتمالی</b>{(a.targets||[]).map((x,i)=><small key={i}>{x}</small>)}</div>
    </div>
+   {(a.timeframeOutlook||[]).length>0&&<div className="aiTimeframeGrid"><b>چشم‌انداز چندتایم‌فریمی</b><div>{(a.timeframeOutlook||[]).map(frame=><div className={"aiTimeframeCell "+frame.bias} key={frame.timeframe}><strong>{frame.timeframe}</strong><span>{frame.bias==="bullish"?"صعودی":frame.bias==="bearish"?"نزولی":"خنثی"}</span><small>قدرت شواهد {frame.confidence}٪</small><small>{frame.reason}</small><small>{frame.historicalWinRate!==null&&frame.historicalSampleCount>=30?"برد تاریخی "+frame.historicalWinRate.toFixed(1)+"٪ · "+frame.historicalSampleCount+" نمونه":"آمار برد معتبر: نمونه ناکافی"}</small></div>)}</div><small className="muted">قدرت شواهد احتمال سود نیست؛ نرخ برد تاریخی نیز تضمین‌کننده نتیجه بعدی نیست.</small></div>}
    {(a.scenarios||[]).length>0&&<div className="aiScenario"><b>سناریوها</b>{(a.scenarios||[]).map((x,i)=><small key={i}>• {x}</small>)}</div>}
    {(a.risks||[]).length>0&&<div className="aiScenario"><b>⚠️ ریسک‌ها</b>{(a.risks||[]).map((x,i)=><small key={i}>• {x}</small>)}</div>}
    <small className="muted">{a.timeHorizon} · {a.disclaimer}</small>

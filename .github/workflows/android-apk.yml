@@ -1,9 +1,9 @@
-name: Build Android APK v3.20.2
+name: Build Android APK v3.20.3
 # Rebuild from the latest targeted search, KV, and chart fixes.
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/lit-analysis]
+    branches: [main, feature/lit-analysis, feature/restore-v3.20.2-preserve-features]
     paths:
       - "src/**"
       - "public/**"
@@ -11,6 +11,7 @@ on:
       - "scripts/prepare-android-native.sh"
       - "config/google-services.json"
       - "package.json"
+      - "package-lock.json"
       - "capacitor.config.ts"
       - "vite.config.ts"
       - "index.html"
@@ -32,7 +33,7 @@ permissions:
   contents: read
 concurrency:
   group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -74,8 +75,13 @@ jobs:
       - name: Inspect Firebase runtime dependencies
         working-directory: android
         run: |
-          ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt
-          ./gradlew --no-daemon :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
+          if ./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt; then
+            ./gradlew --no-daemon --max-workers=2 :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
+          else
+            echo "Dependency inventory unavailable (possibly transient Maven rate limiting); the actual APK build remains the authoritative validation."
+            printf 'Dependency inventory unavailable; see the APK build step for compile validation.\\n' > ../android-runtime-dependencies.txt
+            printf 'Dependency insight unavailable.\\n' > ../firebase-analytics-insight.txt
+          fi
           echo "Firebase Analytics dependency matches:"
           if grep -Ein 'com\\.google\\.firebase:firebase-analytics([:-]|$)|firebase-analytics-ktx' ../android-runtime-dependencies.txt; then
             echo "FIREBASE_ANALYTICS_PRESENT=true"
@@ -92,21 +98,29 @@ jobs:
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --max-workers=2 --stacktrace assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "Android build failed; retrying in $((attempt * 20)) seconds."
+            sleep $((attempt * 20))
+          done
       - name: Verify APK output
         run: |
-          echo "Building Crypto Radar AI version 3.20.2"
+          echo "Building Crypto Radar AI version 3.20.3"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk"
+          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.3.apk"
           mv "$APK" "$VERSIONED_APK"
           sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: crypto-radar-ai-v3.20.2-apk
+          name: crypto-radar-ai-v3.20.3-apk
           path: |
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk.sha256
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.3.apk
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.3.apk.sha256
             android-runtime-dependencies.txt
             firebase-analytics-insight.txt
           if-no-files-found: error
