@@ -179,6 +179,8 @@ public class TickerOverlayService extends Service {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setWeightSum(2f);
+        row.setMeasureWithLargestChildEnabled(false);
         row.setPadding(0,dp(2*overlayScale),0,dp(2*overlayScale));
         for(int j=i;j<Math.min(i+2,items.size());j++){
           JSONObject item=items.get(j);
@@ -191,6 +193,7 @@ public class TickerOverlayService extends Service {
           LinearLayout cell=new LinearLayout(this);
           cell.setOrientation(LinearLayout.VERTICAL);
           cell.setGravity(Gravity.CENTER_VERTICAL);
+          cell.setMinimumWidth(0);
           cell.setPadding(dp(4*overlayScale),dp(3*overlayScale),dp(4*overlayScale),dp(3*overlayScale));
           LinearLayout top=new LinearLayout(this);
           top.setOrientation(LinearLayout.HORIZONTAL);
@@ -217,7 +220,8 @@ public class TickerOverlayService extends Service {
           price.setSingleLine(true);
           cell.addView(top,new LinearLayout.LayoutParams(-1,-2));
           cell.addView(price,new LinearLayout.LayoutParams(-1,-2));
-          LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);
+          int availableWidth=dp(overlayWidth*overlayScale)-2*sidePadding-dp(4*overlayScale);
+          LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(Math.max(dp(38*overlayScale),availableWidth/2),-2);
           if(j>i)cellParams.leftMargin=dp(4*overlayScale);
           row.addView(cell,cellParams);
         }
