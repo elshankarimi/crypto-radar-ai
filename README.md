@@ -67,3 +67,11 @@ The Android workflow currently produces an installable **debug APK**, not a stor
 ## Deploying the updated alert worker
 
 The `Deploy Cloudflare Worker` GitHub Actions workflow deploys this branch when `cloudflare/worker.js` or `wrangler.toml` changes. It requires the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `FCM_SERVICE_ACCOUNT_JSON`; optional provider keys remain Cloudflare Worker secrets. No shared enrollment secret is required. The workflow checks the live `/health` response for the multi-device Worker version. Do not commit Firebase credentials or provider keys.
+
+
+## v3.20.5 security and migration notes
+
+- Android package identity remains `com.cryptoradar.ai`; versionCode is 32005. The CI debug APK uses the repository-cached stable debug keystore. Builds after the cache was established should be signature-compatible with one another. Migration from any APK signed with a different key still requires a one-time uninstall; Android cannot safely bypass signature verification.
+- Watchlist page placement is now enforced after restoring Android-native persisted settings, which previously could overwrite the market-page migration with the stale overview-page value.
+- Cloudflare request limits now use 64 sharded Durable Objects with transactional counters, rather than isolate-local memory. The Worker fails closed when the durable limiter is unavailable.
+- Public release signing is distinct from debug signing. A production release must use an owner-controlled private keystore held in protected CI secrets; do not reuse or publish the debug key.
