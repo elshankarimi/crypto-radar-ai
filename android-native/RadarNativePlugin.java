@@ -9,6 +9,14 @@ import android.net.NetworkInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -44,16 +52,48 @@ public class RadarNativePlugin extends Plugin {
     ensureNotificationChannel(sound,vibration);
     call.resolve(new JSObject().put("channelId",notificationChannelId(sound,vibration)));
   }
+  private SecretKey deviceSecretKey() throws Exception {
+    final String alias="crypto_radar_device_secret_v1";
+    KeyStore store=KeyStore.getInstance("AndroidKeyStore");store.load(null);
+    if(store.containsAlias(alias))return (SecretKey)store.getKey(alias,null);
+    KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+    generator.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setRandomizedEncryptionRequired(true).build());
+    return generator.generateKey();
+  }
+  private String encryptDeviceSecret(String value) throws Exception {
+    Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,deviceSecretKey());
+    byte[] iv=cipher.getIV(),encrypted=cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)),packed=new byte[iv.length+encrypted.length];
+    System.arraycopy(iv,0,packed,0,iv.length);System.arraycopy(encrypted,0,packed,iv.length,encrypted.length);
+    return android.util.Base64.encodeToString(packed,android.util.Base64.NO_WRAP);
+  }
+  private String decryptDeviceSecret(String value) throws Exception {
+    byte[] packed=android.util.Base64.decode(value,android.util.Base64.NO_WRAP);if(packed.length<29)throw new java.security.GeneralSecurityException("invalid encrypted secret");
+    byte[] iv=java.util.Arrays.copyOfRange(packed,0,12),encrypted=java.util.Arrays.copyOfRange(packed,12,packed.length);
+    Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,deviceSecretKey(),new GCMParameterSpec(128,iv));
+    return new String(cipher.doFinal(encrypted),StandardCharsets.UTF_8);
+  }
   @PluginMethod public void getEnrollmentCode(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
-    call.resolve(new JSObject().put("code",prefs.getString("enrollment_code","")));
+    String encrypted=prefs.getString("device_secret_enc","");
+    try {
+      if(!encrypted.isEmpty()){call.resolve(new JSObject().put("code",decryptDeviceSecret(encrypted)));return;}
+      // Discard the retired app-wide enrollment code; never reuse it as a per-device credential.
+      prefs.edit().remove("enrollment_code").commit();
+      call.resolve(new JSObject().put("code",""));
+    } catch(Exception error) {
+      prefs.edit().remove("device_secret_enc").remove("enrollment_code").commit();
+      call.resolve(new JSObject().put("code",""));
+    }
   }
   @PluginMethod public void saveEnrollmentCode(PluginCall call) {
     String code=call.getString("code","");
-    if(code.length()>256){call.reject("کد ثبت دستگاه نامعتبر است.");return;}
+    if(code.length()>256){call.reject("شناسه محرمانه دستگاه نامعتبر است.");return;}
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
-    if(!prefs.edit().putString("enrollment_code",code).commit()){call.reject("ذخیره کد ثبت دستگاه ناموفق بود.");return;}
-    call.resolve();
+    try {
+      String encrypted=encryptDeviceSecret(code);
+      if(!prefs.edit().putString("device_secret_enc",encrypted).remove("enrollment_code").commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
+      call.resolve();
+    } catch(Exception error){call.reject("رمزگذاری شناسه دستگاه ناموفق بود: "+error.getMessage());}
   }
   @PluginMethod public void getPersistentSettings(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE);

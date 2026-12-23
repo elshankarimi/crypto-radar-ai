@@ -93,6 +93,7 @@ export type AIAnalysis = {
  bullishFactors:string[]; bearishFactors:string[]; entryZone:string;
  invalidation:string; targets:string[]; scenarios:string[]; risks:string[];
  timeHorizon:string; disclaimer:string;
+ timeframeOutlook?:Array<{timeframe:"15m"|"1h"|"4h"|"1d"|"1w";bias:"bullish"|"bearish"|"neutral";confidence:number;reason:string;historicalWinRate:number|null;historicalSampleCount:number}>;
 };
 export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators:unknown,levels:unknown,flow:unknown,change24h:number,timeframe:string):AIAnalysis|null{
  const snapshot=(indicators as IndicatorSnapshot|null)||analyze(candles);if(!snapshot||candles.length<60)return null;
