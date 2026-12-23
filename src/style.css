@@ -914,3 +914,7 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .ambient-bubbles span{animation-name:ambient-bubble-rise,ambient-bubble-hue;animation-duration:inherit,6s;animation-timing-function:linear,linear;animation-iteration-count:infinite,infinite}
 .ambient-top-only.ambient-bubbles span{animation-name:ambient-bubble-rise,ambient-bubble-hue}
 @keyframes ambient-bubble-hue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
+
+/* Verdict semantics: neutral is yellow; explicit wait/standby remains sky blue. */
+.signalBadge.neutral,.verdictNeutral,.oscillatorVerdict.neutral,.aiBias.neutral,.aiTimeframeCell.neutral{color:#ffd45c!important}
+.waitingNeutral,.multiFrameVerdict .waitingNeutral{color:#79d2ff!important}
