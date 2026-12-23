@@ -3,7 +3,7 @@ name: Build Android APK v3.20.2
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/lit-analysis]
+    branches: [main, feature/lit-analysis, feature/restore-v3.20.2-preserve-features]
     paths:
       - "src/**"
       - "public/**"
