@@ -70,7 +70,33 @@ jobs:
           mkdir -p android/app
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
+        env:
+          APP_VERSION_CODE: ${{ 32000 + github.run_number }}
+          APP_VERSION_NAME: ${{ github.event.repository.name }}
         run: bash scripts/prepare-android-native.sh
+      - name: Configure persistent APK signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub Actions secret: $name" >&2; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
+          test -s android/app/crypto-radar-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android/app/build.gradle")
+          s=p.read_text()
+          signing='''\n    signingConfigs {\n        release {\n            storeFile file("crypto-radar-release.jks")\n            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n        }\n    }\n'''
+          if 'signingConfigs {' not in s:
+              s=s.replace('android {', 'android {'+signing, 1)
+          s=s.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig signingConfigs.release }', 1)
+          p.write_text(s)
+          PY
       - name: Inspect Firebase runtime dependencies
         working-directory: android
         run: |
@@ -95,15 +121,15 @@ jobs:
         run: ./gradlew --no-daemon --stacktrace assembleDebug
       - name: Verify APK output
         run: |
-          echo "Building Crypto Radar AI version 3.20.2"
+          echo "Building Crypto Radar AI version ${APP_VERSION_NAME:-3.20.2} (versionCode ${APP_VERSION_CODE})"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk"
+          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-${APP_VERSION_NAME:-3.20.2}.apk"
           mv "$APK" "$VERSIONED_APK"
           sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: crypto-radar-ai-v3.20.2-apk
+          name: crypto-radar-ai-apk
           path: |
             android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk
             android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk.sha256
