@@ -11,8 +11,8 @@ ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
 # Keep the installed Android package version aligned with the visible app name.
 if [ -f "$APP_GRADLE" ]; then
-  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 31900/' "$APP_GRADLE"
-  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.19.0"/' "$APP_GRADLE"
+  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32002/' "$APP_GRADLE"
+  sed -i -E 's/versionName[[:space:]]+"[^"]+"/versionName "3.20.2"/' "$APP_GRADLE"
 fi
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
@@ -40,7 +40,7 @@ JAVA
 fi
 MANIFEST="$APP/src/main/AndroidManifest.xml"
 if ! grep -q 'SYSTEM_ALERT_WINDOW' "$MANIFEST"; then
-  sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application#' "$MANIFEST"
+  sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application android:allowBackup="false" android:usesCleartextTraffic="false"#' "$MANIFEST"
 fi
 if ! grep -q 'TickerOverlayService' "$MANIFEST"; then
   sed -i 's#</application>#<service android:name=".TickerOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating cryptocurrency price ticker" /></service>\n    </application>#' "$MANIFEST"
