@@ -40,7 +40,7 @@ JAVA
 fi
 MANIFEST="$APP/src/main/AndroidManifest.xml"
 if ! grep -q 'SYSTEM_ALERT_WINDOW' "$MANIFEST"; then
-  sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application android:allowBackup="false" android:usesCleartextTraffic="false"#' "$MANIFEST"
+  sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application#' "$MANIFEST"
 fi
 # Keep Android OS backups disabled; user-managed JSON backup remains available in-app.
 if grep -q 'android:allowBackup=' "$MANIFEST"; then
