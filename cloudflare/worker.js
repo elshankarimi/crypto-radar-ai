@@ -964,16 +964,47 @@ export default {
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
         const payload = JSON.parse(raw);
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
-        const translations = await Promise.all(payload.titles.map(async title => {
-          const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(title);
-          const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-          if (!upstream.ok) throw new Error("translation provider HTTP " + upstream.status);
-          const data = await upstream.json();
-          const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("") : "";
-          if (!translated) throw new Error("translation provider returned an empty result");
-          return translated;
+        const results = await Promise.all(payload.titles.map(async title => {
+          const source = title.trim();
+          if (/[\\u0600-\\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
+          let googleError = null;
+          try {
+            const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
+            const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+            if (!upstream.ok) throw new Error("Google Translate HTTP " + upstream.status);
+            const data = await upstream.json();
+            const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
+            if (!translated) throw new Error("Google Translate returned an empty result");
+            return { text: translated, provider: "Google Translate" };
+          } catch (error) {
+            googleError = String(error?.message || error).slice(0, 100);
+          }
+          // Backup provider: MyMemory requires an explicit source language and accepts at most 500 UTF-8 bytes per request.
+          const words = source.split(/\\s+/);
+          const chunks = [];
+          let chunk = "";
+          for (const word of words) {
+            const candidate = chunk ? chunk + " " + word : word;
+            if (chunk && new TextEncoder().encode(candidate).length > 450) { chunks.push(chunk); chunk = word; }
+            else chunk = candidate;
+          }
+          if (chunk) chunks.push(chunk);
+          const translatedParts = [];
+          for (const part of chunks) {
+            const params = new URLSearchParams({ q: part, langpair: "en|fa", mt: "1" });
+            const fallback = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
+            if (!fallback.ok) throw new Error("Google Translate failed (" + googleError + "); MyMemory HTTP " + fallback.status);
+            const data = await fallback.json();
+            const translated = String(data?.responseData?.translatedText || "").trim();
+            if (Number(data?.responseStatus) !== 200 || data?.quotaFinished === true || !translated || translated.toLowerCase() === part.toLowerCase()) {
+              throw new Error("Google Translate failed (" + googleError + "); MyMemory fallback unavailable: " + String(data?.responseDetails || "empty translation").slice(0, 80));
+            }
+            translatedParts.push(translated);
+          }
+          return { text: translatedParts.join(" "), provider: "MyMemory backup" };
         }));
-        return response({ translations, provider: "Google Translate", target: "fa", translatedAt: now() });
+        const providers = [...new Set(results.map(item => item.provider))];
+        return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
       } catch (error) {
         return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
       }
