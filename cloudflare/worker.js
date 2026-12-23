@@ -1016,7 +1016,7 @@ export default {
     const token = deviceRecord.token;
     if (!raw || !token) continue;
     const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) continue;
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
