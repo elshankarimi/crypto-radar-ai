@@ -1,7 +1,7 @@
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-token,x-enrollment-secret",
+  "access-control-allow-headers": "content-type,x-device-id,x-device-secret",
   "content-type": "application/json; charset=utf-8"
 };
 
@@ -36,6 +36,10 @@ async function allowRateLimit(_env, request, scope, limit, ttlSeconds) {
   }
   return true;
 }
+
+
+async function hashDeviceSecret(secret) { const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(secret))); return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""); }
+async function authenticateDevice(env,request) { if(!env.RADAR_KV)return null;const id=String(request.headers.get("x-device-id")||"");const secret=String(request.headers.get("x-device-secret")||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return null;const raw=await env.RADAR_KV.get("device:"+id+":record");if(!raw)return null;let record;try{record=JSON.parse(raw);}catch{return null;}const hash=await hashDeviceSecret(secret);return record&&constantTimeEqual(hash,record.secretHash)?{id,record}:null;}
 
 async function fetchJson(url, options = {}) {
   const res = await fetch(url, { ...options, signal: AbortSignal.timeout(10000) });
@@ -792,10 +796,10 @@ export default {
     if (url.pathname === "/health" && request.method === "GET") {
       let kvReadable = false, kvError = null;
       if (env.RADAR_KV) {
-        try { await env.RADAR_KV.get("device_token"); kvReadable = true; }
+        try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.2", aiEngineVersion:"3.20.2", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, enrollmentSecretConfigured: Boolean(env.DEVICE_ENROLLMENT_SECRET) });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.4", aiEngineVersion:"3.20.4", multiUserDevices:true, fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -930,40 +934,26 @@ export default {
     }
 
     if (url.pathname === "/api/register" && request.method === "POST") {
-      let enrollmentStage = "request-parse";
       try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable", stage: "binding" }, 503);
-        const raw = await request.text();
-        if (raw.length > 5000) return response({ error: "request too large" }, 413);
-        const payload = JSON.parse(raw);
-        const token = payload?.token;
-        if (typeof token !== "string" || token.length < 100 || token.length > 4096 || !/^[A-Za-z0-9:_-]+$/.test(token)) return response({ error: "invalid FCM token" }, 400);
-        enrollmentStage = "kv-read";
-        const stored = await env.RADAR_KV.get("device_token");
-        // Allow the already-paired device to refresh the same FCM token without re-entering its secret.
-        if (stored !== token) {
-          if (!env.DEVICE_ENROLLMENT_SECRET) return response({ error: "secure device enrollment is not configured" }, 503);
-          enrollmentStage = "rate-limit-kv";
-          if (!await allowRateLimit(env, request, "device-enroll", 5, 3600)) return response({ error: "too many enrollment attempts; try again later" }, 429);
-          const suppliedSecret = request.headers.get("x-enrollment-secret") || "";
-          if (!constantTimeEqual(suppliedSecret, env.DEVICE_ENROLLMENT_SECRET)) return response({ error: "unauthorized enrollment" }, 401);
-        }
-        enrollmentStage = "kv-write";
-        await env.RADAR_KV.put("device_token", token);
-        return response({ ok: true });
-      } catch (error) {
-        const detail = String(error?.message || error).slice(0, 120);
-        console.error("device enrollment storage failure", enrollmentStage, detail);
-        return response({ error: "device enrollment storage operation failed", stage: enrollmentStage, detail }, 503);
-      }
+        if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
+        if (!await allowRateLimit(env,request,"device-enroll",12,3600)) return response({error:"registration rate limit reached; retry later"},429);
+        const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
+        const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
+        if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
+        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await env.RADAR_KV.get(key);
+        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()}));}
+        else await env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()}));
+        return response({ok:true,deviceId:id,isolated:true});
+      } catch(error){console.error("device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"device registration failed"},503);}
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
         if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
-        const stored = await env.RADAR_KV.get("device_token");
-        if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
+        const device = await authenticateDevice(env,request);
+        if (!device) return response({error:"unauthorized device"},401);
         const raw = await request.text();
         if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
         const payload = JSON.parse(raw);
@@ -984,7 +974,7 @@ export default {
         const summary = summaryInput.enabled === true && summaryAssets.length >= 1 && requestedTimeframes.length >= 2
           ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
-        await env.RADAR_KV.put("config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
+        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
@@ -993,10 +983,10 @@ export default {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
         if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
-        const stored = await env.RADAR_KV.get("device_token");
-        if (!stored || !constantTimeEqual(request.headers.get("x-device-token") || "", stored)) return response({ error: "unauthorized device" }, 401);
-        const savedConfig = JSON.parse((await env.RADAR_KV.get("config")) || "{}");
-        await sendPush(env, stored, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
+        const device = await authenticateDevice(env,request);
+        if (!device) return response({error:"unauthorized device"},401);
+        const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
+        await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
         return response({ ok: true, deliveredToFcm: true });
       } catch (error) {
         console.error("Test push failed", String(error?.message || error));
@@ -1008,8 +998,23 @@ export default {
   },
 
   async scheduled(_event, env) {
-    const [raw, token] = await Promise.all([env.RADAR_KV.get("config"), env.RADAR_KV.get("device_token")]);
-    if (!raw || !token) return;
+    if(!env.RADAR_KV)return;
+    let cursor;
+    do {
+      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
+      for(const entry of page.keys||[]){
+        if(!entry.name.endsWith(":record"))continue;
+        const deviceId=entry.name.slice("device:".length,-":record".length);
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))continue;
+        let deviceRecord;try{deviceRecord=JSON.parse(await env.RADAR_KV.get(entry.name)||"null");}catch{continue;}
+        if(!deviceRecord?.token||!deviceRecord?.secretHash)continue;
+        const prefix="device:"+deviceId+":";
+        const scopedEnv=Object.create(env);
+        scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
+
+    const raw = await scopedEnv.RADAR_KV.get("config");
+    const token = deviceRecord.token;
+    if (!raw || !token) continue;
     const config = JSON.parse(raw);
     if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
@@ -1032,16 +1037,16 @@ export default {
     }));
     const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
     const key = "fired_state";
-    const fired = JSON.parse((await env.RADAR_KV.get(key)) || "{}");
+    const fired = JSON.parse((await scopedEnv.RADAR_KV.get(key)) || "{}");
     let firedChanged = false;
     const timestamp = now();
     if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
-      const lastSent = Number(await env.RADAR_KV.get("summary_last_sent") || 0);
-      const lastAttempt = Number(await env.RADAR_KV.get("summary_last_attempt") || 0);
+      const lastSent = Number(await scopedEnv.RADAR_KV.get("summary_last_sent") || 0);
+      const lastAttempt = Number(await scopedEnv.RADAR_KV.get("summary_last_attempt") || 0);
       const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;
       const intervalMs = intervalHours * 60 * 60 * 1000;
       if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 55 * 1000) {
-        await env.RADAR_KV.put("summary_last_attempt", String(timestamp));
+        await scopedEnv.RADAR_KV.put("summary_last_attempt", String(timestamp));
         const lines = [];
         for (const asset of config.summary.assets.slice(0,20)) {
           for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
@@ -1059,7 +1064,7 @@ export default {
         }
         if (lines.length) {
           await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
-          await env.RADAR_KV.put("summary_last_sent", String(timestamp));
+          await scopedEnv.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
     }
@@ -1079,14 +1084,14 @@ export default {
         firedChanged = true;
       } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
     }
-    if (firedChanged) await env.RADAR_KV.put(key, JSON.stringify(fired));
+    if (firedChanged) await scopedEnv.RADAR_KV.put(key, JSON.stringify(fired));
 
 
     // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
-    const lastNewsScan = Number(await env.RADAR_KV.get("news_last_scan") || 0);
+    const lastNewsScan = Number(await scopedEnv.RADAR_KV.get("news_last_scan") || 0);
     if (config.newsAlerts !== false && timestamp - lastNewsScan >= 55 * 1000 && config.newsAssets?.length) {
-      await env.RADAR_KV.put("news_last_scan", String(timestamp), { expirationTtl: 86400 });
-      const newsState = JSON.parse((await env.RADAR_KV.get("news_fired_state")) || "{}");
+      await scopedEnv.RADAR_KV.put("news_last_scan", String(timestamp), { expirationTtl: 86400 });
+      const newsState = JSON.parse((await scopedEnv.RADAR_KV.get("news_fired_state")) || "{}");
       for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
       const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
         ? config.newsAssets
@@ -1119,14 +1124,14 @@ export default {
         if (pushed >= 3) break;
       }
       const entries = Object.entries(newsState).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,300);
-      await env.RADAR_KV.put("news_fired_state", JSON.stringify(Object.fromEntries(entries)));
+      await scopedEnv.RADAR_KV.put("news_fired_state", JSON.stringify(Object.fromEntries(entries)));
     }
 
     // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
     const flowWindow = Math.floor(timestamp / (5 * 60 * 1000));
     const previousFlowWindow = Math.floor((timestamp - 60 * 1000) / (5 * 60 * 1000));
     if (flowWindow !== previousFlowWindow && config.symbols?.length) {
-      const flowState = JSON.parse((await env.RADAR_KV.get("flow_fired_state")) || "{}");
+      const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
         const rows = await fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000");
@@ -1154,7 +1159,10 @@ export default {
         try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
         catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
       }
-      await env.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
+      await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
     }
+      }
+      cursor=page.list_complete?undefined:page.cursor;
+    }while(cursor);
   }
 };
