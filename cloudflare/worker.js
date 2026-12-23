@@ -216,7 +216,7 @@ async function findCoinbaseProduct(symbol) {
   const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
   const products = await getCoinbaseProducts();
   const candidates = products.filter(x => x.base_currency === base);
-  candidates.sort((a,b) => ["USDT","USD","USDC"].indexOf(a.quote_currency) - ["USDT","USD","USDC"].indexOf(b.quote_currency));
+  candidates.sort((a,b) => ["USD","USDC","USDT"].indexOf(a.quote_currency) - ["USD","USDC","USDT"].indexOf(b.quote_currency));
   return candidates[0] || null;
 }
 async function getCoinbaseSpotTickers(symbols = []) {
@@ -241,25 +241,35 @@ async function getCoinbaseSpotTickers(symbols = []) {
   return out;
 }
 async function getCoinbaseKlines(symbol, interval, limit) {
-  const product = await findCoinbaseProduct(symbol);
-  if (!product) throw new Error("No matching Coinbase spot product for " + symbol);
+  const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
+  const products = await getCoinbaseProducts();
+  const candidates = products.filter(x => x.base_currency === base);
+  const priority = ["USD","USDC","USDT"];
+  candidates.sort((a,b)=>priority.indexOf(a.quote_currency)-priority.indexOf(b.quote_currency));
+  if (!candidates.length) throw new Error("No matching Coinbase spot product for " + symbol);
   const granularity = { "1m":60, "3m":300, "5m":300, "15m":900, "30m":1800, "1h":3600, "2h":3600, "4h":3600, "6h":21600, "12h":21600, "1d":86400, "1w":86400, "1M":86400 }[interval];
   const factor = { "2h":2, "4h":4, "12h":2, "1w":7, "1M":30 }[interval] || 1;
   if (!granularity) throw new Error("Unsupported Coinbase candle interval");
-  const url = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/candles?granularity=" + granularity;
-  const raw = await fetchJson(url);
-  if (!Array.isArray(raw) || !raw.length) throw new Error("Coinbase candles unavailable");
-  const rows = raw.slice().sort((a,b)=>Number(a[0])-Number(b[0]));
-  const output = [];
-  for (let i=0;i<rows.length;i+=factor) {
-    const group = rows.slice(i,i+factor);
-    if (!group.length) continue;
-    const time = Number(group[0][0]) * 1000, open = Number(group[0][3]), close = Number(group[group.length-1][4]);
-    const high = Math.max(...group.map(x=>Number(x[2]))), low = Math.min(...group.map(x=>Number(x[1])));
-    const volume = group.reduce((sum,x)=>sum+Number(x[5]||0),0), quoteVolume = group.reduce((sum,x)=>sum+Number(x[5]||0)*Number(x[4]||0),0);
-    output.push([time,open,high,low,close,volume,time,quoteVolume,0,0,"NaN",0]);
+  let lastError;
+  for (const product of candidates) {
+    try {
+      const url = "https://api.exchange.coinbase.com/products/" + encodeURIComponent(product.id) + "/candles?granularity=" + granularity;
+      const raw = await fetchJson(url);
+      if (!Array.isArray(raw) || !raw.length) throw new Error("Coinbase candles unavailable for " + product.id);
+      const rows = raw.slice().sort((a,b)=>Number(a[0])-Number(b[0]));
+      const output = [];
+      for (let i=0;i<rows.length;i+=factor) {
+        const group = rows.slice(i,i+factor);
+        if (!group.length) continue;
+        const time = Number(group[0][0]) * 1000, open = Number(group[0][3]), close = Number(group[group.length-1][4]);
+        const high = Math.max(...group.map(x=>Number(x[2]))), low = Math.min(...group.map(x=>Number(x[1])));
+        const volume = group.reduce((sum,x)=>sum+Number(x[5]||0),0), quoteVolume = group.reduce((sum,x)=>sum+Number(x[5]||0)*Number(x[4]||0),0);
+        output.push([time,open,high,low,close,volume,time,quoteVolume,0,0,"NaN",0]);
+      }
+      return output.slice(-limit);
+    } catch (error) { lastError=error; }
   }
-  return output.slice(-limit);
+  throw lastError || new Error("Coinbase candles unavailable");
 }
 async function getFallbackSpotTickers(symbols = []) {
   try { return await getBybitSpotTickers(); }
@@ -888,7 +898,7 @@ export default {
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/candles" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "market-candles", 180, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      if (await allowRateLimit(env, request, "market-candles", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
       try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
         if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
         const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
