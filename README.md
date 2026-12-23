@@ -38,7 +38,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 - Watchlist flow anomaly scanner (up to 20 CEX assets while the app is open) plus five-minute server-side flow-imbalance checks after Worker deployment, with optional Android push notices.
 - Local signal journal: manually record technical signals, evaluate them against subsequent candles, and summarize closed outcomes. Historical regime adjustment activates only after at least 30 closed examples in that regime.
 - Walk-forward backtest on the final 30% of loaded candles, with a configurable-in-code 0.15% round-trip cost assumption, net average return and max drawdown.
-- On-demand AI market analysis through the configured provider fallback chain, using current indicators, selected timeframe OHLCV, four-year historical comparison, available flow/fundamental/news/security context. Provider keys stay in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
+- On-demand AI market analysis through the configured provider fallback chain, using current in-app indicators, fresh 15m/1h/4h/1d/1w OHLCV, four-year historical comparison, available flow/fundamental/news/security context. Provider keys stay in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
 - Dashboard module order controls persisted locally.
 - Touch pull-to-refresh and manual refresh.
 - Android floating ticker for the first 10 watchlist assets; a foreground service stores the list and refreshes CEX/DEX quotes through the Worker every 60 seconds, even after the app UI is closed (subject to Android/HyperOS background and network policies).
