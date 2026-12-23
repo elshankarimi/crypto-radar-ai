@@ -42,6 +42,17 @@ MANIFEST="$APP/src/main/AndroidManifest.xml"
 if ! grep -q 'SYSTEM_ALERT_WINDOW' "$MANIFEST"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />\n    <application android:allowBackup="false" android:usesCleartextTraffic="false"#' "$MANIFEST"
 fi
+# Keep Android OS backups disabled; user-managed JSON backup remains available in-app.
+if grep -q 'android:allowBackup=' "$MANIFEST"; then
+  sed -i -E 's/android:allowBackup="[^"]*"/android:allowBackup="false"/' "$MANIFEST"
+else
+  sed -i 's#<application#<application android:allowBackup="false"#' "$MANIFEST"
+fi
+if grep -q 'android:usesCleartextTraffic=' "$MANIFEST"; then
+  sed -i -E 's/android:usesCleartextTraffic="[^"]*"/android:usesCleartextTraffic="false"/' "$MANIFEST"
+else
+  sed -i 's#<application#<application android:usesCleartextTraffic="false"#' "$MANIFEST"
+fi
 if ! grep -q 'TickerOverlayService' "$MANIFEST"; then
   sed -i 's#</application>#<service android:name=".TickerOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating cryptocurrency price ticker" /></service>\n    </application>#' "$MANIFEST"
 fi
