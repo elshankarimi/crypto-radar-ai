@@ -14,9 +14,9 @@ if not gradle.is_file():
     raise SystemExit("Generated android/app/build.gradle was not found")
 
 source = gradle.read_text()
-signing_match = re.search(r"\\bsigningConfigs\\s*\\{", source)
+signing_match = re.search(r"\bsigningConfigs\s*\{", source)
 if not signing_match:
-    android_match = re.search(r"\\bandroid\\s*\\{", source)
+    android_match = re.search(r"\bandroid\s*\{", source)
     if not android_match:
         raise SystemExit("Could not locate Android Gradle configuration")
     insert_at = android_match.end()
@@ -47,7 +47,7 @@ else:
     if close_brace < 0:
         raise SystemExit("Unbalanced signingConfigs block")
     block = source[open_brace + 1:close_brace]
-    release_match = re.search(r"\\brelease\\s*\\{", block)
+    release_match = re.search(r"\brelease\s*\{", block)
     release_config = """
         release {
             storeFile file("crypto-radar-release.jks")
@@ -76,7 +76,7 @@ else:
             raise SystemExit("Unbalanced release signing config")
         source = source[:start] + release_config.strip() + source[end:]
 
-build_types = re.search(r"\\bbuildTypes\\s*\\{", source)
+build_types = re.search(r"\bbuildTypes\s*\{", source)
 if not build_types:
     raise SystemExit("Could not locate buildTypes in Android Gradle configuration")
 open_brace = source.find("{", build_types.start())
@@ -93,7 +93,7 @@ for i in range(open_brace + 1, len(source)):
 if close_brace < 0:
     raise SystemExit("Unbalanced buildTypes block")
 block = source[open_brace + 1:close_brace]
-debug_match = re.search(r"\\bdebug\\s*\\{", block)
+debug_match = re.search(r"\bdebug\s*\{", block)
 if debug_match:
     start = open_brace + 1 + debug_match.start()
     brace = source.find("{", start)
@@ -111,9 +111,9 @@ if debug_match:
         raise SystemExit("Unbalanced debug build type")
     debug_block = source[start:end]
     if "signingConfig" in debug_block:
-        debug_block = re.sub(r"signingConfig\\s+signingConfigs\\.\\w+", "signingConfig signingConfigs.release", debug_block)
+        debug_block = re.sub(r"signingConfig\s+signingConfigs\.\w+", "signingConfig signingConfigs.release", debug_block)
     else:
-        debug_block = debug_block[:-1] + "\\n            signingConfig signingConfigs.release\\n        }"
+        debug_block = debug_block[:-1] + "\n            signingConfig signingConfigs.release\n        }"
     source = source[:start] + debug_block + source[end:]
 else:
     source = source[:close_brace] + """
