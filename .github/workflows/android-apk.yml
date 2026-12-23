@@ -1,9 +1,9 @@
-name: Build Android APK v3.20.4
-# v3.20.4: build the complete multi-device alert and AI-analysis release.
+name: Build Android APK v3.20.5
+# v3.20.5: build the complete multi-device alert and AI-analysis release.
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/lit-analysis, feature/crypto-radar-v3.20.4-multidevice]
+    branches: [main, feature/lit-analysis, feature/crypto-radar-v3.20.5-multidevice]
     paths:
       - "src/**"
       - "cloudflare/**"
@@ -121,18 +121,18 @@ jobs:
           done
       - name: Verify APK output
         run: |
-          echo "Building Crypto Radar AI version 3.20.4"
+          echo "Building Crypto Radar AI version 3.20.5"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.4.apk"
+          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk"
           mv "$APK" "$VERSIONED_APK"
           sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: crypto-radar-ai-v3.20.4-apk
+          name: crypto-radar-ai-v3.20.5-apk
           path: |
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.4.apk
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.4.apk.sha256
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk.sha256
             android-runtime-dependencies.txt
             firebase-analytics-insight.txt
           if-no-files-found: error
