@@ -910,3 +910,7 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .ambient-bubbles span:nth-child(6n+5){filter:hue-rotate(285deg)}
 @keyframes ambient-top-snowfall{0%{transform:translate3d(0,-8px,0) rotate(0);opacity:0}12%{opacity:.8}88%{opacity:.7}100%{transform:translate3d(20px,calc(25vh - 32px),0) rotate(180deg);opacity:0}}
 @keyframes ambient-top-coinfall{0%{transform:translate3d(0,-8px,0) rotateY(0) rotate(0);opacity:0}12%{opacity:.8}88%{opacity:.7}100%{transform:translate3d(-18px,calc(25vh - 32px),0) rotateY(360deg) rotate(180deg);opacity:0}}
+
+.ambient-bubbles span{animation-name:ambient-bubble-rise,ambient-bubble-hue;animation-duration:inherit,6s;animation-timing-function:linear,linear;animation-iteration-count:infinite,infinite}
+.ambient-top-only.ambient-bubbles span{animation-name:ambient-bubble-rise,ambient-bubble-hue}
+@keyframes ambient-bubble-hue{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
