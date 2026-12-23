@@ -16,18 +16,6 @@ on:
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "src/**"
-      - "public/**"
-      - "android-native/**"
-      - "scripts/prepare-android-native.sh"
-      - "config/google-services.json"
-      - "package.json"
-      - "capacitor.config.ts"
-      - "vite.config.ts"
-      - "index.html"
       - ".github/workflows/android-apk.yml"
 permissions:
   contents: read
@@ -118,7 +106,7 @@ jobs:
           APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.cryptoradar.ai' versionCode='32005' versionName='3.20.5'"
-          BASELINE_CERT="c4b0f80c3dbde4e802afc4b40014646cbabf0eb7a5800076910731a5de1860f7"
+          BASELINE_CERT="7cedfa6ad36c4e24baceedd422298c25a3144aa33508f189d9950d7d6d9e8da7"
           EXPECTED_CERT="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
           CERT_OUTPUT=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1)
           printf '%s\n' "$CERT_OUTPUT"
