@@ -11,3 +11,12 @@ crons = ["* * * * *"]
 
 [ai]
 binding = "AI"
+
+
+[[durable_objects.bindings]]
+name = "RATE_LIMITER"
+class_name = "RateLimitDurableObject"
+
+[[migrations]]
+tag = "v1-rate-limiter"
+new_sqlite_classes = ["RateLimitDurableObject"]

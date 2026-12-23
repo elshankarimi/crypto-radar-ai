@@ -1,0 +1,6 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'none'; connect-src 'self' https://api.binance.com https://api.coingecko.com https://pro-api.coingecko.com https://api.dexscreener.com https://api.geckoterminal.com https://api.gopluslabs.io https://api.rugcheck.xyz https://api.coinpaprika.com https://api.kucoin.com https://api.bybit.com https://open-api-v4.coinglass.com https://crypto-radar-alerts.love-elshan.workers.dev wss://stream.binance.com:9443 wss://stream.binance.com:443 wss://data-stream.binance.vision; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests

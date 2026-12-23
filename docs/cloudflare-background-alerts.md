@@ -19,7 +19,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
    - Optional `AI_ALLOW_PAID_PROVIDERS`: set to `true` only if you explicitly accept paid-provider fallback. Leave unset for free-only operation.
    - Optional `TOKENOMIST_API_KEY`: enables the token unlock calendar.
    - Optional `CG_API_KEY`, `CMC_API_KEY`, `COINGLASS_API_KEY`: enable the respective paid market-data sources when available.
-7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.6.0`, `aiConfigured: true`, FCM and KV.
+7. Run GitHub Actions → **Deploy Cloudflare Worker** → **Run workflow**. The workflow uploads secrets, deploys the Worker, and fails unless `/health` confirms version `3.9.0`, `aiConfigured: true`, FCM and KV.
 8. Do not generate/install the next APK until the deployment workflow passes and the app reports the new Worker version with FCM configured.
 
 ## On-demand AI analysis
@@ -31,7 +31,8 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 
 ## What runs in the background
 
-- Price and 24-hour percentage rules for Binance spot CEX pairs and up to 20 DEX assets with active rules are evaluated once per minute. DEX alerts use the most liquid DexScreener pool quote and its reported 24-hour change; coverage depends on pool/API availability.
+- Price and 24-hour percentage rules for Binance spot CEX pairs and up to 20 DEX assets with active rules are evaluated once per minute. If the bulk Binance ticker request fails, the Worker falls back to individual pair requests so one endpoint failure does not stop the alert scan.
+- An optional selected-token outlook notification can be enabled in the app at a two- or three-hour cadence. It uses Binance candles for a CEX watchlist pair and reports a simple EMA9/EMA21 and six-candle momentum bias (bullish, bearish, or neutral); it is contextual market information, not a guaranteed forecast. DEX pairs are not currently supported for this periodic report. DEX alerts use the most liquid DexScreener pool quote and its reported 24-hour change; coverage depends on pool/API availability.
 - Server-side order-flow imbalance checks run every five minutes for up to 20 CEX spot pairs.
 - Important watchlist news is checked every ten minutes for both CEX and DEX watchlist assets and can send up to three deduplicated push notifications per scan. Detection uses high-impact headline keywords (security incidents, regulatory actions, ETF/listing/delisting and major network events), not semantic AI classification.
 - The app's news-alert toggle is synced to the Worker; turning it off stops background news pushes without disabling price or flow alerts.
@@ -43,7 +44,7 @@ The Worker source is `cloudflare/worker.js`. Committing it to GitHub does **not*
 
 ## Verification
 
-1. Open `GET /health`; it should return Worker version `3.6.0`, `fcmConfigured: true`, and `kvConfigured: true`.
+1. Open `GET /health`; it should return Worker version `3.9.0`, `fcmConfigured: true`, and `kvConfigured: true`.
 2. Enable Android notifications and allow notification permission.
 3. Confirm the app reports successful cloud sync. The health endpoint should also show `aiConfigured: true`.
 4. Create a test price rule close to the live price and verify the push after the next cron run.

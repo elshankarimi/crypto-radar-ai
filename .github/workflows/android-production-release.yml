@@ -1,0 +1,93 @@
+name: Build production-signed Android release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-production-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate production signing secrets
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_RELEASE_KEYSTORE_BASE64 ANDROID_RELEASE_KEYSTORE_PASSWORD ANDROID_RELEASE_KEY_ALIAS ANDROID_RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "Missing protected production secret: $name" >&2; exit 1; fi
+          done
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install dependencies and audit
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: Build web application and validate Worker
+        run: |
+          npm run build
+          node --check cloudflare/worker.js
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Generate and sync Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+          test -s config/google-services.json
+          mkdir -p android/app
+          cp config/google-services.json android/app/google-services.json
+          bash scripts/prepare-android-native.sh
+      - name: Restore protected production keystore
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/crypto-radar-release.keystore"
+          test -s "$RUNNER_TEMP/crypto-radar-release.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/crypto-radar-release.keystore" -storepass "${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}" -alias "${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}" >/dev/null
+      - name: Build signed APK and Android App Bundle
+        working-directory: android
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon --max-workers=2 --stacktrace \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/crypto-radar-release.keystore" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD" \
+            assembleRelease bundleRelease
+      - name: Verify release package and signatures
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.cryptoradar.ai' versionCode='32005' versionName='3.20.5'"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          jarsigner -verify "$AAB"
+          sha256sum "$APK" "$AAB" | tee release-sha256.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: crypto-radar-ai-v3.20.5-production-signed
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+            release-sha256.txt
+          if-no-files-found: error
+          retention-days: 30
