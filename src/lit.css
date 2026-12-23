@@ -32,3 +32,7 @@
 @media(max-width:760px){.litFrame{padding:8px 9px}.litMetrics{gap:4px 9px;font-size:9px}.litVerdict{font-size:11px;padding:4px 10px}}
 
 .litPanelControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+.litPerformance{display:grid;gap:4px;margin-top:8px;padding:8px 9px;border:1px solid rgba(112,164,196,.2);border-radius:9px;background:rgba(7,18,31,.38)}
+.litPerformance small{font-size:10px;line-height:1.55;color:var(--muted,#a9b8cb)}
+.litPerformance b{font-size:11px;color:#a8ddff;line-height:1.5}
