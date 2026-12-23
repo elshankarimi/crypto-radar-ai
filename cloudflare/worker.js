@@ -30,7 +30,7 @@ function rateLimitShard(value) {
 }
 async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
   try {
-    if (!env.RATE_LIMITER) return false;
+    if (!env.RATE_LIMITER) return null;
     const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
     const name = String(scope).slice(0, 80) + ":" + rateLimitShard(ip);
     const id = env.RATE_LIMITER.idFromName(name);
@@ -40,12 +40,12 @@ async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ key: ip, scope: String(scope).slice(0, 80), limit: Math.max(1, Math.min(10000, Number(limit) || 1)), ttlSeconds: Math.max(1, Math.min(86400, Number(ttlSeconds) || 60)) })
     });
-    if (!result.ok) return false;
+    if (!result.ok) return null;
     const data = await result.json();
-    return data?.allowed === true;
+    return data?.allowed === true ? true : data?.allowed === false ? false : null;
   } catch (error) {
     console.error("Durable rate limiter unavailable; request denied.", String(error?.message || error).slice(0, 100));
-    return false;
+    return null;
   }
 }
 
@@ -84,6 +84,17 @@ export class RateLimitDurableObject {
 }
 
 
+async function withKvRetry(operation, attempts = 3) {
+  let lastError;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try { return await operation(); }
+    catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 180 * (attempt + 1)));
+    }
+  }
+  throw lastError || new Error("KV operation failed");
+}
 async function hashDeviceSecret(secret) { const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(secret))); return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""); }
 async function authenticateDevice(env,request) { if(!env.RADAR_KV)return null;const id=String(request.headers.get("x-device-id")||"");const secret=String(request.headers.get("x-device-secret")||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return null;const raw=await env.RADAR_KV.get("device:"+id+":record");if(!raw)return null;let record;try{record=JSON.parse(raw);}catch{return null;}const hash=await hashDeviceSecret(secret);return record&&constantTimeEqual(hash,record.secretHash)?{id,record}:null;}
 
@@ -933,7 +944,7 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "token-unlocks", 30, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      if (await allowRateLimit(env, request, "token-unlocks", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -1038,16 +1049,16 @@ export default {
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
-        if (!await allowRateLimit(env,request,"device-enroll",12,3600)) return response({error:"registration rate limit reached; retry later"},429);
+        const enrollmentAllowed=await allowRateLimit(env,request,"device-enroll",60,3600); if (enrollmentAllowed === false) return response({error:"registration rate limit reached; retry later"},429);
         const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
         const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
         if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
-        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await env.RADAR_KV.get(key);
-        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()}));}
-        else await env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()}));
+        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
+        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
+        else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
         return response({ok:true,deviceId:id,isolated:true});
-      } catch(error){console.error("device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"device registration failed"},503);}
+      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
