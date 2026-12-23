@@ -839,10 +839,10 @@ async function handleAiAnalysis(request, env) {
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const timeframeOutlook=(Array.isArray(a.timeframeOutlook)?a.timeframeOutlook:[]).filter(x=>x&&multiTimeframeData.some(frame=>frame.timeframe===x.timeframe)&&["bullish","bearish","neutral"].includes(x.bias)).map(x=>{const history=context.learningProfile?.byTimeframe?.[x.timeframe],sampleCount=Number(history?.trades)||0;return {timeframe:x.timeframe,bias:x.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(x.confidence)||0))),reason:clean(x.reason,180),historicalWinRate:sampleCount>=30?Math.max(0,Math.min(100,Number(history.winRate)||0)):null,historicalSampleCount:sampleCount};});
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary,360),bullishFactors:list(a.bullishFactors).slice(0,2),bearishFactors:list(a.bearishFactors).slice(0,2),entryZone:clean(a.entryZone,180),invalidation:clean(a.invalidation,180),targets:list(a.targets).slice(0,2),scenarios:[],risks:list(a.risks).slice(0,2),timeHorizon:clean(a.timeHorizon,100),timeframeOutlook,disclaimer:clean(a.disclaimer,180)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.20.5",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.20.6",fallbackUsed:errors.length>0,fallbackCount:errors.length});
     } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
-  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.5"},503);
+  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.6"},503);
 }
 
 export default {
@@ -856,7 +856,7 @@ export default {
         try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.5", aiEngineVersion:"3.20.5", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.6", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
@@ -982,7 +982,7 @@ export default {
           for (const host of ["translate.googleapis.com", "translate.google.com"]) {
             try {
               const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.5" }, signal: AbortSignal.timeout(9000) });
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.6" }, signal: AbortSignal.timeout(9000) });
               if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
               const data = await upstream.json();
               const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
