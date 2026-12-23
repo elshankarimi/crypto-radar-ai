@@ -118,11 +118,17 @@ jobs:
           APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk"
           BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.cryptoradar.ai' versionCode='32005' versionName='3.20.5'"
+          BASELINE_CERT="7cedfa6ad36c4e24baceedd422298c25a3144aa33508f189d9950d7d6d9e8da7"
           EXPECTED_CERT="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
-          ACTUAL_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | tr -d ':')"
+          CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK")"
+          ACTUAL_CERT="$(printf '%s\\n' "$CERT_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+          echo "Baseline certificate: $BASELINE_CERT"
+          echo "Cached keystore certificate: ${EXPECTED_CERT,,}"
+          echo "APK certificate: $ACTUAL_CERT"
+          test "${EXPECTED_CERT,,}" = "$BASELINE_CERT"
           test -n "$ACTUAL_CERT"
-          test "${ACTUAL_CERT,,}" = "${EXPECTED_CERT,,}"
-          echo "APK package/version and cached signing identity verified."
+          test "$ACTUAL_CERT" = "$BASELINE_CERT"
+          echo "APK package/version and v3.20.4-compatible signing identity verified."
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: crypto-radar-ai-v3.20.5-apk
