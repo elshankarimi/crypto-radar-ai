@@ -45,6 +45,8 @@ jobs:
         run: npm run test:lit
       - name: Test Android signing configuration
         run: python3 tests/test_android_signing.py
+      - name: Test Android native preparation
+        run: python3 tests/test_android_native_prep.py
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
       - name: Generate Capacitor Android project
