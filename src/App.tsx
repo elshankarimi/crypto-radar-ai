@@ -1,4 +1,5 @@
 import {fetchMarket} from "./network";
+// v3.20.4: per-install notification identity, Android Keystore storage and isolated Worker sync.
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Languages,Palette,Plus,RefreshCw,Search,Share2,ShieldCheck,Signal,Sparkles,Trash2,Wifi,X} from "lucide-react";
 import {Line,LineChart,ResponsiveContainer} from "recharts";
