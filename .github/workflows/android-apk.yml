@@ -97,6 +97,11 @@ jobs:
           s=s.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig signingConfigs.release }', 1)
           p.write_text(s)
           PY
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
       - name: Inspect Firebase runtime dependencies
         working-directory: android
         run: |
@@ -110,11 +115,6 @@ jobs:
           fi
           echo "Firebase messaging dependency matches:"
           grep -Ein 'com\\.google\\.firebase:firebase-messaging([:-]|$)' ../android-runtime-dependencies.txt || true
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Build debug APK
         working-directory: android
@@ -134,8 +134,8 @@ jobs:
         with:
           name: crypto-radar-ai-apk
           path: |
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk
-            android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.2.apk.sha256
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-*.apk
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-*.apk.sha256
             android-runtime-dependencies.txt
             firebase-analytics-insight.txt
           if-no-files-found: error
