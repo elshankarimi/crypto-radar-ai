@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure the generated Capacitor Android app to use the persistent release key."""
+"""Configure the generated Capacitor Android app for a signed release APK."""
 from pathlib import Path
 import os
 import re
@@ -14,113 +14,66 @@ if not gradle.is_file():
     raise SystemExit("Generated android/app/build.gradle was not found")
 
 source = gradle.read_text()
-signing_match = re.search(r"\bsigningConfigs\s*\{", source)
-if not signing_match:
-    android_match = re.search(r"\bandroid\s*\{", source)
-    if not android_match:
-        raise SystemExit("Could not locate Android Gradle configuration")
-    insert_at = android_match.end()
-    source = source[:insert_at] + """
+
+def find_block(text, pattern, description):
+    match = re.search(pattern, text)
+    if not match:
+        return None
+    opening = text.find("{", match.start())
+    depth = 1
+    for pos in range(opening + 1, len(text)):
+        if text[pos] == "{":
+            depth += 1
+        elif text[pos] == "}":
+            depth -= 1
+            if depth == 0:
+                return match.start(), opening, pos
+    raise SystemExit("Unbalanced " + description + " block")
+
+def replace_or_add_block(text, parent_pattern, child_name, child_body, description):
+    parent = find_block(text, parent_pattern, description)
+    if parent is None:
+        raise SystemExit("Could not locate " + description + " in Android Gradle configuration")
+    _, opening, closing = parent
+    body = text[opening + 1:closing]
+    child = find_block(body, r"\\b" + re.escape(child_name) + r"\\s*\\{", child_name)
+    replacement = "        " + child_name + " {\n" + child_body + "\n        }"
+    if child is None:
+        return text[:closing] + "\n" + replacement + "\n" + text[closing:]
+    start, _, end = child
+    absolute_start = opening + 1 + start
+    absolute_end = opening + 1 + end + 1
+    return text[:absolute_start] + replacement + text[absolute_end:]
+
+android = find_block(source, r"\\bandroid\\s*\\{", "android")
+if android is None:
+    raise SystemExit("Could not locate Android Gradle configuration")
+
+signing = find_block(source, r"\\bsigningConfigs\\s*\\{", "signingConfigs")
+release_signing = """            storeFile rootProject.file("app/crypto-radar-release.jks")
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")"""
+if signing is None:
+    _, android_open, android_close = android
+    source = source[:android_close] + """
     signingConfigs {
         release {
-            storeFile file("crypto-radar-release.jks")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+""" + release_signing + """
         }
     }
-""" + source[insert_at:]
+""" + source[android_close:]
 else:
-    # Capacitor's generated Gradle file already defines a debug signing config.
-    # Add the release config inside that existing container, not beside it.
-    open_brace = source.find("{", signing_match.start())
-    depth = 1
-    close_brace = -1
-    for i in range(open_brace + 1, len(source)):
-        if source[i] == "{":
-            depth += 1
-        elif source[i] == "}":
-            depth -= 1
-            if depth == 0:
-                close_brace = i
-                break
-    if close_brace < 0:
-        raise SystemExit("Unbalanced signingConfigs block")
-    block = source[open_brace + 1:close_brace]
-    release_match = re.search(r"\brelease\s*\{", block)
-    release_config = """
-        release {
-            storeFile file("crypto-radar-release.jks")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-"""
-    if not release_match:
-        source = source[:close_brace] + release_config + source[close_brace:]
-    else:
-        # Replace any incomplete release block so the keystore is always explicit.
-        start = open_brace + 1 + release_match.start()
-        brace = source.find("{", start)
-        depth = 1
-        end = -1
-        for i in range(brace + 1, len(source)):
-            if source[i] == "{":
-                depth += 1
-            elif source[i] == "}":
-                depth -= 1
-                if depth == 0:
-                    end = i + 1
-                    break
-        if end < 0:
-            raise SystemExit("Unbalanced release signing config")
-        source = source[:start] + release_config.strip() + source[end:]
+    source = replace_or_add_block(
+        source, r"\\bsigningConfigs\\s*\\{", "release",
+        release_signing, "signingConfigs"
+    )
 
-build_types = re.search(r"\bbuildTypes\s*\{", source)
-if not build_types:
-    raise SystemExit("Could not locate buildTypes in Android Gradle configuration")
-open_brace = source.find("{", build_types.start())
-depth = 1
-close_brace = -1
-for i in range(open_brace + 1, len(source)):
-    if source[i] == "{":
-        depth += 1
-    elif source[i] == "}":
-        depth -= 1
-        if depth == 0:
-            close_brace = i
-            break
-if close_brace < 0:
-    raise SystemExit("Unbalanced buildTypes block")
-block = source[open_brace + 1:close_brace]
-debug_match = re.search(r"\bdebug\s*\{", block)
-if debug_match:
-    start = open_brace + 1 + debug_match.start()
-    brace = source.find("{", start)
-    depth = 1
-    end = -1
-    for i in range(brace + 1, len(source)):
-        if source[i] == "{":
-            depth += 1
-        elif source[i] == "}":
-            depth -= 1
-            if depth == 0:
-                end = i + 1
-                break
-    if end < 0:
-        raise SystemExit("Unbalanced debug build type")
-    debug_block = source[start:end]
-    if "signingConfig" in debug_block:
-        debug_block = re.sub(r"signingConfig\s+signingConfigs\.\w+", "signingConfig signingConfigs.release", debug_block)
-    else:
-        debug_block = debug_block[:-1] + "\n            signingConfig signingConfigs.release\n        }"
-    source = source[:start] + debug_block + source[end:]
-else:
-    source = source[:close_brace] + """
-        debug {
-            signingConfig signingConfigs.release
-        }
-""" + source[close_brace:]
+source = replace_or_add_block(
+    source, r"\\bbuildTypes\\s*\\{", "release",
+    "            signingConfig signingConfigs.release",
+    "buildTypes"
+)
 
 gradle.write_text(source)
-print("Persistent release signing configured.")
+print("Persistent release signing configured for the release build type.")
