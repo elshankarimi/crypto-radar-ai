@@ -232,7 +232,7 @@ public class RadarNativePlugin extends Plugin {
       Uri uri=Uri.parse(url==null?"":url);
       if(!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||uri.getPath()==null||
         !uri.getPath().startsWith("/elshankarimi/revoker/releases/download/")||filename==null||
-        !filename.matches("Crypto-Radar-AI-[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\.apk")) { call.reject("آدرس یا نام فایل به‌روزرسانی معتبر نیست.");return; }
+        !filename.matches("Crypto-Radar-AI-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk")) { call.reject("آدرس یا نام فایل به‌روزرسانی معتبر نیست.");return; }
       android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
       if(manager==null){call.reject("مدیر دانلود اندروید در دسترس نیست.");return;}
       android.app.DownloadManager.Request request=new android.app.DownloadManager.Request(uri)
