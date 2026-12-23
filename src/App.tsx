@@ -316,6 +316,6 @@ export default function App(){
 
 
  {alertModal&&<div className="alertModalBackdrop" role="presentation" onClick={()=>setAlertModal(false)}><div className="alertModal" role="dialog" aria-modal="true" aria-label="تنظیم هشدار قیمت" onClick={e=>e.stopPropagation()}><div className="panelHead"><h2>هشدار {chosen.symbol}</h2><button className="iconBtn" onClick={()=>setAlertModal(false)}><X size={16}/></button></div><div className="addRow"><select value={alertKind} onChange={e=>setAlertKind(e.target.value as any)}><option value="price">قیمت دلاری</option><option value="change">درصد تغییر ۲۴ساعته</option></select><select value={alertDirection} onChange={e=>setAlertDirection(e.target.value as any)}><option value="above">بالاتر از</option><option value="below">پایین‌تر از</option></select></div><div className="addRow"><input autoFocus value={alertValue} onChange={e=>setAlertValue(e.target.value)} type="number" placeholder={alertKind==="price"?"مثلاً 1.25":"مثلاً 5"}/><button onClick={addRule}><Plus size={15}/> ثبت هشدار</button></div><small className="muted">اعلان پس‌زمینه پس از همگام‌سازی موفق با سرور فعال می‌شود.</small></div></div>}
- <footer style={{order:999}}><span>Crypto Radar AI · نسخه 3.20.3</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
+ <footer style={{order:999}}><span>Crypto Radar AI · نسخه 3.20.4</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
  </main>;
 }
