@@ -870,7 +870,7 @@ export default {
         if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
         return new Response(body, { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
       } catch (error) {
-        return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 120) }, 502);
+        return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 240) }, 502);
       }
     }
 
@@ -981,32 +981,52 @@ export default {
               googleError = String(error?.message || error).slice(0, 100);
             }
           }
-          // Independent open-source backup mirrors; public availability can vary by region.
-          const mirrorErrors = [];
-          for (const host of ["https://translate.terraprint.co", "https://translate.argosopentech.com"]) {
+          const prompt = "Translate this cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks.";
+          const modelErrors = [];
+          const cleanTranslation = value => String(value || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+          if (env.GEMINI_API_KEY) {
             try {
-              const fallback = await fetch(host + "/translate", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ q: source, source: "auto", target: "fa", format: "text" }), signal: AbortSignal.timeout(10000) });
-              if (!fallback.ok) throw new Error(host + " HTTP " + fallback.status);
+              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
+              const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+              const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: prompt }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(16000) });
               const data = await fallback.json();
-              const translated = String(data?.translatedText || "").trim();
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(host + " returned an empty translation");
-              return { text: translated, provider: "LibreTranslate backup" };
-            } catch (error) {
-              mirrorErrors.push(String(error?.message || error).slice(0, 80));
+              if (!fallback.ok) throw new Error("Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation((data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join(""));
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini returned an empty translation");
+              return { text: translated, provider: "Gemini Flash backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+          }
+          if (env.AI && typeof env.AI.run === "function") {
+            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
+              try {
+                const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
+                const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
+                if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(model + " returned an empty translation");
+                return { text: translated, provider: "Cloudflare Workers AI backup" };
+              } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
             }
           }
-          // Final fallback uses the already-configured Gemini Flash key only when free translators fail.
-          if (env.GEMINI_API_KEY) {
-            const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-            const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-            const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: "Translate the following cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks." }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(18000) });
-            const data = await fallback.json();
-            if (!fallback.ok) throw new Error("Google Translate failed (" + googleError + "); LibreTranslate unavailable (" + mirrorErrors.join("; ") + "); Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-            const translated = (data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join("").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-            if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini fallback returned an empty translation");
-            return { text: translated, provider: "Gemini Flash backup" };
+          if (env.GROQ_API_KEY) {
+            try {
+              const fallback = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
+              const data = await fallback.json();
+              if (!fallback.ok) throw new Error("Groq HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Groq returned an empty translation");
+              return { text: translated, provider: "Groq backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
           }
-          throw new Error("Google Translate failed (" + googleError + "); LibreTranslate unavailable (" + mirrorErrors.join("; ") + "); Gemini API key is not configured");
+          if (env.OPENROUTER_API_KEY) {
+            try {
+              const fallback = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.OPENROUTER_API_KEY, "content-type": "application/json", "HTTP-Referer": "https://crypto-radar-alerts.love-elshan.workers.dev", "X-Title": "Crypto Radar AI" }, body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
+              const data = await fallback.json();
+              if (!fallback.ok) throw new Error("OpenRouter HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("OpenRouter returned an empty translation");
+              return { text: translated, provider: "OpenRouter backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+          }
+          throw new Error("Google Translate failed (" + googleError + "); AI translation fallbacks unavailable: " + modelErrors.join("; "));
         }));
         const providers = [...new Set(results.map(item => item.provider))];
         return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
