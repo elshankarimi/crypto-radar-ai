@@ -92,3 +92,5 @@ jobs:
             Crypto-Radar-AI-*.apk.sha256
           if-no-files-found: error
           retention-days: 14
+
+# Trigger release rebuild after correcting the scoped signing configuration.
