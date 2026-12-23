@@ -972,7 +972,7 @@ export default {
             if (!upstream.ok) throw new Error("Google Translate HTTP " + upstream.status);
             const data = await upstream.json();
             const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("") : "";
-            if (!translated || !/[\\u0600-\\u06FF]/.test(translated)) throw new Error("Google Translate returned no Persian text");
+            if (!translated || !/[\u0600-\u06FF]/.test(translated)) throw new Error("Google Translate returned no Persian text");
             providersUsed.add("Google Translate");
             return translated;
           } catch (googleError) {
@@ -989,7 +989,7 @@ export default {
                   temperature: 0.1
                 });
                 const translated = String(result?.response || result?.result?.response || result?.output_text || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-                if (!translated || !/[\\u0600-\\u06FF]/.test(translated)) throw new Error("Workers AI returned no Persian text");
+                if (!translated || !/[\u0600-\u06FF]/.test(translated)) throw new Error("Workers AI returned no Persian text");
                 providersUsed.add("Cloudflare Workers AI");
                 return translated;
               } catch (aiError) {
@@ -1006,7 +1006,7 @@ export default {
               });
               const data = await upstream.json().catch(() => ({}));
               const translated = (data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join("").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-              if (upstream.ok && translated && /[\\u0600-\\u06FF]/.test(translated)) {
+              if (upstream.ok && translated && /[\u0600-\u06FF]/.test(translated)) {
                 providersUsed.add("Google Gemini");
                 return translated;
               }
