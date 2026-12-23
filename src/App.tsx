@@ -141,7 +141,7 @@ export default function App(){
     storedSettings=response?.settings||{};
     for(const key of ["cra-panel-order","cra-panel-pages","cra-panel-dimensions","cra-active-page"]){const value=storedSettings[key];if(typeof value==="string"&&value.length<1000000)localStorage.setItem(key,value);}
     try{const savedOrder=JSON.parse(storedSettings["cra-panel-order"]||"[]");if(Array.isArray(savedOrder)&&savedOrder.length<=PANEL_IDS.length&&savedOrder.every((id:string)=>PANEL_IDS.includes(id)))setPanelOrder([...savedOrder,...PANEL_IDS.filter(id=>!savedOrder.includes(id))]);}catch{}
-    try{const savedPages=JSON.parse(storedSettings["cra-panel-pages"]||"{}");if(savedPages&&typeof savedPages==="object"&&!Array.isArray(savedPages)){const restored:Record<string,AppPage>={};for(const id of PANEL_IDS){const page=savedPages[id];restored[id]=id==="watch"?"overview":id==="intelligence"?"flow":(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}setPanelPages(restored);}}catch{}
+    try{const savedPages=JSON.parse(storedSettings["cra-panel-pages"]||"{}");if(savedPages&&typeof savedPages==="object"&&!Array.isArray(savedPages)){const restored:Record<string,AppPage>={};for(const id of PANEL_IDS){const page=savedPages[id];restored[id]=id==="watch"?"market":id==="intelligence"?"flow":(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}setPanelPages(restored);}}catch{}
     const savedActive=storedSettings["cra-active-page"];if(APP_PAGES.includes(savedActive as AppPage))setActivePage(savedActive as AppPage);
     setNativeLayoutRevision(v=>v+1);
     const raw=storedSettings["cra-watch-v2"];
@@ -317,6 +317,6 @@ export default function App(){
 
 
  {alertModal&&<div className="alertModalBackdrop" role="presentation" onClick={()=>setAlertModal(false)}><div className="alertModal" role="dialog" aria-modal="true" aria-label="تنظیم هشدار قیمت" onClick={e=>e.stopPropagation()}><div className="panelHead"><h2>هشدار {chosen.symbol}</h2><button className="iconBtn" onClick={()=>setAlertModal(false)}><X size={16}/></button></div><div className="addRow"><select value={alertKind} onChange={e=>setAlertKind(e.target.value as any)}><option value="price">قیمت دلاری</option><option value="change">درصد تغییر ۲۴ساعته</option></select><select value={alertDirection} onChange={e=>setAlertDirection(e.target.value as any)}><option value="above">بالاتر از</option><option value="below">پایین‌تر از</option></select></div><div className="addRow"><input autoFocus value={alertValue} onChange={e=>setAlertValue(e.target.value)} type="number" placeholder={alertKind==="price"?"مثلاً 1.25":"مثلاً 5"}/><button onClick={addRule}><Plus size={15}/> ثبت هشدار</button></div><small className="muted">اعلان پس‌زمینه پس از همگام‌سازی موفق با سرور فعال می‌شود.</small></div></div>}
- <footer style={{order:999}}><span>Crypto Radar AI · نسخه 3.20.4</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
+ <footer style={{order:999}}><span>Crypto Radar AI · نسخه 3.20.5</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
  </main>;
 }
