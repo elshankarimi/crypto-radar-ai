@@ -45,7 +45,7 @@ def block(text, pattern, description):
 a_start, a_open, a_close = block(source, r"\bandroid\s*\{", "android block")
 android_body = source[a_open + 1:a_close]
 release_signing = """    release {
-        storeFile = file("crypto-radar-release.jks")
+        storeFile = new File(projectDir, "crypto-radar-release.jks")
         storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
         keyAlias System.getenv("ANDROID_KEY_ALIAS")
         keyPassword System.getenv("ANDROID_KEY_PASSWORD")
@@ -102,4 +102,12 @@ if not re.search(r"buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?signingConfig\s+si
     raise SystemExit("Release build type is not linked to android.signingConfigs.release")
 
 gradle.write_text(source)
-print("Verified: android.signingConfigs.release is declared and linked to buildTypes.release.")
+
+keystore = Path("android/app/crypto-radar-release.jks")
+if not keystore.is_file() or keystore.stat().st_size == 0:
+    raise SystemExit("Decoded release keystore is missing or empty at android/app/crypto-radar-release.jks")
+
+if 'storeFile = new File(projectDir, "crypto-radar-release.jks")' not in source:
+    raise SystemExit("Release signing config does not use the explicit app module keystore path")
+
+print("Verified: release keystore exists and android.signingConfigs.release uses the explicit app module path.")
