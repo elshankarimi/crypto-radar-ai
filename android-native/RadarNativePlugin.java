@@ -244,7 +244,7 @@ public class RadarNativePlugin extends Plugin {
     } catch(Exception e){call.reject("شروع دریافت به‌روزرسانی ناموفق بود: "+e.getMessage(),e);}
   }
   @PluginMethod public void getApkDownloadStatus(PluginCall call) {
-    long id=call.getLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
+    long id=call.getData().optLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
     android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
     android.database.Cursor cursor=null;
     try {
@@ -258,7 +258,7 @@ public class RadarNativePlugin extends Plugin {
     } catch(Exception e){call.reject("بررسی وضعیت دانلود ناموفق بود: "+e.getMessage(),e);}finally{if(cursor!=null)cursor.close();}
   }
   @PluginMethod public void installDownloadedApk(PluginCall call) {
-    long id=call.getLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
+    long id=call.getData().optLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
     try {
       if(Build.VERSION.SDK_INT>=26&&!getContext().getPackageManager().canRequestPackageInstalls()){
         Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getContext().getPackageName()));
