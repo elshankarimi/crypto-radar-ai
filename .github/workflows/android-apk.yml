@@ -76,8 +76,8 @@ jobs:
       - name: Inspect Firebase runtime dependencies
         working-directory: android
         run: |
-          if ./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt; then
-            ./gradlew --no-daemon --max-workers=2 :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
+          if timeout 180 ./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt; then
+            timeout 60 ./gradlew --no-daemon --max-workers=2 :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
           else
             echo "Dependency inventory unavailable (possibly transient Maven rate limiting); the actual APK build remains the authoritative validation."
             printf 'Dependency inventory unavailable; see the APK build step for compile validation.\\n' > ../android-runtime-dependencies.txt
