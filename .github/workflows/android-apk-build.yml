@@ -1,4 +1,5 @@
 name: Build Crypto Radar AI APK
+# Re-registered workflow entrypoint
 on:
   workflow_dispatch:
   push:
