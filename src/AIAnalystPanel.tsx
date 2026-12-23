@@ -116,6 +116,7 @@ export default function AIAnalystPanel(p:Props){
     <div><b>🎯 محدوده ورود مشروط</b><small>{a.entryZone}</small><b>⛔ ابطال سناریو</b><small>{a.invalidation}</small></div>
     <div><b>📍 اهداف احتمالی</b>{(a.targets||[]).map((x,i)=><small key={i}>{x}</small>)}</div>
    </div>
+   {(a.timeframeOutlook||[]).length>0&&<div className="aiTimeframeGrid"><b>چشم‌انداز چندتایم‌فریمی</b><div>{(a.timeframeOutlook||[]).map(frame=><div className={"aiTimeframeCell "+frame.bias} key={frame.timeframe}><strong>{frame.timeframe}</strong><span>{frame.bias==="bullish"?"صعودی":frame.bias==="bearish"?"نزولی":"خنثی"}</span><small>قدرت شواهد {frame.confidence}٪</small><small>{frame.reason}</small><small>{frame.historicalWinRate!==null&&frame.historicalSampleCount>=30?"برد تاریخی "+frame.historicalWinRate.toFixed(1)+"٪ · "+frame.historicalSampleCount+" نمونه":"آمار برد معتبر: نمونه ناکافی"}</small></div>)}</div><small className="muted">قدرت شواهد احتمال سود نیست؛ نرخ برد تاریخی نیز تضمین‌کننده نتیجه بعدی نیست.</small></div>}
    {(a.scenarios||[]).length>0&&<div className="aiScenario"><b>سناریوها</b>{(a.scenarios||[]).map((x,i)=><small key={i}>• {x}</small>)}</div>}
    {(a.risks||[]).length>0&&<div className="aiScenario"><b>⚠️ ریسک‌ها</b>{(a.risks||[]).map((x,i)=><small key={i}>• {x}</small>)}</div>}
    <small className="muted">{a.timeHorizon} · {a.disclaimer}</small>
