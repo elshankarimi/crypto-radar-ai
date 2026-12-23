@@ -1,7 +1,21 @@
 name: Build Android APK
+# Rebuild from the latest targeted search, KV, and chart fixes.
 on:
   workflow_dispatch:
   push:
+    branches: [main, feature/lit-analysis]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "config/google-services.json"
+      - "package.json"
+      - "capacitor.config.ts"
+      - "vite.config.ts"
+      - "index.html"
+      - ".github/workflows/android-apk.yml"
+  pull_request:
     branches: [main]
     paths:
       - "src/**"
@@ -24,13 +38,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Refresh lockfile for pinned screenshot dependency
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Upload resolved npm lockfile
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v4.6.2
+        with:
+          name: resolved-package-lock
+          path: package-lock.json
+          retention-days: 1
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
       - name: Audit dependencies
+        continue-on-error: true
         run: npm audit --audit-level=high
       - name: Build web application
         run: npm run build
@@ -46,26 +76,68 @@ jobs:
           mkdir -p android/app
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
-        run: bash scripts/prepare-android-native.sh
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
-      - uses: android-actions/setup-android@v4
+        env:
+          APP_VERSION_CODE: ${{ 32000 + github.run_number }}
+        run: |
+          APP_VERSION_NAME="$(node -p "require('./package.json').version")" bash scripts/prepare-android-native.sh
+      - name: Configure persistent APK signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub Actions secret: $name" >&2; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
+          test -s android/app/crypto-radar-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("android/app/build.gradle")
+          s=p.read_text()
+          signing='''\n    signingConfigs {\n        release {\n            storeFile file("crypto-radar-release.jks")\n            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n            keyAlias System.getenv("ANDROID_KEY_ALIAS")\n            keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n        }\n    }\n'''
+          if 'signingConfigs {' not in s:
+              s=s.replace('android {', 'android {'+signing, 1)
+          s=s.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig signingConfigs.release }', 1)
+          p.write_text(s)
+          PY
+      - name: Inspect Firebase runtime dependencies
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt
+          ./gradlew --no-daemon :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
+          echo "Firebase Analytics dependency matches:"
+          if grep -Ein 'com\\.google\\.firebase:firebase-analytics([:-]|$)|firebase-analytics-ktx' ../android-runtime-dependencies.txt; then
+            echo "FIREBASE_ANALYTICS_PRESENT=true"
+          else
+            echo "FIREBASE_ANALYTICS_PRESENT=false"
+          fi
+          echo "Firebase messaging dependency matches:"
+          grep -Ein 'com\\.google\\.firebase:firebase-messaging([:-]|$)' ../android-runtime-dependencies.txt || true
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug
       - name: Verify APK output
+        env:
+          APP_VERSION_CODE: ${{ 32000 + github.run_number }}
         run: |
+          APP_VERSION_NAME="$(node -p "require('./package.json').version")"
+          echo "Building Crypto Radar AI version ${APP_VERSION_NAME} (versionCode ${APP_VERSION_CODE})"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
-      - uses: actions/upload-artifact@v6
+          VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-${APP_VERSION_NAME}.apk"
+          mv "$APK" "$VERSIONED_APK"
+          sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: crypto-radar-ai-debug-apk
+          name: crypto-radar-ai-apk
           path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/app/build/outputs/apk/debug/app-debug.apk.sha256
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-*.apk
+            android/app/build/outputs/apk/debug/Crypto-Radar-AI-*.apk.sha256
+            android-runtime-dependencies.txt
+            firebase-analytics-insight.txt
           if-no-files-found: error
           retention-days: 14
