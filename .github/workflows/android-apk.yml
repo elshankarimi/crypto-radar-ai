@@ -79,7 +79,17 @@ jobs:
           nl -ba scripts/configure-android-signing.py
       - name: Build signed release APK
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -s app/crypto-radar-release.jks
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          ./gradlew --no-daemon --stacktrace assembleRelease
       - name: Verify signed APK output
         run: |
           set -euo pipefail
