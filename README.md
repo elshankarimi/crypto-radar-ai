@@ -55,7 +55,7 @@ npm run build
 ```
 
 ## Android APK
-GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys.
+GitHub Actions -> Build Android APK -> Run workflow. The generated debug APK is available as a workflow artifact. A production release requires signing with a private keystore stored as GitHub Actions secrets; never commit signing keys. The CI debug keystore is now persisted in a repository-scoped Actions cache so subsequent debug APKs retain the same signing identity and can update the installed app. APKs built before this cache was introduced may require a one-time uninstall because their ephemeral debug signing keys cannot be recovered from the APK.
 
 ## Data and privacy
 The app does not request wallet seed phrases, private keys or exchange login credentials. Watchlists, alert rules and preferences are stored on the device; when push alerts are enabled, selected watchlist and alert configuration is sent to the configured Cloudflare Worker. Provider API credentials and the Firebase service-account key must remain in Worker secrets, never in the Android package or repository.
