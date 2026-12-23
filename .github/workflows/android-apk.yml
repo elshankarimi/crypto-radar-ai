@@ -120,7 +120,7 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.cryptoradar.ai' versionCode='32005' versionName='3.20.5'"
           BASELINE_CERT="7cedfa6ad36c4e24baceedd422298c25a3144aa33508f189d9950d7d6d9e8da7"
           EXPECTED_CERT="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
-          CERT_OUTPUT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1")"
+          CERT_OUTPUT=$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" 2>&1)
           printf '%s\n' "$CERT_OUTPUT"
           ACTUAL_CERT="$(printf '%s\n' "$CERT_OUTPUT" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
           echo "Baseline certificate: $BASELINE_CERT"
