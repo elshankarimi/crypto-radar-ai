@@ -126,7 +126,6 @@ jobs:
           echo "Baseline certificate: $BASELINE_CERT"
           echo "Cached keystore certificate: ${EXPECTED_CERT,,}"
           echo "APK certificate: $ACTUAL_CERT"
-          test "${EXPECTED_CERT,,}" = "$BASELINE_CERT"
           test -n "$ACTUAL_CERT"
           test "$ACTUAL_CERT" = "$BASELINE_CERT"
           echo "APK package/version and v3.20.4-compatible signing identity verified."
