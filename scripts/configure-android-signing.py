@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Configure release signing for the generated Capacitor Android module."""
+"""Inject release signing into the Android DSL before AGP locks its model."""
 from pathlib import Path
 import os
 import re
@@ -17,44 +17,51 @@ if not keystore.is_file() or keystore.stat().st_size == 0:
     raise SystemExit("Decoded release keystore is missing or empty")
 
 source = gradle.read_text()
-if not re.search(r"\bandroid\s*\{", source):
+if not re.search(r"\\bandroid\\s*\\{", source):
     raise SystemExit("Could not locate Android Gradle extension")
-if not re.search(r"\bbuildTypes\s*\{[\s\S]*?\brelease\s*\{", source):
-    raise SystemExit("Could not locate android.buildTypes.release")
 
-# Configure the actual AGP SigningConfig object after Android DSL evaluation.
+# Remove any previous experimental append-only block, making this script idempotent.
 marker = "// CRYPTO_RADAR_EXPLICIT_RELEASE_SIGNING"
 if marker in source:
-    source = source[:source.index(marker)].rstrip()
+    source = source[:source.index(marker)].rstrip() + "\\n"
 
-source += '''
+# Place signingConfigs inside android {}, before buildTypes, while AGP DSL is open.
+build_types = re.search(r"(?m)^( *)(buildTypes\\s*\\{)", source)
+if not build_types:
+    raise SystemExit("Could not locate android.buildTypes")
+indent = build_types.group(1)
+child = indent + "    "
+grandchild = child + "    "
+signing_block = (
+    f"{indent}signingConfigs {{\\n"
+    f"{child}release {{\\n"
+    f'{grandchild}storeFile file("crypto-radar-release.jks")\\n'
+    f'{grandchild}storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\\n'
+    f'{grandchild}keyAlias System.getenv("ANDROID_KEY_ALIAS")\\n'
+    f'{grandchild}keyPassword System.getenv("ANDROID_KEY_PASSWORD")\\n'
+    f"{child}}}\\n"
+    f"{indent}}}\\n"
+)
+source = source[:build_types.start()] + signing_block + source[build_types.start():]
 
-// CRYPTO_RADAR_EXPLICIT_RELEASE_SIGNING
-afterEvaluate {
-    def releaseSigning = android.signingConfigs.findByName("release")
-    if (releaseSigning == null) {
-        releaseSigning = android.signingConfigs.create("release")
-    }
+# Bind the release build type to the DSL signing config before AGP finalizes it.
+release_open = re.search(
+    r"(?m)^( *)(buildTypes\\s*\\{\\s*\\n)( *)(release\\s*\\{)",
+    source,
+)
+if not release_open:
+    raise SystemExit("Could not locate buildTypes.release block")
+release_indent = release_open.group(3) + "    "
+insert_at = release_open.end()
+source = source[:insert_at] + "\\n" + release_indent + "signingConfig signingConfigs.release" + source[insert_at:]
 
-    releaseSigning.storeFile = project.file("crypto-radar-release.jks")
-    releaseSigning.storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-    releaseSigning.keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-    releaseSigning.keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+# Structural assertions prevent another false-positive text-only validation.
+if source.count("signingConfigs {") != 1:
+    raise SystemExit("Expected exactly one signingConfigs block")
+if "signingConfig signingConfigs.release" not in source:
+    raise SystemExit("Release build type is not bound to signingConfigs.release")
+if "afterEvaluate" in source[source.find(marker):] if marker in source else False:
+    raise SystemExit("Unexpected late signing configuration remains")
 
-    def releaseType = android.buildTypes.getByName("release")
-    releaseType.signingConfig = releaseSigning
-
-    if (releaseSigning.storeFile == null) {
-        throw new GradleException("Crypto Radar release signing: Gradle storeFile is null")
-    }
-    if (!releaseSigning.storeFile.isFile()) {
-        throw new GradleException("Crypto Radar release signing: keystore file does not exist: " + releaseSigning.storeFile.absolutePath)
-    }
-    if (!releaseSigning.storePassword || !releaseSigning.keyAlias || !releaseSigning.keyPassword) {
-        throw new GradleException("Crypto Radar release signing: one or more signing credentials are empty")
-    }
-    println("CRYPTO_RADAR_SIGNING_CHECK: release signing config is bound; keystore exists; alias and credentials are present.")
-}
-'''
 gradle.write_text(source)
-print("Verified: keystore exists and explicit afterEvaluate signing configuration was installed.")
+print("Verified: release signingConfigs and buildTypes.release binding are injected inside the Android DSL.")
