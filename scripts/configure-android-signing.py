@@ -27,7 +27,7 @@ def block(text, pattern, description):
         if quote:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == "\\":
                 escaped = True
             elif ch == quote:
                 quote = None
@@ -42,7 +42,7 @@ def block(text, pattern, description):
                 return match.start(), opening, i
     raise SystemExit("Unbalanced " + description)
 
-a_start, a_open, a_close = block(source, r"\\bandroid\\s*\\{", "android block")
+a_start, a_open, a_close = block(source, r"\bandroid\s*\{", "android block")
 android_body = source[a_open + 1:a_close]
 release_signing = """    release {
         storeFile rootProject.file("app/crypto-radar-release.jks")
@@ -51,44 +51,43 @@ release_signing = """    release {
         keyPassword System.getenv("ANDROID_KEY_PASSWORD")
     }"""
 
-signing_match = re.search(r"\\bsigningConfigs\\s*\\{", android_body)
+signing_match = re.search(r"\bsigningConfigs\s*\{", android_body)
 if signing_match:
-    s_start, s_open, s_close = block(android_body, r"\\bsigningConfigs\\s*\\{", "android.signingConfigs")
+    s_start, s_open, s_close = block(android_body, r"\bsigningConfigs\s*\{", "android.signingConfigs")
     signing_body = android_body[s_open + 1:s_close]
-    existing = re.search(r"\\brelease\\s*\\{", signing_body)
+    existing = re.search(r"\brelease\s*\{", signing_body)
     if existing:
-        _, r_open, r_close = block(signing_body, r"\\brelease\\s*\\{", "release signing config")
+        _, r_open, r_close = block(signing_body, r"\brelease\s*\{", "release signing config")
         signing_body = signing_body[:existing.start()] + release_signing + signing_body[r_close + 1:]
     else:
-        signing_body += "\\n" + release_signing + "\\n"
+        signing_body += "\n" + release_signing + "\n"
     android_body = android_body[:s_open + 1] + signing_body + android_body[s_close:]
 else:
-    android_body = android_body + "\\n    signingConfigs {\\n" + release_signing + "\\n    }\\n"
+    android_body = android_body + "\n    signingConfigs {\n" + release_signing + "\n    }\n"
 
-bt_match = re.search(r"\\bbuildTypes\\s*\\{", android_body)
+bt_match = re.search(r"\bbuildTypes\s*\{", android_body)
 if not bt_match:
     raise SystemExit("Could not locate android.buildTypes")
-_, bt_open, bt_close = block(android_body, r"\\bbuildTypes\\s*\\{", "android.buildTypes")
+_, bt_open, bt_close = block(android_body, r"\bbuildTypes\s*\{", "android.buildTypes")
 bt_body = android_body[bt_open + 1:bt_close]
-rt_match = re.search(r"\\brelease\\s*\\{", bt_body)
+rt_match = re.search(r"\brelease\s*\{", bt_body)
 if rt_match:
-    _, rt_open, rt_close = block(bt_body, r"\\brelease\\s*\\{", "release build type")
+    _, rt_open, rt_close = block(bt_body, r"\brelease\s*\{", "release build type")
     release_body = bt_body[rt_open + 1:rt_close]
-    release_body = re.sub(r"signingConfig\\s+signingConfigs\\.\\w+", "", release_body)
-    release_body += "\\n            signingConfig signingConfigs.release\\n        "
+    release_body = re.sub(r"signingConfig\s+signingConfigs\.\w+", "", release_body)
+    release_body += "\n            signingConfig signingConfigs.release\n        "
     bt_body = bt_body[:rt_open + 1] + release_body + bt_body[rt_close:]
 else:
-    bt_body += "\\n        release {\\n            signingConfig signingConfigs.release\\n        }\\n"
+    bt_body += "\n        release {\n            signingConfig signingConfigs.release\n        }\n"
 
 android_body = android_body[:bt_open + 1] + bt_body + android_body[bt_close:]
 source = source[:a_open + 1] + android_body + source[a_close:]
 
-# Fail before Gradle if the declaration and reference are not both inside android.
-_, check_open, check_close = block(source, r"\\bandroid\\s*\\{", "android block")
+_, check_open, check_close = block(source, r"\bandroid\s*\{", "android block")
 checked = source[check_open + 1:check_close]
-if not re.search(r"signingConfigs\\s*\\{[\\s\\S]*?\\brelease\\s*\\{", checked):
+if not re.search(r"signingConfigs\s*\{[\s\S]*?\brelease\s*\{", checked):
     raise SystemExit("Release signing config was not created inside android.signingConfigs")
-if not re.search(r"buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{[\\s\\S]*?signingConfig\\s+signingConfigs\\.release", checked):
+if not re.search(r"buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?signingConfig\s+signingConfigs\.release", checked):
     raise SystemExit("Release build type is not linked to android.signingConfigs.release")
 
 gradle.write_text(source)
