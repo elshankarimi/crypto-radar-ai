@@ -1,3 +1,5 @@
+import {fetchMarket} from "./network";
+import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
   website:string|null; github:string|null; twitter:string|null; reddit:string|null;
@@ -12,7 +14,7 @@ export type NewsDigest = {symbol:string;items:NewsItem[];score:number;label:stri
 
 const timeoutFetch=async(url:string,timeout=10000)=>{
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
- try{const response=await fetch(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
+ try{const response=await fetchMarket(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
  }finally{clearTimeout(timer);}
 };
@@ -45,40 +47,44 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
   const risks=Array.isArray(j.risks)?j.risks:[];
   const findings:SecurityFinding[]=[];
   for(const r of risks.slice(0,12)){const level=String(r.level||"").toLowerCase();findings.push({label:String(r.name||r.description||"Risk flag"),value:String(r.value||r.description||"Flagged"),level:level==="danger"||level==="critical"?"risk":level==="warn"||level==="warning"?"warning":"info"});}
-  if(j.mintAuthority)findings.push({label:"Mint authority",value:String(j.mintAuthority),level:"warning"});
-  if(j.freezeAuthority)findings.push({label:"Freeze authority",value:String(j.freezeAuthority),level:"warning"});
-  if(j.rugged)findings.unshift({label:"Rugged status",value:"Rugged flag reported",level:"risk"});
+  if(j.mintAuthority)findings.push({label:"اختیار ایجاد توکن",value:String(j.mintAuthority),level:"warning"});
+  if(j.freezeAuthority)findings.push({label:"اختیار مسدودسازی توکن",value:String(j.freezeAuthority),level:"warning"});
+  if(j.rugged)findings.unshift({label:"وضعیت کلاهبرداری",value:"پرچم کلاهبرداری گزارش شده",level:"risk"});
   const holders=Array.isArray(j.topHolders)?j.topHolders:[];
-  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"Top-10 holder concentration",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
-  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"Reported market liquidity",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
+  if(holders.length){const top10=holders.slice(0,10).reduce((sum:number,h:{pct?:number|string})=>sum+Number(h.pct||0),0);if(Number.isFinite(top10))findings.push({label:"تمرکز مالکیت ۱۰ دارنده برتر",value:top10.toFixed(1)+"%",level:top10>=50?"risk":top10>=30?"warning":"info"});}
+  if(Number.isFinite(Number(j.totalMarketLiquidity)))findings.push({label:"نقدینگی گزارش‌شده بازار",value:"$"+Number(j.totalMarketLiquidity).toLocaleString("en-US",{maximumFractionDigits:0}),level:"info"});
 
   return {provider:"RugCheck",chain,address,score:Number.isFinite(Number(j.score))?Number(j.score):null,verdict:j.rugged?"پرریسک":findings.some(x=>x.level==="risk")?"ریسک‌های شناسایی‌شده":findings.length?"نیازمند بررسی":"پرچم مهمی گزارش نشد",findings,updatedAt:Date.now()};
  }
  const id=CHAIN_IDS[chain.toLowerCase()];if(!id)return null;
  const j=await timeoutFetch("https://api.gopluslabs.io/api/v1/token_security/"+id+"?contract_addresses="+encodeURIComponent(address.toLowerCase()));
- if(String(j.code)!=="1")throw new Error(j.message||"GoPlus unavailable");
+ if(String(j.code)!=="1")throw new Error(j.message||"سرویس بررسی امنیت قرارداد در دسترس نیست");
  const token=j.result?.[address.toLowerCase()]||Object.values(j.result||{})[0] as any;if(!token)return null;
- const flags:[string,string][]=[["is_honeypot","Honeypot"],["is_mintable","Mintable"],["is_blacklisted","Blacklist function"],["transfer_pausable","Transfer can be paused"],["slippage_modifiable","Tax/slippage modifiable"],["can_take_back_ownership","Ownership reclaim"],["selfdestruct","Self-destruct"]];
- const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"Flag detected",level:"risk"}));
- if(token.is_open_source==="1")findings.push({label:"Verified source code",value:"Yes",level:"good"});
- if(token.is_proxy==="1")findings.push({label:"Proxy contract",value:"Yes; upgradeability requires review",level:"warning"});
- if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"Owner address",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
- for(const [k,label] of [["buy_tax","Buy tax"],["sell_tax","Sell tax"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
+ const flags:[string,string][]=[["is_honeypot","احتمال تله فروش"],["is_mintable","امکان ایجاد توکن جدید"],["is_blacklisted","قابلیت قرار دادن در فهرست سیاه"],["transfer_pausable","امکان توقف انتقال"],["slippage_modifiable","قابلیت تغییر کارمزد یا لغزش قیمت"],["can_take_back_ownership","امکان بازپس‌گیری مالکیت"],["selfdestruct","قابلیت تخریب قرارداد"]];
+ const findings:SecurityFinding[]=flags.filter(([k])=>token[k]==="1").map(([k,label])=>({label,value:"مورد پرریسک شناسایی شد",level:"risk"}));
+ if(token.is_open_source==="1")findings.push({label:"کد منبع تأییدشده",value:"بله",level:"good"});
+ if(token.is_proxy==="1")findings.push({label:"قرارداد واسط",value:"بله؛ قابلیت ارتقا نیازمند بررسی است",level:"warning"});
+ if(token.owner_address&&token.owner_address!=="0x0000000000000000000000000000000000000000")findings.push({label:"نشانی مالک",value:String(token.owner_address).slice(0,18)+"…",level:"info"});
+ for(const [k,label] of [["buy_tax","کارمزد خرید"],["sell_tax","کارمزد فروش"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
  return {provider:"GoPlus",chain,address,score:null,verdict:findings.some(x=>x.level==="risk")?"ریسک‌های قراردادی شناسایی شد":"بررسی خودکار تکمیل شد",findings,updatedAt:Date.now()};
 }
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
  const j=await timeoutFetch(url,12000);const items=(j.items||[]) as NewsItem[];
- const impact=/\b(listing|delisting|exploit|hack|breach|lawsuit|sec|etf|approval|rejection|partnership|integration|mainnet|upgrade|hard fork|token unlock|unlock|vesting|burn|buyback|treasury|insolvency|bankruptcy|investigation|regulation|sanction|airdrop|funding|acquisition|merger|outage|depeg|liquidation|bridge|security flaw|governance vote|token launch|launch date)\b/i;
- const relevant=items.filter(x=>impact.test(x.title)).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12);
+ const relevant=items.slice().sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12);
  const score=relevant.length?relevant.reduce((a,x)=>a+x.score,0)/relevant.length:0;
- return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"اخبار رویدادمحور RSS · فیلتر اثر احتمالی بر قیمت"};
+ return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"CoinDesk، Cointelegraph، Decrypt، The Block، Blockworks، CryptoSlate، Bitcoin Magazine و CoinJournal"};
 }
 
-export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;allocations:string[];precision:string|null};
-export type UnlockDigest = {available:boolean;tokenFound?:boolean;token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
+export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
+export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
- return await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name),12000) as UnlockDigest;
+ const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+ const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(12000)});
+ const data=await response.json();
+ if(!response.ok&&data&&typeof data==="object"&&"available" in data)return data as UnlockDigest;
+ if(!response.ok)throw new Error(data?.error||"Unlock source request failed: "+response.status);
+ return data as UnlockDigest;
 }
 
 
@@ -88,14 +94,37 @@ export type AIAnalysis = {
  invalidation:string; targets:string[]; scenarios:string[]; risks:string[];
  timeHorizon:string; disclaimer:string;
 };
-export async function fetchAIAnalysis(payload:Record<string,unknown>):Promise<{analysis:AIAnalysis;model:string;generatedAt:number}>{
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators:unknown,levels:unknown,flow:unknown,change24h:number,timeframe:string):AIAnalysis|null{
+ const snapshot=(indicators as IndicatorSnapshot|null)||analyze(candles);if(!snapshot||candles.length<60)return null;
+ const last=candles[candles.length-1],px=Number.isFinite(price)&&price>0?price:last.close,side=snapshot.bias==="bearish"?-1:1,calculated=riskLevels(px,snapshot.atr,snapshot.bias),risk=(levels&&typeof levels==="object"?levels:calculated) as {stop?:number;target1?:number;target2?:number};
+ const fmt=(v:number)=>Number.isFinite(v)?new Intl.NumberFormat("en-US",{maximumSignificantDigits:7}).format(v):"نامشخص";
+ const leading=snapshot.leadingBias==="bullish"?"هشدار پیش‌نگر صعودی":snapshot.leadingBias==="bearish"?"هشدار پیش‌نگر نزولی":"سیگنال پیش‌نگر خنثی";
+ const bullish=snapshot.strategies.filter(x=>x.score>.05).sort((a,b)=>b.weight*Math.abs(b.score)-a.weight*Math.abs(a.score)).slice(0,4).map(x=>x.name+" · "+x.rationale);
+ const bearish=snapshot.strategies.filter(x=>x.score<-.05).sort((a,b)=>b.weight*Math.abs(b.score)-a.weight*Math.abs(a.score)).slice(0,4).map(x=>x.name+" · "+x.rationale);
+ const f=flow&&typeof flow==="object"?flow as Record<string,unknown>:{},net=Number(f.netUsd),buyRatio=Number(f.buyRatio);
+ if(Number.isFinite(net)&&net!==0)(net>0?bullish:bearish).push("جریان خالص معاملات "+(net>0?"ورودی":"خروجی")+" · "+fmt(Math.abs(net))+" دلار");
+ if(Number.isFinite(buyRatio)&&buyRatio>0)(buyRatio>=.55?bullish:buyRatio<=.45?bearish:[]).push("نسبت خرید به فروش "+(buyRatio*100).toFixed(1)+"٪");
+ const entry=snapshot.bias==="bullish"?"ورود فقط در پولبک و تثبیت بالای EMA20 حدود "+fmt(snapshot.ema20):snapshot.bias==="bearish"?"ورود فروش فقط پس از پولبک ناموفق و تثبیت زیر EMA20 حدود "+fmt(snapshot.ema20):"ورود معتبر ندارد؛ تا شکست ساختار و هم‌جهتی مومنتوم صبر کن.";
+ const invalidation=snapshot.bias==="bullish"?"ابطال در بسته‌شدن زیر "+fmt(Number(risk.stop)||px-1.5*snapshot.atr):snapshot.bias==="bearish"?"ابطال در بسته‌شدن بالای "+fmt(Number(risk.stop)||px+1.5*snapshot.atr):"تا مشخص‌شدن جهت غالب، سطح ابطال معاملاتی تعریف نمی‌شود.";
+ const targets=snapshot.bias==="neutral"?["هدف معاملاتی معتبر هنوز شکل نگرفته است."]:["هدف اول: "+fmt(Number(risk.target1)||px+side*2*snapshot.atr),"هدف دوم: "+fmt(Number(risk.target2)||px+side*3*snapshot.atr)];
+ const leadConflict=snapshot.leadingBias!=="neutral"&&snapshot.bias!=="neutral"&&snapshot.leadingBias!==snapshot.bias;
+ const summary="حکم روند فعلی: "+(snapshot.bias==="bullish"?"صعودی":snapshot.bias==="bearish"?"نزولی":"خنثی")+"؛ "+leading+" با امتیاز "+snapshot.leadingScore.toFixed(2)+" و قدرت شواهد "+snapshot.leadingConfidence+"٪. "+(leadConflict?"تعارض سیگنال پیش‌نگر و روند غالب وجود دارد؛ از ورود عجولانه پرهیز کن.":snapshot.leadingBias!=="neutral"?"شتاب کوتاه‌مدت می‌تواند پیش از تأیید روند هشدار بدهد؛ منتظر تأیید قیمت بمان.":"شتاب پیش‌نگر هنوز جهت قابل اتکایی ندارد.")+" تغییر ۲۴ساعته: "+(change24h>=0?"+":"")+change24h.toFixed(2)+"٪.";
+ return {bias:snapshot.bias,confidence:snapshot.confidence,summary,bullishFactors:bullish,bearishFactors:bearish,entryZone:entry,invalidation,targets,scenarios:[leadConflict?"سناریوی اول: واگرایی سیگنال پیش‌نگر و روند؛ سناریوی پایه انتظار تا رفع تعارض.":snapshot.leadingBias==="bullish"?"سناریوی صعودی: عبور از سقف کوتاه‌مدت با حجم تأییدکننده می‌تواند حرکت را ادامه دهد.":snapshot.leadingBias==="bearish"?"سناریوی نزولی: شکست حمایت نزدیک با افزایش فشار فروش می‌تواند افت را تشدید کند.":"سناریوی پایه: نوسان خنثی تا شکل‌گیری شکست معتبر.","سناریوی جایگزین: برگشت قیمت از EMA20 یا سطح ساختاری نزدیک، حکم روند را تضعیف می‌کند."],risks:["این خروجی موتور کمی محلی است و مدل زبانی ابری در تولید آن دخالت ندارد.","داده دفتر سفارش، فاندینگ، Open Interest و اخبار لحظه‌ای ممکن است برای این دارایی موجود نباشد.","کارمزد، لغزش قیمت و ریسک نقدشوندگی می‌تواند نسبت ریسک به بازده را تغییر دهد."],timeHorizon:"افق کوتاه‌مدت · "+timeframe+" · ۱ تا ۳ کندل بعدی",disclaimer:"قدرت شواهد احتمال برد نیست؛ سیگنال پیش‌نگر قطعی نیست و سود تضمین نمی‌شود."};
+}
+export type AIStatus={configured:boolean;providers:string[]};
+export async function fetchAIStatus():Promise<AIStatus>{
+ const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
+ const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
+ return {configured:Boolean(data?.aiConfigured),providers};
+}
+export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal:controller.signal});
-  const data=await response.json();
-  if(!response.ok)throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست."));
+  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){const attempts=Array.isArray(data?.providersTried)?data.providersTried.map((x:any)=>String(x.provider||"AI")+": "+String(x.error||"ناموفق")).join(" | "):"";throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست.")+(attempts?" · "+attempts:""));}
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
-  return {analysis:a as AIAnalysis,model:String(data.model||"OpenAI"),generatedAt:Number(data.generatedAt)||Date.now()};
+  return {analysis:a as AIAnalysis,model:String(data.model||"AI"),provider:typeof data.provider==="string"?data.provider:undefined,generatedAt:Number(data.generatedAt)||Date.now(),marketData:data.marketData&&typeof data.marketData==="object"?data.marketData:undefined};
  }finally{clearTimeout(timer);}
 }

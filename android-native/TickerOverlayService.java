@@ -30,12 +30,15 @@ public class TickerOverlayService extends Service {
   private static final long REFRESH_MS=60_000L;
   private WindowManager wm;
   private LinearLayout panel;
+  private LinearLayout rowsContainer;
   private WindowManager.LayoutParams params;
-  private TextView statusView;
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private final List<JSONObject> items=new ArrayList<>();
   private boolean refreshLoopStarted=false;
+  private int overlayOpacity=86;
+  private float overlayScale=1.0f;
+  private int overlayWidth=250;
   private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
 
   @Override public void onCreate(){
@@ -67,6 +70,8 @@ public class TickerOverlayService extends Service {
       startForeground(4107,n);
     }
     String data=intent==null?null:intent.getStringExtra("items");
+    String settingsRaw=intent==null?null:intent.getStringExtra("settings");
+    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     if(!refreshLoopStarted){
@@ -78,12 +83,30 @@ public class TickerOverlayService extends Service {
 
   private void setItems(String raw){
     try{
+      if(raw==null||raw.length()>16000)return;
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();
-        for(int i=0;i<Math.min(10,array.length());i++)items.add(array.getJSONObject(i));
+        for(int i=0;i<Math.min(20,array.length());i++){
+          JSONObject source=array.getJSONObject(i);
+          String symbol=source.optString("symbol","");
+          String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
+          String price=source.optString("price","—");
+          String change=source.optString("change","0");
+          if(!symbol.matches("[A-Za-z0-9._-]{1,24}")||!("cex".equals(kind)||"dex".equals(kind))||price.length()>32||change.length()>16)continue;
+          JSONObject safe=new JSONObject();
+          safe.put("id",source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").substring(0,Math.min(160,source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").length())));
+          safe.put("symbol",symbol);safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
+          safe.put("updatedAt",Math.max(0,source.optLong("updatedAt",0)));
+          if("dex".equals(kind)){
+            String chain=source.optString("chain",""),address=source.optString("address","");
+            if(!chain.matches("[A-Za-z0-9._-]{1,40}")||!address.matches("[A-Za-z0-9:_-]{1,128}"))continue;
+            safe.put("chain",chain);safe.put("address",address);
+          }
+          items.add(safe);
+        }
       }
-      getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",raw).apply();
+      persistItems();
     }catch(Exception ignored){}
   }
 
@@ -93,37 +116,99 @@ public class TickerOverlayService extends Service {
   }
 
   private void showPanel(){
-    if(panel==null){
-      panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(14,12,14,12);panel.setBackgroundColor(0xF21A2638);
-      TextView title=new TextView(this);title.setText("◈ CRYPTO RADAR   ·   LIVE");title.setTextColor(0xFF66E2BC);title.setTextSize(11);title.setPadding(2,0,2,7);title.setTypeface(null,1);panel.addView(title);
-      TextView close=new TextView(this);close.setText("×");close.setTextColor(0xFFFF7887);close.setTextSize(20);close.setGravity(Gravity.CENTER);close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});panel.addView(close,new LinearLayout.LayoutParams(-1,30));
-      statusView=new TextView(this);statusView.setTextColor(0xFF91A4BB);statusView.setTextSize(9);statusView.setPadding(2,0,2,6);panel.addView(statusView);
-      params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-      params.gravity=Gravity.TOP|Gravity.END;params.x=18;params.y=140;
-      panel.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==0){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==2){params.x=(int)(tx+e.getRawX()-sx);params.y=(int)(ty+e.getRawY()-sy);wm.updateViewLayout(panel,params);return true;}return true;}});
-      wm.addView(panel,params);
+    try { showPanelInternal(); }
+    catch (RuntimeException error) {
+      android.util.Log.e("CryptoRadarOverlay","Overlay rendering failed",error);
+      removePanel();
+      handler.removeCallbacks(refreshTask);
+      stopForeground(true);
+      stopSelf();
     }
-    while(panel.getChildCount()>3)panel.removeViewAt(3);
-    long latest=0;
+  }
+
+  private void showPanelInternal(){
+    if(wm==null)wm=(WindowManager)getSystemService(WINDOW_SERVICE);
+    if(wm==null)throw new IllegalStateException("Window manager unavailable");
+    if(panel==null){
+      panel=new LinearLayout(this);
+      panel.setOrientation(LinearLayout.VERTICAL);
+      int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
+      panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
+      panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+      LinearLayout header=new LinearLayout(this);
+      header.setGravity(Gravity.CENTER_VERTICAL);
+      TextView title=new TextView(this);
+      title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
+      title.setTextColor(0xFF66E2BC);
+      title.setTextSize((overlayWidth<150?8:11)*overlayScale);
+      title.setPadding(2,0,2,dp(5*overlayScale));
+      title.setTypeface(null,1);
+      header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+      TextView close=new TextView(this);
+      close.setText("×");
+      close.setTextColor(0xFFFF7887);
+      close.setTextSize(20*overlayScale);
+      close.setGravity(Gravity.CENTER);
+      close.setContentDescription("بستن نمایشگر شناور");
+      close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});
+      header.addView(close,new LinearLayout.LayoutParams(dp(30),dp(30)));
+      panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
+      rowsContainer=new LinearLayout(this);
+      rowsContainer.setOrientation(LinearLayout.VERTICAL);
+      panel.addView(rowsContainer,new LinearLayout.LayoutParams(-1,-2));
+      params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+      params.gravity=Gravity.TOP|Gravity.END;
+      params.x=18;
+      params.y=140;
+      params.width=dp(overlayWidth*overlayScale);
+      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){params.x=(int)(tx-(e.getRawX()-sx));params.y=(int)(ty+e.getRawY()-sy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}return e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL;}});
+      try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
+    }
+    panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+    int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
+    panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
+    params.width=dp(overlayWidth*overlayScale);
+    TextView title=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(0);
+    title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
+    title.setTextSize((overlayWidth<150?8:11)*overlayScale);
+    TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(1);
+    close.setTextSize(20*overlayScale);
+    rowsContainer.removeAllViews();
     synchronized(items){
-      for(JSONObject item:items)latest=Math.max(latest,item.optLong("updatedAt",0));
       for(JSONObject item:items){
-        String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}
-        long updated=item.optLong("updatedAt",0);boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(2,5,2,5);
-        TextView sym=new TextView(this);sym.setText(item.optString("symbol"));sym.setTextColor(Color.WHITE);sym.setTextSize(12);sym.setTypeface(null,1);
-        TextView price=new TextView(this);price.setText("$"+item.optString("price","—"));price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);price.setTextSize(11);price.setGravity(Gravity.END);
-        TextView pct=new TextView(this);pct.setText((d>=0?"+":"")+change+"%");pct.setTextColor(d>=0?0xFF42D6A4:0xFFFF7184);pct.setTextSize(11);pct.setGravity(Gravity.END);pct.setPadding(10,0,0,0);
-        row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));row.addView(price);row.addView(pct);panel.addView(row);
+        String change=item.optString("change","0");
+        double d=0;
+        try{d=Double.parseDouble(change);}catch(Exception ignored){}
+        boolean negative=item.optBoolean("changeNegative",d<0);
+        long updated=item.optLong("updatedAt",0);
+        boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
+        LinearLayout row=new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(2,dp(5*overlayScale),2,dp(5*overlayScale));
+        TextView sym=new TextView(this);
+        sym.setText(item.optString("symbol"));
+        sym.setTextColor(Color.WHITE);
+        sym.setTextSize((overlayWidth<150?9:12)*overlayScale);
+        sym.setTypeface(null,1);
+        TextView price=new TextView(this);
+        price.setText("$"+item.optString("price","—"));
+        price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
+        price.setTextSize((overlayWidth<150?8:11)*overlayScale);
+        price.setGravity(Gravity.END);
+        String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
+        TextView pct=new TextView(this);
+        pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");
+        pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+        pct.setTextSize((overlayWidth<150?8:11)*overlayScale);
+        pct.setGravity(Gravity.END);
+        pct.setPadding(dp(6),0,0,0);
+        row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(price);
+        row.addView(pct);
+        rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
-    if(statusView!=null){
-      if(latest>0){
-        java.text.SimpleDateFormat f=new java.text.SimpleDateFormat("HH:mm:ss",Locale.getDefault());
-        statusView.setText("آخرین دریافت: "+f.format(new java.util.Date(latest))+" · بروزرسانی خودکار هر ۶۰ ثانیه");
-      }else statusView.setText("قیمت ذخیره‌شده · در انتظار اتصال سرور");
-    }
-    try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(Exception ignored){}
+    try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
 
   private void refreshQuotes(){
@@ -140,7 +225,7 @@ public class TickerOverlayService extends Service {
           JSONObject current=items.get(index);
           try{
             current.put("price",quote.getString("price"));
-            if(quote.has("change"))current.put("change",quote.getString("change"));
+            if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
             current.put("updatedAt",System.currentTimeMillis());
           }catch(Exception ignored){}
         }
@@ -182,13 +267,15 @@ public class TickerOverlayService extends Service {
     finally{if(connection!=null)connection.disconnect();}
   }
 
+  private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
+
   private void persistItems(){
     JSONArray array=new JSONArray();
     synchronized(items){for(JSONObject item:items)array.put(item);}
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
   }
 
-  private void removePanel(){if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;statusView=null;}}
+  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;}}
   @Override public void onDestroy(){
     handler.removeCallbacks(refreshTask);
     if(io!=null)io.shutdownNow();
