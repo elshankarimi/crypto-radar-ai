@@ -14,96 +14,82 @@ if not gradle.is_file():
     raise SystemExit("Generated android/app/build.gradle was not found")
 source = gradle.read_text()
 
-def find_block(text, pattern, description):
+def block(text, pattern, description):
     match = re.search(pattern, text)
     if not match:
-        return None
+        raise SystemExit("Could not locate " + description)
     opening = text.find("{", match.start())
-    depth = 1
-    for pos in range(opening + 1, len(text)):
-        if text[pos] == "{":
+    depth = 0
+    quote = None
+    escaped = False
+    for i in range(opening, len(text)):
+        ch = text[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "{":
             depth += 1
-        elif text[pos] == "}":
+        elif ch == "}":
             depth -= 1
             if depth == 0:
-                return match.start(), opening, pos
-    raise SystemExit("Unbalanced " + description + " block")
+                return match.start(), opening, i
+    raise SystemExit("Unbalanced " + description)
 
-def replace_or_add_block(text, parent_pattern, child_name, child_body, description):
-    parent = find_block(text, parent_pattern, description)
-    if parent is None:
-        raise SystemExit("Could not locate " + description + " in Android Gradle configuration")
-    _, opening, closing = parent
-    body = text[opening + 1:closing]
-    child = find_block(body, re.escape(child_name) + r"\s*\{", child_name)
-    replacement = "        " + child_name + " {\n" + child_body + "\n        }"
-    if child is None:
-        return text[:closing] + "\n" + replacement + "\n" + text[closing:]
-    start, _, end = child
-    absolute_start = opening + 1 + start
-    absolute_end = opening + 1 + end + 1
-    return text[:absolute_start] + replacement + text[absolute_end:]
+a_start, a_open, a_close = block(source, r"\\bandroid\\s*\\{", "android block")
+android_body = source[a_open + 1:a_close]
+release_signing = """    release {
+        storeFile rootProject.file("app/crypto-radar-release.jks")
+        storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        keyAlias System.getenv("ANDROID_KEY_ALIAS")
+        keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+    }"""
 
-android = find_block(source, r"android\s*\{", "android")
-if android is None:
-    raise SystemExit("Could not locate Android Gradle configuration")
-
-# Configure a dedicated release signing config inside android.signingConfigs.
-android_block = find_block(source, r"android\s*\{", "android")
-if android_block is None:
-    raise SystemExit("Could not locate Android Gradle configuration")
-
-_, android_open, android_close = android_block
-signing_block = find_block(source, r"signingConfigs\s*\{", "signingConfigs")
-release_signing = """        release {
-            storeFile rootProject.file("app/crypto-radar-release.jks")
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }"""
-
-if signing_block is None:
-    source = source[:android_close] + """
-    signingConfigs {
-""" + release_signing + """
-    }
-""" + source[android_close:]
-else:
-    _, signing_open, signing_close = signing_block
-    inner = source[signing_open + 1:signing_close]
-    release_block = find_block(inner, r"release\s*\{", "release signing config")
-    if release_block is None:
-        source = source[:signing_close] + "\n" + release_signing + "\n" + source[signing_close:]
+signing_match = re.search(r"\\bsigningConfigs\\s*\\{", android_body)
+if signing_match:
+    s_start, s_open, s_close = block(android_body, r"\\bsigningConfigs\\s*\\{", "android.signingConfigs")
+    signing_body = android_body[s_open + 1:s_close]
+    existing = re.search(r"\\brelease\\s*\\{", signing_body)
+    if existing:
+        _, r_open, r_close = block(signing_body, r"\\brelease\\s*\\{", "release signing config")
+        signing_body = signing_body[:existing.start()] + release_signing + signing_body[r_close + 1:]
     else:
-        rel_start, _, rel_end = release_block
-        abs_start = signing_open + 1 + rel_start
-        abs_end = signing_open + 1 + rel_end + 1
-        source = source[:abs_start] + release_signing.strip() + source[abs_end:]
-
-# Only the release build type uses the persistent key.
-build_types = find_block(source, r"buildTypes\s*\{", "buildTypes")
-if build_types is None:
-    raise SystemExit("Could not locate buildTypes in Android Gradle configuration")
-_, types_open, types_close = build_types
-types_inner = source[types_open + 1:types_close]
-release_type = find_block(types_inner, r"release\s*\{", "release build type")
-release_type_body = "            signingConfig signingConfigs.release"
-if release_type is None:
-    source = source[:types_close] + """
-        release {
-""" + release_type_body + """
-        }
-""" + source[types_close:]
+        signing_body += "\\n" + release_signing + "\\n"
+    android_body = android_body[:s_open + 1] + signing_body + android_body[s_close:]
 else:
-    rel_start, rel_open, rel_close = release_type
-    absolute_open = types_open + 1 + rel_open
-    absolute_close = types_open + 1 + rel_close
-    body = source[absolute_open + 1:absolute_close]
-    if re.search(r"signingConfig\s+", body):
-        body = re.sub(r"signingConfig\s+signingConfigs\.\w+", release_type_body.strip(), body)
-    else:
-        body += "\n" + release_type_body + "\n"
-    source = source[:absolute_open + 1] + body + source[absolute_close:]
+    android_body = android_body + "\\n    signingConfigs {\\n" + release_signing + "\\n    }\\n"
+
+bt_match = re.search(r"\\bbuildTypes\\s*\\{", android_body)
+if not bt_match:
+    raise SystemExit("Could not locate android.buildTypes")
+_, bt_open, bt_close = block(android_body, r"\\bbuildTypes\\s*\\{", "android.buildTypes")
+bt_body = android_body[bt_open + 1:bt_close]
+rt_match = re.search(r"\\brelease\\s*\\{", bt_body)
+if rt_match:
+    _, rt_open, rt_close = block(bt_body, r"\\brelease\\s*\\{", "release build type")
+    release_body = bt_body[rt_open + 1:rt_close]
+    release_body = re.sub(r"signingConfig\\s+signingConfigs\\.\\w+", "", release_body)
+    release_body += "\\n            signingConfig signingConfigs.release\\n        "
+    bt_body = bt_body[:rt_open + 1] + release_body + bt_body[rt_close:]
+else:
+    bt_body += "\\n        release {\\n            signingConfig signingConfigs.release\\n        }\\n"
+
+android_body = android_body[:bt_open + 1] + bt_body + android_body[bt_close:]
+source = source[:a_open + 1] + android_body + source[a_close:]
+
+# Fail before Gradle if the declaration and reference are not both inside android.
+_, check_open, check_close = block(source, r"\\bandroid\\s*\\{", "android block")
+checked = source[check_open + 1:check_close]
+if not re.search(r"signingConfigs\\s*\\{[\\s\\S]*?\\brelease\\s*\\{", checked):
+    raise SystemExit("Release signing config was not created inside android.signingConfigs")
+if not re.search(r"buildTypes\\s*\\{[\\s\\S]*?release\\s*\\{[\\s\\S]*?signingConfig\\s+signingConfigs\\.release", checked):
+    raise SystemExit("Release build type is not linked to android.signingConfigs.release")
 
 gradle.write_text(source)
-print("Persistent release signing configured for the release build type.")
+print("Verified: android.signingConfigs.release is declared and linked to buildTypes.release.")
