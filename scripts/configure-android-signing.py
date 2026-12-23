@@ -53,26 +53,26 @@ release_signing = """    release {
 
 # Ensure signingConfigs is declared before buildTypes. Gradle evaluates these
 # DSL blocks in source order, so a later signingConfigs block is too late.
-signing_match = re.search(r"\\bsigningConfigs\\s*\\{", android_body)
+signing_match = re.search(r"\bsigningConfigs\s*\{", android_body)
 signing_contents = ""
 if signing_match:
-    _, s_open, s_close = block(android_body, r"\\bsigningConfigs\\s*\\{", "android.signingConfigs")
+    _, s_open, s_close = block(android_body, r"\bsigningConfigs\s*\{", "android.signingConfigs")
     signing_contents = android_body[s_open + 1:s_close]
     android_body = android_body[:signing_match.start()] + android_body[s_close + 1:]
 
-existing = re.search(r"\\brelease\\s*\\{", signing_contents)
+existing = re.search(r"\brelease\s*\{", signing_contents)
 if existing:
-    _, r_open, r_close = block(signing_contents, r"\\brelease\\s*\\{", "release signing config")
+    _, r_open, r_close = block(signing_contents, r"\brelease\s*\{", "release signing config")
     signing_contents = signing_contents[:existing.start()] + release_signing + signing_contents[r_close + 1:]
 else:
-    signing_contents += "\\n" + release_signing + "\\n"
+    signing_contents += "\n" + release_signing + "\n"
 
-bt_match = re.search(r"\\bbuildTypes\\s*\\{", android_body)
+bt_match = re.search(r"\bbuildTypes\s*\{", android_body)
 if not bt_match:
     raise SystemExit("Could not locate android.buildTypes")
 android_body = (
     android_body[:bt_match.start()]
-    + "    signingConfigs {\\n" + signing_contents + "\\n    }\\n\\n    "
+    + "    signingConfigs {\n" + signing_contents + "\n    }\n\n    "
     + android_body[bt_match.start():]
 )
 
