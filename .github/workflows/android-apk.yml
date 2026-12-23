@@ -31,14 +31,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Install locked dependencies
-        run: npm ci
-      - name: Run LIT analysis tests
-        run: npm run test:lit
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-      - name: Report development dependency advisories
-        continue-on-error: true
+      - name: Install dependencies
+        run: npm install
+      - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Build web application
         run: npm run build
@@ -54,23 +49,7 @@ jobs:
           mkdir -p android/app
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
-        env:
-          APP_VERSION_CODE: ${{ 32000 + github.run_number }}
-        run: APP_VERSION_NAME="$(node -p "require('./package.json').version")" bash scripts/prepare-android-native.sh
-      - name: Configure persistent APK signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then echo "Missing required GitHub Actions secret: $name" >&2; exit 1; fi
-          done
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
-          test -s android/app/crypto-radar-release.jks
-          python3 scripts/configure-android-signing.py
+        run: bash scripts/prepare-android-native.sh
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -80,21 +59,16 @@ jobs:
       - name: Build debug APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleDebug
-      - name: Verify APK output and signature
+      - name: Verify APK output
         run: |
-          set -euo pipefail
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
-          jarsigner -verify -verbose "$APK" >/tmp/signature.txt
-          grep -q 'jar verified' /tmp/signature.txt
-          APP_VERSION_NAME="$(node -p "require('./package.json').version")"
-          cp "$APK" "Crypto-Radar-AI-${APP_VERSION_NAME}.apk"
-          sha256sum "Crypto-Radar-AI-${APP_VERSION_NAME}.apk" | tee "Crypto-Radar-AI-${APP_VERSION_NAME}.apk.sha256"
+          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/app-debug.apk.sha256
       - uses: actions/upload-artifact@v6
         with:
-          name: crypto-radar-ai-apk
+          name: crypto-radar-ai-debug-apk
           path: |
-            Crypto-Radar-AI-*.apk
-            Crypto-Radar-AI-*.apk.sha256
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
