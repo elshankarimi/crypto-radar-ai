@@ -1,5 +1,5 @@
 name: Build Android APK v3.20.4
-# Rebuild from the latest targeted search, KV, and chart fixes.
+# v3.20.4: build the complete multi-device alert and AI-analysis release.
 on:
   workflow_dispatch:
   push:
