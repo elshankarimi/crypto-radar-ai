@@ -968,40 +968,45 @@ export default {
           const source = title.trim();
           if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
           let googleError = null;
-          try {
-            const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-            const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
-            if (!upstream.ok) throw new Error("Google Translate HTTP " + upstream.status);
-            const data = await upstream.json();
-            const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
-            if (!translated) throw new Error("Google Translate returned an empty result");
-            return { text: translated, provider: "Google Translate" };
-          } catch (error) {
-            googleError = String(error?.message || error).slice(0, 100);
-          }
-          // Backup provider: MyMemory requires an explicit source language and accepts at most 500 UTF-8 bytes per request.
-          const words = source.split(/\s+/);
-          const chunks = [];
-          let chunk = "";
-          for (const word of words) {
-            const candidate = chunk ? chunk + " " + word : word;
-            if (chunk && new TextEncoder().encode(candidate).length > 450) { chunks.push(chunk); chunk = word; }
-            else chunk = candidate;
-          }
-          if (chunk) chunks.push(chunk);
-          const translatedParts = [];
-          for (const part of chunks) {
-            const params = new URLSearchParams({ q: part, langpair: "en|fa", mt: "1" });
-            const fallback = await fetch("https://api.mymemory.translated.net/get?" + params.toString(), { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-            if (!fallback.ok) throw new Error("Google Translate failed (" + googleError + "); MyMemory HTTP " + fallback.status);
-            const data = await fallback.json();
-            const translated = String(data?.responseData?.translatedText || "").trim();
-            if (Number(data?.responseStatus) !== 200 || data?.quotaFinished === true || !translated || translated.toLowerCase() === part.toLowerCase()) {
-              throw new Error("Google Translate failed (" + googleError + "); MyMemory fallback unavailable: " + String(data?.responseDetails || "empty translation").slice(0, 80));
+          for (const host of ["translate.googleapis.com", "translate.google.com"]) {
+            try {
+              const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.5" }, signal: AbortSignal.timeout(9000) });
+              if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
+              const data = await upstream.json();
+              const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
+              if (!translated) throw new Error(host + " returned an empty result");
+              return { text: translated, provider: host === "translate.googleapis.com" ? "Google Translate" : "Google Translate alternate" };
+            } catch (error) {
+              googleError = String(error?.message || error).slice(0, 100);
             }
-            translatedParts.push(translated);
           }
-          return { text: translatedParts.join(" "), provider: "MyMemory backup" };
+          // Independent open-source backup mirrors; public availability can vary by region.
+          const mirrorErrors = [];
+          for (const host of ["https://translate.terraprint.co", "https://translate.argosopentech.com"]) {
+            try {
+              const fallback = await fetch(host + "/translate", { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ q: source, source: "auto", target: "fa", format: "text" }), signal: AbortSignal.timeout(10000) });
+              if (!fallback.ok) throw new Error(host + " HTTP " + fallback.status);
+              const data = await fallback.json();
+              const translated = String(data?.translatedText || "").trim();
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(host + " returned an empty translation");
+              return { text: translated, provider: "LibreTranslate backup" };
+            } catch (error) {
+              mirrorErrors.push(String(error?.message || error).slice(0, 80));
+            }
+          }
+          // Final fallback uses the already-configured Gemini Flash key only when free translators fail.
+          if (env.GEMINI_API_KEY) {
+            const model = env.GEMINI_MODEL || "gemini-3.8-flash";
+            const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+            const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: "Translate the following cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks." }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(18000) });
+            const data = await fallback.json();
+            if (!fallback.ok) throw new Error("Google Translate failed (" + googleError + "); LibreTranslate unavailable (" + mirrorErrors.join("; ") + "); Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+            const translated = (data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join("").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+            if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini fallback returned an empty translation");
+            return { text: translated, provider: "Gemini Flash backup" };
+          }
+          throw new Error("Google Translate failed (" + googleError + "); LibreTranslate unavailable (" + mirrorErrors.join("; ") + "); Gemini API key is not configured");
         }));
         const providers = [...new Set(results.map(item => item.provider))];
         return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
