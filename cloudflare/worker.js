@@ -442,11 +442,9 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
     } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
   }
   const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6 };
-  candidates.sort((a, b) => {
-    if (a.sourceTime && b.sourceTime && a.sourceTime !== b.sourceTime) return b.sourceTime - a.sourceTime;
-    if (Boolean(a.sourceTime) !== Boolean(b.sourceTime)) return a.sourceTime ? -1 : 1;
-    return (order[a.source] ?? 99) - (order[b.source] ?? 99);
-  });
+  const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
+    ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
+  candidates.sort((a, b) => freshness(b) - freshness(a) || (order[a.source] ?? 99) - (order[b.source] ?? 99));
   return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
 }
 
@@ -1174,7 +1172,7 @@ export default {
     const fired = JSON.parse((await scopedEnv.RADAR_KV.get(key)) || "{}");
     let firedChanged = false;
     const timestamp = now();
-    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
+    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 1 && config.summary.assets.length <= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
       const lastSent = Number(await scopedEnv.RADAR_KV.get("summary_last_sent") || 0);
       const lastAttempt = Number(await scopedEnv.RADAR_KV.get("summary_last_attempt") || 0);
       const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;
