@@ -74,14 +74,14 @@ public class RadarNativePlugin extends Plugin {
   }
   @PluginMethod public void getEnrollmentCode(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
-    String encrypted=prefs.getString("enrollment_code_enc","");
+    String encrypted=prefs.getString("device_secret_enc","");
     try {
       if(!encrypted.isEmpty()){call.resolve(new JSObject().put("code",decryptDeviceSecret(encrypted)));return;}
-      String legacy=prefs.getString("enrollment_code","");
-      if(!legacy.isEmpty()){String saved=encryptDeviceSecret(legacy);prefs.edit().putString("enrollment_code_enc",saved).remove("enrollment_code").commit();}
-      call.resolve(new JSObject().put("code",legacy));
+      // Discard the retired app-wide enrollment code; never reuse it as a per-device credential.
+      prefs.edit().remove("enrollment_code").commit();
+      call.resolve(new JSObject().put("code",""));
     } catch(Exception error) {
-      prefs.edit().remove("enrollment_code_enc").remove("enrollment_code").commit();
+      prefs.edit().remove("device_secret_enc").remove("enrollment_code").commit();
       call.resolve(new JSObject().put("code",""));
     }
   }
@@ -91,7 +91,7 @@ public class RadarNativePlugin extends Plugin {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
     try {
       String encrypted=encryptDeviceSecret(code);
-      if(!prefs.edit().putString("enrollment_code_enc",encrypted).remove("enrollment_code").commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
+      if(!prefs.edit().putString("device_secret_enc",encrypted).remove("enrollment_code").commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
       call.resolve();
     } catch(Exception error){call.reject("رمزگذاری شناسه دستگاه ناموفق بود: "+error.getMessage(),error);}
   }
