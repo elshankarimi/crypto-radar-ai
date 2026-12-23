@@ -91,11 +91,18 @@ jobs:
           test -n "$ANDROID_KEY_PASSWORD"
           ./gradlew --no-daemon --stacktrace assembleRelease
       - name: Verify signed APK output
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          apksigner verify --verbose --print-certs "$APK" | tee /tmp/apk-signature.txt
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then echo "Android SDK root is not configured." >&2; exit 1; fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apk-signature.txt
           APK_CERT="$(awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print toupper($2); exit}' /tmp/apk-signature.txt)"
           KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}')"
           EXPECTED_CERT="9B:A6:21:17:4B:0D:34:13:73:B5:BF:69:82:C0:41:DD:CE:5A:D0:9A:95:5E:64:DB:EB:DC:FE:87:E1:BB:CF:06"
