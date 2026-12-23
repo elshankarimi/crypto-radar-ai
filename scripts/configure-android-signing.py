@@ -35,7 +35,7 @@ grandchild = child + "    "
 signing_block = (
     f"{indent}signingConfigs {{\n"
     f"{child}release {{\n"
-    f'{grandchild}storeFile file("crypto-radar-release.jks")\n'
+    f'{grandchild}storeFile = project.file("crypto-radar-release.jks")\n'
     f'{grandchild}storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")\n'
     f'{grandchild}keyAlias System.getenv("ANDROID_KEY_ALIAS")\n'
     f'{grandchild}keyPassword System.getenv("ANDROID_KEY_PASSWORD")\n'
@@ -57,6 +57,8 @@ source = source[:insert_at] + "\n" + release_indent + "signingConfig signingConf
 
 if source.count("signingConfigs {") != 1:
     raise SystemExit("Expected exactly one signingConfigs block")
+if 'storeFile = project.file("crypto-radar-release.jks")' not in source:
+    raise SystemExit("Release keystore path was not assigned explicitly")
 if "signingConfig signingConfigs.release" not in source:
     raise SystemExit("Release build type is not bound to signingConfigs.release")
 
