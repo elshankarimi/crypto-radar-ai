@@ -56,3 +56,22 @@ test("LIT walk-forward backtest reports net results and transaction costs", () =
   assert.ok(Number.isFinite(result.averageReturn));
   assert.ok(Number.isFinite(result.maxDrawdown));
 });
+
+
+test("deduplicates timestamps and rejects impossible OHLC candles", () => {
+  const rows = candles(100);
+  const duplicate = { ...rows[99], close: rows[99].close * 1.01, high: rows[99].high * 1.02 };
+  const impossible = { ...rows[98], high: rows[98].close * 0.5 };
+  const result = analyzeLIT([...rows, duplicate, impossible]);
+  assert.ok(result);
+  assert.equal(result.candles, 100);
+  assert.equal(result.close, duplicate.close);
+});
+
+test("supports long histories without truncating LIT input", () => {
+  const rows = candles(1200);
+  const result = analyzeLIT(rows);
+  assert.ok(result);
+  assert.equal(result.candles, 1200);
+  assert.equal(backtestLIT(rows).sampleCandles, 1200);
+});

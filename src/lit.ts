@@ -3,25 +3,36 @@ export type LitBias = "bullish" | "bearish" | "neutral";
 export type LitResult = {bias:LitBias;setup:"confirmed"|"watch"|"none";score:number;close:number;rangeHigh:number;rangeLow:number;equilibrium:number;zone:"premium"|"discount"|"equilibrium";sweep:string;structure:string;inducement:string;orderBlock:string;invalidation:number|null;candles:number;updatedAt:number;notes:string[]};
 type Pivot={index:number;price:number};
 const fmt=(v:number)=>Number.isFinite(v)?v.toPrecision(7):"—";
+function cleanCandles(input:Candle[]):Candle[]{
+ const byTime=new Map<number,Candle>();
+ for(const c of input){
+  if(![c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite))continue;
+  if(c.time<0||c.open<=0||c.high<=0||c.low<=0||c.close<=0||c.volume<0)continue;
+  if(c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high))continue;
+  byTime.set(c.time,c);
+ }
+ return [...byTime.values()].sort((a,b)=>a.time-b.time);
+}
 /** Out-of-sample walk-forward test. Each signal uses only candles before entry. */
 export function backtestLIT(candles:Candle[],costPct=0.15):BacktestSummary{
- const returns:number[]=[],testStart=Math.max(60,Math.floor(candles.length*.7));
- for(let i=testStart;i<candles.length-3;i+=3){
-  const snapshot=analyzeLIT(candles.slice(0,i));
+ const rows=cleanCandles(candles),safeCost=Number.isFinite(costPct)&&costPct>=0?costPct:0.15;
+ const returns:number[]=[],testStart=Math.max(60,Math.floor(rows.length*.7));
+ for(let i=testStart;i<rows.length-3;i+=3){
+  const snapshot=analyzeLIT(rows.slice(0,i));
   if(!snapshot||snapshot.setup!=="confirmed"||snapshot.bias==="neutral")continue;
-  const entry=candles[i].open,exit=candles[i+3].close;
+  const entry=rows[i].open,exit=rows[i+3].close;
   if(!Number.isFinite(entry)||entry<=0||!Number.isFinite(exit))continue;
   const gross=((exit-entry)/entry)*(snapshot.bias==="bearish"?-1:1)*100;
-  returns.push(gross-costPct);
+  returns.push(gross-safeCost);
  }
  const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((a,x)=>a+x,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x,0));
  let equity=1,peak=1,maxDrawdown=0;
  for(const value of returns){equity*=Math.max(.000001,1+value/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
- return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
+ return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:rows.length,testCandles:Math.max(0,rows.length-testStart),maxDrawdown,costPct:safeCost};
 }
 
 export function analyzeLIT(input:Candle[]):LitResult|null{
- const candles=input.filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.high>=c.low&&c.low>0).slice().sort((a,b)=>a.time-b.time);
+ const candles=cleanCandles(input);
  if(candles.length<60)return null;
  const end=candles.length-1,left=3,right=2,highs:Pivot[]=[],lows:Pivot[]=[];
  for(let i=left;i<end-right;i++){const before=candles.slice(i-left,i),after=candles.slice(i+1,i+right+1),c=candles[i];if(before.every(x=>c.high>x.high)&&after.every(x=>c.high>=x.high))highs.push({index:i,price:c.high});if(before.every(x=>c.low<x.low)&&after.every(x=>c.low<=x.low))lows.push({index:i,price:c.low});}

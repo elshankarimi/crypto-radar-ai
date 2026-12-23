@@ -225,4 +225,52 @@ public class RadarNativePlugin extends Plugin {
     } catch(Exception e) { if(uri!=null) resolver.delete(uri,null,null); call.reject("ذخیره فایل پشتیبان ناموفق بود: "+e.getMessage(),e); }
   }
 
+
+  @PluginMethod public void downloadApk(PluginCall call) {
+    String url=call.getString("url"),filename=call.getString("filename");
+    try {
+      Uri uri=Uri.parse(url==null?"":url);
+      if(!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||uri.getPath()==null||
+        !uri.getPath().startsWith("/elshankarimi/revoker/releases/download/")||filename==null||
+        !filename.matches("Crypto-Radar-AI-[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\.apk")) { call.reject("آدرس یا نام فایل به‌روزرسانی معتبر نیست.");return; }
+      android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+      if(manager==null){call.reject("مدیر دانلود اندروید در دسترس نیست.");return;}
+      android.app.DownloadManager.Request request=new android.app.DownloadManager.Request(uri)
+        .setTitle("Crypto Radar AI "+filename.replace("Crypto-Radar-AI-","").replace(".apk",""))
+        .setDescription("دریافت نسخه رسمی برنامه").setMimeType("application/vnd.android.package-archive")
+        .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setDestinationInExternalFilesDir(getContext(),android.os.Environment.DIRECTORY_DOWNLOADS,filename);
+      call.resolve(new JSObject().put("downloadId",manager.enqueue(request)));
+    } catch(Exception e){call.reject("شروع دریافت به‌روزرسانی ناموفق بود: "+e.getMessage(),e);}
+  }
+  @PluginMethod public void getApkDownloadStatus(PluginCall call) {
+    long id=call.getLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
+    android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+    android.database.Cursor cursor=null;
+    try {
+      cursor=manager.query(new android.app.DownloadManager.Query().setFilterById(id));
+      if(cursor==null||!cursor.moveToFirst()){call.reject("دانلود پیدا نشد.");return;}
+      int status=cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+      long downloaded=cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+      long total=cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+      int reason=cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON));
+      call.resolve(new JSObject().put("status",status).put("downloaded",downloaded).put("total",total).put("reason",reason));
+    } catch(Exception e){call.reject("بررسی وضعیت دانلود ناموفق بود: "+e.getMessage(),e);}finally{if(cursor!=null)cursor.close();}
+  }
+  @PluginMethod public void installDownloadedApk(PluginCall call) {
+    long id=call.getLong("downloadId",-1L);if(id<=0){call.reject("شناسه دانلود نامعتبر است.");return;}
+    try {
+      if(Build.VERSION.SDK_INT>=26&&!getContext().getPackageManager().canRequestPackageInstalls()){
+        Intent settings=new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getContext().getPackageName()));
+        settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);getContext().startActivity(settings);
+        call.resolve(new JSObject().put("permissionRequired",true));return;
+      }
+      android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+      Uri apk=manager.getUriForDownloadedFile(id);if(apk==null){call.reject("فایل APK هنوز آماده نصب نیست.");return;}
+      Intent install=new Intent(Intent.ACTION_VIEW);install.setDataAndType(apk,"application/vnd.android.package-archive");
+      install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_GRANT_READ_URI_PERMISSION);getContext().startActivity(install);
+      call.resolve(new JSObject().put("launched",true));
+    } catch(Exception e){call.reject("بازکردن نصب‌کننده اندروید ناموفق بود: "+e.getMessage(),e);}
+  }
+
 }

@@ -16,7 +16,7 @@ on:
       - "index.html"
       - ".github/workflows/android-apk.yml"
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: android-apk-release-${{ github.ref }}
   cancel-in-progress: false
@@ -116,6 +116,21 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
+
+      - name: Publish signed APK release for in-app updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
+          APK="Crypto-Radar-AI-$VERSION.apk"
+          test -s "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+          else
+            gh release create "$TAG" "$APK" "$APK.sha256" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Download and install from the in-app updater."
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: crypto-radar-ai-release-apk
