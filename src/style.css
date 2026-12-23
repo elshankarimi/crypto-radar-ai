@@ -899,3 +899,14 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 @keyframes ambient-coinfall{0%{transform:translate3d(0,-8vh,0) rotateY(0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.6)}88%{opacity:var(--particle-opacity,.6)}100%{transform:translate3d(-28px,110vh,0) rotateY(540deg) rotate(280deg);opacity:0}}
 @keyframes ambient-coinrise{0%{transform:translate3d(0,0,0) rotate(0) scale(.65);opacity:0}12%{opacity:var(--particle-opacity,.55)}85%{opacity:var(--particle-opacity,.55)}100%{transform:translate3d(26px,-112vh,0) rotate(340deg) scale(1.2);opacity:0}}
 @media(max-width:520px){.overlaySettings{grid-template-columns:1fr}.smartFlowPanel>.panelHead h2{font-size:12px}.unlockWatchRow{font-size:9px}}
+
+.ambient-top-only.ambient-snow span{animation-name:ambient-top-snowfall}
+.ambient-top-only.ambient-coins span,.ambient-top-only.ambient-crypto span{animation-name:ambient-top-coinfall}
+.ambient-top-only.ambient-bubbles span{animation-name:ambient-bubble-rise}
+.ambient-bubbles span:nth-child(6n+1){filter:hue-rotate(45deg)}
+.ambient-bubbles span:nth-child(6n+2){filter:hue-rotate(105deg)}
+.ambient-bubbles span:nth-child(6n+3){filter:hue-rotate(165deg)}
+.ambient-bubbles span:nth-child(6n+4){filter:hue-rotate(225deg)}
+.ambient-bubbles span:nth-child(6n+5){filter:hue-rotate(285deg)}
+@keyframes ambient-top-snowfall{0%{transform:translate3d(0,-8px,0) rotate(0);opacity:0}12%{opacity:.8}88%{opacity:.7}100%{transform:translate3d(20px,calc(25vh - 32px),0) rotate(180deg);opacity:0}}
+@keyframes ambient-top-coinfall{0%{transform:translate3d(0,-8px,0) rotateY(0) rotate(0);opacity:0}12%{opacity:.8}88%{opacity:.7}100%{transform:translate3d(-18px,calc(25vh - 32px),0) rotateY(360deg) rotate(180deg);opacity:0}}
