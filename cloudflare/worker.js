@@ -19,22 +19,65 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-// Best-effort isolate-local rate limiting. High-volume public market requests must
-// never consume the small daily KV write allowance needed for device registration.
-const rateLimitBuckets = new Map();
-async function allowRateLimit(_env, request, scope, limit, ttlSeconds) {
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const key = scope + ":" + ip;
-  const timestamp = Date.now();
-  let bucket = rateLimitBuckets.get(key);
-  if (!bucket || timestamp >= bucket.expiresAt) bucket = { count: 0, expiresAt: timestamp + ttlSeconds * 1000 };
-  if (bucket.count >= limit) return false;
-  bucket.count++;
-  rateLimitBuckets.set(key, bucket);
-  if (rateLimitBuckets.size > 10000) {
-    for (const [k, value] of rateLimitBuckets) if (timestamp >= value.expiresAt) rateLimitBuckets.delete(k);
+// Durable, cross-isolate rate limiting. Requests fail closed when the DO is unavailable.
+function rateLimitShard(value) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
+  return (hash >>> 0) % 64;
+}
+async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
+  try {
+    if (!env.RATE_LIMITER) return false;
+    const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
+    const name = String(scope).slice(0, 80) + ":" + rateLimitShard(ip);
+    const id = env.RATE_LIMITER.idFromName(name);
+    const stub = env.RATE_LIMITER.get(id);
+    const result = await stub.fetch("https://rate-limit.internal/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ key: ip, scope: String(scope).slice(0, 80), limit: Math.max(1, Math.min(10000, Number(limit) || 1)), ttlSeconds: Math.max(1, Math.min(86400, Number(ttlSeconds) || 60)) })
+    });
+    if (!result.ok) return false;
+    const data = await result.json();
+    return data?.allowed === true;
+  } catch (error) {
+    console.error("Durable rate limiter unavailable; request denied.", String(error?.message || error).slice(0, 100));
+    return false;
   }
-  return true;
+}
+
+export class RateLimitDurableObject {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    let payload;
+    try { payload = await request.json(); } catch { return new Response("invalid payload", { status: 400 }); }
+    const key = String(payload?.scope || "").slice(0, 80) + ":" + String(payload?.key || "").slice(0, 128);
+    const limit = Math.max(1, Math.min(10000, Number(payload?.limit) || 1));
+    const windowMs = Math.max(1000, Math.min(86400000, (Number(payload?.ttlSeconds) || 60) * 1000));
+    const timestamp = Date.now();
+    const allowed = await this.ctx.storage.transaction(async txn => {
+      const stored = await txn.get("buckets");
+      const buckets = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+      for (const [bucketKey, bucket] of Object.entries(buckets)) {
+        if (!bucket || Number(bucket.resetAt) <= timestamp) delete buckets[bucketKey];
+      }
+      const current = buckets[key];
+      if (current && Number(current.count) >= limit) {
+        await txn.put("buckets", buckets);
+        return false;
+      }
+      buckets[key] = current ? { count: Number(current.count) + 1, resetAt: current.resetAt } : { count: 1, resetAt: timestamp + windowMs };
+      const keys = Object.keys(buckets);
+      if (keys.length > 10000) {
+        keys.sort((a, b) => Number(buckets[a].resetAt) - Number(buckets[b].resetAt));
+        for (const staleKey of keys.slice(10000)) delete buckets[staleKey];
+      }
+      await txn.put("buckets", buckets);
+      return true;
+    });
+    return new Response(JSON.stringify({ allowed }), { headers: { "content-type": "application/json" } });
+  }
 }
 
 
@@ -799,7 +842,7 @@ export default {
         try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.4", aiEngineVersion:"3.20.4", multiUserDevices:true, fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.5", aiEngineVersion:"3.20.5", multiUserDevices:true, fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
