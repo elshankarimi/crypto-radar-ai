@@ -68,7 +68,7 @@ export default function AIAnalystPanel(p:Props){
    if(candles.length<20||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("داده زنده و معتبر کافی برای این دارایی دریافت نشد.");
    candles=candles.slice(-60);
    const analysisFrames=["15m","1h","4h","1d","1w"] as const;
-   const multiTimeframeData=await Promise.all(analysisFrames.map(async timeframe=>{
+   const multiTimeframeData=(await Promise.all(analysisFrames.map(async timeframe=>{
     try{
      if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
      if(current.kind==="cex"){
@@ -83,7 +83,7 @@ export default function AIAnalystPanel(p:Props){
      const frameCandles=await fetchDexCandles(current.chain,current.pair,current.address,timeframe);
      return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
     }catch{return null;}
-   }));
+   }))).filter(frame=>!!frame&&Date.now()-frame!.candles[frame!.candles.length-1].time<=({ "15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000 } as const)[frame!.timeframe]);
    const snapshot=analyze(candles),freshLevels=snapshot?riskLevels(livePrice,snapshot.atr,snapshot.bias):current.levels||null;
    if(!liveNews.length){const newsDigest=await fetchNewsDigest(current.symbol,current.name).catch(()=>null);if(newsDigest)liveNews=newsDigest.items.slice(0,5).map(x=>({title:x.title,source:x.source,publishedAt:x.publishedAt}));}
    const marketData={fetchedAt:Date.now(),candleTime:candles[candles.length-1].time,quoteTime,quoteSource,candleSource};
