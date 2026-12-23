@@ -51,19 +51,30 @@ release_signing = """    release {
         keyPassword System.getenv("ANDROID_KEY_PASSWORD")
     }"""
 
-signing_match = re.search(r"\bsigningConfigs\s*\{", android_body)
+# Ensure signingConfigs is declared before buildTypes. Gradle evaluates these
+# DSL blocks in source order, so a later signingConfigs block is too late.
+signing_match = re.search(r"\\bsigningConfigs\\s*\\{", android_body)
+signing_contents = ""
 if signing_match:
-    s_start, s_open, s_close = block(android_body, r"\bsigningConfigs\s*\{", "android.signingConfigs")
-    signing_body = android_body[s_open + 1:s_close]
-    existing = re.search(r"\brelease\s*\{", signing_body)
-    if existing:
-        _, r_open, r_close = block(signing_body, r"\brelease\s*\{", "release signing config")
-        signing_body = signing_body[:existing.start()] + release_signing + signing_body[r_close + 1:]
-    else:
-        signing_body += "\n" + release_signing + "\n"
-    android_body = android_body[:s_open + 1] + signing_body + android_body[s_close:]
+    _, s_open, s_close = block(android_body, r"\\bsigningConfigs\\s*\\{", "android.signingConfigs")
+    signing_contents = android_body[s_open + 1:s_close]
+    android_body = android_body[:signing_match.start()] + android_body[s_close + 1:]
+
+existing = re.search(r"\\brelease\\s*\\{", signing_contents)
+if existing:
+    _, r_open, r_close = block(signing_contents, r"\\brelease\\s*\\{", "release signing config")
+    signing_contents = signing_contents[:existing.start()] + release_signing + signing_contents[r_close + 1:]
 else:
-    android_body = android_body + "\n    signingConfigs {\n" + release_signing + "\n    }\n"
+    signing_contents += "\\n" + release_signing + "\\n"
+
+bt_match = re.search(r"\\bbuildTypes\\s*\\{", android_body)
+if not bt_match:
+    raise SystemExit("Could not locate android.buildTypes")
+android_body = (
+    android_body[:bt_match.start()]
+    + "    signingConfigs {\\n" + signing_contents + "\\n    }\\n\\n    "
+    + android_body[bt_match.start():]
+)
 
 bt_match = re.search(r"\bbuildTypes\s*\{", android_body)
 if not bt_match:
