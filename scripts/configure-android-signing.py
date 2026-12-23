@@ -45,7 +45,7 @@ def block(text, pattern, description):
 a_start, a_open, a_close = block(source, r"\bandroid\s*\{", "android block")
 android_body = source[a_open + 1:a_close]
 release_signing = """    release {
-        storeFile rootProject.file("app/crypto-radar-release.jks")
+        storeFile = file("crypto-radar-release.jks")
         storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
         keyAlias System.getenv("ANDROID_KEY_ALIAS")
         keyPassword System.getenv("ANDROID_KEY_PASSWORD")
