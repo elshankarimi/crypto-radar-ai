@@ -12,7 +12,6 @@ if missing:
 gradle = Path("android/app/build.gradle")
 if not gradle.is_file():
     raise SystemExit("Generated android/app/build.gradle was not found")
-
 source = gradle.read_text()
 
 def find_block(text, pattern, description):
@@ -36,7 +35,7 @@ def replace_or_add_block(text, parent_pattern, child_name, child_body, descripti
         raise SystemExit("Could not locate " + description + " in Android Gradle configuration")
     _, opening, closing = parent
     body = text[opening + 1:closing]
-    child = find_block(body, r"\\b" + re.escape(child_name) + r"\\s*\\{", child_name)
+    child = find_block(body, re.escape(child_name) + r"\s*\{", child_name)
     replacement = "        " + child_name + " {\n" + child_body + "\n        }"
     if child is None:
         return text[:closing] + "\n" + replacement + "\n" + text[closing:]
@@ -45,17 +44,17 @@ def replace_or_add_block(text, parent_pattern, child_name, child_body, descripti
     absolute_end = opening + 1 + end + 1
     return text[:absolute_start] + replacement + text[absolute_end:]
 
-android = find_block(source, r"\\bandroid\\s*\\{", "android")
+android = find_block(source, r"android\s*\{", "android")
 if android is None:
     raise SystemExit("Could not locate Android Gradle configuration")
 
-signing = find_block(source, r"\\bsigningConfigs\\s*\\{", "signingConfigs")
+signing = find_block(source, r"signingConfigs\s*\{", "signingConfigs")
 release_signing = """            storeFile rootProject.file("app/crypto-radar-release.jks")
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS")
             keyPassword System.getenv("ANDROID_KEY_PASSWORD")"""
 if signing is None:
-    _, android_open, android_close = android
+    _, _, android_close = android
     source = source[:android_close] + """
     signingConfigs {
         release {
@@ -65,12 +64,12 @@ if signing is None:
 """ + source[android_close:]
 else:
     source = replace_or_add_block(
-        source, r"\\bsigningConfigs\\s*\\{", "release",
+        source, r"signingConfigs\s*\{", "release",
         release_signing, "signingConfigs"
     )
 
 source = replace_or_add_block(
-    source, r"\\bbuildTypes\\s*\\{", "release",
+    source, r"buildTypes\s*\{", "release",
     "            signingConfig signingConfigs.release",
     "buildTypes"
 )
