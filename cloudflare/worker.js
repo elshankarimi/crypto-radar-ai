@@ -976,8 +976,21 @@ export default {
             providersUsed.add("Google Translate");
             return translated;
           } catch (googleError) {
-            // Google Translate can return HTTP 429. Fall back to the already-configured
-            // Workers AI binding; do not expose provider credentials or source text in logs.
+            // Google Translate can return HTTP 429 from Cloudflare egress. Try an independent
+            // provider before using the configured model fallback.
+            try {
+              const endpoint = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(title) + "&langpair=en%7Cfa";
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+              const data = await upstream.json().catch(() => ({}));
+              const translated = String(data?.responseData?.translatedText || "").trim();
+              if (upstream.ok && Number(data?.responseStatus) === 200 && translated && /[\\u0600-\\u06FF]/.test(translated)) {
+                providersUsed.add("MyMemory");
+                return translated;
+              }
+              throw new Error("MyMemory HTTP " + upstream.status);
+            } catch (memoryError) {
+              console.warn("MyMemory translation fallback failed", String(memoryError?.message || memoryError).slice(0, 80));
+            }
             if (env.AI && typeof env.AI.run === "function") {
               try {
                 const result = await env.AI.run("@cf/qwen/qwen3.8-27b", {
