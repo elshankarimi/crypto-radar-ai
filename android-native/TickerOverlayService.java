@@ -175,36 +175,52 @@ public class TickerOverlayService extends Service {
     close.setTextSize(20*overlayScale);
     rowsContainer.removeAllViews();
     synchronized(items){
-      for(JSONObject item:items){
-        String change=item.optString("change","0");
-        double d=0;
-        try{d=Double.parseDouble(change);}catch(Exception ignored){}
-        boolean negative=item.optBoolean("changeNegative",d<0);
-        long updated=item.optLong("updatedAt",0);
-        boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
+      for(int i=0;i<items.size();i+=2){
         LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(2,dp(5*overlayScale),2,dp(5*overlayScale));
-        TextView sym=new TextView(this);
-        sym.setText(item.optString("symbol"));
-        sym.setTextColor(Color.WHITE);
-        sym.setTextSize((overlayWidth<150?9:12)*overlayScale);
-        sym.setTypeface(null,1);
-        TextView price=new TextView(this);
-        price.setText("$"+item.optString("price","—"));
-        price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
-        price.setTextSize((overlayWidth<150?8:11)*overlayScale);
-        price.setGravity(Gravity.END);
-        String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
-        TextView pct=new TextView(this);
-        pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");
-        pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
-        pct.setTextSize((overlayWidth<150?8:11)*overlayScale);
-        pct.setGravity(Gravity.END);
-        pct.setPadding(dp(6),0,0,0);
-        row.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(price);
-        row.addView(pct);
+        row.setPadding(0,dp(2*overlayScale),0,dp(2*overlayScale));
+        for(int j=i;j<Math.min(i+2,items.size());j++){
+          JSONObject item=items.get(j);
+          String change=item.optString("change","0");
+          double d=0;
+          try{d=Double.parseDouble(change);}catch(Exception ignored){}
+          boolean negative=item.optBoolean("changeNegative",d<0);
+          long updated=item.optLong("updatedAt",0);
+          boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
+          LinearLayout cell=new LinearLayout(this);
+          cell.setOrientation(LinearLayout.VERTICAL);
+          cell.setGravity(Gravity.CENTER_VERTICAL);
+          cell.setPadding(dp(4*overlayScale),dp(3*overlayScale),dp(4*overlayScale),dp(3*overlayScale));
+          LinearLayout top=new LinearLayout(this);
+          top.setOrientation(LinearLayout.HORIZONTAL);
+          top.setGravity(Gravity.CENTER_VERTICAL);
+          TextView sym=new TextView(this);
+          sym.setText(item.optString("symbol"));
+          sym.setTextColor(Color.WHITE);
+          sym.setTextSize((overlayWidth<150?8:10)*overlayScale);
+          sym.setTypeface(null,1);
+          sym.setSingleLine(true);
+          TextView pct=new TextView(this);
+          String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
+          pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");
+          pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+          pct.setTextSize((overlayWidth<150?7:9)*overlayScale);
+          pct.setGravity(Gravity.END);
+          top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
+          top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
+          TextView price=new TextView(this);
+          price.setText("$"+item.optString("price","—"));
+          price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
+          price.setTextSize((overlayWidth<150?7:9)*overlayScale);
+          price.setGravity(Gravity.START);
+          price.setSingleLine(true);
+          cell.addView(top,new LinearLayout.LayoutParams(-1,-2));
+          cell.addView(price,new LinearLayout.LayoutParams(-1,-2));
+          LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(0,-2,1);
+          if(j>i)cellParams.leftMargin=dp(4*overlayScale);
+          row.addView(cell,cellParams);
+        }
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
