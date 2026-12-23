@@ -442,11 +442,9 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
     } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
   }
   const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6 };
-  candidates.sort((a, b) => {
-    if (a.sourceTime && b.sourceTime && a.sourceTime !== b.sourceTime) return b.sourceTime - a.sourceTime;
-    if (Boolean(a.sourceTime) !== Boolean(b.sourceTime)) return a.sourceTime ? -1 : 1;
-    return (order[a.source] ?? 99) - (order[b.source] ?? 99);
-  });
+  const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
+    ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
+  candidates.sort((a, b) => freshness(b) - freshness(a) || (order[a.source] ?? 99) - (order[b.source] ?? 99));
   return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
 }
 
@@ -866,7 +864,7 @@ export default {
         try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.6", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.7", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -1003,7 +1001,7 @@ export default {
           for (const host of ["translate.googleapis.com", "translate.google.com"]) {
             try {
               const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.6" }, signal: AbortSignal.timeout(9000) });
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.7" }, signal: AbortSignal.timeout(9000) });
               if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
               const data = await upstream.json();
               const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
@@ -1174,7 +1172,7 @@ export default {
     const fired = JSON.parse((await scopedEnv.RADAR_KV.get(key)) || "{}");
     let firedChanged = false;
     const timestamp = now();
-    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
+    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 1 && config.summary.assets.length <= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
       const lastSent = Number(await scopedEnv.RADAR_KV.get("summary_last_sent") || 0);
       const lastAttempt = Number(await scopedEnv.RADAR_KV.get("summary_last_attempt") || 0);
       const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;

@@ -1,5 +1,6 @@
 import {fetchMarket} from "./network";
 import type { Candle } from "./analysis";
+import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal";
 export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
@@ -22,7 +23,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  const rows=(await Promise.all(jobs)).filter((x):x is Candidate=>!!x&&Date.now()-x.receivedAt<15000&&(!x.sourceTime||(Date.now()-x.sourceTime>=-5000&&Date.now()-x.sourceTime<120000)));
  if(!rows.length)return null;
  const priority:Record<QuoteSource,number>={Binance:0,CoinGecko:1,CoinGlass:2,CoinMarketCap:3,KuCoin:4,Bybit:5,Coinbase:6,OKX:7,"Gate.io":8,Bitget:9,KCEX:10,CoinPaprika:11,DexScreener:12,GeckoTerminal:13};
- rows.sort((a,b)=>{if(a.sourceTime&&b.sourceTime&&a.sourceTime!==b.sourceTime)return b.sourceTime-a.sourceTime;if(!!a.sourceTime!==!!b.sourceTime)return a.sourceTime?-1:1;return priority[a.source]-priority[b.source];});
+ rows.sort((a,b)=>compareQuoteFreshness(a,b)||priority[a.source]-priority[b.source]);
  const best=rows[0];return {...best,ageMs:best.sourceTime?Math.max(0,Date.now()-best.sourceTime):null};
 }
 

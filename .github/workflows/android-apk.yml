@@ -9,12 +9,16 @@ on:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
       - "scripts/configure-android-signing.py"
+      - "tests/**"
+      - "package-lock.json"
       - "config/google-services.json"
       - "package.json"
       - "capacitor.config.ts"
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [feature/lit-analysis]
 permissions:
   contents: write
 concurrency:
@@ -32,13 +36,15 @@ jobs:
         with:
           node-version: 24
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Build web application
         run: npm run build
       - name: Run LIT walk-forward tests
         run: npm run test:lit
+      - name: Test Android signing configuration
+        run: python3 tests/test_android_signing.py
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
       - name: Generate Capacitor Android project
@@ -118,6 +124,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
