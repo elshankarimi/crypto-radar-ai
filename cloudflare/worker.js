@@ -964,16 +964,57 @@ export default {
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
         const payload = JSON.parse(raw);
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
+        const providersUsed = new Set();
         const translations = await Promise.all(payload.titles.map(async title => {
-          const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(title);
-          const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12000) });
-          if (!upstream.ok) throw new Error("translation provider HTTP " + upstream.status);
-          const data = await upstream.json();
-          const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("") : "";
-          if (!translated) throw new Error("translation provider returned an empty result");
-          return translated;
+          try {
+            const endpoint = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(title);
+            const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
+            if (!upstream.ok) throw new Error("Google Translate HTTP " + upstream.status);
+            const data = await upstream.json();
+            const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("") : "";
+            if (!translated || !/[\\u0600-\\u06FF]/.test(translated)) throw new Error("Google Translate returned no Persian text");
+            providersUsed.add("Google Translate");
+            return translated;
+          } catch (googleError) {
+            // Google Translate can return HTTP 429. Fall back to the already-configured
+            // Workers AI binding; do not expose provider credentials or source text in logs.
+            if (env.AI && typeof env.AI.run === "function") {
+              try {
+                const result = await env.AI.run("@cf/qwen/qwen3.8-27b", {
+                  messages: [
+                    { role: "system", content: "Translate the supplied news headline into natural, concise Persian (Farsi). Output only the translation, with no explanation, quotation marks or added facts." },
+                    { role: "user", content: title }
+                  ],
+                  max_completion_tokens: 160,
+                  temperature: 0.1
+                });
+                const translated = String(result?.response || result?.result?.response || result?.output_text || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+                if (!translated || !/[\\u0600-\\u06FF]/.test(translated)) throw new Error("Workers AI returned no Persian text");
+                providersUsed.add("Cloudflare Workers AI");
+                return translated;
+              } catch (aiError) {
+                console.warn("Workers AI translation fallback failed", String(aiError?.message || aiError).slice(0, 100));
+              }
+            }
+            if (env.GEMINI_API_KEY) {
+              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
+              const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+                body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Translate this news headline into natural, concise Persian (Farsi). Output only the translation, without explanation or added facts:\\n" + title }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 160 } }),
+                signal: AbortSignal.timeout(15000)
+              });
+              const data = await upstream.json().catch(() => ({}));
+              const translated = (data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join("").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+              if (upstream.ok && translated && /[\\u0600-\\u06FF]/.test(translated)) {
+                providersUsed.add("Google Gemini");
+                return translated;
+              }
+            }
+            throw new Error(String(googleError?.message || "all translation providers unavailable").slice(0, 120));
+          }
         }));
-        return response({ translations, provider: "Google Translate", target: "fa", translatedAt: now() });
+        return response({ translations, provider: [...providersUsed].join(" + ") || "fallback", target: "fa", translatedAt: now() });
       } catch (error) {
         return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
       }
