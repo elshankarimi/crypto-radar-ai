@@ -6,7 +6,6 @@ on:
     branches: [main, feature/lit-analysis, feature/crypto-radar-v3.20.4-multidevice]
     paths:
       - "src/**"
-      - "cloudflare/**"
       - "public/**"
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
@@ -73,24 +72,6 @@ jobs:
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
-      - name: Inspect Firebase runtime dependencies
-        working-directory: android
-        run: |
-          if timeout 180 ./gradlew --no-daemon --max-workers=2 :app:dependencies --configuration debugRuntimeClasspath > ../android-runtime-dependencies.txt; then
-            timeout 60 ./gradlew --no-daemon --max-workers=2 :app:dependencyInsight --dependency firebase-analytics --configuration debugRuntimeClasspath > ../firebase-analytics-insight.txt || true
-          else
-            echo "Dependency inventory unavailable (possibly transient Maven rate limiting); the actual APK build remains the authoritative validation."
-            printf 'Dependency inventory unavailable; see the APK build step for compile validation.\\n' > ../android-runtime-dependencies.txt
-            printf 'Dependency insight unavailable.\\n' > ../firebase-analytics-insight.txt
-          fi
-          echo "Firebase Analytics dependency matches:"
-          if grep -Ein 'com\\.google\\.firebase:firebase-analytics([:-]|$)|firebase-analytics-ktx' ../android-runtime-dependencies.txt; then
-            echo "FIREBASE_ANALYTICS_PRESENT=true"
-          else
-            echo "FIREBASE_ANALYTICS_PRESENT=false"
-          fi
-          echo "Firebase messaging dependency matches:"
-          grep -Ein 'com\\.google\\.firebase:firebase-messaging([:-]|$)' ../android-runtime-dependencies.txt || true
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -148,7 +129,5 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk
             android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk.sha256
-            android-runtime-dependencies.txt
-            firebase-analytics-insight.txt
           if-no-files-found: error
           retention-days: 14
