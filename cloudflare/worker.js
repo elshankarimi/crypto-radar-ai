@@ -983,7 +983,7 @@ export default {
               const upstream = await fetch(endpoint, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(10000) });
               const data = await upstream.json().catch(() => ({}));
               const translated = String(data?.responseData?.translatedText || "").trim();
-              if (upstream.ok && Number(data?.responseStatus) === 200 && translated && /[\\u0600-\\u06FF]/.test(translated)) {
+              if (upstream.ok && Number(data?.responseStatus) === 200 && translated && /[\u0600-\u06FF]/.test(translated)) {
                 providersUsed.add("MyMemory");
                 return translated;
               }
