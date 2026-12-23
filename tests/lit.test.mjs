@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyzeLIT } from "../src/lit.ts";
+import { analyzeLIT, backtestLIT } from "../src/lit.ts";
 
 function candles(count = 100) {
   return Array.from({ length: count }, (_, i) => {
@@ -44,4 +44,15 @@ test("filters malformed candles and sorts valid candles chronologically", () => 
   assert.equal(actual.candles, 99);
   assert.ok(Number.isFinite(actual.close));
   assert.ok(expected);
+});
+
+test("LIT walk-forward backtest reports net results and transaction costs", () => {
+  const result = backtestLIT(candles(250));
+  assert.equal(result.sampleCandles, 250);
+  assert.equal(result.costPct, 0.15);
+  assert.ok(Number.isInteger(result.trades));
+  assert.ok(result.trades >= 0);
+  assert.ok(Number.isFinite(result.winRate));
+  assert.ok(Number.isFinite(result.averageReturn));
+  assert.ok(Number.isFinite(result.maxDrawdown));
 });
