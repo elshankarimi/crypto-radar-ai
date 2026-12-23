@@ -93,4 +93,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Trigger release rebuild after correcting the scoped signing configuration.
+# Trigger release rebuild after correcting Gradle regex escaping and scoped signing.
