@@ -100,4 +100,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Trigger release rebuild after fixing signingConfigs declaration order.
+# Release signing is declared in the Android DSL before AGP finalizes build types.
