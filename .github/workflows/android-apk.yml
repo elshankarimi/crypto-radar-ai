@@ -8,6 +8,7 @@ on:
       - "public/**"
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
+      - "scripts/configure-android-signing.py"
       - "config/google-services.json"
       - "package.json"
       - "capacitor.config.ts"
