@@ -994,6 +994,26 @@ export default {
       } catch(error){console.error("device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"device registration failed"},503);}
     }
 
+    if (url.pathname === "/api/unregister" && request.method === "POST") {
+      try {
+        if (!env.RADAR_KV) return response({ error: "device storage unavailable" }, 503);
+        if (!await allowRateLimit(env, request, "device-unregister", 5, 3600)) return response({ error: "device deletion limit reached; retry later" }, 429);
+        const device = await authenticateDevice(env, request);
+        if (!device) return response({ error: "unauthorized device" }, 401);
+        const prefix = "device:" + device.id + ":";
+        let cursor;
+        do {
+          const page = await env.RADAR_KV.list({ prefix, limit: 1000, ...(cursor ? { cursor } : {}) });
+          await Promise.all((page.keys || []).map(entry => env.RADAR_KV.delete(entry.name)));
+          cursor = page.list_complete ? undefined : page.cursor;
+        } while (cursor);
+        return response({ ok: true, deleted: true });
+      } catch (error) {
+        console.error("device data deletion failed", String(error?.message || error).slice(0, 120));
+        return response({ error: "device data deletion failed" }, 503);
+      }
+    }
+
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
