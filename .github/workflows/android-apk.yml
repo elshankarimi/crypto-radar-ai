@@ -72,8 +72,8 @@ jobs:
       - name: Install native Android features
         env:
           APP_VERSION_CODE: ${{ 32000 + github.run_number }}
-          APP_VERSION_NAME: ${{ github.event.repository.name }}
-        run: bash scripts/prepare-android-native.sh
+        run: |
+          APP_VERSION_NAME="$(node -p "require('./package.json').version")" bash scripts/prepare-android-native.sh
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
