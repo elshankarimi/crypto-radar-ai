@@ -63,6 +63,7 @@ jobs:
           done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
           test -s android/app/crypto-radar-release.jks
+          echo "Verified release keystore file exists in android/app."
           python3 scripts/configure-android-signing.py
       - uses: actions/setup-java@v6
         with:
