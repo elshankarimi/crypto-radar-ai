@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Regression tests for generated Android native project preparation."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+SOURCE_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "prepare-android-native.sh"
+
+
+class AndroidNativePrepTests(unittest.TestCase):
+    def test_sets_release_version_and_required_manifest_permissions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            script = scripts / "prepare-android-native.sh"
+            shutil.copy2(SOURCE_SCRIPT, script)
+
+            app = root / "android" / "app"
+            manifest_dir = app / "src" / "main"
+            manifest_dir.mkdir(parents=True)
+            (app / "build.gradle").write_text(
+                """plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'com.test'
+    defaultConfig {
+        applicationId 'com.test'
+        versionCode 1
+        versionName "1.0"
+    }
+}
+""",
+                encoding="utf-8",
+            )
+            (root / "android" / "build.gradle").write_text(
+                """buildscript {
+    dependencies {
+    }
+}
+""",
+                encoding="utf-8",
+            )
+            (app / "google-services.json").write_text("{}", encoding="utf-8")
+            (manifest_dir / "AndroidManifest.xml").write_text(
+                """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="true" android:usesCleartextTraffic="true">
+    </application>
+</manifest>
+""",
+                encoding="utf-8",
+            )
+            native = root / "android-native"
+            native.mkdir()
+            (native / "RadarNativePlugin.java").write_text("// fixture\n", encoding="utf-8")
+            (native / "TickerOverlayService.java").write_text("// fixture\n", encoding="utf-8")
+
+            for _ in range(2):
+                result = subprocess.run(
+                    ["bash", str(script)],
+                    cwd=root,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            gradle = (app / "build.gradle").read_text(encoding="utf-8")
+            self.assertIn("versionCode 32013", gradle)
+            self.assertIn('versionName "3.20.13"', gradle)
+
+            manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
+            for permission in (
+                "REQUEST_INSTALL_PACKAGES",
+                "POST_NOTIFICATIONS",
+                "SYSTEM_ALERT_WINDOW",
+                "FOREGROUND_SERVICE_SPECIAL_USE",
+            ):
+                self.assertIn(permission, manifest)
+            self.assertIn("TickerOverlayService", manifest)
+            self.assertIn('android:allowBackup="false"', manifest)
+            self.assertIn('android:usesCleartextTraffic="false"', manifest)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
