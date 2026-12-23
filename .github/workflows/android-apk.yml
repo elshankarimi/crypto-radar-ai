@@ -70,6 +70,12 @@ jobs:
           java-version: "21"
           cache: gradle
       - uses: android-actions/setup-android@v4
+      - name: Diagnose generated Android Gradle configuration
+        run: |
+          echo "----- android/app/build.gradle -----"
+          nl -ba android/app/build.gradle
+          echo "----- signing script -----"
+          nl -ba scripts/configure-android-signing.py
       - name: Build signed release APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleRelease
