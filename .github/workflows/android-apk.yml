@@ -108,6 +108,10 @@ jobs:
             keytool -genkeypair -v -noprompt -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Verify stable debug signing identity
+        run: |
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E 'Alias name:|SHA256:'
+
       - name: Build debug APK
         working-directory: android
         run: |
@@ -127,6 +131,16 @@ jobs:
           VERSIONED_APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk"
           mv "$APK" "$VERSIONED_APK"
           sha256sum "$VERSIONED_APK" | tee "$VERSIONED_APK.sha256"
+      - name: Verify APK package, version and signing certificate
+        run: |
+          APK="android/app/build/outputs/apk/debug/Crypto-Radar-AI-v3.20.5.apk"
+          BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.cryptoradar.ai' versionCode='32005' versionName='3.20.5'"
+          EXPECTED_CERT="$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | sha256sum | awk '{print $1}')"
+          ACTUAL_CERT="$("$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | sed -n 's/Signer #1 certificate SHA-256 digest: //p' | tr -d ':')"
+          test -n "$ACTUAL_CERT"
+          test "${ACTUAL_CERT,,}" = "${EXPECTED_CERT,,}"
+          echo "APK package/version and cached signing identity verified."
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: crypto-radar-ai-v3.20.5-apk
