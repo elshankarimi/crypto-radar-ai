@@ -54,6 +54,11 @@ jobs:
           retention-days: 1
       - name: Install dependencies
         run: npm ci
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Build web application
@@ -97,11 +102,6 @@ jobs:
           s=s.replace('buildTypes {', 'buildTypes {\n        debug { signingConfig signingConfigs.release }', 1)
           p.write_text(s)
           PY
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "21"
-          cache: gradle
       - name: Inspect Firebase runtime dependencies
         working-directory: android
         run: |
