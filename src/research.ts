@@ -80,11 +80,20 @@ export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCir
 export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
- const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(12000)});
- const data=await response.json();
- if(!response.ok&&data&&typeof data==="object"&&"available" in data)return data as UnlockDigest;
- if(!response.ok)throw new Error(data?.error||"Unlock source request failed: "+response.status);
- return data as UnlockDigest;
+ let lastError:unknown;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok&&data&&typeof data==="object"&&"available" in data)return data as UnlockDigest;
+   if(response.ok)return data as UnlockDigest;
+   const error=new Error(data?.error||"Unlock source request failed: "+response.status);
+   if(response.status!==429&&response.status<500)throw error;
+   lastError=error;
+  }catch(error){lastError=error;}
+  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+ }
+ throw lastError instanceof Error?lastError:new Error("Unlock source temporarily unavailable");
 }
 
 
