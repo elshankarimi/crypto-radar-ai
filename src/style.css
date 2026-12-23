@@ -869,3 +869,33 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .aiTimeframeCell strong{font-size:12px;color:var(--accent)}.aiTimeframeCell span{font-size:11px;font-weight:800}.aiTimeframeCell.bullish span{color:#43d6a1}.aiTimeframeCell.bearish span{color:#ff7f91}.aiTimeframeCell.neutral span{color:#e4c16f}
 .aiTimeframeCell small{font-size:9px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}
 @media(max-width:700px){.aiTimeframeGrid>div{grid-template-columns:repeat(2,minmax(0,1fr))}.aiTimeframeCell:last-child:nth-child(odd){grid-column:1/-1}}
+
+
+/* v3.20.3 compact market panels, button-based overlay settings and two-zone ambient effects */
+.unlockWatchRow{display:flex;align-items:center;gap:9px;flex-wrap:nowrap;min-width:0;white-space:nowrap;overflow-x:auto;padding:7px 2px}
+.unlockWatchRow b{flex:0 0 54px}
+.unlockWatchRow span{flex:0 0 auto;white-space:nowrap}
+.smartFlowPanel>.panelHead{display:flex;align-items:center;gap:9px;min-height:32px;margin-bottom:7px}
+.smartFlowPanel>.panelHead h2{font-size:14px;margin:0;flex:1;white-space:nowrap}
+.smartFlowPanel>.panelHead .panelTransferControls{flex:0 0 auto}
+.smartFlowPanel>.panelHead .watchCount{font-size:10px;white-space:nowrap}
+.overlaySettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.overlayStepControl{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(44px,auto) 30px;align-items:center;gap:5px;padding:7px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;background:rgba(8,16,29,.55);font-size:11px}
+.overlayStepControl>span{min-width:0}.overlayStepControl strong{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.overlayStepControl button{width:30px;height:28px;padding:0;border:1px solid rgba(var(--accent-rgb),.35);border-radius:7px;background:rgba(var(--accent-rgb),.12);color:var(--accent);font-size:17px;line-height:1}
+.overlayNotificationPreferences{margin:9px 0 2px!important;padding:8px;border:1px solid rgba(var(--accent-rgb),.16);border-radius:9px}
+.ambientFxLayer{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.ambientFxLayer.ambient-top-only{height:25vh;bottom:auto;inset-inline:0;top:0}
+.ambientFxLayer span{position:absolute;top:-28px;animation-timing-function:linear;animation-iteration-count:infinite;will-change:transform,opacity}
+.ambient-snow span{color:#d8f4ff;animation-name:ambient-snowfall}
+.ambient-bubbles span{color:hsl(calc(var(--bubble-hue,0) + 1turn) 90% 68%);text-shadow:0 0 12px currentColor;animation-name:ambient-bubble-rise;border:1px solid currentColor;border-radius:50%;filter:hue-rotate(calc(var(--i,0)*31deg))}
+.ambient-coins span{color:#f5cf77;text-shadow:0 0 12px rgba(255,196,75,.65);animation-name:ambient-coinfall}
+.ambient-crypto span{color:#8fe8d2;text-shadow:0 0 13px rgba(74,225,183,.72);animation-name:ambient-coinfall}
+.ambient-rise span{top:auto;bottom:-45px;color:#8fe8d2;animation:ambient-coinrise linear infinite}
+.ambient-top-only.ambient-snow span,.ambient-top-only.ambient-coins span,.ambient-top-only.ambient-crypto span{animation-duration:5s!important}
+.ambient-top-only.ambient-bubbles span{animation-duration:4s!important}
+@keyframes ambient-bubble-rise{0%{transform:translate3d(0,0,0) scale(.55);opacity:0}12%{opacity:.8}85%{opacity:.7}100%{transform:translate3d(22px,calc(25vh - 34px),0) scale(1.2);opacity:0}}
+@keyframes ambient-snowfall{0%{transform:translate3d(0,-5vh,0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.65)}88%{opacity:var(--particle-opacity,.65)}100%{transform:translate3d(35px,110vh,0) rotate(260deg);opacity:0}}
+@keyframes ambient-coinfall{0%{transform:translate3d(0,-8vh,0) rotateY(0) rotate(0);opacity:0}12%{opacity:var(--particle-opacity,.6)}88%{opacity:var(--particle-opacity,.6)}100%{transform:translate3d(-28px,110vh,0) rotateY(540deg) rotate(280deg);opacity:0}}
+@keyframes ambient-coinrise{0%{transform:translate3d(0,0,0) rotate(0) scale(.65);opacity:0}12%{opacity:var(--particle-opacity,.55)}85%{opacity:var(--particle-opacity,.55)}100%{transform:translate3d(26px,-112vh,0) rotate(340deg) scale(1.2);opacity:0}}
+@media(max-width:520px){.overlaySettings{grid-template-columns:1fr}.smartFlowPanel>.panelHead h2{font-size:12px}.unlockWatchRow{font-size:9px}}
