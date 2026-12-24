@@ -6,48 +6,47 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
-# Install the Crypto Radar AI market-radar adaptive launcher icon.
+# Generate density-specific legacy, round, and Android adaptive launcher artwork.
 RES="$APP/src/main/res"
-mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26" "$RES/values"
-cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#030B1B" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#071D35" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#00D9FF" android:fillAlpha="0.08" android:pathData="M54,54 L54,7 A47,47 0,0 1,94 31 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#087EC3" android:strokeAlpha="0.75" android:strokeWidth="2.5" android:pathData="M54,7 A47,47 0,1 1,53.9 7"/>
-    <path android:fillColor="#00000000" android:strokeColor="#00D9FF" android:strokeWidth="1.8" android:pathData="M54,14 A40,40 0,1 1,53.9 14"/>
-    <path android:fillColor="#00000000" android:strokeColor="#5FEAFF" android:strokeAlpha="0.38" android:strokeWidth="1.2" android:pathData="M54,25 A29,29 0,1 1,53.9 25"/>
-    <path android:fillColor="#00000000" android:strokeColor="#28CFFF" android:strokeAlpha="0.55" android:strokeWidth="0.8" android:pathData="M8,54h92 M54,8v92"/>
-    <path android:fillColor="#00000000" android:strokeColor="#28CFFF" android:strokeAlpha="0.22" android:strokeWidth="0.7" android:pathData="M20,20L88,88 M88,20L20,88"/>
-    <path android:fillColor="#1B9DD8" android:fillAlpha="0.3" android:pathData="M19,36h2v2h-2z M24,31h2v2h-2z M29,35h2v2h-2z M34,29h2v2h-2z M39,34h2v2h-2z M44,28h2v2h-2z M64,29h2v2h-2z M69,34h2v2h-2z M74,29h2v2h-2z M79,35h2v2h-2z M84,31h2v2h-2z"/>
-    <path android:fillColor="#087DFF" android:pathData="M20,72h5v13h-5z"/>
-    <path android:fillColor="#00A8FF" android:pathData="M29,65h5v20h-5z"/>
-    <path android:fillColor="#12D9ED" android:pathData="M38,59h5v26h-5z"/>
-    <path android:fillColor="#39E5ED" android:pathData="M47,53h5v32h-5z"/>
-    <path android:fillColor="#72F2FF" android:pathData="M56,47h5v38h-5z"/>
-    <path android:fillColor="#12D98B" android:pathData="M65,55h5v30h-5z"/>
-    <path android:fillColor="#12D98B" android:pathData="M74,43h5v42h-5z"/>
-    <path android:fillColor="#FF536B" android:pathData="M83,50h5v35h-5z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FFC247" android:strokeWidth="5.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M14,75 L31,61 L41,65 L54,51 L65,55 L88,27"/>
-    <path android:fillColor="#FFF1A0" android:pathData="M78,26 L91,22 L88,36 Z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#00D9FF" android:strokeAlpha="0.8" android:strokeWidth="1.4" android:pathData="M14,83 C28,98 79,100 94,82"/>
-    <path android:fillColor="#00000000" android:strokeColor="#FFC247" android:strokeAlpha="0.8" android:strokeWidth="1" android:pathData="M18,88 C34,102 75,102 91,87"/>
-    <path android:fillColor="#041326" android:strokeColor="#62E9FF" android:strokeWidth="1.6" android:pathData="M21,77a10,10 0,1 0,20 0a10,10 0,1 0,-20 0"/>
-    <path android:fillColor="#041326" android:strokeColor="#FFC247" android:strokeWidth="2" android:pathData="M38,76a16,16 0,1 0,32 0a16,16 0,1 0,-32 0"/>
-    <path android:fillColor="#041326" android:strokeColor="#62E9FF" android:strokeWidth="1.6" android:pathData="M67,77a10,10 0,1 0,20 0a10,10 0,1 0,-20 0"/>
-    <path android:fillColor="#FFC247" android:pathData="M54,65 L60,76 L54,87 L48,76 Z"/>
-    <path android:fillColor="#FFF1A0" android:pathData="M54,68 L58,76 L54,80 L50,76 Z"/>
-    <path android:fillColor="#62DFFF" android:pathData="M31,70 L36,77 L31,84 L26,77 Z"/>
-    <path android:fillColor="#7E8FFF" android:pathData="M31,74 L36,77 L31,80 L26,77 Z"/>
-    <path android:fillColor="#00D9FF" android:pathData="M72,73h10v2h-10z M72,78h10v2h-10z"/>
-    <path android:fillColor="#A76BFF" android:pathData="M72,81h10v2h-10z"/>
-    <path android:fillColor="#E9FCFF" android:pathData="M54,49a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
-</vector>
-XML
-cat > "$RES/values/ic_launcher_background.xml" <<'XML'
-<resources><color name="ic_launcher_background">#091725</color></resources>
-XML
+mkdir -p "$RES/drawable" "$RES/drawable-nodpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/values"
+ICON_B64="$ROOT/android-assets/launcher-icon.webp.b64"
+test -s "$ICON_B64"
+TMP_ICON="$(mktemp --suffix=.webp)"
+trap 'rm -f "$TMP_ICON"' EXIT
+base64 --decode "$ICON_B64" > "$TMP_ICON"
+test -s "$TMP_ICON"
+python3 - "$TMP_ICON" "$RES" <<'PYICON'
+from PIL import Image, ImageDraw
+from pathlib import Path
+import sys
+source_path, res_path = Path(sys.argv[1]), Path(sys.argv[2])
+source = Image.open(source_path).convert("RGB")
+if source.width != source.height:
+    side = min(source.size)
+    left = (source.width - side) // 2
+    top = (source.height - side) // 2
+    source = source.crop((left, top, left + side, top + side))
+for density, size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
+    folder = res_path / f"mipmap-{density}"
+    folder.mkdir(parents=True, exist_ok=True)
+    square = source.resize((size,size), Image.Resampling.LANCZOS)
+    square.save(folder / "ic_launcher.png", format="PNG", optimize=True)
+    round_icon = square.convert("RGBA")
+    mask = Image.new("L", (size,size), 0)
+    ImageDraw.Draw(mask).ellipse((0,0,size-1,size-1), fill=255)
+    round_icon.putalpha(mask)
+    round_icon.save(folder / "ic_launcher_round.png", format="PNG", optimize=True)
+canvas_size, artwork_size = 432, 276
+art = source.resize((artwork_size,artwork_size), Image.Resampling.LANCZOS).convert("RGBA")
+mask = Image.new("L", (artwork_size,artwork_size), 0)
+ImageDraw.Draw(mask).ellipse((0,0,artwork_size-1,artwork_size-1), fill=255)
+art.putalpha(mask)
+foreground = Image.new("RGBA", (canvas_size,canvas_size), (0,0,0,0))
+offset = (canvas_size-artwork_size)//2
+foreground.alpha_composite(art, (offset,offset))
+foreground.save(res_path / "drawable" / "ic_launcher_foreground.png", format="PNG", optimize=True)
+source.save(res_path / "drawable-nodpi" / "ic_launcher_art.png", format="PNG", optimize=True)
+PYICON
 cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
@@ -59,6 +58,9 @@ cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
     <background android:drawable="@color/ic_launcher_background"/>
     <foreground android:drawable="@drawable/ic_launcher_foreground"/>
 </adaptive-icon>
+XML
+cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+<resources><color name="ic_launcher_background">#091725</color></resources>
 XML
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
@@ -135,3 +137,22 @@ fi
 if ! grep -q 'TickerOverlayService' "$MANIFEST"; then
   sed -i 's#</application>#<service android:name=".TickerOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating cryptocurrency price ticker" /></service>\n    </application>#' "$MANIFEST"
 fi
+# Explicitly bind the installed Android application and round launcher icons.
+python3 - "$MANIFEST" <<'PYICON'
+import re, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+match = re.search(r"<application[^>]*>", source)
+if not match: raise SystemExit("AndroidManifest.xml has no application element")
+tag = match.group(0)
+for attr, value in (("icon", "@mipmap/ic_launcher"), ("roundIcon", "@mipmap/ic_launcher_round")):
+    pattern = "android:" + attr + "=\"[^\"]*\""
+    replacement = "android:" + attr + "=\"" + value + "\""
+    if re.search(pattern, tag): tag = re.sub(pattern, replacement, tag, count=1)
+    else: tag = tag[:-1] + " " + replacement + ">"
+source = source[:match.start()] + tag + source[match.end():]
+path.write_text(source, encoding="utf-8")
+if "android:icon=\"@mipmap/ic_launcher\"" not in tag or "android:roundIcon=\"@mipmap/ic_launcher_round\"" not in tag: raise SystemExit("Launcher icon references were not applied")
+print("Verified explicit launcher icon and roundIcon manifest references")
+PYICON

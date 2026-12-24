@@ -2,11 +2,12 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo]
+    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest]
     paths:
       - "src/**"
       - "public/**"
       - "android-native/**"
+      - "android-assets/**"
       - "scripts/prepare-android-native.sh"
       - "scripts/configure-android-signing.py"
       - "tests/**"
@@ -37,6 +38,8 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm ci
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Build web application
@@ -88,6 +91,20 @@ jobs:
           assert f"versionCode {code}" in gradle, "Android versionCode mismatch"
           print(f"Verified Android versionName={version} versionCode={code}")
           PY
+      - name: Verify explicit launcher manifest resources
+        run: |
+          set -euo pipefail
+          grep -F 'android:icon="@mipmap/ic_launcher"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_foreground.png
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
