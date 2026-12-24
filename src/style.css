@@ -1021,3 +1021,41 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
  .digitalQuickButton,.ambientToggle{width:26px;min-width:26px;height:26px}
  .heroActions{gap:2px}
 }
+
+ 
+/* v3.22.0 — user-configurable, swipe-safe market pulse ticker */
+.marketPulseShell{display:grid;gap:7px;min-width:0;padding:2px 0}
+.marketPulseHeading{display:flex;flex:initial;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;padding:0 2px;border:0;background:transparent}
+.marketPulseHeading>div{display:grid;gap:2px}
+.marketPulseHeading>div>span{font-size:13px;font-weight:850;color:#eef5fb}
+.marketPulseHeading>div>small{font-size:9px;color:#8595a9}
+.marketPulseSettings{display:inline-flex;align-items:center;gap:6px;border:1px solid #2c3b4b;border-radius:9px;padding:6px 9px;background:#131d28;color:#b9c9dc;font:inherit;font-size:10px;white-space:nowrap}
+.marketPulseSettings svg{color:#16c784}
+.marketPulseStrip{display:block;width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;direction:rtl;touch-action:pan-x;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;cursor:grab}
+.marketPulseStrip:active{cursor:grabbing}
+.marketPulseStrip::-webkit-scrollbar{display:none}
+.marketPulseTrack{display:flex;gap:8px;width:max-content;min-width:max-content}
+.marketPulseGroup{display:flex;flex:0 0 auto;gap:8px;direction:rtl}
+.marketPulseItem{display:grid;grid-template-columns:1fr auto;align-content:center;align-items:center;gap:3px 8px;flex:0 0 138px;min-height:62px;padding:9px 11px;border:1px solid #293847;border-radius:11px;background:linear-gradient(135deg,#151f2a,#111923);color:#eaf1f8;text-align:right;font:inherit;cursor:pointer;user-select:none;touch-action:pan-x}
+.marketPulseItem:active,.marketPulseItem:focus-visible{border-color:#16c784;background:#152b29;outline-offset:2px}
+.marketPulseItem .marketPulseSymbol{grid-column:1;font-size:10px;font-weight:850;color:#9eafc3}
+.marketPulseItem b{grid-column:2;grid-row:1;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.marketPulseItem small{grid-column:2;font-size:10px;font-weight:750;font-variant-numeric:tabular-nums}
+.marketPulseModalBackdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:16px;background:rgba(3,8,14,.82);backdrop-filter:blur(8px)}
+.marketPulseModal{display:grid;gap:12px;width:min(100%,520px);max-height:min(82dvh,720px);padding:17px;border:1px solid #344456;border-radius:17px;background:#121b26;box-shadow:0 24px 80px #000b;overflow:hidden}
+.marketPulseModalHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.marketPulseModalHead h2{margin:0;font-size:15px;color:#eff6fc}
+.marketPulseModalHead small,.marketPulseModal>p{margin:0;color:#9aabbe;font-size:11px;line-height:1.7}
+.marketPulseSearch{width:100%;min-width:0;border:1px solid #2d3d50;border-radius:10px;padding:10px;background:#0b131d;color:#eef5fb;font:inherit;font-size:12px}
+.marketPulsePickerList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;overflow-y:auto;overscroll-behavior:contain;min-height:120px;padding:2px}
+.marketPulsePickerItem{display:flex;align-items:center;gap:8px;min-width:0;padding:8px;border:1px solid #293847;border-radius:9px;background:#0e1722;cursor:pointer}
+.marketPulsePickerItem input{accent-color:#16c784;flex:0 0 auto}
+.marketPulsePickerItem span{display:grid;min-width:0;gap:2px}
+.marketPulsePickerItem b{font-size:11px;color:#eaf2fa}
+.marketPulsePickerItem small{font-size:9px;color:#8798ac;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.marketPulseModalActions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:8px;border-top:1px solid #293847}
+.marketPulseModalActions small{font-size:10px;color:#96a7ba}
+.marketPulseModalActions button{border:1px solid rgba(22,199,132,.35);border-radius:9px;padding:8px 14px;background:#15352c;color:#71e1b5;font:inherit;font-size:11px;font-weight:750}
+.marketPulseModalActions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:520px){.marketPulseItem{flex-basis:128px}.marketPulsePickerList{grid-template-columns:1fr}.marketPulseModal{padding:13px}.marketPulseModalActions{align-items:flex-end}}
+@media(prefers-reduced-motion:reduce){.marketPulseStrip{scroll-behavior:auto}}

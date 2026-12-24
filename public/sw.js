@@ -1,4 +1,4 @@
-const CACHE="crypto-radar-shell-v3";
+const CACHE="crypto-radar-shell-v4";
 const SHELL=["/","/manifest.webmanifest"];
 self.addEventListener("install",event=>event.waitUntil(Promise.all([caches.open(CACHE).then(cache=>cache.addAll(SHELL)),self.skipWaiting()])));
 self.addEventListener("activate",event=>event.waitUntil(Promise.all([caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith("crypto-radar-shell-")&&key!==CACHE).map(key=>caches.delete(key)))),self.clients.claim()])));

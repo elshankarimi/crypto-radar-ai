@@ -9,15 +9,30 @@ cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
-# Keep the installed Android package version aligned with the visible app name.
-if [ -f "$APP_GRADLE" ]; then
-  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32101/' "$APP_GRADLE"
-  sed -i -E "s/versionName[[:space:]]*=?[[:space:]]*['\"]([^'\"]*)['\"]/versionName \"3.21.1\"/" "$APP_GRADLE"
-fi
-if [ -f "$APP_GRADLE" ]; then
-  grep -Eq 'versionCode[[:space:]]+32101' "$APP_GRADLE" || { echo "Android versionCode was not updated." >&2; exit 1; }
-  grep -Eq 'versionName[[:space:]]+"3\.21\.1"' "$APP_GRADLE" || { echo "Android versionName was not updated." >&2; exit 1; }
-fi
+# Derive Android version metadata from package.json (single source of truth).
+python3 - "$ROOT" "$APP_GRADLE" <<'PY'
+import json, re, sys
+from pathlib import Path
+root, gradle_path = Path(sys.argv[1]), Path(sys.argv[2])
+version = json.loads((root / "package.json").read_text(encoding="utf-8"))["version"]
+match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", str(version))
+if not match:
+    raise SystemExit("package.json version must be semantic MAJOR.MINOR.PATCH")
+major, minor, patch = map(int, match.groups())
+version_code = major * 10000 + minor * 100 + patch
+if version_code <= 32101:
+    raise SystemExit("Android versionCode must be greater than the previous 3.21.1 release")
+source = gradle_path.read_text(encoding="utf-8")
+source, code_count = re.subn(r"(?m)^(\s*versionCode\s+)\d+\s*$", lambda m: m.group(1) + str(version_code), source)
+name_pattern = r"""(?m)^(\s*versionName\s+)(["'])([^"']*)(["'])\s*$"""
+source, name_count = re.subn(name_pattern, lambda m: m.group(1) + m.group(2) + version + m.group(4), source)
+if code_count != 1 or name_count != 1:
+    raise SystemExit(f"Expected one versionCode and versionName in generated Gradle file; found {code_count} and {name_count}")
+if f"versionCode {version_code}" not in source or f'versionName "{version}"' not in source:
+    raise SystemExit("Android Gradle version metadata did not match package.json")
+gradle_path.write_text(source, encoding="utf-8")
+print(f"Android package version synchronized: {version} (versionCode {version_code})")
+PY
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
 fi
