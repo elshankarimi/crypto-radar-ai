@@ -11,11 +11,11 @@ ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
 # Keep the installed Android package version aligned with the visible app name.
 if [ -f "$APP_GRADLE" ]; then
-  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32013/' "$APP_GRADLE"
-  sed -i -E "s/versionName[[:space:]]*=?[[:space:]]*['\"]([^'\"]*)['\"]/versionName \"3.20.13\"/" "$APP_GRADLE"
+  sed -i -E 's/versionCode[[:space:]]+[0-9]+/versionCode 32100/' "$APP_GRADLE"
+  sed -i -E "s/versionName[[:space:]]*=?[[:space:]]*['\"]([^'\"]*)['\"]/versionName \"3.21.0\"/" "$APP_GRADLE"
 fi
 if [ -f "$APP_GRADLE" ]; then
-  grep -Eq 'versionCode[[:space:]]+32013' "$APP_GRADLE" || { echo "Android versionCode was not updated." >&2; exit 1; }
+  grep -Eq 'versionCode[[:space:]]+32100' "$APP_GRADLE" || { echo "Android versionCode was not updated." >&2; exit 1; }
   grep -Eq 'versionName[[:space:]]+"3\.20\.13"' "$APP_GRADLE" || { echo "Android versionName was not updated." >&2; exit 1; }
 fi
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
