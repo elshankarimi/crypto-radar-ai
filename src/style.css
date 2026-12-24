@@ -932,3 +932,22 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .appUpdateActions button{font-size:10px!important;min-height:28px;padding:5px 9px!important;gap:5px}
 .appUpdateActions button svg{width:12px;height:12px}
 .appUpdatePanel .appUpdateError{font-size:9px;line-height:1.5}
+
+/* Bilingual layout: preserve the existing RTL design and mirror key alignments for English. */
+.languageButton{min-width:48px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-weight:800;letter-spacing:.3px}
+.shell[dir="ltr"]{direction:ltr;text-align:left}
+.shell[dir="ltr"] .marketCard,
+.shell[dir="ltr"] .bigPrice,
+.shell[dir="ltr"] .coinName,
+.shell[dir="ltr"] .watchSelect,
+.shell[dir="ltr"] .riskLevels b,
+.shell[dir="ltr"] .newsTickerBanner,
+.shell[dir="ltr"] .newsTickerText,
+.shell[dir="ltr"] .newsTickerBanner .newsTickerEntry,
+.shell[dir="ltr"] .brandCopy small{direction:ltr;text-align:left}
+.shell[dir="ltr"] .newsTickerBanner>a{direction:ltr}
+.shell[dir="ltr"] .search{direction:ltr}
+.shell[dir="ltr"] input,
+.shell[dir="ltr"] textarea,
+.shell[dir="ltr"] select{direction:ltr;text-align:left}
+.shell[dir="ltr"] .coinPrice{direction:ltr;text-align:right}
