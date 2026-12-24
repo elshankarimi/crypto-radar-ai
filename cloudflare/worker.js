@@ -84,6 +84,13 @@ export class RateLimitDurableObject {
 }
 
 
+async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message) {
+  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
+  if (allowed===true) return null;
+  if (allowed===false) return response({error:message||"request limit reached; retry later"},429);
+  return response({error:"rate limiting service temporarily unavailable; retry shortly"},503);
+}
+
 async function withKvRetry(operation, attempts = 3) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -756,7 +763,7 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (!await allowRateLimit(env, request, "ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa"), 1, 20)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
+  const aiRateLimit=await rateLimitGuard(env,request,"ai-analysis:"+symbol+":"+timeframe+":"+(payload.language==="en"?"en":"fa"),1,20,"برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است."); if(aiRateLimit)return aiRateLimit;
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const timeframeMs = {"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000}[timeframe];
@@ -874,7 +881,7 @@ export default {
         try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
         catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.7", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.24.0", aiEngineVersion:"3.24.0", notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE), fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -889,7 +896,7 @@ export default {
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
-      try { if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429); }
+      const marketProxyLimit=await rateLimitGuard(env,request,"market-proxy",600,60,"market proxy rate limit reached"); if(marketProxyLimit)return marketProxyLimit;
       catch (rateError) { console.warn("Market proxy rate limiter unavailable; continuing with strict host validation", String(rateError?.message || rateError).slice(0,100)); }
       const target = url.searchParams.get("url") || "";
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
@@ -917,7 +924,7 @@ export default {
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/candles" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "market-candles", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
+      const candleLimit=await rateLimitGuard(env,request,"market-candles",240,60); if(candleLimit)return candleLimit;
       try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
         if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
         const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
@@ -925,13 +932,13 @@ export default {
     }
 
     if(url.pathname==="/api/market/search"&&request.method==="GET"){
-      if(!await allowRateLimit(env,request,"market-search-cex",90,60))return response({error:"request limit reached; retry later"},429);
+      const cexSearchLimit=await rateLimitGuard(env,request,"market-search-cex",90,60); if(cexSearchLimit)return cexSearchLimit;
       try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
       catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      const quoteLimit=await rateLimitGuard(env,request,"market-quote",120,60); if(quoteLimit)return quoteLimit;
       try {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
@@ -973,7 +980,7 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "token-unlocks", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
+      const unlockLimit=await rateLimitGuard(env,request,"token-unlocks",240,60); if(unlockLimit)return unlockLimit;
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -985,7 +992,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "news-research", 150, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      const newsLimit=await rateLimitGuard(env,request,"news-research",150,60); if(newsLimit)return newsLimit;
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -998,7 +1005,7 @@ export default {
     }
 
     if (url.pathname === "/api/news/translate" && request.method === "POST") {
-      if (!await allowRateLimit(env, request, "news-translate", 12, 60)) return response({ error: "تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن." }, 429);
+      const translateLimit=await rateLimitGuard(env,request,"news-translate",12,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
       try {
         const raw = await request.text();
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
@@ -1011,7 +1018,7 @@ export default {
           for (const host of ["translate.googleapis.com", "translate.google.com"]) {
             try {
               const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.7" }, signal: AbortSignal.timeout(9000) });
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.24.0" }, signal: AbortSignal.timeout(9000) });
               if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
               const data = await upstream.json();
               const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
@@ -1078,7 +1085,7 @@ export default {
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
-        const enrollmentAllowed=await allowRateLimit(env,request,"device-enroll",60,3600); if (enrollmentAllowed === false) return response({error:"registration rate limit reached; retry later"},429);
+        const enrollmentLimit=await rateLimitGuard(env,request,"device-enroll",60,3600,"registration rate limit reached; retry later"); if(enrollmentLimit)return enrollmentLimit;
         const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
         const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
@@ -1093,7 +1100,7 @@ export default {
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
+        const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
         const raw = await request.text();
@@ -1124,7 +1131,7 @@ export default {
     if (url.pathname === "/api/test-push" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
+        const pushTestLimit=await rateLimitGuard(env,request,"push-test",3,600,"test notification limit reached; try again in ten minutes"); if(pushTestLimit)return pushTestLimit;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
         const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
