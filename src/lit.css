@@ -36,3 +36,13 @@
 .litPerformance{display:grid;gap:4px;margin-top:8px;padding:8px 9px;border:1px solid rgba(112,164,196,.2);border-radius:9px;background:rgba(7,18,31,.38)}
 .litPerformance small{font-size:10px;line-height:1.55;color:var(--muted,#a9b8cb)}
 .litPerformance b{font-size:11px;color:#a8ddff;line-height:1.5}
+
+/* Signal palette: positive / neutral / waiting / negative */
+.litVerdict.waiting{color:#dff2ff;background:linear-gradient(135deg,#17649a,#2789c4);box-shadow:0 0 16px rgba(39,137,196,.18)}
+.litBadge.waiting{color:#a9dcff;background:rgba(38,133,197,.16);border:1px solid rgba(69,166,224,.22)}
+.litVerdict.neutral{color:#fff1b7;background:linear-gradient(135deg,#80631b,#a9862d);box-shadow:0 0 16px rgba(206,166,57,.12)}
+.litVerdict.bullish{color:#eafff6;background:linear-gradient(135deg,#087d5d,#16a879);box-shadow:0 0 16px rgba(22,168,121,.16)}
+.litVerdict.bearish{color:#fff0f2;background:linear-gradient(135deg,#a72e47,#dc4963);box-shadow:0 0 16px rgba(220,73,99,.16)}
+.litFrame{border-color:rgba(137,170,213,.16);background:linear-gradient(135deg,rgba(18,30,49,.78),rgba(9,17,30,.8));box-shadow:inset 0 1px rgba(255,255,255,.025)}
+.litFrameHead{align-items:center}
+.litError{color:#ff8795}
