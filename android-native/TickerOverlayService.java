@@ -222,7 +222,7 @@ public class TickerOverlayService extends Service {
         sym.setText(item.optString("symbol"));
         sym.setTextColor(Color.WHITE);
         sym.setTextSize((overlayWidth<150?9:11)*overlayScale);
-        sym.setTypeface(null,1);
+        sym.setTypeface(null,0);
         sym.setSingleLine(true);
         TextView pct=new TextView(this);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
@@ -232,8 +232,6 @@ public class TickerOverlayService extends Service {
         pct.setTypeface(null,1);
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
-        top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
         TextView price=new TextView(this);
         price.setText("$"+item.optString("price","—"));
         price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
