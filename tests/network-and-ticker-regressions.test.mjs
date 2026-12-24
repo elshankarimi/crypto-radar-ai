@@ -38,7 +38,7 @@ test("both tickers measure the full first repeated group and keep three copies f
   assert.match(app, /track=viewport\?\.firstElementChild as HTMLElement\|null,group=track\?\.firstElementChild as HTMLElement\|null/);
   assert.match(app, /const loopWidth=group\.getBoundingClientRect\(\)\.width,maxScroll=viewport\.scrollWidth-viewport\.clientWidth/);
   assert.match(app, /const loopWidth=group\.getBoundingClientRect\(\)\.width\+8,maxScroll=viewport\.scrollWidth-viewport\.clientWidth/);
-  assert.match(app, /\[0,1,2\]\.map\(copy=>/);
+  assert.match(app, /\[0,1,2,3,4\]\.map\(copy=>/);
   assert.match(css, /\.marketPulseStrip\{direction:ltr!important/);
   assert.match(app, /onPointerCancel=/);
   assert.doesNotMatch(app, /prefers-reduced-motion: reduce/);
