@@ -86,5 +86,19 @@ android {
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
 
 
+    def test_android_display_name_has_no_stale_version_suffix(self):
+        config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
+        source = config.read_text(encoding="utf-8")
+        self.assertIn('appName:"Crypto Radar AI"', source)
+        self.assertNotIn("3.19.0", source)
+
+    def test_ai_analysis_prompt_obeys_selected_language(self):
+        worker = Path(__file__).resolve().parents[1] / "cloudflare" / "worker.js"
+        source = worker.read_text(encoding="utf-8")
+        self.assertIn('payload.language === "en" ? "English" : "Persian"', source)
+        self.assertIn("Every natural-language value in the JSON response must use", source)
+        self.assertIn('language: payload.language === "en" ? "en" : "fa"', source)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
