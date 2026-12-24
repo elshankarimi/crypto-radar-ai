@@ -8,6 +8,8 @@ const app = read("../src/App.tsx");
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
 const research = read("../src/research.ts");
+const market = read("../src/market.ts");
+const intelligence = read("../src/intelligence.ts");
 const html = read("../index.html");
 
 test("public market data uses Cloudflare proxy first and direct fallback second", () => {
@@ -28,6 +30,8 @@ test("CoinGecko keyed requests have a safe public no-key proxy fallback", () => 
   assert.match(network, /safeTarget\.searchParams\.delete\("x_cg_demo_api_key"\)/);
   assert.match(marketData, /timeout=12000/);
   assert.match(research, /timeout=14000/);
+  assert.match(market, /timeout=12000/);
+  assert.match(intelligence, /timeout=14000/);
 });
 
 test("both tickers measure the full first repeated group and keep three copies for seamless looping", () => {
