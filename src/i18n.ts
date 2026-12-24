@@ -11,6 +11,7 @@ const translations: Record<string, string> = {
   "Altcoin Index": "Altcoin Index",
   "Fear & Greed": "Fear & Greed",
   "مارکت کپ کل": "Total market cap",
+  "مارکت کپ کل · Powered by CoinPaprika": "Total market cap · Powered by CoinPaprika",
   "ترس شدید": "Extreme fear",
   "ترس": "Fear",
   "طمع": "Greed",
