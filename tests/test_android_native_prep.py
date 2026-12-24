@@ -69,8 +69,8 @@ android {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
-            self.assertIn("versionCode 32013", gradle)
-            self.assertIn('versionName "3.20.13"', gradle)
+            self.assertIn("versionCode 32100", gradle)
+            self.assertIn('versionName "3.21.0"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
