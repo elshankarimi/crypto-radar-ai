@@ -1139,30 +1139,27 @@ export default {
     return response({ error: "not found" }, 404);
   },
 
-  async scheduled(_event, env) {
-    if(!env.RADAR_KV)return;
-    let cursor;
-    do {
-      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
-      for(const entry of page.keys||[]){
-        if(!entry.name.endsWith(":record"))continue;
-        const deviceId=entry.name.slice("device:".length,-":record".length);
-        if(!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))continue;
-        let deviceRecord;try{deviceRecord=JSON.parse(await env.RADAR_KV.get(entry.name)||"null");}catch{continue;}
-        if(!deviceRecord?.token||!deviceRecord?.secretHash)continue;
-        const prefix="device:"+deviceId+":";
-        const scopedEnv=Object.create(env);
-        scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
+async function cachedNotificationValue(map,key,load) {
+  if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(error => { map.delete(key); throw error; }));
+  return map.get(key);
+}
 
+async function processNotificationDevice(env, deviceId, cache) {
+  if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
+  const deviceRecord = JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
+  if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
+  const prefix="device:"+deviceId+":";
+  const scopedEnv=Object.create(env);
+  scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
     const raw = await scopedEnv.RADAR_KV.get("config");
     const token = deviceRecord.token;
-    if (!raw || !token) continue;
+    if (!raw || !token) return;
     const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) continue;
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
-        const data = await getSpotTickers(config.symbols || []);
+        const tickerKey=[...(config.symbols||[])].sort().join(","); const data = await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(config.symbols||[]));
         if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
       } catch (error) {
         console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
@@ -1172,7 +1169,7 @@ export default {
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
     const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
       const asset = dexAssets.get(id);
-      const candidates = await dexScreenerQuote(asset.chain, asset.address);
+      const candidates = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>dexScreenerQuote(asset.chain, asset.address));
       candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
       const selected = candidates[0];
       return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
@@ -1193,7 +1190,7 @@ export default {
         for (const asset of config.summary.assets.slice(0,20)) {
           for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
             try {
-              const rows = await getSpotKlines(asset.pair, timeframe, 80);
+              const rows = await cachedNotificationValue(cache.candles,String(asset.pair)+":"+timeframe,()=>getSpotKlines(asset.pair,timeframe,80));
               const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
               if (closes.length < 25) continue;
               const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
@@ -1276,7 +1273,7 @@ export default {
       const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
-        const rows = await fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000");
+        const rows = await cachedNotificationValue(cache.flowTrades,pair,()=>fetchJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000"));
         if (!Array.isArray(rows) || rows.length < 100) return null;
         let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
         const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
@@ -1303,8 +1300,48 @@ export default {
       }
       await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
     }
+}
+
+  async scheduled(_event, env) {
+    if (!env.RADAR_KV || !env.NOTIFICATION_QUEUE) {
+      console.error("Notification queue or RADAR_KV binding is unavailable; scheduled fan-out stopped.");
+      return;
+    }
+    let cursor;
+    do {
+      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
+      let messages=[];
+      for (const entry of page.keys||[]) {
+        if (!entry.name.endsWith(":record")) continue;
+        const deviceId=entry.name.slice("device:".length,-":record".length);
+        if (!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId)) continue;
+        messages.push({body:{deviceId}});
+        if (messages.length===100) {
+          await env.NOTIFICATION_QUEUE.sendBatch(messages);
+          messages=[];
+        }
       }
+      if (messages.length) await env.NOTIFICATION_QUEUE.sendBatch(messages);
       cursor=page.list_complete?undefined:page.cursor;
-    }while(cursor);
+    } while(cursor);
+  },
+
+  async queue(batch, env) {
+    const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
+    const messages=batch.messages||[];
+    let next=0;
+    const concurrency=Math.min(5,messages.length);
+    await Promise.all(Array.from({length:concurrency},async()=>{
+      while(next<messages.length) {
+        const message=messages[next++];
+        try {
+          await processNotificationDevice(env,message.body?.deviceId,cache);
+          message.ack();
+        } catch(error) {
+          console.error("Notification queue message failed",String(message.body?.deviceId||"").slice(0,80),String(error?.message||error).slice(0,180));
+          message.retry({delaySeconds:30});
+        }
+      }
+    }));
   }
 };
