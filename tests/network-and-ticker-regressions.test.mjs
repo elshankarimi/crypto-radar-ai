@@ -60,6 +60,7 @@ test("Market Pulse supports the TON-to-GRAM rename and refreshes missing live CE
   assert.match(app, /id==="TONUSDT"\?"GRAMUSDT"/);
   assert.match(app, /const pulseCexKey=/);
   assert.match(app, /tickersRef\.current\[w\.id\]/);
+  assert.match(app, /if\(!old\?\.receivedAt\|\|Date\.now\(\)-old\.receivedAt>45000\)/);
   assert.match(app, /api\/market\/quote\?symbol=/);
 });
 test("automatic summary notification controls are rendered only once", () => {
