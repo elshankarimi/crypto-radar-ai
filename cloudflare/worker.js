@@ -870,6 +870,170 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.6"},503);
 }
 
+async function cachedNotificationValue(map,key,load) {
+  if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(error => { map.delete(key); throw error; }));
+  return map.get(key);
+}
+
+async function processNotificationDevice(env, deviceId, cache) {
+  if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
+  const deviceRecord = JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
+  if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
+  const prefix="device:"+deviceId+":";
+  const scopedEnv=Object.create(env);
+  scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
+    const raw = await scopedEnv.RADAR_KV.get("config");
+    const token = deviceRecord.token;
+    if (!raw || !token) return;
+    const config = JSON.parse(raw);
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
+    let tickers = new Map();
+    if (config.rules?.length && config.symbols?.length) {
+      try {
+        const tickerKey=[...(config.symbols||[])].sort().join(","); const data = await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(config.symbols||[]));
+        if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
+      } catch (error) {
+        console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
+      }
+    }
+    const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
+    const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
+    const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
+      const asset = dexAssets.get(id);
+      const candidates = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>dexScreenerQuote(asset.chain, asset.address));
+      candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
+      const selected = candidates[0];
+      return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
+    }));
+    const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
+    const key = "fired_state";
+    const fired = JSON.parse((await scopedEnv.RADAR_KV.get(key)) || "{}");
+    let firedChanged = false;
+    const timestamp = now();
+    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 1 && config.summary.assets.length <= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
+      const lastSent = Number(await scopedEnv.RADAR_KV.get("summary_last_sent") || 0);
+      const lastAttempt = Number(await scopedEnv.RADAR_KV.get("summary_last_attempt") || 0);
+      const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;
+      const intervalMs = intervalHours * 60 * 60 * 1000;
+      if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 55 * 1000) {
+        await scopedEnv.RADAR_KV.put("summary_last_attempt", String(timestamp));
+        const lines = [];
+        for (const asset of config.summary.assets.slice(0,20)) {
+          for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
+            try {
+              const rows = await cachedNotificationValue(cache.candles,String(asset.pair)+":"+timeframe,()=>getSpotKlines(asset.pair,timeframe,80));
+              const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
+              if (closes.length < 25) continue;
+              const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
+              const last=closes[closes.length-1],e9=ema(closes.slice(-35),9),e21=ema(closes.slice(-35),21),reference=closes[Math.max(0,closes.length-7)],move=reference>0?(last/reference-1)*100:0;
+              const bias=last>e9&&e9>e21&&move>0?"🟢 صعودی":last<e9&&e9<e21&&move<0?"🔴 اصلاح/نزولی":"🟡 خنثی";
+              const tfLabel=timeframe==="1h"?"۱ ساعت":timeframe==="4h"?"۴ ساعت":"۸ ساعت";
+              lines.push(asset.symbol+" "+tfLabel+" "+bias);
+            } catch (error) { console.warn("Summary candle failed",asset.symbol,timeframe,String(error?.message||error).slice(0,100)); }
+          }
+        }
+        if (lines.length) {
+          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
+          await scopedEnv.RADAR_KV.put("summary_last_sent", String(timestamp));
+        }
+      }
+    }
+    for (const rule of (config.rules || [])) {
+      const quote = tickers.get(rule.assetId) || dexQuotes.get(String(rule.assetId));
+      if (!quote || !Number.isFinite(quote.price)) continue;
+      const actual = rule.kind === "change" ? quote.change : quote.price;
+      if (!Number.isFinite(actual)) continue;
+      const hit = rule.direction === "above" ? actual >= rule.value : actual <= rule.value;
+      if (!hit) { if (Object.prototype.hasOwnProperty.call(fired, rule.id)) { delete fired[rule.id]; firedChanged = true; } continue; }
+      if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
+      try {
+        const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
+        await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
+          `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`, config.notificationChannelId);
+        fired[rule.id] = timestamp;
+        firedChanged = true;
+      } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
+    }
+    if (firedChanged) await scopedEnv.RADAR_KV.put(key, JSON.stringify(fired));
+
+
+    // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
+    const lastNewsScan = Number(await scopedEnv.RADAR_KV.get("news_last_scan") || 0);
+    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 55 * 1000 && config.newsAssets?.length) {
+      await scopedEnv.RADAR_KV.put("news_last_scan", String(timestamp), { expirationTtl: 86400 });
+      const newsState = JSON.parse((await scopedEnv.RADAR_KV.get("news_fired_state")) || "{}");
+      for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
+      const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
+        ? config.newsAssets
+        : [...new Set((config.symbols || []).filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20).map(pair => ({ pair, symbol: baseAssetSymbol(pair), name: "" }));
+      const digests = await Promise.allSettled(assets.slice(0, 70).map(async asset => {
+        const symbol = cleanSymbol(asset.symbol);
+        if (!symbol || symbol.length < 2) return null;
+        return { pair: String(asset.pair || symbol), symbol, digest: await getNewsDigest(symbol, String(asset.name || ""), env) };
+      }));
+      let pushed = 0;
+      for (const result of digests) {
+        if (result.status !== "fulfilled" || !result.value) continue;
+        const { pair, symbol, digest } = result.value;
+        for (const item of digest.items || []) {
+          if (pushed >= 3) break;
+          const kind = importantNewsKind(item.title);
+          if (!kind) continue;
+          const published = Date.parse(item.publishedAt || "");
+          if (!Number.isFinite(published) || timestamp - published > 24 * 60 * 60 * 1000 || published > timestamp + 14 * 24 * 60 * 60 * 1000) continue;
+          const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
+          if (newsState[fingerprint]) continue;
+          try {
+            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
+            newsState[fingerprint] = timestamp;
+            pushed++;
+          } catch (error) {
+            console.error("Important news push failed", pair, String(error?.message || error));
+          }
+        }
+        if (pushed >= 3) break;
+      }
+      const entries = Object.entries(newsState).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,300);
+      await scopedEnv.RADAR_KV.put("news_fired_state", JSON.stringify(Object.fromEntries(entries)));
+    }
+
+    // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
+    const flowWindow = Math.floor(timestamp / (5 * 60 * 1000));
+    const previousFlowWindow = Math.floor((timestamp - 60 * 1000) / (5 * 60 * 1000));
+    if (flowWindow !== previousFlowWindow && config.symbols?.length) {
+      const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
+      const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
+      const checks = await Promise.allSettled(symbols.map(async pair => {
+        const rows = await cachedNotificationValue(cache.flowTrades,pair,()=>fetchJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000"));
+        if (!Array.isArray(rows) || rows.length < 100) return null;
+        let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
+        const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
+        const threshold = Math.max(10000, (sizes[Math.floor(sizes.length / 2)] || 0) * 10);
+        for (const trade of rows) {
+          const usd = Number(trade.p) * Number(trade.q); if (!Number.isFinite(usd)) continue;
+          total += usd;
+          if (trade.m) { sell += usd; if (usd >= threshold) largeSell += usd; }
+          else { buy += usd; if (usd >= threshold) largeBuy += usd; }
+        }
+        const ratio = buy / Math.max(1, buy + sell);
+        const bullish = ratio >= .75 && largeBuy > largeSell * 1.5;
+        const bearish = ratio <= .25 && largeSell > largeBuy * 1.5;
+        if (total < 100000 || (!bullish && !bearish)) return null;
+        return { pair, ratio, total, largeBuy, largeSell, side: bullish ? "خرید" : "فروش" };
+      }));
+      for (const check of checks) {
+        if (check.status !== "fulfilled" || !check.value) continue;
+        const signal = check.value, last = Number(flowState[signal.pair] || 0);
+        if (timestamp - last < 30 * 60 * 1000) continue;
+        const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
+        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
+        catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
+      }
+      await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
+    }
+}
+
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -1145,169 +1309,6 @@ export default {
 
     return response({ error: "not found" }, 404);
   },
-
-async function cachedNotificationValue(map,key,load) {
-  if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(error => { map.delete(key); throw error; }));
-  return map.get(key);
-}
-
-async function processNotificationDevice(env, deviceId, cache) {
-  if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
-  const deviceRecord = JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
-  if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
-  const prefix="device:"+deviceId+":";
-  const scopedEnv=Object.create(env);
-  scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
-    const raw = await scopedEnv.RADAR_KV.get("config");
-    const token = deviceRecord.token;
-    if (!raw || !token) return;
-    const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
-    let tickers = new Map();
-    if (config.rules?.length && config.symbols?.length) {
-      try {
-        const tickerKey=[...(config.symbols||[])].sort().join(","); const data = await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(config.symbols||[]));
-        if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
-      } catch (error) {
-        console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
-      }
-    }
-    const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
-    const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
-    const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
-      const asset = dexAssets.get(id);
-      const candidates = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>dexScreenerQuote(asset.chain, asset.address));
-      candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
-      const selected = candidates[0];
-      return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
-    }));
-    const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
-    const key = "fired_state";
-    const fired = JSON.parse((await scopedEnv.RADAR_KV.get(key)) || "{}");
-    let firedChanged = false;
-    const timestamp = now();
-    if (config.summary?.enabled && Array.isArray(config.summary.assets) && config.summary.assets.length >= 1 && config.summary.assets.length <= 5 && Array.isArray(config.summary.timeframes) && config.summary.timeframes.length >= 2) {
-      const lastSent = Number(await scopedEnv.RADAR_KV.get("summary_last_sent") || 0);
-      const lastAttempt = Number(await scopedEnv.RADAR_KV.get("summary_last_attempt") || 0);
-      const intervalHours = [1,3,5,12].includes(Number(config.summary.intervalHours)) ? Number(config.summary.intervalHours) : 3;
-      const intervalMs = intervalHours * 60 * 60 * 1000;
-      if (timestamp - lastSent >= intervalMs && timestamp - lastAttempt >= 55 * 1000) {
-        await scopedEnv.RADAR_KV.put("summary_last_attempt", String(timestamp));
-        const lines = [];
-        for (const asset of config.summary.assets.slice(0,20)) {
-          for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
-            try {
-              const rows = await cachedNotificationValue(cache.candles,String(asset.pair)+":"+timeframe,()=>getSpotKlines(asset.pair,timeframe,80));
-              const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
-              if (closes.length < 25) continue;
-              const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
-              const last=closes[closes.length-1],e9=ema(closes.slice(-35),9),e21=ema(closes.slice(-35),21),reference=closes[Math.max(0,closes.length-7)],move=reference>0?(last/reference-1)*100:0;
-              const bias=last>e9&&e9>e21&&move>0?"🟢 صعودی":last<e9&&e9<e21&&move<0?"🔴 اصلاح/نزولی":"🟡 خنثی";
-              const tfLabel=timeframe==="1h"?"۱ ساعت":timeframe==="4h"?"۴ ساعت":"۸ ساعت";
-              lines.push(asset.symbol+" "+tfLabel+" "+bias);
-            } catch (error) { console.warn("Summary candle failed",asset.symbol,timeframe,String(error?.message||error).slice(0,100)); }
-          }
-        }
-        if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
-          await scopedEnv.RADAR_KV.put("summary_last_sent", String(timestamp));
-        }
-      }
-    }
-    for (const rule of (config.rules || [])) {
-      const quote = tickers.get(rule.assetId) || dexQuotes.get(String(rule.assetId));
-      if (!quote || !Number.isFinite(quote.price)) continue;
-      const actual = rule.kind === "change" ? quote.change : quote.price;
-      if (!Number.isFinite(actual)) continue;
-      const hit = rule.direction === "above" ? actual >= rule.value : actual <= rule.value;
-      if (!hit) { if (Object.prototype.hasOwnProperty.call(fired, rule.id)) { delete fired[rule.id]; firedChanged = true; } continue; }
-      if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
-      try {
-        const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
-        await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
-          `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`, config.notificationChannelId);
-        fired[rule.id] = timestamp;
-        firedChanged = true;
-      } catch (error) { console.error("Push failed for rule", rule.id, String(error?.message || error)); }
-    }
-    if (firedChanged) await scopedEnv.RADAR_KV.put(key, JSON.stringify(fired));
-
-
-    // Important watchlist news push: high-impact keyword screening, recent items only, URL deduplication.
-    const lastNewsScan = Number(await scopedEnv.RADAR_KV.get("news_last_scan") || 0);
-    if (config.newsAlerts !== false && timestamp - lastNewsScan >= 55 * 1000 && config.newsAssets?.length) {
-      await scopedEnv.RADAR_KV.put("news_last_scan", String(timestamp), { expirationTtl: 86400 });
-      const newsState = JSON.parse((await scopedEnv.RADAR_KV.get("news_fired_state")) || "{}");
-      for (const [key, sentAt] of Object.entries(newsState)) if (timestamp - Number(sentAt) > 7 * 86400000) delete newsState[key];
-      const assets = Array.isArray(config.newsAssets) && config.newsAssets.length
-        ? config.newsAssets
-        : [...new Set((config.symbols || []).filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20).map(pair => ({ pair, symbol: baseAssetSymbol(pair), name: "" }));
-      const digests = await Promise.allSettled(assets.slice(0, 70).map(async asset => {
-        const symbol = cleanSymbol(asset.symbol);
-        if (!symbol || symbol.length < 2) return null;
-        return { pair: String(asset.pair || symbol), symbol, digest: await getNewsDigest(symbol, String(asset.name || ""), env) };
-      }));
-      let pushed = 0;
-      for (const result of digests) {
-        if (result.status !== "fulfilled" || !result.value) continue;
-        const { pair, symbol, digest } = result.value;
-        for (const item of digest.items || []) {
-          if (pushed >= 3) break;
-          const kind = importantNewsKind(item.title);
-          if (!kind) continue;
-          const published = Date.parse(item.publishedAt || "");
-          if (!Number.isFinite(published) || timestamp - published > 24 * 60 * 60 * 1000 || published > timestamp + 14 * 24 * 60 * 60 * 1000) continue;
-          const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
-          if (newsState[fingerprint]) continue;
-          try {
-            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
-            newsState[fingerprint] = timestamp;
-            pushed++;
-          } catch (error) {
-            console.error("Important news push failed", pair, String(error?.message || error));
-          }
-        }
-        if (pushed >= 3) break;
-      }
-      const entries = Object.entries(newsState).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,300);
-      await scopedEnv.RADAR_KV.put("news_fired_state", JSON.stringify(Object.fromEntries(entries)));
-    }
-
-    // Five-minute sampled order-flow imbalance monitor; these are exchange-flow proxies, not identified whales.
-    const flowWindow = Math.floor(timestamp / (5 * 60 * 1000));
-    const previousFlowWindow = Math.floor((timestamp - 60 * 1000) / (5 * 60 * 1000));
-    if (flowWindow !== previousFlowWindow && config.symbols?.length) {
-      const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
-      const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
-      const checks = await Promise.allSettled(symbols.map(async pair => {
-        const rows = await cachedNotificationValue(cache.flowTrades,pair,()=>fetchJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000"));
-        if (!Array.isArray(rows) || rows.length < 100) return null;
-        let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
-        const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
-        const threshold = Math.max(10000, (sizes[Math.floor(sizes.length / 2)] || 0) * 10);
-        for (const trade of rows) {
-          const usd = Number(trade.p) * Number(trade.q); if (!Number.isFinite(usd)) continue;
-          total += usd;
-          if (trade.m) { sell += usd; if (usd >= threshold) largeSell += usd; }
-          else { buy += usd; if (usd >= threshold) largeBuy += usd; }
-        }
-        const ratio = buy / Math.max(1, buy + sell);
-        const bullish = ratio >= .75 && largeBuy > largeSell * 1.5;
-        const bearish = ratio <= .25 && largeSell > largeBuy * 1.5;
-        if (total < 100000 || (!bullish && !bearish)) return null;
-        return { pair, ratio, total, largeBuy, largeSell, side: bullish ? "خرید" : "فروش" };
-      }));
-      for (const check of checks) {
-        if (check.status !== "fulfilled" || !check.value) continue;
-        const signal = check.value, last = Number(flowState[signal.pair] || 0);
-        if (timestamp - last < 30 * 60 * 1000) continue;
-        const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
-        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
-        catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
-      }
-      await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
-    }
-}
 
   async scheduled(_event, env) {
     if (!env.RADAR_KV || !env.NOTIFICATION_QUEUE) {
