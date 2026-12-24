@@ -44,7 +44,7 @@ android {
 """,
                 encoding="utf-8",
             )
-            (root / "package.json").write_text('{"version":"3.23.1"}', encoding="utf-8")
+            (root / "package.json").write_text('{"version":"3.23.2"}', encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -70,8 +70,8 @@ android {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
-            self.assertIn("versionCode 32301", gradle)
-            self.assertIn('versionName "3.23.1"', gradle)
+            self.assertIn("versionCode 32302", gradle)
+            self.assertIn('versionName "3.23.2"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
@@ -97,9 +97,9 @@ android {
         app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
         styles = (root / "src" / "style.css").read_text(encoding="utf-8")
         self.assertIn('className="marketPulseStrip" dir="ltr"', app)
-        self.assertIn('viewport.scrollLeft+=24*', app)
-        self.assertIn('className="marketMetricsViewport" dir="rtl"', app)
-        self.assertIn('viewport.scrollLeft-=24*', app)
+        self.assertIn('offset+=24*', app)
+        self.assertIn('className="marketMetricsViewport" dir="ltr"', app)
+        self.assertIn('offset-=24*', app)
         self.assertIn('className="marketMetricsShell" data-no-swipe', app)
         self.assertIn("touch-action:pan-x", styles)
         self.assertIn('className="chartControlRow" data-no-swipe', app)

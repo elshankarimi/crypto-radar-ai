@@ -2,7 +2,11 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
-## Release 3.23.1
+## Release 3.23.2
+- Restored Altcoin Season Index by allowing its documented public API through the app CSP.
+- Reworked both market tickers to wrap continuously and fixed touch-pointer pause handling.
+- Added a custom animated crypto radar mark in the app and matching Android adaptive launcher artwork.
+- Color-coded token symbols in the upcoming unlock list.
 - Reduced EMA 7/30/200 stroke widths; moved chart type, indicator, Bollinger and chart-size controls into one compact horizontal rail.
 - Stabilized market-pulse scrolling across language direction changes and made the global metrics ticker touch-scrollable in the opposite direction.
 - Removed provider attribution from the total-market-cap label, corrected the Android app label to the version-neutral product name, and made AI analysis language follow the selected app language.
