@@ -8,7 +8,7 @@ cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
 # Install the exact supplied Crypto Radar AI launcher artwork in all Android launcher densities.
 RES="$APP/src/main/res"
-mkdir -p "$RES/drawable-nodpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/values"
+mkdir -p "$RES/drawable" "$RES/drawable-nodpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/values"
 ICON_B64="$ROOT/android-assets/launcher-icon.webp.b64"
 test -s "$ICON_B64"
 TMP_ICON="$(mktemp --suffix=.webp)"
