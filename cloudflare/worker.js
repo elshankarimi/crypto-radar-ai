@@ -84,6 +84,13 @@ export class RateLimitDurableObject {
 }
 
 
+async function enforceRateLimit(env, request, scope, limit, ttlSeconds, message = "request limit reached; retry later") {
+  const allowed = await allowRateLimit(env, request, scope, limit, ttlSeconds);
+  if (allowed === true) return null;
+  if (allowed === false) return response({ error: message }, 429);
+  return response({ error: "rate limiter temporarily unavailable; retry shortly" }, 503);
+}
+
 async function withKvRetry(operation, attempts = 3) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -756,7 +763,8 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (!await allowRateLimit(env, request, "ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa"), 1, 20)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
+  const rateLimitResponse = await enforceRateLimit(env, request, "ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa"), 1, 20, "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است.");
+  if (rateLimitResponse) return rateLimitResponse;
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const timeframeMs = {"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000}[timeframe];
@@ -889,8 +897,8 @@ export default {
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
-      try { if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429); }
-      catch (rateError) { console.warn("Market proxy rate limiter unavailable; continuing with strict host validation", String(rateError?.message || rateError).slice(0,100)); }
+      const rateLimitResponse = await enforceRateLimit(env, request, "market-proxy", 600, 60, "market proxy rate limit reached");
+      if (rateLimitResponse) return rateLimitResponse;
       const target = url.searchParams.get("url") || "";
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
@@ -917,7 +925,8 @@ export default {
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
 
     if (url.pathname === "/api/market/candles" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "market-candles", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "market-candles", 240, 60);
+      if (rateLimitResponse) return rateLimitResponse;
       try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
         if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
         const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
@@ -925,13 +934,15 @@ export default {
     }
 
     if(url.pathname==="/api/market/search"&&request.method==="GET"){
-      if(!await allowRateLimit(env,request,"market-search-cex",90,60))return response({error:"request limit reached; retry later"},429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "market-search-cex", 90, 60);
+      if (rateLimitResponse) return rateLimitResponse;
       try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
       catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "market-quote", 120, 60);
+      if (rateLimitResponse) return rateLimitResponse;
       try {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
@@ -973,7 +984,8 @@ export default {
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "token-unlocks", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "token-unlocks", 240, 60);
+      if (rateLimitResponse) return rateLimitResponse;
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -985,7 +997,8 @@ export default {
     }
 
     if (url.pathname === "/api/research/news" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "news-research", 150, 60)) return response({ error: "request limit reached; retry later" }, 429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "news-research", 150, 60);
+      if (rateLimitResponse) return rateLimitResponse;
       try {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         const name = String(url.searchParams.get("name") || "").slice(0, 80);
@@ -998,7 +1011,8 @@ export default {
     }
 
     if (url.pathname === "/api/news/translate" && request.method === "POST") {
-      if (!await allowRateLimit(env, request, "news-translate", 12, 60)) return response({ error: "تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن." }, 429);
+      const rateLimitResponse = await enforceRateLimit(env, request, "news-translate", 12, 60, "تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن.");
+      if (rateLimitResponse) return rateLimitResponse;
       try {
         const raw = await request.text();
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
@@ -1078,7 +1092,8 @@ export default {
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
-        const enrollmentAllowed=await allowRateLimit(env,request,"device-enroll",60,3600); if (enrollmentAllowed === false) return response({error:"registration rate limit reached; retry later"},429);
+        const rateLimitResponse = await enforceRateLimit(env, request, "device-enroll", 60, 3600, "registration rate limit reached; retry later");
+        if (rateLimitResponse) return rateLimitResponse;
         const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
         const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
@@ -1093,7 +1108,8 @@ export default {
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
+        const rateLimitResponse = await enforceRateLimit(env, request, "cloud-sync", 120, 60, "sync request limit reached; retry later");
+        if (rateLimitResponse) return rateLimitResponse;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
         const raw = await request.text();
@@ -1124,7 +1140,8 @@ export default {
     if (url.pathname === "/api/test-push" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
+        const rateLimitResponse = await enforceRateLimit(env, request, "push-test", 3, 600, "test notification limit reached; try again in ten minutes");
+        if (rateLimitResponse) return rateLimitResponse;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
         const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
@@ -1141,6 +1158,8 @@ export default {
 
   async scheduled(_event, env) {
     if(!env.RADAR_KV)return;
+    // Reuse identical upstream responses across devices handled by this cron invocation.
+    const shared = { spotTickers: null, dexQuotes: new Map(), candles: new Map(), flowTrades: new Map() };
     let cursor;
     do {
       const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
@@ -1162,7 +1181,8 @@ export default {
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
-        const data = await getSpotTickers(config.symbols || []);
+        if (!shared.spotTickers) shared.spotTickers = getSpotTickers();
+        const data = await shared.spotTickers;
         if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
       } catch (error) {
         console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
@@ -1172,7 +1192,9 @@ export default {
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
     const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
       const asset = dexAssets.get(id);
-      const candidates = await dexScreenerQuote(asset.chain, asset.address);
+      const quoteKey = String(asset.chain).toLowerCase() + ":" + String(asset.address).toLowerCase();
+      if (!shared.dexQuotes.has(quoteKey)) shared.dexQuotes.set(quoteKey, dexScreenerQuote(asset.chain, asset.address));
+      const candidates = await shared.dexQuotes.get(quoteKey);
       candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
       const selected = candidates[0];
       return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
@@ -1193,7 +1215,9 @@ export default {
         for (const asset of config.summary.assets.slice(0,20)) {
           for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
             try {
-              const rows = await getSpotKlines(asset.pair, timeframe, 80);
+              const candleKey = asset.pair + ":" + timeframe + ":80";
+              if (!shared.candles.has(candleKey)) shared.candles.set(candleKey, getSpotKlines(asset.pair, timeframe, 80));
+              const rows = await shared.candles.get(candleKey);
               const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
               if (closes.length < 25) continue;
               const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
@@ -1276,7 +1300,8 @@ export default {
       const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
-        const rows = await fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000");
+        if (!shared.flowTrades.has(pair)) shared.flowTrades.set(pair, fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000"));
+        const rows = await shared.flowTrades.get(pair);
         if (!Array.isArray(rows) || rows.length < 100) return null;
         let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
         const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
