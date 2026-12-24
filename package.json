@@ -1,13 +1,13 @@
 {
   "name": "crypto-radar-ai",
   "private": true,
-  "version": "3.23.1",
+  "version": "3.23.2",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test:lit": "node --experimental-strip-types --test tests/lit.test.mjs tests/quote-freshness.test.mjs"
+    "test:lit": "node --experimental-strip-types --test tests/lit.test.mjs tests/quote-freshness.test.mjs tests/ui-regressions.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
