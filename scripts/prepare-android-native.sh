@@ -19,7 +19,10 @@ for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
   cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher.webp"
   cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher_round.webp"
 done
-cp "$TMP_ICON" "$RES/drawable-nodpi/ic_launcher_foreground.webp"
+cp "$TMP_ICON" "$RES/drawable-nodpi/ic_launcher_art.webp"
+cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/ic_launcher_art" android:gravity="fill"/>
+XML
 cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
