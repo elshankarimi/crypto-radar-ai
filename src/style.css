@@ -955,3 +955,69 @@ button{ -webkit-tap-highlight-color:transparent}button:focus-visible,[role=butto
 @media(min-width:1100px){.shell{gap:14px}.marketGrid{gap:14px}.contentGrid{gap:14px}.panel{padding:18px 20px}}
 @media(max-width:760px){.shell{padding:10px 10px calc(28px + env(safe-area-inset-bottom));gap:9px}.brandHero{padding:11px 12px;border-radius:16px}.brandMark{width:40px;height:40px}.brandCopy strong{font-size:16px}.brandCopy small{font-size:9px}.heroActions{gap:5px}.digitalQuickButton{height:34px;min-width:34px;padding:0 8px;border-radius:10px}.compactTopbar{padding:6px 1px 9px}.pageNav{top:0;padding:5px;border-radius:12px}.pageNav button{min-height:35px;padding:7px 11px;font-size:11px}.panel,.marketCard{border-radius:15px}.panel{padding:12px}.marketGrid{gap:8px}.newsTickerBanner{border-radius:11px}}
 @media(prefers-reduced-motion:reduce){.marketCard,.panel,.digitalQuickButton,.pageNav button,.pageShareActions button,.refreshButton{transition:none!important}.brandHero:after{animation:none!important}}
+
+/* v3.21.1 — CoinMarketCap-inspired market terminal and compact one-row controls */
+:root{--radar-bg:#0b0e11;--radar-surface:#161b22;--radar-surface-2:#1b2430;--radar-line:#2b3542;--radar-muted:#8b98a9;--radar-text:#f0f4f8;--radar-accent:#16c784;--radar-blue:#3861fb;--radar-shadow:0 10px 28px rgba(0,0,0,.24)}
+body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transparent 40%),radial-gradient(ellipse at 92% 0%,rgba(22,199,132,.08),transparent 34%),#0b0e11;color:var(--radar-text);font-family:Inter,ui-sans-serif,system-ui,'Vazirmatn','Noto Sans Arabic',sans-serif}
+.shell{max-width:1480px;gap:12px}
+.brandHero{flex-wrap:nowrap;gap:12px;padding:12px 15px;border:1px solid #293543;border-radius:15px;background:linear-gradient(110deg,#151d27,#111923 62%,#12231f);box-shadow:0 8px 26px rgba(0,0,0,.22)}
+.brandIdentity{flex:1 1 auto;min-width:0}
+.brandMark{width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:linear-gradient(145deg,#123b30,#122a3e);border-color:rgba(22,199,132,.36);color:#39d99a}
+.brandCopy strong{font-size:clamp(16px,1.8vw,21px);letter-spacing:.045em}
+.brandCopy small{color:#93a2b5}
+.brandKicker{color:#49d99d}
+.heroActions{display:flex;flex:0 0 auto;flex-flow:row nowrap;align-items:center;justify-content:flex-end;gap:5px;white-space:nowrap;margin-inline-start:auto}
+.digitalQuickButton{width:31px;min-width:31px;height:31px;padding:0;gap:2px;border:1px solid #344354;border-radius:9px;background:#121b26;color:#b9c9dc;box-shadow:none;font-size:10px}
+.digitalQuickButton svg{width:13px;height:13px;color:#46d99d}
+.digitalQuickButton span{font-size:10px;line-height:1}
+.digitalQuickButton small{font-size:8px}
+.digitalQuickButton:hover{transform:translateY(-1px);border-color:#16c784;background:#172b29}
+.ambientToggle{width:31px;min-width:31px;height:31px}
+.marketPulseStrip{display:flex;align-items:stretch;gap:8px;min-width:0;overflow-x:auto;padding:2px 0 5px;scrollbar-width:none}
+.marketPulseStrip::-webkit-scrollbar{display:none}
+.marketPulseHeading,.marketPulseItem{display:flex;flex:1 0 118px;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:9px 12px;border:1px solid #283442;border-radius:12px;background:#121923}
+.marketPulseHeading{flex:0 0 130px;background:linear-gradient(135deg,#142c2b,#121e2a)}
+.marketPulseHeading span{font-size:12px;font-weight:850;color:#eaf5f1}
+.marketPulseHeading small{font-size:9px;color:#8496aa}
+.marketPulseItem{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:3px 8px}
+.marketPulseSymbol{font-size:10px;font-weight:850;color:#9eafc3;letter-spacing:.04em}
+.marketPulseItem b{justify-self:end;font-size:12px;font-variant-numeric:tabular-nums;color:#f0f5fb}
+.marketPulseItem small{grid-column:2;justify-self:end;font-size:10px;font-weight:750;font-variant-numeric:tabular-nums}
+.marketPulseItem .up{color:#16c784}.marketPulseItem .down{color:#ea5b68}
+.pageNav{gap:5px;padding:5px;border:1px solid #283442;border-radius:13px;background:rgba(15,21,29,.96);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.pageNav button{min-height:36px;padding:8px 15px;border-radius:9px;color:#8f9db0;font-size:11px}
+.pageNav button.active{border-color:rgba(22,199,132,.3);background:rgba(22,199,132,.13);color:#54dfa6;box-shadow:inset 0 1px rgba(255,255,255,.04)}
+.panel,.marketCard{border:1px solid #293543;border-radius:14px;background:#131a23;box-shadow:0 8px 22px rgba(0,0,0,.18);backdrop-filter:none;-webkit-backdrop-filter:none}
+.panel{padding:16px}
+.panel:before{display:none}
+.panel:hover,.marketCard:hover{border-color:#3a5360;box-shadow:0 12px 26px rgba(0,0,0,.24)}
+.marketCard{background:linear-gradient(145deg,#17232e,#131b25);padding:14px}
+.chartPanel{background:linear-gradient(145deg,#151f2c,#111923)!important;border-color:#2d4250!important}
+.verdictPanel{background:linear-gradient(115deg,#142a29,#14202c)!important;border-color:rgba(22,199,132,.22)!important}
+.search{background:#0d141d;border-color:#2a3848}
+.addRow input,.rankingControls input,.panel input,.panel select,.panel textarea{background:#0d141d;color:#eef4fb;border-color:#2b3948}
+.stats div,.insight,.riskLevels div,.strategyVotes>div{background:#101821;border-color:#273543;box-shadow:none}
+.watchPanel .watchRow.chosen{background:rgba(22,199,132,.08);outline:1px solid rgba(22,199,132,.2)}
+@media(max-width:760px){
+ .brandHero{flex-wrap:nowrap;gap:7px;padding:8px 9px;border-radius:12px}
+ .brandIdentity{gap:7px;flex:1 1 auto}
+ .brandMark{width:34px;height:34px;flex:0 0 34px;border-radius:10px}
+ .brandCopy strong{font-size:13px;letter-spacing:0}
+ .brandCopy small{font-size:8px;white-space:nowrap}
+ .brandKicker{font-size:6px;letter-spacing:.7px}
+ .heroActions{flex:0 0 auto;gap:3px}
+ .digitalQuickButton,.ambientToggle{width:28px;min-width:28px;height:28px;padding:0;border-radius:8px}
+ .digitalQuickButton svg{width:12px;height:12px}
+ .digitalQuickButton span{font-size:9px}
+ .marketPulseHeading,.marketPulseItem{padding:8px 9px;border-radius:10px}
+ .marketPulseHeading{flex-basis:112px}
+ .marketPulseItem{flex-basis:112px}
+ .panel{padding:12px}
+}
+@media(max-width:370px){
+ .brandCopy small{display:none}
+ .brandCopy strong{font-size:12px}
+ .brandKicker{font-size:5px}
+ .digitalQuickButton,.ambientToggle{width:26px;min-width:26px;height:26px}
+ .heroActions{gap:2px}
+}
