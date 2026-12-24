@@ -2,7 +2,7 @@ name: Deploy Cloudflare Worker
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis]
+    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo]
     paths:
       - "cloudflare/worker.js"
       - "wrangler.toml"
