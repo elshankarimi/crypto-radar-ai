@@ -46,6 +46,9 @@ tasks.register("verifyCryptoRadarReleaseSigning") {
         if (signing.storeFile == null || !signing.storeFile.exists()) {
             throw new GradleException("Release signing keystore path is not set or does not exist")
         }
+        if (!signing.storePassword || !signing.keyAlias || !signing.keyPassword) {
+            throw new GradleException("Release signing credentials are not available to this Gradle invocation")
+        }
         if (releaseType.signingConfig != signing) {
             throw new GradleException("Release build type is not using the release signing config")
         }
