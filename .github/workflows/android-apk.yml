@@ -38,6 +38,8 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm ci
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
       - name: Audit dependencies
         run: npm audit --audit-level=high
       - name: Build web application
@@ -73,8 +75,6 @@ jobs:
           test -s config/google-services.json
           mkdir -p android/app
           cp config/google-services.json android/app/google-services.json
-      - name: Install launcher image tooling
-        run: python3 -m pip install --user Pillow==12.3.0
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
       - name: Verify Android package version
