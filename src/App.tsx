@@ -2,7 +2,7 @@ import {fetchMarket} from "./network";
 import {translateDom,type AppLanguage} from "./i18n";
 // v3.20.4: per-install notification identity, Android Keystore storage and isolated Worker sync.
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Download,Languages,Palette,Plus,RefreshCw,Search,Share2,ShieldCheck,Signal,Sparkles,Trash2,Wifi,X} from "lucide-react";
+import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Download,Languages,Palette,Plus,RefreshCw,Search,Settings2,Share2,ShieldCheck,Signal,Sparkles,Trash2,Wifi,X} from "lucide-react";
 import {Line,LineChart,ResponsiveContainer} from "recharts";
 import {toPng} from "html-to-image";
 import {Capacitor,registerPlugin} from "@capacitor/core";
@@ -20,8 +20,10 @@ type Ticker={symbol:string;price:number;change:number;high:number;low:number;vol
 type RadarNativeBridge={downloadApk(options:{url:string;filename:string}):Promise<{downloadId:number}>;getApkDownloadStatus(options:{downloadId:number}):Promise<{status:number;downloaded:number;total:number;reason:number}>;installDownloadedApk(options:{downloadId:number}):Promise<{launched?:boolean;permissionRequired?:boolean}>;getEnrollmentCode():Promise<{code:string}>;saveEnrollmentCode(options:{code:string}):Promise<void>;getPersistentSettings():Promise<{settings:Record<string,string>}>;savePersistentSettings(options:{settings:Record<string,string>}):Promise<void>;networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{id:string;symbol:string;price:string;change:string;kind:"cex"|"dex";chain?:string;address?:string;updatedAt:number}>;settings?:{opacity:number;scale:number;width:number}}):Promise<void>;stopOverlay():Promise<void>;saveBackup(options:{filename:string;content:string}):Promise<{uri:string;displayPath:string}>;showNotification(options:{title:string;body:string}):Promise<void>;setNotificationPreferences(options:{sound:boolean;vibration:boolean}):Promise<{channelId:string}>;shareImage(options:{base64:string;filename:string;platform?:string}):Promise<void>};
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
+const APP_VERSION="3.22.0";
+
 function AppUpdatePanel(){
- const currentVersion="3.21.1";
+ const currentVersion=APP_VERSION;
  const [release,setRelease]=useState<any>(null),[checking,setChecking]=useState(false),[busy,setBusy]=useState(false),[downloadId,setDownloadId]=useState<number|null>(null),[statusText,setStatusText]=useState(""),[error,setError]=useState("");
  const check=useCallback(async()=>{setChecking(true);setError("");try{let d:any=null,lastError:any=null;for(const endpoint of ["https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release","https://api.github.com/repos/elshankarimi/revoker/releases/latest"]){try{const r=await fetch(endpoint,{cache:"no-store",headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw Error("HTTP "+r.status);d=await r.json();break;}catch(e){lastError=e;}}if(!d)throw lastError||Error("سرویس بررسی نسخه در دسترس نیست.");if(d.draft||d.prerelease||!/^v?\d+\.\d+\.\d+$/.test(d.tag_name))throw Error("نسخه انتشار معتبر پیدا نشد.");const v=d.tag_name.replace(/^v/,""),asset=(d.assets||[]).find((x:any)=>x.name==="Crypto-Radar-AI-"+v+".apk"&&x.size>1000000&&String(x.browser_download_url).startsWith("https://github.com/elshankarimi/revoker/releases/download/"));if(!asset)throw Error("فایل نصب امضاشده این نسخه هنوز منتشر نشده است.");setRelease({...d,assets:[asset]});setStatusText(v.localeCompare(currentVersion,undefined,{numeric:true})>0?"نسخه جدید "+v+" آماده است.":"برنامه به‌روز است · نسخه "+currentVersion);}catch(e:any){setError(e?.message||"بررسی به‌روزرسانی ناموفق بود.");}finally{setChecking(false);}},[]);
  useEffect(()=>{void check();const t=window.setInterval(()=>void check(),21600000);return()=>window.clearInterval(t);},[check]);
@@ -36,6 +38,8 @@ type WatchVolumeRow={id:string;symbol:string;kind:"CEX"|"DEX";volumeUsd:number|n
 type AlertRule={id:string;assetId:string;symbol:string;kind:"price"|"change";direction:"above"|"below";value:number;enabled:boolean};
 type NewsTickerItem={symbol:string;title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral"};
 const DEFAULT:WatchItem[]=["BTCUSDT","ETHUSDT","SOLUSDT","SUIUSDT","BNBUSDT","XRPUSDT"].map(s=>({id:s,symbol:s.replace("USDT",""),name:s.replace("USDT",""),kind:"cex"}));
+const PULSE_DEFAULT:WatchItem[]=["BTC","ETH","BNB","SOL","XRP","ADA","DOGE","TRX","TON","SUI"].map(symbol=>({id:symbol+"USDT",symbol,name:symbol,kind:"cex"}));
+const MIN_PULSE_ASSETS=10,MAX_PULSE_ASSETS=30;
 const MAX_WATCHLIST=70;
 const INTERVALS=["5m","15m","1h","4h","1d","1w","1M"] as const;type Interval=typeof INTERVALS[number];
 type ChartCandle=Candle & {quoteVolume?:number;takerBuyQuoteVolume?:number};
@@ -116,6 +120,8 @@ export default function App(){
  const [activePage,setActivePage]=useState<AppPage>(()=>{const saved=read<AppPage>("cra-active-page","overview");return APP_PAGES.includes(saved)?saved:"overview";});
  const persistNativeSetting=(key:string,value:string)=>{if(Capacitor.isNativePlatform())void RadarNative.savePersistentSettings({settings:{[key]:value}}).catch(()=>undefined);};const navigatePage=(page:AppPage)=>{setActivePage(page);localStorage.setItem("cra-active-page",page);persistNativeSetting("cra-active-page",page);window.scrollTo({top:0,behavior:"smooth"});};
  const [watch,setWatch]=useState<WatchItem[]>(()=>read("cra-watch-v2",DEFAULT)),[tickers,setTickers]=useState<Record<string,Ticker>>({});
+ const [pulseIds,setPulseIds]=useState<string[]>(()=>{const saved=read<string[]>("cra-market-pulse-v1",PULSE_DEFAULT.map(x=>x.id));const unique=Array.isArray(saved)?saved.filter((id,index)=>typeof id==="string"&&saved.indexOf(id)===index):[];return unique.length>=MIN_PULSE_ASSETS?unique.slice(0,MAX_PULSE_ASSETS):PULSE_DEFAULT.map(x=>x.id);}),[pulsePickerOpen,setPulsePickerOpen]=useState(false),[pulseQuery,setPulseQuery]=useState("");
+ const pulseViewportRef=useRef<HTMLDivElement|null>(null),pulseTrackRef=useRef<HTMLDivElement|null>(null),pulsePauseUntil=useRef(0);
  const nativeSettingsReady=useRef(!Capacitor.isNativePlatform());
  const [startupReady,setStartupReady]=useState(false);const [nativeLayoutRevision,setNativeLayoutRevision]=useState(0);
  useEffect(()=>{const timer=window.setTimeout(()=>setStartupReady(true),1800);return()=>window.clearTimeout(timer);},[]);
@@ -124,6 +130,8 @@ export default function App(){
  
  const [query,setQuery]=useState(""),[externalResults,setExternalResults]=useState<MarketCoin[]>([]),[externalCexResults,setExternalCexResults]=useState<CexAssetSearch[]>([]),[externalBusy,setExternalBusy]=useState(false),[results,setResults]=useState<ChainToken[]>([]),[cexResults,setCexResults]=useState<CexAssetSearch[]>([]),[searchBusy,setSearchBusy]=useState(false),[searchResultsOpen,setSearchResultsOpen]=useState(false);const searchInputRef=useRef<HTMLInputElement|null>(null),searchPanelRef=useRef<HTMLDivElement|null>(null);const rankingQueryRef=useRef<HTMLInputElement|null>(null),[rankingCexResults,setRankingCexResults]=useState<CexAssetSearch[]>([]),[rankingDexResults,setRankingDexResults]=useState<ChainToken[]>([]),[rankingSearchBusy,setRankingSearchBusy]=useState(false),[rankingSearchOpen,setRankingSearchOpen]=useState(false),[rankingSearchError,setRankingSearchError]=useState("");
  const [top,setTop]=useState<MarketCoin[]>([]),[topPage,setTopPage]=useState(0),[topDisplayPage,setTopDisplayPage]=useState(0),[topListOpen,setTopListOpen]=useState(()=>read("cra-top-list-open",false)),[rankingSort,setRankingSort]=useState<"gainers"|"losers"|"volume">(()=>{const saved=read<string>("cra-ranking-sort","gainers");return ["gainers","losers","volume"].includes(saved)?saved as "gainers"|"losers"|"volume":"gainers";}),[cgKey,setCgKey]=useState(()=>{try{return sessionStorage.getItem("cra-cg-key")||"";}catch{return "";}}),[topBusy,setTopBusy]=useState(false);
+ const pulseAssets=useMemo(()=>{const assets=new Map<string,WatchItem>();for(const item of PULSE_DEFAULT)assets.set(item.id,item);for(const item of watch)assets.set(item.id,item);for(const coin of top){const id=coin.symbol.toUpperCase()+"USDT";if(!assets.has(id))assets.set(id,{id,symbol:coin.symbol.toUpperCase(),name:coin.name,price:coin.price,change:coin.change24h,marketCap:coin.marketCap,kind:"cex"});}return [...assets.values()];},[watch,top]);
+ const pulseItems=useMemo(()=>pulseIds.map(id=>pulseAssets.find(item=>item.id===id)).filter((item):item is WatchItem=>!!item),[pulseIds,pulseAssets]);
  const [status,setStatus]=useState<"connecting"|"live"|"offline">("connecting"),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [overlayCount,setOverlayCount]=useState<number>(()=>read("cra-overlay-count",10)),[overlaySelectedIds,setOverlaySelectedIds]=useState<string[]>(()=>read("cra-overlay-selected",[])),[overlayOpacity,setOverlayOpacity]=useState<number>(()=>read("cra-overlay-opacity",86)),[overlayScale,setOverlayScale]=useState<number>(()=>read("cra-overlay-scale",100)),[overlayWidth,setOverlayWidth]=useState<number>(()=>read("cra-overlay-width",250));
  const overlayDataRef=useRef({watch,tickers,status,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth});
