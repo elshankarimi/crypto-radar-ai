@@ -36,6 +36,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify app version matches package release
+        run: |
+          node -e 'const p=require("./package.json");const s=require("fs").readFileSync("src/App.tsx","utf8");const m=s.match(/const APP_VERSION="([^"]+)"/);if(!m||m[1]!==p.version)throw new Error("App UI version does not match package.json: "+(m&&m[1])+" != "+p.version);console.log("App version verified:",p.version)'
       - name: Install dependencies
         run: npm ci
       - name: Install launcher image tooling
