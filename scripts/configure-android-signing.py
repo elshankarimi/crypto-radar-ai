@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Configure persistent release signing in the generated Capacitor Android DSL."""
+# Preserve the tested explicit signing block across the current development-branch merge.
 from pathlib import Path
 import os
 import re
