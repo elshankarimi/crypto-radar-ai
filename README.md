@@ -31,6 +31,10 @@ API credentials must be stored as **Cloudflare Worker secrets**, never in the ap
 
 Without these secrets, the app still uses public Binance, KuCoin, Bybit and available public CoinGecko endpoints; the corresponding paid/keyed provider is simply omitted. CoinGlass API access requires a subscription and the relevant spot endpoints are plan-dependent. Do not put keys in localStorage, source code, or a public repository.
 
+## Release 3.23.0
+- Market pulse picker scrolls vertically and searches global CEX/DEX listings independently of the watchlist.
+- Configurable Bollinger Bands and EMA 7/30/200 overlays, chart-height controls, and a reverse-direction market metrics ticker for BTC dominance, Altcoin Season, Fear & Greed and total market cap.
+
 ## Features
 - Binance live WebSocket with REST fallback.
 - Local watchlist and alert rules, with inline alert dialog from the watchlist.

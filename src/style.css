@@ -1059,3 +1059,35 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .marketPulseModalActions button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:520px){.marketPulseItem{flex-basis:128px}.marketPulsePickerList{grid-template-columns:1fr}.marketPulseModal{padding:13px}.marketPulseModalActions{align-items:flex-end}}
 @media(prefers-reduced-motion:reduce){.marketPulseStrip{scroll-behavior:auto}}
+
+.marketPulseModal{grid-template-rows:auto auto auto minmax(0,1fr) auto;min-height:0}
+.marketPulsePickerList{height:min(42dvh,360px);max-height:min(42dvh,360px);min-height:0;overflow-y:scroll;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;align-content:start}
+.marketPulseModalBackdrop,.marketPulseModal{touch-action:pan-y}
+.marketPulseSearchRow{display:flex;gap:7px;min-width:0}
+.marketPulseSearchRow .marketPulseSearch{flex:1}
+.marketPulseSearchRow button{flex:0 0 auto;border:1px solid #285c4b;border-radius:9px;padding:0 14px;background:#15352c;color:#8ce5c0;font:inherit;font-size:11px}
+.pulseNoResults{grid-column:1/-1;padding:12px;color:#91a2ba}
+.marketMetricsShell{margin:6px 0 12px;padding:7px 0 3px;border:1px solid #263746;border-radius:11px;background:linear-gradient(90deg,#101923,#15232b,#101923);overflow:hidden}
+.marketMetricsViewport{width:100%;overflow:hidden}
+.marketMetricsTrack{display:flex;width:max-content;animation:marketMetricsLTR 48s linear infinite;will-change:transform}
+.marketMetricsShell:hover .marketMetricsTrack{animation-play-state:paused}
+.marketMetricsGroup{display:flex;flex:0 0 auto;align-items:center;gap:8px;padding:0 4px}
+.marketMetric{display:flex;flex:0 0 auto;min-width:130px;align-items:center;justify-content:center;gap:6px;padding:5px 12px;border-right:1px solid #2b3b48;white-space:nowrap}
+.marketMetric small{font-size:9px;color:#8fa3b8}
+.marketMetric b{font-size:11px;color:#eaf4fb;font-variant-numeric:tabular-nums}
+.marketMetricsSource{display:block;text-align:right;padding:3px 8px 0;color:#6f8498;font-size:8px}
+@keyframes marketMetricsLTR{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+.chartTools{display:grid;gap:7px;margin:7px 0}
+.chartIndicatorButtons,.chartDigitalControls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.chartIndicatorButtons button,.chartSizeControl button{border:1px solid #344456;border-radius:8px;background:#111b26;color:#9eb0c4;padding:6px 10px;font:inherit;font-size:10px;font-weight:800}
+.chartIndicatorButtons button.chosen{border-color:#3b987a;background:#12392f;color:#7ce0b7}
+.chartDigitalControls{justify-content:space-between}
+.chartDigitalControls label{display:flex;align-items:center;gap:5px;color:#92a4b8;font-size:10px}
+.chartDigitalControls input{width:54px;padding:5px;border:1px solid #344456;border-radius:7px;background:#0d1722;color:#edf5fc;font:inherit;font-size:10px;text-align:center}
+.chartSizeControl{display:inline-flex;align-items:center;gap:7px;border:1px solid #344456;border-radius:9px;padding:2px 5px}
+.chartSizeControl b{min-width:52px;text-align:center;color:#eaf4fb;font-size:10px;font-variant-numeric:tabular-nums}
+.chartSizeControl button{padding:3px 9px}
+.ema7Line,.ema30Line,.ema200Line,.bandLine,.bandMidLine{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+.ema7Line{stroke:#f6c453}.ema30Line{stroke:#45b8ed}.ema200Line{stroke:#f18a55;stroke-width:2.4}
+.bandLine{stroke:#a18bea;stroke-dasharray:5 3}.bandMidLine{stroke:#8d82bb;stroke-dasharray:2 4;stroke-width:1.2}
+@media(max-width:520px){.marketMetric{min-width:116px;padding:5px 8px}.chartDigitalControls{gap:5px}.chartIndicatorButtons button{padding:6px 8px}}
