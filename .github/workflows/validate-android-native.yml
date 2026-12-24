@@ -43,6 +43,17 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Verify generated release signing configuration
+        env:
+          ANDROID_KEYSTORE_PASSWORD: test-store-password
+          ANDROID_KEY_ALIAS: test-key-alias
+          ANDROID_KEY_PASSWORD: test-key-password
+        run: |
+          set -euo pipefail
+          printf 'test-only-keystore' > android/app/crypto-radar-release.jks
+          python3 scripts/configure-android-signing.py
+          grep -Fq 'cryptoRadarRelease' android/app/build.gradle
+          grep -Fq 'maybeCreate("release").signingConfig' android/app/build.gradle
       - name: Compile Android Java only (no APK packaging)
         working-directory: android
         run: ./gradlew :app:compileDebugJavaWithJavac
