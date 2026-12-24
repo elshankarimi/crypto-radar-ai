@@ -1115,3 +1115,17 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .chartControlRow .chartSizeControl b{min-width:42px;font-size:8px}
 .chartControlRow .chartSizeControl button{padding:3px 5px}
 @media(max-width:520px){.chartControlRow{gap:3px}.chartControlRow .chartTools{gap:3px}.chartControlRow .chartIndicatorButtons,.chartControlRow .chartDigitalControls{gap:2px}}
+
+
+/* v3.23.2: stable ticker loops, animated crypto mark and color-coded unlock symbols */
+.brandMark img{position:relative;z-index:1;width:42px;height:42px;display:block;filter:drop-shadow(0 0 7px rgba(85,226,177,.28))}
+.unlockTokenName{display:inline-flex;align-items:center;justify-content:center;min-width:54px;padding:4px 7px;border:1px solid currentColor;border-radius:7px;font-size:10px;font-weight:900;letter-spacing:.35px;text-shadow:0 0 12px currentColor;background:rgba(255,255,255,.035)}
+.unlockTokenName.token-tone-emerald{color:#55e2b1;background:rgba(85,226,177,.09)}
+.unlockTokenName.token-tone-cyan{color:#59d7ee;background:rgba(89,215,238,.09)}
+.unlockTokenName.token-tone-violet{color:#b69aff;background:rgba(182,154,255,.09)}
+.unlockTokenName.token-tone-amber{color:#f3c96b;background:rgba(243,201,107,.09)}
+.unlockTokenName.token-tone-rose{color:#ff8ca5;background:rgba(255,140,165,.09)}
+.unlockTokenName.token-tone-blue{color:#79aaff;background:rgba(121,170,255,.09)}
+.marketPulseTrack,.marketMetricsTrack{contain:layout style;}
+.marketPulseStrip,.marketMetricsViewport{scroll-behavior:auto;}
+@media(prefers-reduced-motion:reduce){.brandMark img{animation:none!important}}
