@@ -92,6 +92,20 @@ android {
         self.assertIn('appName:"Crypto Radar AI"', source)
         self.assertNotIn("3.19.0", source)
 
+    def test_market_tickers_scroll_in_opposite_directions_and_ignore_page_swipes(self):
+        root = Path(__file__).resolve().parents[1]
+        app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        styles = (root / "src" / "style.css").read_text(encoding="utf-8")
+        self.assertIn('className="marketPulseStrip" dir="ltr"', app)
+        self.assertIn('viewport.scrollLeft+=24*', app)
+        self.assertIn('className="marketMetricsViewport" dir="rtl"', app)
+        self.assertIn('viewport.scrollLeft-=24*', app)
+        self.assertIn('className="marketMetricsShell" data-no-swipe', app)
+        self.assertIn("touch-action:pan-x", styles)
+        self.assertIn('className="chartControlRow" data-no-swipe', app)
+        self.assertIn(".chartControlRow{display:flex", styles)
+        self.assertIn(".ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important", styles)
+
     def test_ai_analysis_prompt_obeys_selected_language(self):
         worker = Path(__file__).resolve().parents[1] / "cloudflare" / "worker.js"
         source = worker.read_text(encoding="utf-8")
