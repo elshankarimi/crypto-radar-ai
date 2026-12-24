@@ -42,7 +42,7 @@ async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
 }
 type PerformanceComparison={lit:BacktestSummary;quant:BacktestSummary;winner:"LIT"|"Quant"|"none"};
 function chooseWinner(p:PerformanceComparison):PerformanceComparison["winner"]{
- const valid=(x:BacktestSummary)=>x.trades*x.winRate/100>=20&&x.averageReturn>0&&x.profitFactor>1.05;
+ const valid=(x:BacktestSummary)=>x.winningTrades>=20&&x.averageReturn>0&&x.profitFactor>1.05;
  const l=valid(p.lit),q=valid(p.quant);if(l&&!q)return "LIT";if(q&&!l)return "Quant";if(!l&&!q)return "none";
  return p.lit.averageReturn>p.quant.averageReturn?"LIT":p.quant.averageReturn>p.lit.averageReturn?"Quant":p.lit.profitFactor>=p.quant.profitFactor?"LIT":"Quant";
 }
