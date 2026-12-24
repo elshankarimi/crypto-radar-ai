@@ -93,21 +93,21 @@ android {
             self.assertIn("TickerOverlayService", manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
-            self.assertIn('android:icon="@mipmap/ic_launcher"', manifest)
-            self.assertIn('android:roundIcon="@mipmap/ic_launcher_round"', manifest)
+            self.assertIn('android:icon="@mipmap/ic_launcher_cr_ai"', manifest)
+            self.assertIn('android:roundIcon="@mipmap/ic_launcher_cr_ai_round"', manifest)
             resources = app / "src" / "main" / "res"
             for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher.png").is_file())
-                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_round.png").is_file())
-                self.assertFalse((resources / f"mipmap-{density}" / "ic_launcher.webp").exists())
-            foreground = resources / "drawable" / "ic_launcher_foreground.png"
+                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_cr_ai.png").is_file())
+                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_cr_ai_round.png").is_file())
+                self.assertFalse((resources / f"mipmap-{density}" / "ic_launcher_cr_ai.webp").exists())
+            foreground = resources / "drawable" / "ic_launcher_cr_ai_foreground.png"
             self.assertTrue(foreground.is_file())
             with Image.open(foreground) as icon:
                 self.assertEqual(icon.size, (432, 432))
                 self.assertEqual(icon.getpixel((0, 0))[3], 0)
                 self.assertGreater(icon.getpixel((216, 216))[3], 0)
-            adaptive = (resources / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text()
-            self.assertIn("@drawable/ic_launcher_foreground", adaptive)
+            adaptive = (resources / "mipmap-anydpi-v26" / "ic_launcher_cr_ai.xml").read_text()
+            self.assertIn("@drawable/ic_launcher_cr_ai_foreground", adaptive)
 
     def test_android_display_name_has_no_stale_version_suffix(self):
         config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
