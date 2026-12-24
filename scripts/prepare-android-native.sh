@@ -16,6 +16,7 @@ trap 'rm -f "$TMP_ICON"' EXIT
 base64 --decode "$ICON_B64" > "$TMP_ICON"
 test -s "$TMP_ICON"
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+  rm -f "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
   cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher.webp"
   cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher_round.webp"
 done
