@@ -2,11 +2,12 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo]
+    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon]
     paths:
       - "src/**"
       - "public/**"
       - "android-native/**"
+      - "android-assets/**"
       - "scripts/prepare-android-native.sh"
       - "scripts/configure-android-signing.py"
       - "tests/**"
