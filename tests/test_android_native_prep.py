@@ -70,7 +70,7 @@ android {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
-            self.assertIn("versionCode 32301", gradle)
+            self.assertIn("versionCode 32302", gradle)
             self.assertIn('versionName "3.23.2"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
@@ -98,7 +98,7 @@ android {
         styles = (root / "src" / "style.css").read_text(encoding="utf-8")
         self.assertIn('className="marketPulseStrip" dir="ltr"', app)
         self.assertIn('viewport.scrollLeft+=24*', app)
-        self.assertIn('className="marketMetricsViewport" dir="rtl"', app)
+        self.assertIn('className="marketMetricsViewport" dir="ltr"', app)
         self.assertIn('viewport.scrollLeft-=24*', app)
         self.assertIn('className="marketMetricsShell" data-no-swipe', app)
         self.assertIn("touch-action:pan-x", styles)
