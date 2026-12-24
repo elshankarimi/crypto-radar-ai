@@ -14,11 +14,11 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   (async()=>{const started=Date.now();try{const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol);const price=safeNum(j.lastPrice);return price?{symbol:base,price,source:"Binance",sourceTime:Number(j.closeTime)||null,receivedAt:Date.now(),quality:j.closeTime?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{try{const j=await get("https://api.kucoin.com/api/v1/market/allTickers");const row=(j.data?.ticker||[]).find((x:any)=>x.symbol===base+"-USDT"||x.symbol===base+"-USDC");const price=safeNum(row?.last);return price?{symbol:base,price,source:"KuCoin",sourceTime:Number(j.data?.time)||null,receivedAt:Date.now(),quality:j.data?.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{try{const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol);const row=j.result?.list?.[0];const price=safeNum(row?.lastPrice);return price?{symbol:base,price,source:"Bybit",sourceTime:Number(j.time)||null,receivedAt:Date.now(),quality:j.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
-  (async()=>{try{const quote=symbol.endsWith("USDT")?"USDT":symbol.endsWith("USDC")?"USDC":"USD";const j=await get("https://api.exchange.coinbase.com/products/"+base+"-"+quote+"/ticker",7000);const price=safeNum(j.price);return price?{symbol:base,price,source:"Coinbase",sourceTime:Date.parse(j.time)||null,receivedAt:Date.now(),quality:j.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
+  (async()=>{try{const quote=symbol.endsWith("USDT")?"USDT":symbol.endsWith("USDC")?"USDC":"USD";const j=await get("https://api.exchange.coinbase.com/products/"+base+"-"+quote+"/ticker",12000);const price=safeNum(j.price);return price?{symbol:base,price,source:"Coinbase",sourceTime:Date.parse(j.time)||null,receivedAt:Date.now(),quality:j.time?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
   (async()=>{const id=CG_IDS[base];if(!id)return null;try{const j=await get("https://api.coingecko.com/api/v3/simple/price?ids="+id+"&vs_currencies=usd&include_last_updated_at=true");const price=safeNum(j[id]?.usd);return price?{symbol:base,price,source:"CoinGecko",sourceTime:Number(j[id]?.last_updated_at)*1000||null,receivedAt:Date.now(),quality:j[id]?.last_updated_at?"exchange-timestamp":"receive-time",market:"aggregated"}:null;}catch{return null;}})(),
-  (async()=>{const id=CG_IDS[base];if(!id)return null;try{const j=await get("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids="+encodeURIComponent(id)+"&order=volume_desc&page=1",7000);const rows=(j.tickers||[]).filter((t:any)=>String(t.target||"").toUpperCase()==="USDT"&&safeNum(t.converted_last?.usd));const row=rows[0];const price=safeNum(row?.converted_last?.usd);return price?{symbol:base,price,source:"KCEX",sourceTime:Date.parse(row.last_traded_at)||null,receivedAt:Date.now(),quality:row.last_traded_at?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
-  (async()=>{try{const j=await get("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT",7000);const row=Array.isArray(j)?j[0]:null;const price=safeNum(row?.last);return price?{symbol:base,price,source:"Gate.io",sourceTime:null,receivedAt:Date.now(),quality:"receive-time",market:"CEX"}:null;}catch{return null;}})(),
-  (async()=>{try{const search=await get("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(base)+"&c=currencies&limit=10",6500);const currency=(search.currencies||[]).find((x:any)=>String(x.symbol||"").toUpperCase()===base&&x.is_active!==false);if(!currency?.id)return null;const ticker=await get("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(currency.id)+"?quotes=USD",6500);const price=safeNum(ticker?.quotes?.USD?.price);return price?{symbol:base,price,source:"CoinPaprika" as QuoteSource,sourceTime:null,receivedAt:Date.now(),quality:"receive-time" as const,market:"aggregated" as const}:null;}catch{return null;}})(),
+  (async()=>{const id=CG_IDS[base];if(!id)return null;try{const j=await get("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids="+encodeURIComponent(id)+"&order=volume_desc&page=1",12000);const rows=(j.tickers||[]).filter((t:any)=>String(t.target||"").toUpperCase()==="USDT"&&safeNum(t.converted_last?.usd));const row=rows[0];const price=safeNum(row?.converted_last?.usd);return price?{symbol:base,price,source:"KCEX",sourceTime:Date.parse(row.last_traded_at)||null,receivedAt:Date.now(),quality:row.last_traded_at?"exchange-timestamp":"receive-time",market:"CEX"}:null;}catch{return null;}})(),
+  (async()=>{try{const j=await get("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT",12000);const row=Array.isArray(j)?j[0]:null;const price=safeNum(row?.last);return price?{symbol:base,price,source:"Gate.io",sourceTime:null,receivedAt:Date.now(),quality:"receive-time",market:"CEX"}:null;}catch{return null;}})(),
+  (async()=>{try{const search=await get("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(base)+"&c=currencies&limit=10",12000);const currency=(search.currencies||[]).find((x:any)=>String(x.symbol||"").toUpperCase()===base&&x.is_active!==false);if(!currency?.id)return null;const ticker=await get("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(currency.id)+"?quotes=USD",12000);const price=safeNum(ticker?.quotes?.USD?.price);return price?{symbol:base,price,source:"CoinPaprika" as QuoteSource,sourceTime:null,receivedAt:Date.now(),quality:"receive-time" as const,market:"aggregated" as const}:null;}catch{return null;}})(),
 
  ];
  jobs.push((async()=>{try{const r=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+base+"&name="+encodeURIComponent(assetName),12000);const x=r.selected;if(!x)return null;const price=safeNum(x.price);return price?{symbol:base,price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),quality:x.sourceTime?"exchange-timestamp":"receive-time",market:x.market==="CEX"?"CEX":"aggregated"}:null;}catch{return null;}})());
@@ -36,8 +36,8 @@ export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker
  if(!/^[A-Z0-9]{2,15}-(USD|USDT|USDC)$/.test(pair))return null;
  try{
   const [ticker,stats]=await Promise.all([
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",6500),
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",6500).catch(()=>null)
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",12000),
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",12000).catch(()=>null)
   ]);
   const price=safeNum(ticker?.price);if(!price)return null;
   const open=safeNum(stats?.open),change=open?(price-open)/open*100:0;
@@ -50,24 +50,24 @@ export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinba
  try{
   if(exchange==="Coinbase"){const result=await fetchCoinbaseTicker(pair);if(result)return result;}
   if(exchange==="Binance"){
-   const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500);
+   const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),12000);
    const price=safeNum(j.lastPrice);if(price)return {price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null};
   }else if(exchange==="Bybit"){
-   const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(pair.replace(/-/g,"")),6500),x=j.result?.list?.[0],price=safeNum(x?.lastPrice);
+   const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(pair.replace(/-/g,"")),12000),x=j.result?.list?.[0],price=safeNum(x?.lastPrice);
    if(price)return {price,change:Number(x.price24hPcnt)*100||0,high:safeNum(x.highPrice24h)||price,low:safeNum(x.lowPrice24h)||price,volume:Number(x.turnover24h)||0,sourceTime:Number(j.time)||null};
   }else if(exchange==="KuCoin"){
    const kucoinPair=pair.includes("-")?pair:pair.replace(/(USDT|USDC|USD)$/,"-$1");
-   const j=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(kucoinPair),6500),x=j.data,price=safeNum(x?.last);
+   const j=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(kucoinPair),12000),x=j.data,price=safeNum(x?.last);
    if(price)return {price,change:Number(x.changeRate)*100||0,high:safeNum(x.high)||price,low:safeNum(x.low)||price,volume:Number(x.volValue)||0,sourceTime:Number(x.time)||null};
   }else if(exchange==="Gate.io"){
    const gatePair=pair.includes("_")?pair:pair.replace(/(USDT|USDC|USD)$/,"_$1");
-   const rows=await get("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+encodeURIComponent(gatePair),6500),x=Array.isArray(rows)?rows[0]:null,price=safeNum(x?.last);
+   const rows=await get("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+encodeURIComponent(gatePair),12000),x=Array.isArray(rows)?rows[0]:null,price=safeNum(x?.last);
    if(price)return {price,change:Number(x.change_percentage)||0,high:safeNum(x.high_24h)||price,low:safeNum(x.low_24h)||price,volume:Number(x.quote_volume)||0,sourceTime:Number(x.timestamp)*1000||null};
   }else if(exchange==="OKX"){
-   const instId=pair.replace(/_/g,"-"),j=await get("https://www.okx.com/api/v5/market/ticker?instId="+encodeURIComponent(instId),6500),x=j.data?.[0],price=safeNum(x?.last),open=safeNum(x?.open24h);
+   const instId=pair.replace(/_/g,"-"),j=await get("https://www.okx.com/api/v5/market/ticker?instId="+encodeURIComponent(instId),12000),x=j.data?.[0],price=safeNum(x?.last),open=safeNum(x?.open24h);
    if(price)return {price,change:open?(price/open-1)*100:0,high:safeNum(x?.high24h)||price,low:safeNum(x?.low24h)||price,volume:Number(x?.volCcy24h)||0,sourceTime:Number(x?.ts)||null};
   }else if(exchange==="Bitget"){
-   const j=await get("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),6500),x=j.data?.[0],price=safeNum(x?.lastPr),open=safeNum(x?.open24h);
+   const j=await get("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),12000),x=j.data?.[0],price=safeNum(x?.lastPr),open=safeNum(x?.open24h);
    if(price)return {price,change:open?(price/open-1)*100:0,high:safeNum(x?.high24h)||price,low:safeNum(x?.low24h)||price,volume:Number(x?.usdtVolume)||0,sourceTime:Date.now()};
   }
  }catch{}
@@ -83,7 +83,7 @@ const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
 async function getKucoinSymbols():Promise<any[]>{
  if(kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000)return kucoinSymbolsCache.rows;
- const data=await get("https://api.kucoin.com/api/v2/symbols",7000);
+ const data=await get("https://api.kucoin.com/api/v2/symbols",12000);
  if(!Array.isArray(data.data))throw Error("KuCoin symbols unavailable");
  kucoinSymbolsCache={at:Date.now(),rows:data.data};return data.data;
 }
@@ -98,25 +98,25 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const binancePairs=quotes.map(q=>base+q);
  try{
   const url="https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(binancePairs));
-  const info=await get(url,9000);
+  const info=await get(url,12000);
   const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];
   for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
  }catch{}
  if(!rows.some(x=>x.exchange==="Binance")){
-  const checks=await Promise.allSettled(binancePairs.map(pair=>get("https://api.binance.com/api/v3/ticker/price?symbol="+pair,6500)));
+  const checks=await Promise.allSettled(binancePairs.map(pair=>get("https://api.binance.com/api/v3/ticker/price?symbol="+pair,12000)));
   for(const r of checks)if(r.status==="fulfilled"&&typeof r.value?.symbol==="string"&&r.value.symbol.startsWith(base)&&binancePairs.includes(r.value.symbol))add("Binance",r.value.symbol);
  }
  const jobs=await Promise.allSettled([
   getKucoinSymbols(),
-  ...quotes.map(quote=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+quote),7000)),
-  ...quotes.map(quote=>get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+quote),7000))
+  ...quotes.map(quote=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+quote),12000)),
+  ...quotes.map(quote=>get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+quote),12000))
  ]);
  const kucoin=jobs[0];if(kucoin.status==="fulfilled")for(const x of kucoin.value)if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
  for(let i=0;i<quotes.length;i++){const r=jobs[1+i];if(r.status==="fulfilled"){const x=r.value;if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}}
  for(let i=0;i<quotes.length;i++){const r=jobs[1+quotes.length+i];if(r.status==="fulfilled"&&Number(r.value?.retCode)===0)for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
  // Last-resort Binance catalogue lookup. Some proxies ignore the symbols query parameter.
- if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",11000);const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}catch{}}
- if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",9000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}catch{}}
+ if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",12000);const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}catch{}}
+ if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",12000);for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}catch{}}
  const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,Bybit:5,KuCoin:6};
  const unique=rows.sort((x,y)=>exchangePriority[x.exchange]-exchangePriority[y.exchange]||x.pair.localeCompare(y.pair));
  // Cache only successful lookups; empty results expire quickly so transient network failures recover.
@@ -133,10 +133,10 @@ async function quickFindCexListings(rawSymbol:string):Promise<CexListing[]>{
  const quotes=["USDT","USDC","USD"],rows:CexListing[]=[];
  const add=(exchange:CexListing["exchange"],pair:string)=>{if(!rows.some(x=>x.exchange===exchange&&x.pair===pair))rows.push({exchange,symbol:base,pair});};
  const jobs=await Promise.allSettled([
-  ...quotes.map(q=>get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q),5400)),
-  ...quotes.map(q=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+q),5400)),
-  ...quotes.map(q=>get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q),5400)),
-  kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000?Promise.resolve(kucoinSymbolsCache.rows):get("https://api.kucoin.com/api/v2/symbols",5400).then(j=>{if(Array.isArray(j.data)){kucoinSymbolsCache={at:Date.now(),rows:j.data};return j.data;}return [];})
+  ...quotes.map(q=>get("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q),12000)),
+  ...quotes.map(q=>get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(base+"-"+q),12000)),
+  ...quotes.map(q=>get("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q),12000)),
+  kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000?Promise.resolve(kucoinSymbolsCache.rows):get("https://api.kucoin.com/api/v2/symbols",12000).then(j=>{if(Array.isArray(j.data)){kucoinSymbolsCache={at:Date.now(),rows:j.data};return j.data;}return [];})
  ]);
  for(let i=0;i<quotes.length;i++){const r=jobs[i];if(r.status!=="fulfilled")continue;const list=Array.isArray(r.value?.symbols)?r.value.symbols:[r.value];for(const x of list)if(x?.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}
  for(let i=0;i<quotes.length;i++){const r=jobs[quotes.length+i];if(r.status!=="fulfilled")continue;const x=r.value;if(x?.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}
@@ -156,7 +156,7 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  const symbolLike=/^[A-Z0-9]{2,15}$/.test(q);
  const [direct,searchResponse]=await Promise.all([
   symbolLike?quickFindCexListings(nq):Promise.resolve([] as CexListing[]),
-  symbolLike?Promise.resolve({coins:[]} as any):get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),3200).catch(()=>({coins:[]} as any))
+  symbolLike?Promise.resolve({coins:[]} as any):get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(q),12000).catch(()=>({coins:[]} as any))
  ]);
  const coins=(searchResponse.coins||[]) as Array<{id:string;symbol:string;name:string}>;
  const exactSymbol=coins.filter(c=>norm(c.symbol)===nq),exactName=coins.filter(c=>norm(c.name)===nq);
@@ -172,11 +172,11 @@ const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc
 export async function verifyDexTokenCexListing(token:{chainId:string;address:string;symbol:string;name:string}):Promise<CexAssetSearch|null>{
  const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address)return null;
  try{
-  const s=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),7000);
+  const s=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),12000);
   const candidates=(s.coins||[]) as Array<{id:string;symbol:string;name:string}>;
   const norm=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");const exact=candidates.find(x=>x.symbol.toUpperCase()===token.symbol.toUpperCase()&&norm(x.name)===norm(token.name));
   if(!exact)return null;
-  const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",7000);
+  const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",12000);
   const contract=detail.platforms?.[platform];if(!contract||String(contract).toLowerCase()!==token.address.toLowerCase())return null;
   const listings=await findCexListings(token.symbol);
   return listings.length?{id:exact.id,symbol:exact.symbol.toUpperCase(),name:exact.name,listings}:null;
@@ -187,20 +187,20 @@ export async function fetchDexQuote(chainId:string,address:string):Promise<Aggre
  if(!chainId||!address)return null;
  try{
   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address);
-  const data=await get(url,9000);const x=data.selected;if(!x)return null;
+  const data=await get(url,12000);const x=data.selected;if(!x)return null;
   const price=safeNum(x.price);if(!price)return null;
   return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{return null;}
 }
 
 /** 24h USD volume and liquidity from the token's most liquid DexScreener pair. */
-export async function fetchDexVolume24h(chainId:string,address:string):Promise<{volumeUsd:number;liquidityUsd:number|null;change24h:number|null;buyCount:number|null;sellCount:number|null}|null>{if(!chainId||!address)return null;const network=DEXSCREENER_CHAIN[String(chainId).toLowerCase()]||String(chainId).toLowerCase();try{const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),7000);if(!Array.isArray(rows))return null;const pairs=rows.filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===address.toLowerCase())&&Number(p?.volume?.h24)>=0).sort((x:any,y:any)=>(Number(y?.liquidity?.usd)||0)-(Number(x?.liquidity?.usd)||0));const pair=pairs[0];if(!pair)return null;const volume=Number(pair.volume?.h24),liquidity=Number(pair.liquidity?.usd),change=Number(pair.priceChange?.h24);if(!Number.isFinite(volume)||volume<0)return null;const buys=Number(pair.txns?.h24?.buys),sells=Number(pair.txns?.h24?.sells),isBase=String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase();return {volumeUsd:volume,liquidityUsd:Number.isFinite(liquidity)?liquidity:null,change24h:Number.isFinite(change)?change:null,buyCount:Number.isFinite(buys)?(isBase?buys:sells):null,sellCount:Number.isFinite(sells)?(isBase?sells:buys):null};}catch{return null;}}
+export async function fetchDexVolume24h(chainId:string,address:string):Promise<{volumeUsd:number;liquidityUsd:number|null;change24h:number|null;buyCount:number|null;sellCount:number|null}|null>{if(!chainId||!address)return null;const network=DEXSCREENER_CHAIN[String(chainId).toLowerCase()]||String(chainId).toLowerCase();try{const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),12000);if(!Array.isArray(rows))return null;const pairs=rows.filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===address.toLowerCase())&&Number(p?.volume?.h24)>=0).sort((x:any,y:any)=>(Number(y?.liquidity?.usd)||0)-(Number(x?.liquidity?.usd)||0));const pair=pairs[0];if(!pair)return null;const volume=Number(pair.volume?.h24),liquidity=Number(pair.liquidity?.usd),change=Number(pair.priceChange?.h24);if(!Number.isFinite(volume)||volume<0)return null;const buys=Number(pair.txns?.h24?.buys),sells=Number(pair.txns?.h24?.sells),isBase=String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase();return {volumeUsd:volume,liquidityUsd:Number.isFinite(liquidity)?liquidity:null,change24h:Number.isFinite(change)?change:null,buyCount:Number.isFinite(buys)?(isBase?buys:sells):null,sellCount:Number.isFinite(sells)?(isBase?sells:buys):null};}catch{return null;}}
 
 /** Refresh a DEX token 24h percentage from its most liquid DexScreener pair. */
 export async function fetchDexChange24h(chainId:string,address:string):Promise<number|null>{
  if(!chainId||!address)return null;
  try{
-  const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address),6500);
+  const rows=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address),12000);
   if(!Array.isArray(rows)||!rows.length)return null;
   const pairs=rows.filter((x:any)=>String(x?.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&Number.isFinite(Number(x?.priceChange?.h24))&&Number(x?.liquidity?.usd)>0);
   pairs.sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
@@ -220,7 +220,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
  if(!pool){
   const dsChain=DEXSCREENER_CHAIN[String(chainId).toLowerCase()];
   if(!dsChain)throw new Error("استخر معاملاتی این توکن مشخص نیست.");
-  const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),8000);
+  const pairs=await get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),12000);
   const best=(Array.isArray(pairs)?pairs:[]).filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===tokenAddress.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===tokenAddress.toLowerCase())&&Boolean(p?.pairAddress)&&Number(p?.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0)||(Number(b?.volume?.h24)||0)-(Number(a?.volume?.h24)||0))[0];
   pool=String(best?.pairAddress||"");
  }
