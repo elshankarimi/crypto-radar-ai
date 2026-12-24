@@ -45,3 +45,9 @@ BASE_URL=https://<staging-host> CONFIRM_STAGING=yes npm run test:load:staging
 ```
 
 The script refuses the production/default `workers.dev` hostname, supports only the health endpoint or cached BTC quote endpoint, and reports request throughput, p50/p95/p99 latency, status counts and network errors. Start with low concurrency and increase only while monitoring Cloudflare and upstream quotas. The script is intentionally not run against production by CI.
+
+## Device registry and KV list-quota protection
+
+The first production health probe exposed Cloudflare KV's daily `list()` quota being exhausted by the previous per-minute device scan. The hotfix replaces recurring KV enumeration with 64 sharded Durable Object registries. New device enrollments update the appropriate shard; a one-page-per-cron backfill migrates existing `device:*:record` keys into the registry after KV list quota becomes available again. Once backfill completes, scheduled notification fan-out reads only the 64 Durable Object shards and no longer enumerates KV on each minute.
+
+The health endpoint now checks KV with a point `get()` and checks registry readability separately; it does not consume KV list quota. Existing devices are progressively migrated by the backfill cursor, so their notification scheduling is restored as backfill advances. Do not mark the public 10k target certified until a staging test validates the queue backlog and full device backfill.

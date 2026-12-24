@@ -34,3 +34,11 @@ max_retries = 5
 dead_letter_queue = "crypto-radar-notifications-dlq"
 max_concurrency = 10
 retry_delay = 30
+
+[[durable_objects.bindings]]
+name = "DEVICE_REGISTRY"
+class_name = "DeviceRegistryDurableObject"
+
+[[migrations]]
+tag = "v2-device-registry"
+new_sqlite_classes = ["DeviceRegistryDurableObject"]

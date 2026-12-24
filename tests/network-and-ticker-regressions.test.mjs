@@ -92,5 +92,18 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 
 test("app and worker release version are aligned", () => {
   assert.match(app, /const APP_VERSION="3\.24\.0"/);
-  assert.match(worker, /version: "3\.24\.0"/);
+  assert.match(worker, /version:\s*"3\.24\.0"/);
+});
+
+
+test("device registry Durable Objects remove per-minute KV list quota dependence", () => {
+  assert.match(worker, /export class DeviceRegistryDurableObject/);
+  assert.match(worker, /async function backfillDeviceRegistry/);
+  assert.match(worker, /await registerDeviceIds\(env,\[id\]\)/);
+  const scheduled=worker.slice(worker.indexOf("  async scheduled(_event, env)"),worker.indexOf("  async queue(batch, env)"));
+  assert.match(scheduled,/await backfillDeviceRegistry\(env\)/);
+  assert.match(scheduled,/DEVICE_REGISTRY/);
+  assert.doesNotMatch(scheduled,/RADAR_KV\.list/);
+  assert.match(wrangler,/name = "DEVICE_REGISTRY"/);
+  assert.match(wrangler,/tag = "v2-device-registry"/);
 });
