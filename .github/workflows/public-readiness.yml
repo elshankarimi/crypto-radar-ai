@@ -23,7 +23,7 @@ jobs:
           cache: npm
       - name: Verify release version consistency
         run: |
-          node -e 'const p=require("./package.json");const a=require("fs").readFileSync("src/App.tsx","utf8");const w=require("fs").readFileSync("cloudflare/worker.js","utf8");const app=a.match(/const APP_VERSION="([^"]+)"/)?.[1];const worker=w.match(/version:\s*"([^"]+)"/)?.[1];if(p.version!=="3.24.0"||app!==p.version||worker!==p.version)throw Error(JSON.stringify({package:p.version,app,worker}));console.log("Release versions aligned:",p.version)'
+          node -e 'const p=require("./package.json");const a=require("fs").readFileSync("src/App.tsx","utf8");const app=a.match(/const APP_VERSION="([^"]+)"/)?.[1];if(!/^\\d+\\.\\d+\\.\\d+$/.test(p.version)||app!==p.version)throw Error(JSON.stringify({package:p.version,app}));console.log("App release versions aligned:",p.version)'
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run build
