@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from PIL import Image
 
 SOURCE_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "prepare-android-native.sh"
 
@@ -47,7 +48,12 @@ android {
             (root / "package.json").write_text('{"version":"3.23.5"}', encoding="utf-8")
             icon_assets = root / "android-assets"
             icon_assets.mkdir()
-            (icon_assets / "launcher-icon.webp.b64").write_text("dGVzdA==", encoding="utf-8")
+            fixture_icon = root / "fixture.webp"
+            Image.new("RGB", (64, 64), (9, 23, 37)).save(fixture_icon, "WEBP")
+            import base64
+            (icon_assets / "launcher-icon.webp.b64").write_text(
+                base64.b64encode(fixture_icon.read_bytes()).decode("ascii"), encoding="utf-8"
+            )
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -91,9 +97,17 @@ android {
             self.assertIn('android:roundIcon="@mipmap/ic_launcher_round"', manifest)
             resources = app / "src" / "main" / "res"
             for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
-                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher.webp").is_file())
-                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_round.webp").is_file())
-            self.assertTrue((resources / "drawable" / "ic_launcher_foreground.xml").is_file())
+                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher.png").is_file())
+                            self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_round.png").is_file())
+                            self.assertFalse((resources / f"mipmap-{density}" / "ic_launcher.webp").exists())
+                        foreground = resources / "drawable" / "ic_launcher_foreground.png"
+                        self.assertTrue(foreground.is_file())
+                        with Image.open(foreground) as icon:
+                            self.assertEqual(icon.size, (432, 432))
+                            self.assertEqual(icon.getpixel((0, 0))[3], 0)
+                            self.assertGreater(icon.getpixel((216, 216))[3], 0)
+                        adaptive = (resources / "mipmap-anydpi-v26" / "ic_launcher.xml").read_text()
+                        self.assertIn("@drawable/ic_launcher_foreground", adaptive)
 
 
     def test_android_display_name_has_no_stale_version_suffix(self):
