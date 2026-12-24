@@ -94,17 +94,17 @@ jobs:
       - name: Verify explicit launcher manifest resources
         run: |
           set -euo pipefail
-          grep -F 'android:icon="@mipmap/ic_launcher"' android/app/src/main/AndroidManifest.xml
-          grep -F 'android:roundIcon="@mipmap/ic_launcher_round"' android/app/src/main/AndroidManifest.xml
-          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          test -s android/app/src/main/res/drawable/ic_launcher_foreground.png
-          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          grep -F 'android:icon="@mipmap/ic_launcher_cr_ai"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_cr_ai_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_cr_ai_foreground.png
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai_round.png
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -158,6 +158,11 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee /tmp/apk-signature.txt
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then echo "Android aapt was not found in SDK build-tools." >&2; exit 1; fi
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -F "application-icon" /tmp/apk-badging.txt | grep -F "ic_launcher_cr_ai"
+          "$AAPT" dump resources "$APK" | grep -F "mipmap/ic_launcher_cr_ai"
           APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
           KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
           EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
