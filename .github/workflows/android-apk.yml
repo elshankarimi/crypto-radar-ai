@@ -53,6 +53,18 @@ jobs:
         run: npx cap add android
       - name: Sync Capacitor plugins and web assets
         run: npx cap sync android
+      - name: Verify Android installer display name
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          path = Path("android/app/src/main/res/values/strings.xml")
+          root = ET.parse(path).getroot()
+          values = {item.attrib.get("name"): item.text or "" for item in root.findall("string")}
+          assert values.get("app_name") == "Crypto Radar AI", f"Android app label mismatch: {values.get('app_name')!r}"
+          assert "3.19.0" not in " ".join(values.values()), "Stale 3.19.0 label remains in Android resources"
+          print("Verified Android installer label: Crypto Radar AI")
+          PY
       - name: Configure Firebase Android app
         run: |
           test -s config/google-services.json
