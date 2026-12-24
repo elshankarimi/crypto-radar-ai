@@ -2,7 +2,11 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
-## Release 3.23.2
+## Release 3.23.3
+- Fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
+- Fixed the dominance ticker measuring only its first metric instead of the full group, while retaining opposite-direction scrolling.
+- Redesigned the brand mark as a professional candlestick/radar identity, with a matching Android adaptive launcher vector (no platform mascot).
+- Routed public market REST calls through the Cloudflare Worker first, with direct fallback; added missing CoinMarketCap, BlockchainCenter and Alternative.me proxy hosts, safe CoinGecko demo-key fallback, and longer proxy-aware request timeouts for VPN-free use.
 - Restored Altcoin Season Index by allowing its documented public API through the app CSP.
 - Reworked both market tickers to wrap continuously and fixed touch-pointer pause handling.
 - Added a custom animated crypto radar mark in the app and matching Android adaptive launcher artwork.
