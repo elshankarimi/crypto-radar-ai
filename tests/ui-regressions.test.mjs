@@ -30,7 +30,7 @@ test("unlock token symbols receive deterministic color classes", () => {
 });
 
 test("animated crypto logo is used in app and Android receives adaptive icons", () => {
-  assert.match(logo, /animateTransform/);
+  assert.match(logo, /animateTransform/);\n  assert.match(logo, /M163 324V265/);
   assert.match(logo, /animate attributeName="stroke-dashoffset"/);
   assert.match(app, /brandMark"><img src="\/icon\.svg"/);
   assert.match(prep, /mipmap-anydpi-v26\/ic_launcher\.xml/);
