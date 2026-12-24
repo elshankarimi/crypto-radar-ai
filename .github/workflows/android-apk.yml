@@ -60,6 +60,20 @@ jobs:
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
+      - name: Verify Android package version
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path("package.json").read_text())["version"]
+          major, minor, patch = map(int, version.split("."))
+          code = major * 10000 + minor * 100 + patch
+          gradle = Path("android/app/build.gradle").read_text()
+          assert f'versionName "{version}"' in gradle, "Android versionName mismatch"
+          assert f"versionCode {code}" in gradle, "Android versionCode mismatch"
+          print(f"Verified Android versionName={version} versionCode={code}")
+          PY
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
