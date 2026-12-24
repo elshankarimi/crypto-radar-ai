@@ -61,7 +61,9 @@ jobs:
           path = Path("android/app/src/main/res/values/strings.xml")
           root = ET.parse(path).getroot()
           values = {item.attrib.get("name"): item.text or "" for item in root.findall("string")}
-          assert values.get("app_name") == "Crypto Radar AI", f"Android app label mismatch: {values.get('app_name')!r}"
+          assert values.get("app_name") == "Crypto Radar AI"
+          if "title_activity_main" in values:
+              assert values["title_activity_main"] == "Crypto Radar AI", f"Android app label mismatch: {values.get('app_name')!r}"
           assert "3.19.0" not in " ".join(values.values()), "Stale 3.19.0 label remains in Android resources"
           print("Verified Android installer label: Crypto Radar AI")
           PY
