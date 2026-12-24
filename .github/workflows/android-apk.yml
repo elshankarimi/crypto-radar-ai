@@ -77,6 +77,9 @@ jobs:
           nl -ba android/app/build.gradle
           echo "----- signing script -----"
           nl -ba scripts/configure-android-signing.py
+      - name: Verify release signing configuration
+        working-directory: android
+        run: ./gradlew --no-daemon :app:verifyCryptoRadarReleaseSigning
       - name: Build signed release APK
         working-directory: android
         run: ./gradlew --no-daemon --stacktrace assembleRelease
