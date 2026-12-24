@@ -45,3 +45,10 @@ test("professional animated crypto radar logo is used in app and Android", () =>
   assert.match(prep, /for density, size in/);
   assert.match(prep, /ic_launcher_cr_ai_art/);
 });
+
+test("market pulse displays one compact symbol and a bold percentage per token", () => {
+  assert.match(app, /<span className="marketPulseSymbol">\{asset\.symbol\}<\/span><b className=\{change==null\?"muted":change>=0\?"up":"down"\}>/);
+  assert.doesNotMatch(app, /<span className="marketPulseSymbol">\{asset\.symbol\}<\/span><b>\{price\?money\(price\):"—"\}<\/b>/);
+  assert.match(css, /\.marketPulseItem\{[^}]*flex:0 0 88px/);
+  assert.match(css, /\.marketPulseItem b\{[^}]*font-weight:900/);
+});
