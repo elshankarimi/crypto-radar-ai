@@ -44,7 +44,7 @@ android {
 """,
                 encoding="utf-8",
             )
-            (root / "package.json").write_text('{"version":"3.23.1"}', encoding="utf-8")
+            (root / "package.json").write_text('{"version":"3.23.2"}', encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -71,7 +71,7 @@ android {
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
             self.assertIn("versionCode 32301", gradle)
-            self.assertIn('versionName "3.23.1"', gradle)
+            self.assertIn('versionName "3.23.2"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
