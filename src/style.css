@@ -1129,3 +1129,15 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .marketPulseTrack,.marketMetricsTrack{contain:layout style;}
 .marketPulseStrip,.marketMetricsViewport{scroll-behavior:auto;}
 @media(prefers-reduced-motion:reduce){.brandMark img{animation:none!important}}
+
+
+/* v3.23.3: stable LTR scroll coordinates, reliable continuous market tickers and new radar identity */
+.marketPulseStrip{direction:ltr!important;scroll-behavior:auto!important;overscroll-behavior-x:contain;touch-action:pan-x}
+.marketPulseTrack{direction:ltr;will-change:scroll-position;transform:none!important}
+.marketPulseGroup{direction:rtl;flex:0 0 auto}
+.marketMetricsViewport{direction:ltr;scroll-behavior:auto!important;overscroll-behavior-x:contain;touch-action:pan-x}
+.marketMetricsTrack{direction:ltr;will-change:scroll-position;transform:none!important;gap:0}
+.marketMetricsGroup{direction:ltr;flex:0 0 auto}
+.brandMark img{width:44px;height:44px;object-fit:contain;animation:crypto-radar-mark-breathe 4.8s ease-in-out infinite;filter:drop-shadow(0 0 9px rgba(80,231,195,.34))}
+@keyframes crypto-radar-mark-breathe{0%,100%{transform:scale(.97);filter:drop-shadow(0 0 5px rgba(80,231,195,.2))}50%{transform:scale(1.035);filter:drop-shadow(0 0 12px rgba(80,231,195,.52))}}
+@media(prefers-reduced-motion:reduce){.brandMark img{animation:none}}
