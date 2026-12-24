@@ -8,7 +8,38 @@ type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w"|"1M";type Props={symbol:string;kind:"c
 const frameMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 function isClosed(c:Candle,frame:Frame){if(frame==="1M"){const end=new Date(c.time);end.setUTCMonth(end.getUTCMonth()+1);return end.getTime()<=Date.now();}return c.time+frameMs[frame]<=Date.now();}
 function parse(rows:unknown):Candle[]{if(!Array.isArray(rows))return [];return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);}
-async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{if(p.kind==="dex"){if(!p.chain||!p.address)throw Error("شناسه شبکه یا قرارداد DEX موجود نیست.");return (await fetchDexCandles(p.chain,p.pair,p.address,frame)).filter(c=>isClosed(c,frame));}const pair=p.pair?p.pair.toUpperCase().replace(/[-_/]/g,""):p.symbol.toUpperCase().endsWith("USDT")?p.symbol.toUpperCase():p.symbol.toUpperCase()+"USDT";try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length)return parse(rows).filter(c=>c.time+frameMs[frame]<=Date.now());}}catch{}const base=p.symbol.toUpperCase().replace(/(USDT|USDC|USD)$/,"");const fallback=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(base)+"&interval="+frame+"&limit=500",{cache:"no-store",signal:AbortSignal.timeout(12000)});if(!fallback.ok)throw Error("کندل Binance و منابع جایگزین در دسترس نیستند.");const data=await fallback.json();if(!Array.isArray(data.candles)||!data.candles.length)throw Error("کندل کافی در منابع جایگزین موجود نیست.");return parse(data.candles).filter(c=>c.time+frameMs[frame]<=Date.now());}
+async function loadCexFallbackCandles(base:string,pair:string,frame:Frame):Promise<Candle[]>{
+ const bybitInterval:Record<Frame,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
+ try{
+  const response=await fetchMarket("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+bybitInterval[frame]+"&limit=500",{cache:"no-store"});
+  if(response.ok){const data=await response.json(),rows=data?.result?.list;if(Array.isArray(rows)&&rows.length){const candles=rows.map((r:unknown[])=>[Number(r[0]),Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]).sort((a:number[],b:number[])=>a[0]-b[0]);const valid=parse(candles).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}
+ }catch{}
+ const kucoinInterval:Record<Frame,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"};
+ try{
+  const quote=pair.endsWith("USDC")?"USDC":pair.endsWith("USD")?"USD":"USDT",kuPair=base+"-"+quote;
+  const response=await fetchMarket("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(kuPair)+"&type="+kucoinInterval[frame],{cache:"no-store"});
+  if(response.ok){const data=await response.json(),rows=data?.data;if(Array.isArray(rows)&&rows.length){const candles=rows.map((r:unknown[])=>[Number(r[0])*1000,Number(r[1]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[5])]).sort((a:number[],b:number[])=>a[0]-b[0]);const valid=parse(candles).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}
+ }catch{}
+ if(frame!=="1w"&&frame!=="1M"){
+  try{
+   const granularity:Record<string,string>={"5m":"300","15m":"900","1h":"3600","4h":"21600","1d":"86400"};
+   const product=base+"-USD";
+   const response=await fetchMarket("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/candles?granularity="+granularity[frame],{cache:"no-store"});
+   if(response.ok){const rows=await response.json();if(Array.isArray(rows)&&rows.length){const candles=rows.map((r:unknown[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]).sort((a:number[],b:number[])=>a[0]-b[0]);const valid=parse(candles).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}
+  }catch{}
+ }
+ return [];
+}
+async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
+ if(p.kind==="dex"){if(!p.chain||!p.address)throw Error("شناسه شبکه یا قرارداد DEX موجود نیست.");return (await fetchDexCandles(p.chain,p.pair,p.address,frame)).filter(c=>isClosed(c,frame));}
+ const base=p.symbol.toUpperCase().replace(/(USDT|USDC|USD)$/,""),pair=p.pair?p.pair.toUpperCase().replace(/[-_/]/g,""):p.symbol.toUpperCase().endsWith("USDT")||p.symbol.toUpperCase().endsWith("USDC")?p.symbol.toUpperCase():p.symbol.toUpperCase()+"USDT";
+ try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
+ const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
+ const fallback=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(base)+"&interval="+frame+"&limit=500",{cache:"no-store",signal:AbortSignal.timeout(12000)});
+ if(!fallback.ok)throw Error("منابع مستقیم Binance، Bybit، KuCoin و Coinbase و سرور جایگزین در دسترس نیستند.");
+ const data=await fallback.json();if(!Array.isArray(data.candles)||!data.candles.length)throw Error("کندل کافی در منابع جایگزین موجود نیست.");
+ const candles=parse(data.candles).filter(c=>isClosed(c,frame));if(candles.length<60)throw Error("کمتر از ۶۰ کندل بسته از منابع بازار دریافت شد.");return candles;
+}
 type PerformanceComparison={lit:BacktestSummary;quant:BacktestSummary;winner:"LIT"|"Quant"|"none"};
 function chooseWinner(p:PerformanceComparison):PerformanceComparison["winner"]{
  const valid=(x:BacktestSummary)=>x.trades*x.winRate/100>=20&&x.averageReturn>0&&x.profitFactor>1.05;
