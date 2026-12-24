@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONArray;
@@ -34,6 +35,8 @@ public class TickerOverlayService extends Service {
   private WindowManager.LayoutParams params;
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
+  private PowerManager.WakeLock cpuWakeLock;
+  private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
   private boolean refreshLoopStarted=false;
   private int overlayOpacity=86;
@@ -45,7 +48,19 @@ public class TickerOverlayService extends Service {
     super.onCreate();
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
+    renewCpuWakeLock();
+    handler.postDelayed(wakeLockRenewal,8*60_000L);
     createChannel();
+  }
+
+  private void renewCpuWakeLock(){
+    try{
+      PowerManager manager=(PowerManager)getSystemService(POWER_SERVICE);
+      if(manager==null)return;
+      if(cpuWakeLock==null)cpuWakeLock=manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"CryptoRadarAI:OverlayRefresh");
+      if(!cpuWakeLock.isHeld())cpuWakeLock.acquire(10*60_000L);
+      else {cpuWakeLock.release();cpuWakeLock.acquire(10*60_000L);}
+    }catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Could not renew CPU wake lock",error);}
   }
 
   private void createChannel(){
@@ -57,7 +72,7 @@ public class TickerOverlayService extends Service {
 
   @Override public int onStartCommand(Intent intent,int flags,int id){
     if(intent!=null && STOP.equals(intent.getAction())){
-      handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
+      handler.removeCallbacks(refreshTask);handler.removeCallbacks(wakeLockRenewal);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
     }
     if(Build.VERSION.SDK_INT>=26){
       Intent stop=new Intent(this,TickerOverlayService.class);stop.setAction(STOP);
@@ -234,15 +249,16 @@ public class TickerOverlayService extends Service {
   private void refreshQuotes(){
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
-    for(int i=0;i<snapshot.size();i++){
-      final int index=i;final JSONObject item=snapshot.get(i);
+    for(JSONObject item:snapshot){
+      final String itemKey=stableItemKey(item);
       if(io==null||io.isShutdown())return;
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
         if(quote==null)return;
         synchronized(items){
-          if(index>=items.size())return;
-          JSONObject current=items.get(index);
+          JSONObject current=null;
+          for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
+          if(current==null)return;
           try{
             current.put("price",quote.getString("price"));
             if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
@@ -271,6 +287,8 @@ public class TickerOverlayService extends Service {
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
       connection.setRequestProperty("Accept","application/json");
+      connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
+      connection.setUseCaches(false);
       if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
@@ -287,6 +305,12 @@ public class TickerOverlayService extends Service {
     finally{if(connection!=null)connection.disconnect();}
   }
 
+  private String stableItemKey(JSONObject item){
+    String id=item.optString("id","");
+    if(!id.isEmpty())return id;
+    return item.optString("kind","")+":"+item.optString("symbol","")+":"+item.optString("chain","")+":"+item.optString("address","");
+  }
+
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
   private void persistItems(){
@@ -298,7 +322,9 @@ public class TickerOverlayService extends Service {
   private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;}}
   @Override public void onDestroy(){
     handler.removeCallbacks(refreshTask);
+    handler.removeCallbacks(wakeLockRenewal);
     if(io!=null)io.shutdownNow();
+    try{if(cpuWakeLock!=null&&cpuWakeLock.isHeld())cpuWakeLock.release();}catch(RuntimeException ignored){}
     removePanel();super.onDestroy();
   }
   @Override public IBinder onBind(Intent i){return null;}
