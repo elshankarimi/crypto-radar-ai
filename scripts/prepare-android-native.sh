@@ -12,15 +12,19 @@ mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26" "$RES/values"
 cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#091725" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#285b63" android:strokeWidth="2" android:pathData="M54,9 A45,45 0,1 1,53.9 9"/>
-    <path android:fillColor="#00000000" android:strokeColor="#55d9bc" android:strokeAlpha="0.55" android:strokeWidth="1.5" android:pathData="M54,17 A37,37 0,1 1,53.9 17"/>
-    <path android:fillColor="#35cda5" android:pathData="M22,76h12v-23h-12z M40,76h12v-38h-12z M58,76h12v-51h-12z"/>
-    <path android:fillColor="#74dff0" android:pathData="M76,76h9v-60h-9z"/>
-    <path android:fillColor="#00000000" android:strokeColor="#83f5d6" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17,48 L39,31 L52,37 L82,13"/>
-    <path android:fillColor="#a5ffe2" android:pathData="M82,8a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
+    <path android:fillColor="#041326" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#087ec3" android:strokeAlpha="0.85" android:strokeWidth="3" android:pathData="M54,5 A49,49 0,1 1,53.9 5"/>
+    <path android:fillColor="#00000000" android:strokeColor="#00d9ff" android:strokeWidth="2" android:pathData="M54,13 A41,41 0,1 1,53.9 13"/>
+    <path android:fillColor="#00000000" android:strokeColor="#5feaff" android:strokeAlpha="0.35" android:strokeWidth="1.5" android:pathData="M54,25 A29,29 0,1 1,53.9 25"/>
+    <path android:fillColor="#00d9ff" android:fillAlpha="0.16" android:pathData="M54,54 L54,7 A47,47 0,0 1,94 31 Z"/>
+    <path android:fillColor="#087dff" android:pathData="M16,84h11v-18h-11z"/>
+    <path android:fillColor="#00a8ff" android:pathData="M31,84h11v-30h-11z"/>
+    <path android:fillColor="#12d9ed" android:pathData="M46,84h11v-43h-11z"/>
+    <path android:fillColor="#39e5ed" android:pathData="M61,84h11v-54h-11z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#ffc247" android:strokeWidth="5.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,73 L33,57 L45,62 L62,43 L74,47 L91,22"/>
+    <path android:fillColor="#00000000" android:strokeColor="#fff1a0" android:strokeWidth="4.5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M81,23 L92,20 L90,32"/>
+    <path android:fillColor="#e9fcff" android:pathData="M54,49a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
 </vector>
-XML
 cat > "$RES/values/ic_launcher_background.xml" <<'XML'
 <resources><color name="ic_launcher_background">#091725</color></resources>
 XML

@@ -33,9 +33,9 @@ test("unlock token symbols receive deterministic color classes", () => {
 
 test("professional animated crypto radar logo is used in app and Android", () => {
   assert.match(logo, /animateTransform/);
-  assert.match(logo, /M163 324V265/);
-  assert.match(app, /brandMark"><img src="\/icon\.svg"/);
+  assert.match(logo, /id="frame"/);\n  assert.match(logo, /id="radarSweep"/);
+  assert.match(app, /brandMark"><img src="\/icon\.svg"/);\n  assert.match(css, /\.brandMark img\\{[^}]*width:100%;height:100%;object-fit:cover/);\n  assert.match(css, /@keyframes brand-glow/);
   assert.match(prep, /mipmap-anydpi-v26\/ic_launcher\.xml/);
   assert.match(prep, /ic_launcher_foreground\.xml/);
-  assert.match(prep, /M22,76h12v-23/);
+  assert.match(prep, /M54,5 A49,49/);\n  assert.match(prep, /#ffc247/);
 });

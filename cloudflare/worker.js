@@ -402,13 +402,20 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
     })(),
 
   ];
-  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"the-open-network",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
+  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
   if (env.CG_API_KEY && cgIds[symbol]) requests.push((async () => {
     const id = cgIds[symbol];
     const x = await fetchJson("https://pro-api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
     const row = x[id], price = Number(row?.usd);
     if (!validPrice(price)) throw new Error("CoinGecko Pro quote unavailable");
     return { source: "CoinGecko", market: "CEX", price, change24h: Number(row.usd_24h_change), sourceTime: Number(row.last_updated_at) * 1000 || null, volume24h: null, receivedAt: now() };
+  })());
+  else if (cgIds[symbol] === "gram") requests.push((async () => {
+    const id = cgIds[symbol];
+    const x = await fetchJson("https://api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true");
+    const row = x[id], price = Number(row?.usd);
+    if (!validPrice(price)) throw new Error("CoinGecko public Gram quote unavailable");
+    return { source: "CoinGecko", market: "aggregated", price, change24h: Number(row.usd_24h_change), sourceTime: Number(row.last_updated_at) * 1000 || null, volume24h: null, receivedAt: now() };
   })());
   if (env.CMC_API_KEY) requests.push((async () => {
     const x = await fetchJson("https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest?symbol=" + encodeURIComponent(symbol) + "&convert=USD&skip_invalid=true", { headers: { "X-CMC_PRO_API_KEY": env.CMC_API_KEY, accept: "application/json" } });
