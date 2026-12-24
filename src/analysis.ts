@@ -72,7 +72,7 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
 }
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
 
-export type BacktestSummary={trades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};
+export type BacktestSummary={trades:number;winningTrades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};
 export function backtestEnsemble(candles:Candle[],costPct=0.15):BacktestSummary{
  const returns:number[]=[],testStart=Math.max(60,Math.floor(candles.length*.7));
  // Rolling walk-forward: every decision sees only candles available before its entry.
@@ -87,7 +87,7 @@ export function backtestEnsemble(candles:Candle[],costPct=0.15):BacktestSummary{
  const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((a,x)=>a+x,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x,0));
  let equity=1,peak=1,maxDrawdown=0;
  for(const r of returns){equity*=Math.max(.000001,1+r/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
- return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
+ return {trades:returns.length,winningTrades:wins.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
 }
 
 

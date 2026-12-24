@@ -28,7 +28,7 @@ export function backtestLIT(candles:Candle[],costPct=0.15):BacktestSummary{
  const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((a,x)=>a+x,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x,0));
  let equity=1,peak=1,maxDrawdown=0;
  for(const value of returns){equity*=Math.max(.000001,1+value/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
- return {trades:returns.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:rows.length,testCandles:Math.max(0,rows.length-testStart),maxDrawdown,costPct:safeCost};
+ return {trades:returns.length,winningTrades:wins.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:rows.length,testCandles:Math.max(0,rows.length-testStart),maxDrawdown,costPct:safeCost};
 }
 
 export function analyzeLIT(input:Candle[]):LitResult|null{
