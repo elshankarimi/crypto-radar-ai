@@ -2,6 +2,9 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
+## Release 3.23.5
+- Replaced the Android home-screen launcher icon with a richer crypto radar artwork featuring glowing market rings, candlesticks, a gold trend arrow, and crypto coin motifs; the animated in-app logo remains unchanged.
+
 ## Release 3.23.4
 - Fixed Gram/TON ticker migration and resilient Market Pulse quote fallbacks; removed duplicated automatic-notification controls; redesigned the animated app and launcher logos. Also fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
 - Fixed the dominance ticker measuring only its first metric instead of the full group, while retaining opposite-direction scrolling.
