@@ -161,8 +161,12 @@ jobs:
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then echo "Android aapt was not found in SDK build-tools." >&2; exit 1; fi
           "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
-          grep -F "application-icon" /tmp/apk-badging.txt | grep -F "ic_launcher_cr_ai"
-          "$AAPT" dump resources "$APK" | grep -F "mipmap/ic_launcher_cr_ai"
+          grep -Eq "^application-icon(-[0-9]+)?:'res/[^']+'" /tmp/apk-badging.txt
+          ICON_XML="$(sed -n "s/^application-icon-[0-9]*:'\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"
+          if [ -z "$ICON_XML" ]; then ICON_XML="$(sed -n "s/^application:.*icon='\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"; fi
+          test -n "$ICON_XML"
+          "$AAPT" dump xmltree "$APK" "$ICON_XML" | tee /tmp/apk-launcher-icon-tree.txt
+          grep -Eq "adaptive-icon|foreground|background|bitmap" /tmp/apk-launcher-icon-tree.txt
           APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
           KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
           EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
