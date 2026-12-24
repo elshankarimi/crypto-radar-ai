@@ -41,7 +41,7 @@ export default function AIAnalystPanel(p:Props){
    const inAppLast=inAppCandles[inAppCandles.length-1];
    const inAppFresh=inAppCandles.length>=20&&Number.isFinite(current.price)&&current.price>0&&!!inAppLast&&Date.now()-inAppLast.time<=frameMs[current.timeframe]*3;
    if(inAppFresh){
-    candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource="داده زنده داخل برنامه";candleSource="کندل‌های تازه برنامه";quoteTime=Date.now();liveFlow=current.flow||null;liveNews=current.news||[];
+    candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource=current.language==="en"?"In-app live data":"داده زنده داخل برنامه";candleSource=current.language==="en"?"Fresh in-app candles":"کندل‌های تازه برنامه";quoteTime=Date.now();liveFlow=current.flow||null;liveNews=current.news||[];
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
     const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
