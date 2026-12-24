@@ -40,8 +40,8 @@ test("professional animated crypto radar logo is used in app and Android", () =>
   assert.match(css, /@keyframes brand-glow/);
   assert.match(prep, /mipmap-anydpi-v26\/ic_launcher\.xml/);
   assert.match(prep, /ic_launcher_foreground\.xml/);
-  assert.match(prep, /launcher-icon\\.webp\\.b64/);
+  assert.match(prep, /launcher-icon\.webp\.b64/);
   assert.match(prep, /base64 --decode/);
-  assert.match(prep, /mipmap-xxxhdpi\\/ic_launcher\\.webp/);
-  assert.match(prep, /ic_launcher_art\\.webp/);
+  assert.match(prep, /mipmap-xxxhdpi\/ic_launcher\.webp/);
+  assert.match(prep, /ic_launcher_art\.webp/);
 });
