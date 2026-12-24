@@ -89,6 +89,14 @@ jobs:
           assert f"versionCode {code}" in gradle, "Android versionCode mismatch"
           print(f"Verified Android versionName={version} versionCode={code}")
           PY
+      - name: Verify explicit launcher manifest resources
+        run: |
+          set -euo pipefail
+          grep -F 'android:icon="@mipmap/ic_launcher"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_foreground.xml
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
