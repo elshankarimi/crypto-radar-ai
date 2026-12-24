@@ -20,7 +20,7 @@ type Ticker={symbol:string;price:number;change:number;high:number;low:number;vol
 type RadarNativeBridge={downloadApk(options:{url:string;filename:string}):Promise<{downloadId:number}>;getApkDownloadStatus(options:{downloadId:number}):Promise<{status:number;downloaded:number;total:number;reason:number}>;installDownloadedApk(options:{downloadId:number}):Promise<{launched?:boolean;permissionRequired?:boolean}>;getEnrollmentCode():Promise<{code:string}>;saveEnrollmentCode(options:{code:string}):Promise<void>;getPersistentSettings():Promise<{settings:Record<string,string>}>;savePersistentSettings(options:{settings:Record<string,string>}):Promise<void>;networkState():Promise<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}>;overlayPermission():Promise<{granted:boolean}>;requestOverlayPermission():Promise<void>;startOverlay(options:{items:Array<{id:string;symbol:string;price:string;change:string;kind:"cex"|"dex";chain?:string;address?:string;updatedAt:number}>;settings?:{opacity:number;scale:number;width:number}}):Promise<void>;stopOverlay():Promise<void>;saveBackup(options:{filename:string;content:string}):Promise<{uri:string;displayPath:string}>;showNotification(options:{title:string;body:string}):Promise<void>;setNotificationPreferences(options:{sound:boolean;vibration:boolean}):Promise<{channelId:string}>;shareImage(options:{base64:string;filename:string;platform?:string}):Promise<void>};
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
-const APP_VERSION="3.23.10";
+const APP_VERSION="3.24.0";
 
 function MarketMetricsStrip({language}:{language:AppLanguage}){
  const [metrics,setMetrics]=useState<{btc:number|null;alt:number|null;fear:number|null;cap:number|null}>({btc:null,alt:null,fear:null,cap:null});
