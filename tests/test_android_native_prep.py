@@ -112,6 +112,11 @@ android {
         self.assertIn('payload.language === "en" ? "English" : "Persian"', source)
         self.assertIn("Every natural-language value in the JSON response must use", source)
         self.assertIn('language: payload.language === "en" ? "en" : "fa"', source)
+        self.assertIn('"ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa")', source)
+        panel = (Path(__file__).resolve().parents[1] / "src" / "AIAnalystPanel.tsx").read_text(encoding="utf-8")
+        app = (Path(__file__).resolve().parents[1] / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn("language:current.language", panel)
+        self.assertIn("<AIAnalystPanel language={language}", app)
 
 
 if __name__ == "__main__":
