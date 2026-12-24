@@ -6,7 +6,7 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
-# Install the exact supplied Crypto Radar AI launcher artwork in all Android launcher densities.
+# Generate density-specific legacy, round, and Android adaptive launcher artwork.
 RES="$APP/src/main/res"
 mkdir -p "$RES/drawable" "$RES/drawable-nodpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/values"
 ICON_B64="$ROOT/android-assets/launcher-icon.webp.b64"
@@ -15,15 +15,38 @@ TMP_ICON="$(mktemp --suffix=.webp)"
 trap 'rm -f "$TMP_ICON"' EXIT
 base64 --decode "$ICON_B64" > "$TMP_ICON"
 test -s "$TMP_ICON"
-for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-  rm -f "$RES/mipmap-$density/ic_launcher.png" "$RES/mipmap-$density/ic_launcher_round.png"
-  cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher.webp"
-  cp "$TMP_ICON" "$RES/mipmap-$density/ic_launcher_round.webp"
-done
-cp "$TMP_ICON" "$RES/drawable-nodpi/ic_launcher_art.webp"
-cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/ic_launcher_art" android:gravity="fill"/>
-XML
+python3 - "$TMP_ICON" "$RES" <<'PYICON'
+from PIL import Image, ImageDraw
+from pathlib import Path
+import sys
+source_path, res_path = Path(sys.argv[1]), Path(sys.argv[2])
+source = Image.open(source_path).convert("RGB")
+if source.width != source.height:
+    side = min(source.size)
+    left = (source.width - side) // 2
+    top = (source.height - side) // 2
+    source = source.crop((left, top, left + side, top + side))
+for density, size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)):
+    folder = res_path / f"mipmap-{density}"
+    folder.mkdir(parents=True, exist_ok=True)
+    square = source.resize((size,size), Image.Resampling.LANCZOS)
+    square.save(folder / "ic_launcher.png", format="PNG", optimize=True)
+    round_icon = square.convert("RGBA")
+    mask = Image.new("L", (size,size), 0)
+    ImageDraw.Draw(mask).ellipse((0,0,size-1,size-1), fill=255)
+    round_icon.putalpha(mask)
+    round_icon.save(folder / "ic_launcher_round.png", format="PNG", optimize=True)
+canvas_size, artwork_size = 432, 276
+art = source.resize((artwork_size,artwork_size), Image.Resampling.LANCZOS).convert("RGBA")
+mask = Image.new("L", (artwork_size,artwork_size), 0)
+ImageDraw.Draw(mask).ellipse((0,0,artwork_size-1,artwork_size-1), fill=255)
+art.putalpha(mask)
+foreground = Image.new("RGBA", (canvas_size,canvas_size), (0,0,0,0))
+offset = (canvas_size-artwork_size)//2
+foreground.alpha_composite(art, (offset,offset))
+foreground.save(res_path / "drawable" / "ic_launcher_foreground.png", format="PNG", optimize=True)
+source.save(res_path / "drawable-nodpi" / "ic_launcher_art.png", format="PNG", optimize=True)
+PYICON
 cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background"/>
@@ -38,18 +61,6 @@ cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
 XML
 cat > "$RES/values/ic_launcher_background.xml" <<'XML'
 <resources><color name="ic_launcher_background">#091725</color></resources>
-XML
-cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-</adaptive-icon>
-XML
-cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-</adaptive-icon>
 XML
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
