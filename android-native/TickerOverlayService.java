@@ -42,6 +42,15 @@ public class TickerOverlayService extends Service {
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
   private int overlayWidth=250;
+  private int overlayColorIndex=0;
+  private static final int[] OVERLAY_COLORS={0xFF1A2638,0xFF102B46,0xFF30204A,0xFF123B3A,0xFF493018};
+  private int overlayBackgroundColor(){return OVERLAY_COLORS[Math.floorMod(overlayColorIndex,OVERLAY_COLORS.length)];}
+  private void applyOverlayBackground(){if(panel!=null)panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),Color.red(overlayBackgroundColor()),Color.green(overlayBackgroundColor()),Color.blue(overlayBackgroundColor())));}
+  private void cycleOverlayColor(){
+    overlayColorIndex=(overlayColorIndex+1)%OVERLAY_COLORS.length;
+    getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
+    applyOverlayBackground();
+  }
   private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
 
   @Override public void onCreate(){
@@ -87,6 +96,7 @@ public class TickerOverlayService extends Service {
     String data=intent==null?null:intent.getStringExtra("items");
     String settingsRaw=intent==null?null:intent.getStringExtra("settings");
     if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
+    overlayColorIndex=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("colorIndex",0);
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     if(!refreshLoopStarted){
@@ -149,7 +159,8 @@ public class TickerOverlayService extends Service {
       panel.setOrientation(LinearLayout.VERTICAL);
       int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
       panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
-      panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+      applyOverlayBackground();
+      panel.setOnClickListener(v->cycleOverlayColor());
       LinearLayout header=new LinearLayout(this);
       header.setGravity(Gravity.CENTER_VERTICAL);
       TextView title=new TextView(this);
@@ -157,7 +168,7 @@ public class TickerOverlayService extends Service {
       title.setTextColor(0xFF66E2BC);
       title.setTextSize((overlayWidth<150?8:11)*overlayScale);
       title.setPadding(2,0,2,dp(5*overlayScale));
-      title.setTypeface(null,1);
+      title.setTypeface(null,0);
       header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
       TextView close=new TextView(this);
       close.setText("×");
@@ -176,10 +187,10 @@ public class TickerOverlayService extends Service {
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){params.x=(int)(tx-(e.getRawX()-sx));params.y=(int)(ty+e.getRawY()-sy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}return e.getAction()==MotionEvent.ACTION_UP||e.getAction()==MotionEvent.ACTION_CANCEL;}});
+      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;boolean dragged;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;dragged=false;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){int dx=(int)e.getRawX()-sx,dy=(int)e.getRawY()-sy;if(Math.abs(dx)>8||Math.abs(dy)>8)dragged=true;if(dragged){params.x=(int)(tx-dx);params.y=(int)(ty+dy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;}if(e.getAction()==MotionEvent.ACTION_UP){if(!dragged)cycleOverlayColor();return true;}return e.getAction()==MotionEvent.ACTION_CANCEL;}});
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
     }
-    panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),26,38,56));
+    applyOverlayBackground();
     int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
     panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
     params.width=dp(overlayWidth*overlayScale);
@@ -199,7 +210,9 @@ public class TickerOverlayService extends Service {
         long updated=item.optLong("updatedAt",0);
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         LinearLayout row=new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setOnClickListener(v->cycleOverlayColor());
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0,dp(3*overlayScale),0,dp(3*overlayScale));
         LinearLayout top=new LinearLayout(this);
@@ -217,6 +230,7 @@ public class TickerOverlayService extends Service {
         pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
         pct.setTextSize((overlayWidth<150?9:10)*overlayScale);
         pct.setTypeface(null,1);
+        pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
         top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
         top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
@@ -225,10 +239,12 @@ public class TickerOverlayService extends Service {
         price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
         price.setTextSize((overlayWidth<150?9:10)*overlayScale);
         price.setTypeface(null,1);
-        price.setGravity(Gravity.START);
+        price.setGravity(Gravity.END);
         price.setSingleLine(true);
+        top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(price,new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
         row.addView(top,new LinearLayout.LayoutParams(-1,-2));
-        row.addView(price,new LinearLayout.LayoutParams(-1,-2));
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
