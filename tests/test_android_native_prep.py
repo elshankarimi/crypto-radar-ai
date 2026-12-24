@@ -47,7 +47,7 @@ android {
             (root / "package.json").write_text('{"version":"3.23.5"}', encoding="utf-8")
             icon_assets = root / "android-assets"
             icon_assets.mkdir()
-            (icon_assets / "launcher-icon.webp.b64").write_text("dGVzdA==\\n", encoding="utf-8")
+            (icon_assets / "launcher-icon.webp.b64").write_text("dGVzdA==", encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
