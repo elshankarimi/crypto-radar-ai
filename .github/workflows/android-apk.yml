@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon]
+    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest]
     paths:
       - "src/**"
       - "public/**"
