@@ -1,27 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Crypto Radar AI">
 <defs>
- <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102c3b"/><stop offset=".55" stop-color="#102c30"/><stop offset="1" stop-color="#071521"/></linearGradient>
- <linearGradient id="coin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff0a8"/><stop offset=".48" stop-color="#e6b84e"/><stop offset="1" stop-color="#a87525"/></linearGradient>
- <linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#52f0b5"/><stop offset="1" stop-color="#6bd7ff"/></linearGradient>
- <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#081624"/><stop offset=".52" stop-color="#102c3b"/><stop offset="1" stop-color="#07111d"/></linearGradient>
+ <linearGradient id="teal" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#42d7b0"/><stop offset=".55" stop-color="#64f0cb"/><stop offset="1" stop-color="#8ae7ff"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#b98236"/><stop offset="1" stop-color="#ffe29a"/></linearGradient>
+ <radialGradient id="core"><stop stop-color="#1b4550"/><stop offset="1" stop-color="#0a1a28"/></radialGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <clipPath id="clip"><rect width="512" height="512" rx="112"/></clipPath>
 </defs>
-<rect width="512" height="512" rx="112" fill="url(#bg)"/>
-<circle cx="256" cy="256" r="183" fill="none" stroke="#4fd9b0" stroke-opacity=".13" stroke-width="2"/>
-<circle cx="256" cy="256" r="150" fill="none" stroke="#6bd7ff" stroke-opacity=".16" stroke-width="3" stroke-dasharray="7 18">
- <animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="34s" repeatCount="indefinite"/>
-</circle>
-<circle cx="256" cy="256" r="113" fill="#0b202b" stroke="url(#coin)" stroke-width="13" filter="url(#glow)"/>
-<circle cx="256" cy="256" r="91" fill="none" stroke="#f6d47c" stroke-opacity=".28" stroke-width="2"/>
-<path d="M310 196c-14-14-31-21-54-21-48 0-82 35-82 82s34 82 82 82c23 0 42-8 56-23" fill="none" stroke="url(#coin)" stroke-width="19" stroke-linecap="round"/>
-<path d="M157 303 213 250 254 276 352 176" fill="none" stroke="url(#line)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" stroke-dasharray="360" stroke-dashoffset="0">
- <animate attributeName="stroke-dashoffset" values="360;0;0" keyTimes="0;.62;1" dur="3.8s" repeatCount="indefinite"/>
-</path>
-<circle cx="352" cy="176" r="11" fill="#8affd5" filter="url(#glow)">
- <animate attributeName="r" values="8;13;8" dur="1.8s" repeatCount="indefinite"/>
-</circle>
-<circle cx="157" cy="303" r="7" fill="#6bd7ff"/>
-<circle cx="256" cy="256" r="145" fill="none" stroke="#59e5b7" stroke-opacity=".5" stroke-width="2">
- <animate attributeName="r" values="140;150;140" dur="3.2s" repeatCount="indefinite"/>
- <animate attributeName="stroke-opacity" values=".08;.5;.08" dur="3.2s" repeatCount="indefinite"/>
-</circle>
-</svg>
+<g clip-path="url(#clip)">
+ <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+ <circle cx="256" cy="256" r="205" fill="none" stroke="#62e7c7" stroke-opacity=".06" stroke-width="2"/>
+ <circle cx="256" cy="256" r="173" fill="none" stroke="#70dff0" stroke-opacity=".14" stroke-width="2"/>
+ <circle cx="256" cy="256" r="142" fill="url(#core)" stroke="#4fe2c0" stroke-opacity=".42" stroke-width="3"/>
+ <circle cx="256" cy="256" r="119" fill="none" stroke="#a1d9e3" stroke-opacity=".16" stroke-width="2" stroke-dasharray="3 13"/>
+ <path d="M256 83 A173 173 0 0 1 429 256" fill="none" stroke="url(#teal)" stroke-width="7" stroke-linecap="round" stroke-dasharray="170 920" filter="url(#glow)"><animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="24s" repeatCount="indefinite"/></path>
+ <path d="M256 112 A144 144 0 0 0 112 256" fill="none" stroke="#5edbc5" stroke-opacity=".4" stroke-width="3" stroke-linecap="round" stroke-dasharray="32 16"/>
+ <g opacity=".18" stroke="#9fe7ec" stroke-width="2"><path d="M256 104v28M256 380v28M104 256h28M380 256h28M149 149l20 20M343 343l20 20M363 149l-20 20M169 343l-20 20"/></g>
+ <g filter="url(#glow)"><path d="M163 324V265h34v59z" fill="#35cda5"/><path d="M218 324V221h34v103z" fill="#55e4c2"/><path d="M273 324V178h34v146z" fill="url(#gold)"/><path d="M328 324V140h25v184z" fill="#74dff0" opacity=".92"/><path d="M155 255l75-56 49 18 83-93" fill="none" stroke="url(#teal)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M333 124l30-8-7 31" fill="none" stroke="#8affdf" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></g>
+ <circle cx="362" cy="124" r="13" fill="#a5ffe2" filter="url(#glow)"><animate attributeName="r" values="9;14;9" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".65;1;.65" dur="2.4s" repeatCount="indefinite"/></circle>
+ <circle cx="256" cy="256" r="187" fill="none" stroke="#54e3c2" stroke-opacity=".35" stroke-width="2"><animate attributeName="r" values="178;190;178" dur="4s" repeatCount="indefinite"/><animate attributeName="stroke-opacity" values=".08;.38;.08" dur="4s" repeatCount="indefinite"/></circle>
+ <path d="M256 256L256 88A168 168 0 0 1 374 137Z" fill="#62edcb" opacity=".06"><animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="8s" repeatCount="indefinite"/></path>
+</g></svg>

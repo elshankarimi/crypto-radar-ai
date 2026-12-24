@@ -9,16 +9,18 @@ const html = read("../index.html");
 const logo = read("../public/icon.svg");
 const prep = read("../scripts/prepare-android-native.sh");
 
-test("Altcoin Season API is allowed by the app CSP", () => {
+test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
-  assert.match(app, /api\.blockchaincenter\.net\/api\/coin\/altcoinseason/);
+  assert.match(app, /fetchMarket\("https:\/\/api\.blockchaincenter\.net/);
 });
 
-test("market tickers use normalized continuous loop offsets", () => {
+test("market tickers use normalized continuous loop offsets and recover from pointer cancellation", () => {
   assert.match(app, /offset=\(\(offset%loopWidth\)\+loopWidth\)%loopWidth/);
-  assert.match(app, /onPointerEnter=\{e=>\{if\(e\.pointerType==="mouse"\)/);
-  assert.match(app, /onPointerUp=\{e=>\{if\(e\.pointerType!=="mouse"\)/);
+  assert.match(app, /onPointerCancel=/);
+  assert.match(app, /onLostPointerCapture=/);
   assert.match(app, /marketMetricsViewport" dir="ltr"/);
+  assert.match(css, /\.marketPulseStrip\{direction:ltr!important/);
+  assert.match(app, /\[0,1,2\]\.map\(copy=>/);
 });
 
 test("unlock token symbols receive deterministic color classes", () => {
@@ -29,10 +31,11 @@ test("unlock token symbols receive deterministic color classes", () => {
   }
 });
 
-test("animated crypto logo is used in app and Android receives adaptive icons", () => {
+test("professional animated crypto radar logo is used in app and Android", () => {
   assert.match(logo, /animateTransform/);
-  assert.match(logo, /animate attributeName="stroke-dashoffset"/);
+  assert.match(logo, /M163 324V265/);
   assert.match(app, /brandMark"><img src="\/icon\.svg"/);
   assert.match(prep, /mipmap-anydpi-v26\/ic_launcher\.xml/);
   assert.match(prep, /ic_launcher_foreground\.xml/);
+  assert.match(prep, /M22,76h12v-23/);
 });

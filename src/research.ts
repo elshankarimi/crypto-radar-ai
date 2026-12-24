@@ -12,7 +12,7 @@ export type SecurityReport = {provider:string;chain:string;address:string;score:
 export type NewsItem = {title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral";score:number};
 export type NewsDigest = {symbol:string;items:NewsItem[];score:number;label:string;updatedAt:number;source:string};
 
-const timeoutFetch=async(url:string,timeout=10000)=>{
+const timeoutFetch=async(url:string,timeout=14000)=>{
  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
  try{const response=await fetchMarket(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
