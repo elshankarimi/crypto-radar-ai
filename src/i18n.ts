@@ -507,7 +507,7 @@ export function translateText(value: string, language: AppLanguage): string {
   const phrases = Object.entries(translations)
     .filter(([source]) => source.length >= 5 && /\s/.test(source))
     .sort((a, b) => b[0].length - a[0].length);
-  for (const [source, target] of phrases) translated = translated.replaceAll(source, target);
+  for (const [source, target] of phrases) translated = translated.split(source).join(target);
   translated = translated.replace(/[\u0600-\u06FF\u200c]+/g, token => translations[token] || token);
   const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
   const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
