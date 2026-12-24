@@ -391,7 +391,7 @@ const translations: Record<string, string> = {
   "انتخاب‌ها به‌صورت خودکار ذخیره می‌شوند.": "Your selection is saved automatically.",
   "ذخیره انتخاب‌ها": "Save selection",
   "جستجو در توکن‌ها…": "Search tokens…",
-  "نسخه 3.23.0": "Version 3.23.0",
+  "نسخه 3.23.1": "Version 3.23.1",
   "مدل ابری پاسخ نداد؛ نتیجه فقط با داده تازه‌ای که همین حالا دریافت شد و محاسبات کمی داخل برنامه ساخته شده است.": "The cloud model did not respond; this result was generated only from freshly fetched data and in-app quantitative calculations.",
   "سهمیه رایگان روزانه Cloudflare تمام شده است.": "Cloudflare's daily free quota has been exhausted.",
   "جزئیات سرویس:": "Service details:",
@@ -474,7 +474,7 @@ const translations: Record<string, string> = {
   "🪙 انتخاب توکن‌ها": "🪙 Select tokens",
   "🔊 صدای اعلان": "🔊 Notification sound",
   "📳 لرزش اعلان": "📳 Notification vibration",
-  "Crypto Radar AI · نسخه 3.23.0": "Crypto Radar AI · Version 3.23.0",
+  "Crypto Radar AI · نسخه 3.23.1": "Crypto Radar AI · Version 3.23.1",
   
   "٪ · PF ": "% · PF ",
   "🟢 صعودی": "🟢 Bullish",
