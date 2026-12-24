@@ -15,7 +15,6 @@ const translations: Record<string, string> = {
   "مارکت کپ کل": "Total market cap",
   "ترس شدید": "Extreme fear",
   "ترس": "Fear",
-  "خنثی": "Neutral",
   "طمع": "Greed",
   "طمع شدید": "Extreme greed",
   "کوچک‌کردن چارت": "Decrease chart size",
