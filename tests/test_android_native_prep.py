@@ -140,13 +140,19 @@ android {
         self.assertIn(".chartControlRow{display:flex", styles)
         self.assertIn(".ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important", styles)
 
-    def test_overlay_renders_one_bold_token_per_row_with_bold_price_and_percent(self):
+    def test_overlay_uses_inline_quote_and_bolds_only_price_and_percent(self):
         root = Path(__file__).resolve().parents[1]
         service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
         self.assertIn("for(int i=0;i<items.size();i++)", service)
         self.assertNotIn("i+=2", service)
+        self.assertIn("OVERLAY_COLORS={0xFF1A2638,0xFF102B46,0xFF30204A,0xFF123B3A,0xFF493018}", service)
+        self.assertIn("cycleOverlayColor()", service)
+        self.assertIn('top.addView(price,new LinearLayout.LayoutParams(0,-2,1));', service)
+        self.assertIn('top.addView(pct,new LinearLayout.LayoutParams(-2,-2));', service)
         self.assertIn('pct.setTypeface(null,1);', service)
         self.assertIn('price.setTypeface(null,1);', service)
+        self.assertIn('sym.setTypeface(null,0);', service)
+        self.assertNotIn('sym.setTypeface(null,1);', service)
         self.assertIn('negative?"-":"+"', service)
 
     def test_ai_analysis_prompt_obeys_selected_language(self):
