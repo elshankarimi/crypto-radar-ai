@@ -93,7 +93,9 @@ const translations: Record<string, string> = {
 };
 
 const textCache = new WeakMap<Text, string>();
+const appliedText = new WeakMap<Text, string>();
 const attributeCache = new WeakMap<Element, Map<string, string>>();
+const appliedAttributes = new WeakMap<Element, Map<string, string>>();
 const attributes = ["placeholder", "title", "aria-label", "aria-description"];
 
 export function translateText(value: string, language: AppLanguage): string {
@@ -110,21 +112,32 @@ export function translateDom(root: HTMLElement, language: AppLanguage): void {
   let node: Node | null;
   while ((node = walker.nextNode())) {
     const text = node as Text;
-    const original = textCache.get(text) ?? text.data;
-    if (!textCache.has(text)) textCache.set(text, original);
+    let original = textCache.get(text);
+    if (original === undefined || (appliedText.has(text) && appliedText.get(text) !== text.data)) {
+      original = text.data;
+      textCache.set(text, original);
+    }
     const next = translateText(original, language);
     if (text.data !== next) text.data = next;
+    appliedText.set(text, next);
   }
   const elements = [root, ...Array.from(root.querySelectorAll("*"))];
   for (const element of elements) {
     let cache = attributeCache.get(element);
     if (!cache) { cache = new Map<string, string>(); attributeCache.set(element, cache); }
+    let applied = appliedAttributes.get(element);
+    if (!applied) { applied = new Map<string, string>(); appliedAttributes.set(element, applied); }
     for (const attribute of attributes) {
       if (!element.hasAttribute(attribute) && !cache.has(attribute)) continue;
-      const original = cache.get(attribute) ?? element.getAttribute(attribute) ?? "";
-      if (!cache.has(attribute)) cache.set(attribute, original);
+      let original = cache.get(attribute);
+      const current = element.getAttribute(attribute) ?? "";
+      if (original === undefined || (applied.has(attribute) && applied.get(attribute) !== current)) {
+        original = current;
+        cache.set(attribute, original);
+      }
       const next = translateText(original, language);
-      if (element.getAttribute(attribute) !== next) element.setAttribute(attribute, next);
+      if (current !== next) element.setAttribute(attribute, next);
+      applied.set(attribute, next);
     }
   }
 }
