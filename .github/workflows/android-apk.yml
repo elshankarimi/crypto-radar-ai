@@ -92,13 +92,26 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon --stacktrace assembleRelease
       - name: Verify signed APK output
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          jarsigner -verify -verbose -certs "$APK" >/tmp/apk-signature.txt
-          grep -q "jar verified" /tmp/apk-signature.txt
-          keytool -printcert -jarfile "$APK" | grep -F "9B:A6:21:17:4B:0D:34:13:73:B5:BF:69:82:C0:41:DD:CE:5A:D0:9A:95:5E:64:DB:EB:DC:FE:87:E1:BB:CF:06"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then echo "Android SDK root is not configured." >&2; exit 1; fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee /tmp/apk-signature.txt
+          APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
+          KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
+          EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
+          echo "APK signing certificate SHA-256: ${APK_CERT:-NOT_FOUND}"
+          echo "Keystore certificate SHA-256: ${KEYSTORE_CERT:-NOT_FOUND}"
+          if [ -z "$APK_CERT" ] || [ -z "$KEYSTORE_CERT" ]; then echo "Could not read APK or keystore certificate fingerprint." >&2; exit 1; fi
+          if [ "$APK_CERT" != "$KEYSTORE_CERT" ]; then echo "APK certificate does not match the configured keystore." >&2; exit 1; fi
+          if [ "$APK_CERT" != "$EXPECTED_CERT" ]; then echo "Signing certificate does not match the trusted Crypto Radar certificate." >&2; exit 1; fi
           VERSION="$(node -p "require('./package.json').version")"
           cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
