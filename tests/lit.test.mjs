@@ -52,6 +52,8 @@ test("LIT walk-forward backtest reports net results and transaction costs", () =
   assert.equal(result.costPct, 0.15);
   assert.ok(Number.isInteger(result.trades));
   assert.ok(result.trades >= 0);
+  assert.ok(Number.isInteger(result.winningTrades));
+  assert.ok(result.winningTrades >= 0 && result.winningTrades <= result.trades);
   assert.ok(Number.isFinite(result.winRate));
   assert.ok(Number.isFinite(result.averageReturn));
   assert.ok(Number.isFinite(result.maxDrawdown));
