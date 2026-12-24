@@ -397,7 +397,7 @@ const translations: Record<string, string> = {
   "هم‌جهتی تحلیل تکنیکال و LIT": "Technical analysis and LIT alignment",
   "تعارض تحلیل تکنیکال و LIT · فعلاً انتظار": "Technical analysis and LIT conflict · wait for now",
   "برای جمع‌بندی ترکیبی، هر دو موتور باید جهت معتبر داشته باشند": "Both engines must have a valid direction for a combined conclusion",
-  "در حال تحلیل": "Analyzing"
+  "در حال تحلیل": "Analyzing",
   "نبض بازار": "Market pulse",
   "نمای زنده بازار": "Live market snapshot",
   "نمای کلی بازار": "Market overview",
@@ -451,7 +451,7 @@ const translations: Record<string, string> = {
   "🔊 صدای اعلان": "🔊 Notification sound",
   "📳 لرزش اعلان": "📳 Notification vibration",
   "Crypto Radar AI · نسخه 3.21.1": "Crypto Radar AI · Version 3.21.1",
-  "نسخه 3.21.1": "Version 3.21.1",
+  
   "٪ · PF ": "% · PF ",
   "🟢 صعودی": "🟢 Bullish",
   "🔴 نزولی / اصلاح": "🔴 Bearish / correction",
@@ -491,7 +491,7 @@ export function translateText(value: string, language: AppLanguage): string {
   let translated = value;
   // Translate known Persian phrases inside mixed dynamic text nodes (prices, counts and labels).
   const phrases = Object.entries(translations)
-    .filter(([source]) => source.length >= 5 && /\\s/.test(source))
+    .filter(([source]) => source.length >= 5 && /\s/.test(source))
     .sort((a, b) => b[0].length - a[0].length);
   for (const [source, target] of phrases) translated = translated.replaceAll(source, target);
   const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
