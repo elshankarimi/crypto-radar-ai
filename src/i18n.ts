@@ -367,7 +367,7 @@ const translations: Record<string, string> = {
   "انتخاب توکن‌ها": "Select tokens",
   "هشدار": "Alert",
   "اعلان پس‌زمینه پس از همگام‌سازی موفق با سرور فعال می‌شود.": "Background notifications activate after successful server sync.",
-  "نسخه 3.20.13": "Version 3.20.13",
+  "نسخه 3.21.1": "Version 3.21.1",
   "مدل ابری پاسخ نداد؛ نتیجه فقط با داده تازه‌ای که همین حالا دریافت شد و محاسبات کمی داخل برنامه ساخته شده است.": "The cloud model did not respond; this result was generated only from freshly fetched data and in-app quantitative calculations.",
   "سهمیه رایگان روزانه Cloudflare تمام شده است.": "Cloudflare's daily free quota has been exhausted.",
   "جزئیات سرویس:": "Service details:",
@@ -397,7 +397,95 @@ const translations: Record<string, string> = {
   "هم‌جهتی تحلیل تکنیکال و LIT": "Technical analysis and LIT alignment",
   "تعارض تحلیل تکنیکال و LIT · فعلاً انتظار": "Technical analysis and LIT conflict · wait for now",
   "برای جمع‌بندی ترکیبی، هر دو موتور باید جهت معتبر داشته باشند": "Both engines must have a valid direction for a combined conclusion",
-  "در حال تحلیل": "Analyzing"
+  "در حال تحلیل": "Analyzing",
+  "نبض بازار": "Market pulse",
+  "نمای زنده بازار": "Live market snapshot",
+  "نمای کلی بازار": "Market overview",
+  "بازار لحظه‌ای": "Live market",
+  "یک‌چهارم بالایی": "Upper quarter",
+  "برنامه به‌روز است · نسخه ": "App is up to date · version ",
+  "در حال دریافت فایل نصب…": "Downloading installation file…",
+  "دریافت کامل شد؛ آماده نصب…": "Download complete; ready to install…",
+  "دریافت به‌روزرسانی: ": "Downloading update: ",
+  "در حال بررسی…": "Checking…",
+  "خالص Binance: ": "Binance net: ",
+  "منبع عمومی DEX آمار تجمیعی هفتگی خرید/فروش را ارائه نمی‌کند.": "Public DEX sources do not provide aggregated weekly buy/sell statistics.",
+  "نسخه جدید Worker هنوز Deploy نشده است؛ ابتدا Deploy Cloudflare Worker را اجرا کن.": "The updated Worker has not been deployed yet; deploy the Cloudflare Worker first.",
+  "برای بررسی ریسک قرارداد، دارایی را از بازار غیرمتمرکز همراه با شبکه و آدرس قرارداد به واچ‌لیست اضافه کن.": "To review contract risk, add the asset from a decentralized market with its network and contract address to the watchlist.",
+  "گزارش امنیتی برای این شبکه یا قرارداد در دسترس نیست؛ نبود گزارش به معنی امن‌بودن قرارداد نیست.": "No security report is available for this network or contract; absence of a report does not mean the contract is safe.",
+  "در حال بررسی نماد، نام و قرارداد در منابع بازار…": "Checking token symbols, names, and contracts across market sources…",
+  "مجوز نمایش روی برنامه‌های دیگر را فعال کن و دوباره روی شروع بزن.": "Enable display over other apps, then tap Start again.",
+  "بازگشت ×": "Back ×",
+  "CEX · انتخاب صرافی و جفت معاملاتی": "CEX · Select exchange and trading pair",
+  "DEX · منابع غیرمتمرکز": "DEX · Decentralized sources",
+  "CEX · منابع متمرکز": "CEX · Centralized sources",
+  "سهم خرید: %": "Buy share: %",
+  "توکن · بازه": "Token · range",
+  "صفحه": "Page",
+  "رتبه تا": "Rank to",
+  "حجم ·": "Volume ·",
+  "مجموع فروش": "Total sell",
+  "مجموع خرید": "Total buy",
+  "مجموع فروش · ": "Total sell · ",
+  "مجموع خرید · ": "Total buy · ",
+  "قیمت میانگین × حجم ·": "Average price × volume ·",
+  "موقعیت قیمت در دامنه ۱۴ کندل ·": "Price position in the 14-candle range ·",
+  "انحراف قیمت میانگین از مبنا ·": "Average price deviation from baseline ·",
+  "روش وایلدر ·": "Wilder's method ·",
+  "شاخص قدرت نسبی (۱۴)": "Relative Strength Index (14)",
+  "مکدی (۱۲،۲۶،۹)": "MACD (12, 26, 9)",
+  "استوکاستیک RSI (۱۴،۳)": "Stochastic RSI (14, 3)",
+  "شاخص جریان نقدینگی (۱۴)": "Money Flow Index (14)",
+  "استوکاستیک (۱۴،۳)": "Stochastic (14, 3)",
+  "ویلیامز ٪R (۱۴)": "Williams %R (14)",
+  "شاخص کانال کالا CCI (۲۰)": "Commodity Channel Index CCI (20)",
+  "محدوده متعادل": "Balanced range",
+  "مومنتوم صعودی قوی": "Strong bullish momentum",
+  "مومنتوم نزولی قوی": "Strong bearish momentum",
+  "📰 اخبار": "📰 News",
+  "↻ بروزرسانی": "↻ Refresh",
+  "تاریخ · مقدار توکن · ارزش": "Date · Token amount · Value",
+  "🪙 انتخاب دارایی‌های نمایشگر": "🪙 Select ticker assets",
+  "🪙 انتخاب توکن‌های اعلان خودکار": "🪙 Select automatic alert tokens",
+  "🪙 انتخاب توکن‌ها": "🪙 Select tokens",
+  "🔊 صدای اعلان": "🔊 Notification sound",
+  "📳 لرزش اعلان": "📳 Notification vibration",
+  "Crypto Radar AI · نسخه 3.21.1": "Crypto Radar AI · Version 3.21.1",
+  
+  "٪ · PF ": "% · PF ",
+  "🟢 صعودی": "🟢 Bullish",
+  "🔴 نزولی / اصلاح": "🔴 Bearish / correction",
+  "🟡 خنثی": "🟡 Neutral",
+  "تحلیلگر هوش مصنوعی ·": "AI analyst ·",
+  "قدرت شواهد ٪": "Evidence strength %",
+  "🟢 عوامل مثبت": "🟢 Bullish factors",
+  "🔴 عوامل منفی": "🔴 Bearish factors",
+  "🎯 محدوده ورود مشروط": "🎯 Conditional entry zone",
+  "⛔ ابطال سناریو": "⛔ Scenario invalidation",
+  "📍 اهداف احتمالی": "📍 Potential targets",
+  "⚠️ ریسک‌ها": "⚠️ Risks",
+  "📊 عملکرد واقعی سیگنال‌های ثبت‌شده": "📊 Actual performance of recorded signals",
+  "معامله بسته · نرخ برد ٪ · امید ریاضی ٪ · ضریب سود": "Closed trades · win rate % · expectancy % · profit factor",
+  "بازه تاریخی برتر:": "Best historical timeframe:",
+  "هنوز تایم‌فریم سودده با حداقل ۳۰ نمونه تأیید نشده است.": "No profitable timeframe has been validated with at least 30 samples yet.",
+  "منابع عمومی فعال‌اند، اما برای این توکن رویداد قابل‌تطبیقی در ۱۸۰ روز آینده پیدا نشد؛ نبود داده به معنی نبود آنلاک نیست.": "Public sources are active, but no matching event was found for this token in the next 180 days; missing data does not mean there is no unlock.",
+  "⚠️ داده معتبر کافی از چند منبع در دسترس نیست؛ این وضعیت به معنی نبود حجم غیرعادی نیست.": "⚠️ Not enough reliable multi-source data is available; this does not mean unusual volume is absent.",
+  "🟢 خرید": "🟢 Buy",
+  "🔴 فروش": "🔴 Sell",
+  "تغییر افکت": "Change effect",
+  "از ۷ رأی هم‌جهت": "of 7 aligned votes",
+  "رأی هم‌جهت": "aligned votes",
+  "(حجم دلاری تفکیک نشده)": "(USD volume not broken down)",
+  "· حجم ·": "· Volume ·",
+  "حجم": "Volume",
+  "تغییر زبان به فارسی": "Switch to Persian",
+  "انتقال بخش به بالا": "Move panel up",
+  "انتقال بخش به پایین": "Move panel down",
+  "اشتراک تصویر همین بخش": "Share this panel as an image",
+  "کوتاه‌تر کردن بخش": "Reduce panel height",
+  "بلندتر کردن بخش": "Increase panel height",
+  "باریک‌تر کردن بخش": "Reduce panel width",
+  "پهن‌تر کردن بخش": "Increase panel width",
 };
 
 const textCache = new WeakMap<Text, string>();
@@ -409,10 +497,24 @@ const attributes = ["placeholder", "title", "aria-label", "aria-description"];
 export function translateText(value: string, language: AppLanguage): string {
   if (language === "fa") return value;
   const trimmed = value.trim();
-  const translated = translations[trimmed];
-  if (!translated) return value;
-  const start = value.indexOf(trimmed);
-  return value.slice(0, start) + translated + value.slice(start + trimmed.length);
+  const exact = translations[trimmed];
+  if (exact) {
+    const start = value.indexOf(trimmed);
+    return value.slice(0, start) + exact + value.slice(start + trimmed.length);
+  }
+  let translated = value;
+  // Translate known phrases and standalone labels inside mixed dynamic text nodes.
+  const phrases = Object.entries(translations)
+    .filter(([source]) => source.length >= 5 && /\s/.test(source))
+    .sort((a, b) => b[0].length - a[0].length);
+  for (const [source, target] of phrases) translated = translated.split(source).join(target);
+  translated = translated.replace(/[\u0600-\u06FF\u200c]+/g, token => translations[token] || token);
+  const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
+  const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
+  translated = translated.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String(arabicDigits.indexOf(digit)))
+    .replace(/٪/g, "%");
+  return translated;
 }
 
 export function translateDom(root: HTMLElement, language: AppLanguage): void {
