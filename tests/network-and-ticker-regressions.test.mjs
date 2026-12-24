@@ -12,7 +12,7 @@ const html = read("../index.html");
 
 test("public market data uses Cloudflare proxy first and direct fallback second", () => {
   assert.match(network, /const proxy=async/);
-  assert.ok(network.indexOf("try{return await proxy();}") < network.indexOf("try{return await direct();}"));
+  assert.match(network, /else\{\s*try\{return await proxy\(\);\}catch\(error\)\{proxyError=error;\}\s*try\{return await direct\(\);\}/);
   assert.match(network, /AbortSignal\.timeout\(11000\)/);
   assert.match(network, /api\.blockchaincenter\.net/);
   assert.match(network, /api\.alternative\.me/);
