@@ -82,6 +82,33 @@ export class RateLimitDurableObject {
     return new Response(JSON.stringify({ allowed }), { headers: { "content-type": "application/json" } });
   }
 }
+export class DeviceRegistryDurableObject {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const url=new URL(request.url);
+    if (url.pathname==="/list" && request.method==="GET") {
+      const devices=await this.ctx.storage.get("devices")||[];
+      return new Response(JSON.stringify({devices}),{headers:{"content-type":"application/json"}});
+    }
+    if (url.pathname==="/register" && request.method==="POST") {
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const ids=Array.isArray(payload?.deviceIds)?payload.deviceIds:[payload?.deviceId];
+      const valid=[...new Set(ids.map(String).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id)))].slice(0,1000);
+      if(!valid.length)return new Response("no valid device ids",{status:400});
+      const count=await this.ctx.storage.transaction(async txn=>{
+        const stored=await txn.get("devices");
+        const devices=new Set(Array.isArray(stored)?stored:[]);
+        for(const id of valid)devices.add(id);
+        const result=[...devices];
+        await txn.put("devices",result);
+        return result.length;
+      });
+      return new Response(JSON.stringify({ok:true,count}),{headers:{"content-type":"application/json"}});
+    }
+    return new Response("not found",{status:404});
+  }
+}
+
 
 
 async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message) {
@@ -870,6 +897,32 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.6"},503);
 }
 
+async function registerDeviceIds(env,deviceIds) {
+  if(!env.DEVICE_REGISTRY)throw new Error("DEVICE_REGISTRY binding is unavailable");
+  const groups=new Map();
+  for(const id of deviceIds){if(!/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))continue;const shard=rateLimitShard(String(id));if(!groups.has(shard))groups.set(shard,[]);groups.get(shard).push(String(id));}
+  await Promise.all([...groups.entries()].map(async([shard,ids])=>{
+    const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:"+shard));
+    const result=await stub.fetch("https://registry.internal/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceIds:ids})});
+    if(!result.ok)throw new Error("device registry write failed: "+result.status);
+  }));
+}
+
+async function backfillDeviceRegistry(env) {
+  const stateKey="system:device-registry-backfill:v1";
+  try {
+    const state=JSON.parse(await env.RADAR_KV.get(stateKey)||"{}");
+    if(state.done===true)return;
+    const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(state.cursor?{cursor:state.cursor}:{})});
+    const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
+    await registerDeviceIds(env,ids);
+    await env.RADAR_KV.put(stateKey,JSON.stringify({done:Boolean(page.list_complete),cursor:page.list_complete?null:page.cursor,updatedAt:now()}));
+    console.log("Device registry backfill page complete",ids.length,"devices; finished:",Boolean(page.list_complete));
+  } catch(error) {
+    console.warn("Device registry backfill deferred; notification processing continues from registered shards.",String(error?.message||error).slice(0,180));
+  }
+}
+
 async function cachedNotificationValue(map,key,load) {
   if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(error => { map.delete(key); throw error; }));
   return map.get(key);
@@ -1040,12 +1093,10 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      let kvReadable = false, kvError = null;
-      if (env.RADAR_KV) {
-        try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
-        catch (error) { kvError = String(error?.message || error).slice(0, 100); }
-      }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.24.0", aiEngineVersion:"3.24.0", notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE), fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+      let kvReadable=false,kvError=null,registryReadable=false;
+      if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
+      if(env.DEVICE_REGISTRY){try{const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:0"));const result=await stub.fetch("https://registry.internal/list");registryReadable=result.ok;}catch(error){console.warn("Device registry health probe failed",String(error?.message||error).slice(0,100));}}
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -1256,6 +1307,7 @@ export default {
         const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
         if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
         else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
+        await registerDeviceIds(env,[id]);
         return response({ok:true,deviceId:id,isolated:true});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
     }
@@ -1310,27 +1362,22 @@ export default {
   },
 
   async scheduled(_event, env) {
-    if (!env.RADAR_KV || !env.NOTIFICATION_QUEUE) {
-      console.error("Notification queue or RADAR_KV binding is unavailable; scheduled fan-out stopped.");
-      return;
-    }
-    let cursor;
-    do {
-      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
-      let messages=[];
-      for (const entry of page.keys||[]) {
-        if (!entry.name.endsWith(":record")) continue;
-        const deviceId=entry.name.slice("device:".length,-":record".length);
-        if (!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId)) continue;
+    if(!env.RADAR_KV||!env.NOTIFICATION_QUEUE||!env.DEVICE_REGISTRY){console.error("KV, notification queue or device registry binding is unavailable; scheduled fan-out stopped.");return;}
+    await backfillDeviceRegistry(env);
+    let messages=[];
+    const flush=async()=>{if(messages.length){await env.NOTIFICATION_QUEUE.sendBatch(messages);messages=[];}};
+    for(let shard=0;shard<64;shard++){
+      const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:"+shard));
+      const result=await stub.fetch("https://registry.internal/list");
+      if(!result.ok)throw new Error("device registry read failed for shard "+shard+": "+result.status);
+      const data=await result.json();
+      for(const deviceId of data.devices||[]){
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))continue;
         messages.push({body:{deviceId}});
-        if (messages.length===100) {
-          await env.NOTIFICATION_QUEUE.sendBatch(messages);
-          messages=[];
-        }
+        if(messages.length===100)await flush();
       }
-      if (messages.length) await env.NOTIFICATION_QUEUE.sendBatch(messages);
-      cursor=page.list_complete?undefined:page.cursor;
-    } while(cursor);
+    }
+    await flush();
   },
 
   async queue(batch, env) {
