@@ -16,7 +16,7 @@ if [ -f "$APP_GRADLE" ]; then
 fi
 if [ -f "$APP_GRADLE" ]; then
   grep -Eq 'versionCode[[:space:]]+32101' "$APP_GRADLE" || { echo "Android versionCode was not updated." >&2; exit 1; }
-  grep -Eq 'versionName[[:space:]]+"3\.21\.0"' "$APP_GRADLE" || { echo "Android versionName was not updated." >&2; exit 1; }
+  grep -Eq 'versionName[[:space:]]+"3\.21\.1"' "$APP_GRADLE" || { echo "Android versionName was not updated." >&2; exit 1; }
 fi
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
