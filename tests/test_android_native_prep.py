@@ -70,7 +70,7 @@ android {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
-            self.assertIn("versionCode 32302", gradle)
+            self.assertIn("versionCode 32303", gradle)
             self.assertIn('versionName "3.23.3"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
