@@ -1101,11 +1101,12 @@ export default {
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
       try {
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/revoker/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
         const release = await upstream.json();
         if (!release || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) return response({ error: "invalid release metadata" }, 502);
-        const assets = release.assets.filter(asset => typeof asset.name === "string" && asset.name.endsWith(".apk") && Number(asset.size) > 1000000).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
+        const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
+        const assets = release.assets.filter(asset => asset.name === expectedName && Number(asset.size) > 1000000 && typeof asset.browser_download_url === "string" && asset.browser_download_url.startsWith("https://github.com/elshankarimi/crypto-radar-ai/releases/download/")).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
         return response({ tag_name: release.tag_name, draft: Boolean(release.draft), prerelease: Boolean(release.prerelease), assets });
       } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
     }
