@@ -3,8 +3,6 @@ export type AppLanguage = "fa" | "en";
 const translations: Record<string, string> = {
   "پایانه هوشمند رمزارز": "Intelligent Crypto Terminal",
   "نبض بازار، یک نگاه جلوتر": "Market pulse, one step ahead",
-  "تنظیم نمادها": "Configure symbols",
-  "تنظیم نبض بازار": "Configure market pulse",
   "نمادهای انتخاب‌شده:": "Selected symbols:",
   "حداقل ۱۰ و حداکثر ۳۰ نماد انتخاب کن. جست‌وجو در بازار جهانی، صرافی‌ها و توکن‌های DEX انجام می‌شود و به واچ‌لیست محدود نیست.": "Select 10 to 30 symbols. Search global markets, exchanges and DEX tokens independently of your watchlist.",
   "نام، نماد یا آدرس قرارداد…": "Name, symbol, or contract address…",
