@@ -497,28 +497,11 @@ export function translateText(value: string, language: AppLanguage): string {
   }
   let translated = value;
   // Translate known phrases and standalone labels inside mixed dynamic text nodes.
-  const entries = Object.entries(translations).filter(([source]) => source.length >= 3)
-    .sort((a, b) => b[0].length - a[0].length);
-  for (const [source, target] of entries) {
-    if (/\s/.test(source)) {
-      translated = translated.replaceAll(source, target);
-    } else {
-      const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, "\\  let translated = value;
-  // Translate known Persian phrases inside mixed dynamic text nodes (prices, counts and labels).
   const phrases = Object.entries(translations)
     .filter(([source]) => source.length >= 5 && /\s/.test(source))
     .sort((a, b) => b[0].length - a[0].length);
   for (const [source, target] of phrases) translated = translated.replaceAll(source, target);
-  const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
-  const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
-  translated = translated.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)))
-    .replace(/[٠-٩]/g, digit => String(arabicDigits.indexOf(digit)))
-    .replace(/٪/g, "%");
-  return translated;");
-      const boundary = new RegExp("(^|[\\s·:،;؛,()])" + escaped + "(?=$|[\\s·:،;؛,()])", "g");
-      translated = translated.replace(boundary, (_match, prefix) => prefix + target);
-    }
-  }
+  translated = translated.replace(/[\u0600-\u06FF\u200c]+/g, token => translations[token] || token);
   const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
   const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
   translated = translated.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)))
