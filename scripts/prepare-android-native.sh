@@ -6,6 +6,33 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
+# Install the branded Android adaptive launcher icon (static native fallback; animated SVG is used in the app UI).
+RES="$APP/src/main/res"
+mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26" "$RES/values"
+cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#102D32" android:pathData="M54,22 A32,32 0,1 0,54 86 A32,32 0,1 0,54 22"/>
+    <path android:fillColor="#00000000" android:strokeColor="#EBC66D" android:strokeWidth="4" android:pathData="M54,25 A29,29 0,1 0,54 83 A29,29 0,1 0,54 25"/>
+    <path android:fillColor="#00000000" android:strokeColor="#55E2B1" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M29,62 L43,49 L53,58 L77,35"/>
+    <path android:fillColor="#8AFFD5" android:pathData="M77,30 A5,5 0,1 0,77 40 A5,5 0,1 0,77 30"/>
+</vector>
+XML
+cat > "$RES/values/ic_launcher_background.xml" <<'XML'
+<resources><color name="ic_launcher_background">#091722</color></resources>
+XML
+cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+XML
+cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+</adaptive-icon>
+XML
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
