@@ -67,3 +67,30 @@ test("automatic summary notification controls are rendered only once", () => {
   assert.equal((app.match(/اعلان خودکار/g) || []).length, 1);
   assert.doesNotMatch(app, /summaryControlsInline/);
 });
+
+
+const wrangler = read("../wrangler.toml");
+
+test("rate limiting fails closed when the Durable Object is unavailable", () => {
+  assert.match(worker, /async function rateLimitGuard/);
+  assert.match(worker, /rate limiting service temporarily unavailable; retry shortly/);
+  assert.match(worker, /\},503\)/);
+  assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
+  assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
+});
+
+test("notification fan-out is queue-backed, bounded, and retryable", () => {
+  assert.match(worker, /async function processNotificationDevice/);
+  assert.match(worker, /env\.NOTIFICATION_QUEUE\.sendBatch\(messages\)/);
+  assert.match(worker, /const concurrency=Math\.min\(5,messages\.length\)/);
+  assert.match(worker, /message\.retry\(\{delaySeconds:30\}\)/);
+  assert.match(worker, /message\.ack\(\)/);
+  assert.match(wrangler, /binding = "NOTIFICATION_QUEUE"/);
+  assert.match(wrangler, /dead_letter_queue = "crypto-radar-notifications-dlq"/);
+  assert.match(wrangler, /max_concurrency = 10/);
+});
+
+test("app and worker release version are aligned", () => {
+  assert.match(app, /const APP_VERSION="3\.24\.0"/);
+  assert.match(worker, /version: "3\.24\.0"/);
+});

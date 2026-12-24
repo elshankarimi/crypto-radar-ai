@@ -84,6 +84,13 @@ export class RateLimitDurableObject {
 }
 
 
+async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message) {
+  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
+  if (allowed===true) return null;
+  if (allowed===false) return response({error:message||"request limit reached; retry later"},429);
+  return response({error:"rate limiting service temporarily unavailable; retry shortly"},503);
+}
+
 async function withKvRetry(operation, attempts = 3) {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -756,7 +763,7 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
-  if (!await allowRateLimit(env, request, "ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa"), 1, 20)) return response({ error: "برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است." }, 429);
+  const aiRateLimit=await rateLimitGuard(env,request,"ai-analysis:"+symbol+":"+timeframe+":"+(payload.language==="en"?"en":"fa"),1,20,"برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است."); if(aiRateLimit)return aiRateLimit;
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
   const timeframeMs = {"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000}[timeframe];
@@ -863,306 +870,27 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.6"},503);
 }
 
-export default {
-  async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const url = new URL(request.url);
+async function cachedNotificationValue(map,key,load) {
+  if (!map.has(key)) map.set(key, Promise.resolve().then(load).catch(error => { map.delete(key); throw error; }));
+  return map.get(key);
+}
 
-    if (url.pathname === "/health" && request.method === "GET") {
-      let kvReadable = false, kvError = null;
-      if (env.RADAR_KV) {
-        try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
-        catch (error) { kvError = String(error?.message || error).slice(0, 100); }
-      }
-      return response({ ok: true, service: "crypto-radar-alerts", version: "3.20.7", aiEngineVersion:"3.20.6", fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
-    }
-
-    if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
-      try {
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/revoker/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
-        if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
-        const release = await upstream.json();
-        if (!release || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) return response({ error: "invalid release metadata" }, 502);
-        const assets = release.assets.filter(asset => typeof asset.name === "string" && asset.name.endsWith(".apk") && Number(asset.size) > 1000000).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
-        return response({ tag_name: release.tag_name, draft: Boolean(release.draft), prerelease: Boolean(release.prerelease), assets });
-      } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
-    }
-
-    if (url.pathname === "/api/proxy" && request.method === "GET") {
-      try { if (!await allowRateLimit(env, request, "market-proxy", 600, 60)) return response({ error: "market proxy rate limit reached" }, 429); }
-      catch (rateError) { console.warn("Market proxy rate limiter unavailable; continuing with strict host validation", String(rateError?.message || rateError).slice(0,100)); }
-      const target = url.searchParams.get("url") || "";
-      if (target.length > 2048) return response({ error: "market URL too long" }, 414);
-      let upstream;
-      try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
-      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
-      try {
-        const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
-        const contentType = upstreamResponse.headers.get("content-type") || "";
-        if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
-          const fallback = await proxyBinanceFallback(upstream);
-          if (fallback !== null) return new Response(JSON.stringify(fallback), { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
-        }
-        if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
-        if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
-        const body = await upstreamResponse.text();
-        if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
-        return new Response(body, { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
-      } catch (error) {
-        return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 240) }, 502);
-      }
-    }
-
-    if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
-
-    if (url.pathname === "/api/market/candles" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "market-candles", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
-      try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
-        if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
-        const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
-      } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
-    }
-
-    if(url.pathname==="/api/market/search"&&request.method==="GET"){
-      if(!await allowRateLimit(env,request,"market-search-cex",90,60))return response({error:"request limit reached; retry later"},429);
-      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
-      catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
-    }
-
-    if (url.pathname === "/api/market/quote" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "market-quote", 120, 60)) return response({ error: "request limit reached; retry later" }, 429);
-      try {
-        const chainId = url.searchParams.get("chainId");
-        const address = url.searchParams.get("address");
-        const market = (url.searchParams.get("market") || "").toUpperCase();
-        if (chainId || address || market === "DEX") {
-          if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
-          const cacheKey = "quote:dex:" + chainId.toLowerCase() + ":" + address.toLowerCase();
-          try {
-            const cached = await env.RADAR_KV.get(cacheKey);
-            if (cached) return response(JSON.parse(cached));
-          } catch (_) {}
-          const result = await getDexQuote(chainId, address);
-          if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
-          try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 }); } catch (_) {}
-          return response(result);
-        }
-        const symbol = cleanSymbol(url.searchParams.get("symbol"));
-        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        const cacheKey = "quote:cex:" + symbol;
-        try {
-          const cached = await env.RADAR_KV.get(cacheKey);
-          if (cached) return response(JSON.parse(cached));
-        } catch (_) {}
-        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-        const result = await getCexQuote(symbol, env, assetName);
-        if (result.selected) {
-          try {
-            // Cloudflare KV requires expirationTtl >= 60 seconds.
-            await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 });
-          } catch (_) {}
-        }
-        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: [] }, 502);
-        return response(result);
-      } catch (error) {
-        return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
-      }
-    }
-
-
-
-    if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
-      if (await allowRateLimit(env, request, "token-unlocks", 240, 60) === false) return response({ error: "request limit reached; retry later" }, 429);
-      try {
-        const symbol = cleanSymbol(url.searchParams.get("symbol"));
-        const name = String(url.searchParams.get("name") || "").slice(0, 80);
-        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        return response(await getTokenUnlocks(symbol, name, env));
-      } catch (error) {
-        return response({ available: false, error: "Token unlock data unavailable", detail: String(error?.message || error) }, 502);
-      }
-    }
-
-    if (url.pathname === "/api/research/news" && request.method === "GET") {
-      if (!await allowRateLimit(env, request, "news-research", 150, 60)) return response({ error: "request limit reached; retry later" }, 429);
-      try {
-        const symbol = cleanSymbol(url.searchParams.get("symbol"));
-        const name = String(url.searchParams.get("name") || "").slice(0, 80);
-        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        const result = await getNewsDigest(symbol, name, env);
-        return response({ symbol, ...result });
-      } catch (error) {
-        return response({ error: "News research unavailable", detail: String(error?.message || error) }, 502);
-      }
-    }
-
-    if (url.pathname === "/api/news/translate" && request.method === "POST") {
-      if (!await allowRateLimit(env, request, "news-translate", 12, 60)) return response({ error: "تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن." }, 429);
-      try {
-        const raw = await request.text();
-        if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
-        const payload = JSON.parse(raw);
-        if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
-        const results = await Promise.all(payload.titles.map(async title => {
-          const source = title.trim();
-          if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
-          let googleError = null;
-          for (const host of ["translate.googleapis.com", "translate.google.com"]) {
-            try {
-              const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.20.7" }, signal: AbortSignal.timeout(9000) });
-              if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
-              const data = await upstream.json();
-              const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
-              if (!translated) throw new Error(host + " returned an empty result");
-              return { text: translated, provider: host === "translate.googleapis.com" ? "Google Translate" : "Google Translate alternate" };
-            } catch (error) {
-              googleError = String(error?.message || error).slice(0, 100);
-            }
-          }
-          const prompt = "Translate this cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks.";
-          const modelErrors = [];
-          const cleanTranslation = value => String(value || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-          if (env.GEMINI_API_KEY) {
-            try {
-              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-              const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-              const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: prompt }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation((data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join(""));
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini returned an empty translation");
-              return { text: translated, provider: "Gemini Flash backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.AI && typeof env.AI.run === "function") {
-            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
-              try {
-                const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
-                const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
-                if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(model + " returned an empty translation");
-                return { text: translated, provider: "Cloudflare Workers AI backup" };
-              } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-            }
-          }
-          if (env.GROQ_API_KEY) {
-            try {
-              const fallback = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Groq HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Groq returned an empty translation");
-              return { text: translated, provider: "Groq backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.OPENROUTER_API_KEY) {
-            try {
-              const fallback = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.OPENROUTER_API_KEY, "content-type": "application/json", "HTTP-Referer": "https://crypto-radar-alerts.love-elshan.workers.dev", "X-Title": "Crypto Radar AI" }, body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("OpenRouter HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("OpenRouter returned an empty translation");
-              return { text: translated, provider: "OpenRouter backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          throw new Error("Google Translate failed (" + googleError + "); AI translation fallbacks unavailable: " + modelErrors.join("; "));
-        }));
-        const providers = [...new Set(results.map(item => item.provider))];
-        return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
-      } catch (error) {
-        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
-      }
-    }
-
-    if (url.pathname === "/api/register" && request.method === "POST") {
-      try {
-        if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
-        const enrollmentAllowed=await allowRateLimit(env,request,"device-enroll",60,3600); if (enrollmentAllowed === false) return response({error:"registration rate limit reached; retry later"},429);
-        const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
-        const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
-        if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
-        if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
-        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
-        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
-        else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
-        return response({ok:true,deviceId:id,isolated:true});
-      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
-    }
-
-    if (url.pathname === "/api/sync" && request.method === "POST") {
-      try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "cloud-sync", 120, 60)) return response({ error: "sync request limit reached; retry later" }, 429);
-        const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
-        const raw = await request.text();
-        if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
-        const payload = JSON.parse(raw);
-        if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
-        const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
-        const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
-        const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 70);
-        const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
-        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
-        const newsAlerts = payload.newsAlerts !== false;
-        const notificationPreferences = payload.notificationPreferences && typeof payload.notificationPreferences === "object" ? payload.notificationPreferences : {};
-        const notificationChannelId = "radar_s" + (notificationPreferences.sound === false ? "0" : "1") + "_v" + (notificationPreferences.vibration === false ? "0" : "1");
-        const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
-        const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 5) : [];
-        const requestedTimeframes = Array.isArray(summaryInput.timeframes) ? [...new Set(summaryInput.timeframes.filter(x => ["1h","4h","8h"].includes(x)))].slice(0, 3) : [];
-        const summaryHours = [1,3,5,12].includes(Number(summaryInput.intervalHours)) ? Number(summaryInput.intervalHours) : 3;
-        const summaryAssets = requestedIds.map(id => payload.watchlist.find(x => x && String(x.id) === id)).filter(x => x?.kind === "cex" && typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({pair:String(x.pair || x.id).replace(/__[^_]+$/,"").replace(/[-_/]/g,"").toUpperCase(),symbol:cleanSymbol(x.symbol)})).filter(x => /^[A-Z0-9]{5,20}$/.test(x.pair));
-        const summary = summaryInput.enabled === true && summaryAssets.length >= 1 && requestedTimeframes.length >= 2
-          ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
-          : null;
-        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
-        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
-      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
-    }
-
-    if (url.pathname === "/api/test-push" && request.method === "POST") {
-      try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
-        if (!await allowRateLimit(env, request, "push-test", 3, 600)) return response({ error: "test notification limit reached; try again in ten minutes" }, 429);
-        const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
-        const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
-        await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
-        return response({ ok: true, deliveredToFcm: true });
-      } catch (error) {
-        console.error("Test push failed", String(error?.message || error));
-        return response({ error: "test notification failed: " + String(error?.message || error).slice(0, 180) }, 502);
-      }
-    }
-
-    return response({ error: "not found" }, 404);
-  },
-
-  async scheduled(_event, env) {
-    if(!env.RADAR_KV)return;
-    let cursor;
-    do {
-      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
-      for(const entry of page.keys||[]){
-        if(!entry.name.endsWith(":record"))continue;
-        const deviceId=entry.name.slice("device:".length,-":record".length);
-        if(!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))continue;
-        let deviceRecord;try{deviceRecord=JSON.parse(await env.RADAR_KV.get(entry.name)||"null");}catch{continue;}
-        if(!deviceRecord?.token||!deviceRecord?.secretHash)continue;
-        const prefix="device:"+deviceId+":";
-        const scopedEnv=Object.create(env);
-        scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
-
+async function processNotificationDevice(env, deviceId, cache) {
+  if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
+  const deviceRecord = JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
+  if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
+  const prefix="device:"+deviceId+":";
+  const scopedEnv=Object.create(env);
+  scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
     const raw = await scopedEnv.RADAR_KV.get("config");
     const token = deviceRecord.token;
-    if (!raw || !token) continue;
+    if (!raw || !token) return;
     const config = JSON.parse(raw);
-    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) continue;
+    if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
     if (config.rules?.length && config.symbols?.length) {
       try {
-        const data = await getSpotTickers(config.symbols || []);
+        const tickerKey=[...(config.symbols||[])].sort().join(","); const data = await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(config.symbols||[]));
         if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
       } catch (error) {
         console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
@@ -1172,7 +900,7 @@ export default {
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
     const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
       const asset = dexAssets.get(id);
-      const candidates = await dexScreenerQuote(asset.chain, asset.address);
+      const candidates = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>dexScreenerQuote(asset.chain, asset.address));
       candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
       const selected = candidates[0];
       return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
@@ -1193,7 +921,7 @@ export default {
         for (const asset of config.summary.assets.slice(0,20)) {
           for (const timeframe of config.summary.timeframes.filter(x => ["1h","4h","8h"].includes(x)).slice(0,3)) {
             try {
-              const rows = await getSpotKlines(asset.pair, timeframe, 80);
+              const rows = await cachedNotificationValue(cache.candles,String(asset.pair)+":"+timeframe,()=>getSpotKlines(asset.pair,timeframe,80));
               const closes = Array.isArray(rows) ? rows.map(row => Number(row[4])).filter(value => Number.isFinite(value) && value > 0) : [];
               if (closes.length < 25) continue;
               const ema = (values, period) => { const k=2/(period+1); let value=values.slice(0,period).reduce((sum,item)=>sum+item,0)/period; for(const item of values.slice(period)) value=item*k+value*(1-k); return value; };
@@ -1276,7 +1004,7 @@ export default {
       const flowState = JSON.parse((await scopedEnv.RADAR_KV.get("flow_fired_state")) || "{}");
       const symbols = [...new Set(config.symbols.filter(x => /^[A-Z0-9]{5,20}$/.test(x)))].slice(0, 20);
       const checks = await Promise.allSettled(symbols.map(async pair => {
-        const rows = await fetchJson("https://api.binance.com/api/v3/aggTrades?symbol=" + encodeURIComponent(pair) + "&limit=1000");
+        const rows = await cachedNotificationValue(cache.flowTrades,pair,()=>fetchJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000"));
         if (!Array.isArray(rows) || rows.length < 100) return null;
         let buy = 0, sell = 0, largeBuy = 0, largeSell = 0, total = 0;
         const sizes = rows.map(t => Number(t.p) * Number(t.q)).filter(Number.isFinite).sort((a,b)=>a-b);
@@ -1303,8 +1031,324 @@ export default {
       }
       await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
     }
+}
+
+
+export default {
+  async fetch(request, env) {
+    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    const url = new URL(request.url);
+
+    if (url.pathname === "/health" && request.method === "GET") {
+      let kvReadable = false, kvError = null;
+      if (env.RADAR_KV) {
+        try { await env.RADAR_KV.list({prefix:"device:",limit:1}); kvReadable = true; }
+        catch (error) { kvError = String(error?.message || error).slice(0, 100); }
       }
+      return response({ ok: true, service: "crypto-radar-alerts", version: "3.24.0", aiEngineVersion:"3.24.0", notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE), fcmConfigured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON), aiConfigured: Boolean(env.AI || env.OPENROUTER_API_KEY || env.GROQ_API_KEY || env.GEMINI_API_KEY || env.NARAROUTER_API_KEY || env.TOKENHARBOR_API_KEY || env.XAI_API_KEY || (env.OPENAI_API_KEY && String(env.AI_ALLOW_PAID_PROVIDERS || "").toLowerCase() === "true")), aiProviders: { workersAI:Boolean(env.AI&&typeof env.AI.run==="function"), openrouter:Boolean(env.OPENROUTER_API_KEY), groq:Boolean(env.GROQ_API_KEY), gemini:Boolean(env.GEMINI_API_KEY), naraRouter:Boolean(env.NARAROUTER_API_KEY), tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY), grok:Boolean(env.XAI_API_KEY), openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true") }, kvConfigured: Boolean(env.RADAR_KV), kvReadable, kvError, multiUserDevices: true });
+    }
+
+    if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
+      try {
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/revoker/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
+        if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
+        const release = await upstream.json();
+        if (!release || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) return response({ error: "invalid release metadata" }, 502);
+        const assets = release.assets.filter(asset => typeof asset.name === "string" && asset.name.endsWith(".apk") && Number(asset.size) > 1000000).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
+        return response({ tag_name: release.tag_name, draft: Boolean(release.draft), prerelease: Boolean(release.prerelease), assets });
+      } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
+    }
+
+    if (url.pathname === "/api/proxy" && request.method === "GET") {
+      const marketProxyLimit=await rateLimitGuard(env,request,"market-proxy",600,60,"market proxy rate limit reached"); if(marketProxyLimit)return marketProxyLimit;
+      const target = url.searchParams.get("url") || "";
+      if (target.length > 2048) return response({ error: "market URL too long" }, 414);
+      let upstream;
+      try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
+      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
+      try {
+        const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
+        const contentType = upstreamResponse.headers.get("content-type") || "";
+        if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
+          const fallback = await proxyBinanceFallback(upstream);
+          if (fallback !== null) return new Response(JSON.stringify(fallback), { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
+        }
+        if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
+        if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
+        const body = await upstreamResponse.text();
+        if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
+        return new Response(body, { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
+      } catch (error) {
+        return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 240) }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
+
+    if (url.pathname === "/api/market/candles" && request.method === "GET") {
+      const candleLimit=await rateLimitGuard(env,request,"market-candles",240,60); if(candleLimit)return candleLimit;
+      try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
+        if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
+        const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
+      } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
+    }
+
+    if(url.pathname==="/api/market/search"&&request.method==="GET"){
+      const cexSearchLimit=await rateLimitGuard(env,request,"market-search-cex",90,60); if(cexSearchLimit)return cexSearchLimit;
+      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
+      catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
+    }
+
+    if (url.pathname === "/api/market/quote" && request.method === "GET") {
+      const quoteLimit=await rateLimitGuard(env,request,"market-quote",120,60); if(quoteLimit)return quoteLimit;
+      try {
+        const chainId = url.searchParams.get("chainId");
+        const address = url.searchParams.get("address");
+        const market = (url.searchParams.get("market") || "").toUpperCase();
+        if (chainId || address || market === "DEX") {
+          if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
+          const cacheKey = "quote:dex:" + chainId.toLowerCase() + ":" + address.toLowerCase();
+          try {
+            const cached = await env.RADAR_KV.get(cacheKey);
+            if (cached) return response(JSON.parse(cached));
+          } catch (_) {}
+          const result = await getDexQuote(chainId, address);
+          if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+          try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 }); } catch (_) {}
+          return response(result);
+        }
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        const cacheKey = "quote:cex:" + symbol;
+        try {
+          const cached = await env.RADAR_KV.get(cacheKey);
+          if (cached) return response(JSON.parse(cached));
+        } catch (_) {}
+        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
+        const result = await getCexQuote(symbol, env, assetName);
+        if (result.selected) {
+          try {
+            // Cloudflare KV requires expirationTtl >= 60 seconds.
+            await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 });
+          } catch (_) {}
+        }
+        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: [] }, 502);
+        return response(result);
+      } catch (error) {
+        return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
+
+
+
+    if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
+      const unlockLimit=await rateLimitGuard(env,request,"token-unlocks",240,60); if(unlockLimit)return unlockLimit;
+      try {
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const name = String(url.searchParams.get("name") || "").slice(0, 80);
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        return response(await getTokenUnlocks(symbol, name, env));
+      } catch (error) {
+        return response({ available: false, error: "Token unlock data unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/research/news" && request.method === "GET") {
+      const newsLimit=await rateLimitGuard(env,request,"news-research",150,60); if(newsLimit)return newsLimit;
+      try {
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const name = String(url.searchParams.get("name") || "").slice(0, 80);
+        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+        const result = await getNewsDigest(symbol, name, env);
+        return response({ symbol, ...result });
+      } catch (error) {
+        return response({ error: "News research unavailable", detail: String(error?.message || error) }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/news/translate" && request.method === "POST") {
+      const translateLimit=await rateLimitGuard(env,request,"news-translate",12,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
+      try {
+        const raw = await request.text();
+        if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
+        const payload = JSON.parse(raw);
+        if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
+        const results = await Promise.all(payload.titles.map(async title => {
+          const source = title.trim();
+          if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
+          let googleError = null;
+          for (const host of ["translate.googleapis.com", "translate.google.com"]) {
+            try {
+              const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
+              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.24.0" }, signal: AbortSignal.timeout(9000) });
+              if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
+              const data = await upstream.json();
+              const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
+              if (!translated) throw new Error(host + " returned an empty result");
+              return { text: translated, provider: host === "translate.googleapis.com" ? "Google Translate" : "Google Translate alternate" };
+            } catch (error) {
+              googleError = String(error?.message || error).slice(0, 100);
+            }
+          }
+          const prompt = "Translate this cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks.";
+          const modelErrors = [];
+          const cleanTranslation = value => String(value || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
+          if (env.GEMINI_API_KEY) {
+            try {
+              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
+              const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+              const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: prompt }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(16000) });
+              const data = await fallback.json();
+              if (!fallback.ok) throw new Error("Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation((data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join(""));
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini returned an empty translation");
+              return { text: translated, provider: "Gemini Flash backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+          }
+          if (env.AI && typeof env.AI.run === "function") {
+            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
+              try {
+                const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
+                const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
+                if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(model + " returned an empty translation");
+                return { text: translated, provider: "Cloudflare Workers AI backup" };
+              } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+            }
+          }
+          if (env.GROQ_API_KEY) {
+            try {
+              const fallback = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
+              const data = await fallback.json();
+              if (!fallback.ok) throw new Error("Groq HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Groq returned an empty translation");
+              return { text: translated, provider: "Groq backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+          }
+          if (env.OPENROUTER_API_KEY) {
+            try {
+              const fallback = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.OPENROUTER_API_KEY, "content-type": "application/json", "HTTP-Referer": "https://crypto-radar-alerts.love-elshan.workers.dev", "X-Title": "Crypto Radar AI" }, body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
+              const data = await fallback.json();
+              if (!fallback.ok) throw new Error("OpenRouter HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
+              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
+              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("OpenRouter returned an empty translation");
+              return { text: translated, provider: "OpenRouter backup" };
+            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
+          }
+          throw new Error("Google Translate failed (" + googleError + "); AI translation fallbacks unavailable: " + modelErrors.join("; "));
+        }));
+        const providers = [...new Set(results.map(item => item.provider))];
+        return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
+      } catch (error) {
+        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
+      }
+    }
+
+    if (url.pathname === "/api/register" && request.method === "POST") {
+      try {
+        if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
+        const enrollmentLimit=await rateLimitGuard(env,request,"device-enroll",60,3600,"registration rate limit reached; retry later"); if(enrollmentLimit)return enrollmentLimit;
+        const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
+        const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
+        if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
+        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
+        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
+        else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
+        return response({ok:true,deviceId:id,isolated:true});
+      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
+    }
+
+    if (url.pathname === "/api/sync" && request.method === "POST") {
+      try {
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
+        const device = await authenticateDevice(env,request);
+        if (!device) return response({error:"unauthorized device"},401);
+        const raw = await request.text();
+        if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
+        const payload = JSON.parse(raw);
+        if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
+        const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
+        const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
+        const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 70);
+        const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
+        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
+        const newsAlerts = payload.newsAlerts !== false;
+        const notificationPreferences = payload.notificationPreferences && typeof payload.notificationPreferences === "object" ? payload.notificationPreferences : {};
+        const notificationChannelId = "radar_s" + (notificationPreferences.sound === false ? "0" : "1") + "_v" + (notificationPreferences.vibration === false ? "0" : "1");
+        const summaryInput = payload.summary && typeof payload.summary === "object" ? payload.summary : {};
+        const requestedIds = Array.isArray(summaryInput.assetIds) ? [...new Set(summaryInput.assetIds.map(String))].slice(0, 5) : [];
+        const requestedTimeframes = Array.isArray(summaryInput.timeframes) ? [...new Set(summaryInput.timeframes.filter(x => ["1h","4h","8h"].includes(x)))].slice(0, 3) : [];
+        const summaryHours = [1,3,5,12].includes(Number(summaryInput.intervalHours)) ? Number(summaryInput.intervalHours) : 3;
+        const summaryAssets = requestedIds.map(id => payload.watchlist.find(x => x && String(x.id) === id)).filter(x => x?.kind === "cex" && typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({pair:String(x.pair || x.id).replace(/__[^_]+$/,"").replace(/[-_/]/g,"").toUpperCase(),symbol:cleanSymbol(x.symbol)})).filter(x => /^[A-Z0-9]{5,20}$/.test(x.pair));
+        const summary = summaryInput.enabled === true && summaryAssets.length >= 1 && requestedTimeframes.length >= 2
+          ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
+          : null;
+        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
+        return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
+      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+    }
+
+    if (url.pathname === "/api/test-push" && request.method === "POST") {
+      try {
+        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        const pushTestLimit=await rateLimitGuard(env,request,"push-test",3,600,"test notification limit reached; try again in ten minutes"); if(pushTestLimit)return pushTestLimit;
+        const device = await authenticateDevice(env,request);
+        if (!device) return response({error:"unauthorized device"},401);
+        const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
+        await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
+        return response({ ok: true, deliveredToFcm: true });
+      } catch (error) {
+        console.error("Test push failed", String(error?.message || error));
+        return response({ error: "test notification failed: " + String(error?.message || error).slice(0, 180) }, 502);
+      }
+    }
+
+    return response({ error: "not found" }, 404);
+  },
+
+  async scheduled(_event, env) {
+    if (!env.RADAR_KV || !env.NOTIFICATION_QUEUE) {
+      console.error("Notification queue or RADAR_KV binding is unavailable; scheduled fan-out stopped.");
+      return;
+    }
+    let cursor;
+    do {
+      const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
+      let messages=[];
+      for (const entry of page.keys||[]) {
+        if (!entry.name.endsWith(":record")) continue;
+        const deviceId=entry.name.slice("device:".length,-":record".length);
+        if (!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId)) continue;
+        messages.push({body:{deviceId}});
+        if (messages.length===100) {
+          await env.NOTIFICATION_QUEUE.sendBatch(messages);
+          messages=[];
+        }
+      }
+      if (messages.length) await env.NOTIFICATION_QUEUE.sendBatch(messages);
       cursor=page.list_complete?undefined:page.cursor;
-    }while(cursor);
+    } while(cursor);
+  },
+
+  async queue(batch, env) {
+    const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
+    const messages=batch.messages||[];
+    let next=0;
+    const concurrency=Math.min(5,messages.length);
+    await Promise.all(Array.from({length:concurrency},async()=>{
+      while(next<messages.length) {
+        const message=messages[next++];
+        try {
+          await processNotificationDevice(env,message.body?.deviceId,cache);
+          message.ack();
+        } catch(error) {
+          console.error("Notification queue message failed",String(message.body?.deviceId||"").slice(0,80),String(error?.message||error).slice(0,180));
+          message.retry({delaySeconds:30});
+        }
+      }
+    }));
   }
 };

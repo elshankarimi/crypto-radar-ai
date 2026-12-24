@@ -1,0 +1,34 @@
+name: Public release readiness
+on:
+  push:
+    branches: [release/public-10k-readiness-v3.24.0]
+  pull_request:
+    branches: [feature/lit-analysis]
+permissions:
+  contents: read
+concurrency:
+  group: public-readiness-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify release version consistency
+        run: |
+          node -e 'const p=require("./package.json");const a=require("fs").readFileSync("src/App.tsx","utf8");const w=require("fs").readFileSync("cloudflare/worker.js","utf8");const app=a.match(/const APP_VERSION="([^"]+)"/)?.[1];const worker=w.match(/version: "([^"]+)"/)?.[1];if(p.version!=="3.24.0"||app!==p.version||worker!==p.version)throw Error(JSON.stringify({package:p.version,app,worker}));console.log("Release versions aligned:",p.version)'
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run build
+      - run: npm run test:lit
+      - name: Validate Cloudflare Worker syntax
+        run: node --check cloudflare/worker.js
+      - name: Validate Wrangler queue configuration
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/crai-wrangler-dry-run

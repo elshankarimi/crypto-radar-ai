@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest]
+    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0]
     paths:
       - "src/**"
       - "public/**"
@@ -36,6 +36,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      - name: Verify app version matches package release
+        run: |
+          node -e 'const p=require("./package.json");const s=require("fs").readFileSync("src/App.tsx","utf8");const m=s.match(/const APP_VERSION="([^"]+)"/);if(!m||m[1]!==p.version)throw new Error("App UI version does not match package.json: "+(m&&m[1])+" != "+p.version);console.log("App version verified:",p.version)'
       - name: Install dependencies
         run: npm ci
       - name: Install launcher image tooling
@@ -94,17 +97,17 @@ jobs:
       - name: Verify explicit launcher manifest resources
         run: |
           set -euo pipefail
-          grep -F 'android:icon="@mipmap/ic_launcher"' android/app/src/main/AndroidManifest.xml
-          grep -F 'android:roundIcon="@mipmap/ic_launcher_round"' android/app/src/main/AndroidManifest.xml
-          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-          test -s android/app/src/main/res/drawable/ic_launcher_foreground.png
-          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          grep -F 'android:icon="@mipmap/ic_launcher_cr_ai"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_cr_ai_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_cr_ai_foreground.png
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai_round.png
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -158,6 +161,15 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee /tmp/apk-signature.txt
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then echo "Android aapt was not found in SDK build-tools." >&2; exit 1; fi
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -Eq "^application-icon(-[0-9]+)?:'res/[^']+'" /tmp/apk-badging.txt
+          ICON_XML="$(sed -n "s/^application-icon-[0-9]*:'\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"
+          if [ -z "$ICON_XML" ]; then ICON_XML="$(sed -n "s/^application:.*icon='\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"; fi
+          test -n "$ICON_XML"
+          "$AAPT" dump xmltree "$APK" "$ICON_XML" | tee /tmp/apk-launcher-icon-tree.txt
+          grep -Eq "adaptive-icon|foreground|background|bitmap" /tmp/apk-launcher-icon-tree.txt
           APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
           KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
           EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
@@ -171,7 +183,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
-        if: github.event_name != 'pull_request'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/lit-analysis'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

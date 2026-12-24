@@ -30,12 +30,12 @@ for density, size in (("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxh
     folder = res_path / f"mipmap-{density}"
     folder.mkdir(parents=True, exist_ok=True)
     square = source.resize((size,size), Image.Resampling.LANCZOS)
-    square.save(folder / "ic_launcher.png", format="PNG", optimize=True)
+    square.save(folder / "ic_launcher_cr_ai.png", format="PNG", optimize=True)
     round_icon = square.convert("RGBA")
     mask = Image.new("L", (size,size), 0)
     ImageDraw.Draw(mask).ellipse((0,0,size-1,size-1), fill=255)
     round_icon.putalpha(mask)
-    round_icon.save(folder / "ic_launcher_round.png", format="PNG", optimize=True)
+    round_icon.save(folder / "ic_launcher_cr_ai_round.png", format="PNG", optimize=True)
 canvas_size, artwork_size = 432, 276
 art = source.resize((artwork_size,artwork_size), Image.Resampling.LANCZOS).convert("RGBA")
 mask = Image.new("L", (artwork_size,artwork_size), 0)
@@ -44,23 +44,23 @@ art.putalpha(mask)
 foreground = Image.new("RGBA", (canvas_size,canvas_size), (0,0,0,0))
 offset = (canvas_size-artwork_size)//2
 foreground.alpha_composite(art, (offset,offset))
-foreground.save(res_path / "drawable" / "ic_launcher_foreground.png", format="PNG", optimize=True)
-source.save(res_path / "drawable-nodpi" / "ic_launcher_art.png", format="PNG", optimize=True)
+foreground.save(res_path / "drawable" / "ic_launcher_cr_ai_foreground.png", format="PNG", optimize=True)
+source.save(res_path / "drawable-nodpi" / "ic_launcher_cr_ai_art.png", format="PNG", optimize=True)
 PYICON
-cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
+cat > "$RES/mipmap-anydpi-v26/ic_launcher_cr_ai.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+    <background android:drawable="@color/ic_launcher_cr_ai_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_cr_ai_foreground"/>
 </adaptive-icon>
 XML
-cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
+cat > "$RES/mipmap-anydpi-v26/ic_launcher_cr_ai_round.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+    <background android:drawable="@color/ic_launcher_cr_ai_background"/>
+    <foreground android:drawable="@drawable/ic_launcher_cr_ai_foreground"/>
 </adaptive-icon>
 XML
-cat > "$RES/values/ic_launcher_background.xml" <<'XML'
-<resources><color name="ic_launcher_background">#091725</color></resources>
+cat > "$RES/values/ic_launcher_cr_ai_background.xml" <<'XML'
+<resources><color name="ic_launcher_cr_ai_background">#091725</color></resources>
 XML
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
@@ -146,13 +146,13 @@ source = path.read_text(encoding="utf-8")
 match = re.search(r"<application[^>]*>", source)
 if not match: raise SystemExit("AndroidManifest.xml has no application element")
 tag = match.group(0)
-for attr, value in (("icon", "@mipmap/ic_launcher"), ("roundIcon", "@mipmap/ic_launcher_round")):
+for attr, value in (("icon", "@mipmap/ic_launcher_cr_ai"), ("roundIcon", "@mipmap/ic_launcher_cr_ai_round")):
     pattern = "android:" + attr + "=\"[^\"]*\""
     replacement = "android:" + attr + "=\"" + value + "\""
     if re.search(pattern, tag): tag = re.sub(pattern, replacement, tag, count=1)
     else: tag = tag[:-1] + " " + replacement + ">"
 source = source[:match.start()] + tag + source[match.end():]
 path.write_text(source, encoding="utf-8")
-if "android:icon=\"@mipmap/ic_launcher\"" not in tag or "android:roundIcon=\"@mipmap/ic_launcher_round\"" not in tag: raise SystemExit("Launcher icon references were not applied")
+if "android:icon=\"@mipmap/ic_launcher_cr_ai\"" not in tag or "android:roundIcon=\"@mipmap/ic_launcher_cr_ai_round\"" not in tag: raise SystemExit("Launcher icon references were not applied")
 print("Verified explicit launcher icon and roundIcon manifest references")
 PYICON
