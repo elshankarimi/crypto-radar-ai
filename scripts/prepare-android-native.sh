@@ -6,20 +6,23 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
-# Install the branded Android adaptive launcher icon (static native fallback; animated SVG is used in the app UI).
+# Install the Crypto Radar AI market-radar adaptive launcher icon.
 RES="$APP/src/main/res"
 mkdir -p "$RES/drawable" "$RES/mipmap-anydpi-v26" "$RES/values"
 cat > "$RES/drawable/ic_launcher_foreground.xml" <<'XML'
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#102D32" android:pathData="M54,22 A32,32 0,1 0,54 86 A32,32 0,1 0,54 22"/>
-    <path android:fillColor="#00000000" android:strokeColor="#EBC66D" android:strokeWidth="4" android:pathData="M54,25 A29,29 0,1 0,54 83 A29,29 0,1 0,54 25"/>
-    <path android:fillColor="#00000000" android:strokeColor="#55E2B1" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M29,62 L43,49 L53,58 L77,35"/>
-    <path android:fillColor="#8AFFD5" android:pathData="M77,30 A5,5 0,1 0,77 40 A5,5 0,1 0,77 30"/>
+    <path android:fillColor="#091725" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#285b63" android:strokeWidth="2" android:pathData="M54,9 A45,45 0,1 1,53.9 9"/>
+    <path android:fillColor="#00000000" android:strokeColor="#55d9bc" android:strokeAlpha="0.55" android:strokeWidth="1.5" android:pathData="M54,17 A37,37 0,1 1,53.9 17"/>
+    <path android:fillColor="#35cda5" android:pathData="M22,76h12v-23h-12z M40,76h12v-38h-12z M58,76h12v-51h-12z"/>
+    <path android:fillColor="#74dff0" android:pathData="M76,76h9v-60h-9z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#83f5d6" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M17,48 L39,31 L52,37 L82,13"/>
+    <path android:fillColor="#a5ffe2" android:pathData="M82,8a5,5 0,1 0,0 10a5,5 0,1 0,0 -10"/>
 </vector>
 XML
 cat > "$RES/values/ic_launcher_background.xml" <<'XML'
-<resources><color name="ic_launcher_background">#091722</color></resources>
+<resources><color name="ic_launcher_background">#091725</color></resources>
 XML
 cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -47,7 +50,7 @@ if not match:
     raise SystemExit("package.json version must be semantic MAJOR.MINOR.PATCH")
 major, minor, patch = map(int, match.groups())
 version_code = major * 10000 + minor * 100 + patch
-if version_code <= 32300:
+if version_code <= 32302:
     raise SystemExit("Android versionCode must be greater than the previous 3.23.0 release")
 source = gradle_path.read_text(encoding="utf-8")
 source, code_count = re.subn(r"(?m)^(\s*versionCode\s+)\d+\s*$", lambda m: m.group(1) + str(version_code), source)
