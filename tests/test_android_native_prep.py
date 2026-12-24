@@ -45,6 +45,9 @@ android {
                 encoding="utf-8",
             )
             (root / "package.json").write_text('{"version":"3.23.5"}', encoding="utf-8")
+            icon_assets = root / "android-assets"
+            icon_assets.mkdir()
+            (icon_assets / "launcher-icon.webp.b64").write_text("dGVzdA==\\n", encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -84,6 +87,11 @@ android {
             self.assertIn("TickerOverlayService", manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
+            resources = app / "src" / "main" / "res"
+            for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher.webp").is_file())
+                self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher_round.webp").is_file())
+            self.assertTrue((resources / "drawable" / "ic_launcher_foreground.xml").is_file())
 
 
     def test_android_display_name_has_no_stale_version_suffix(self):
