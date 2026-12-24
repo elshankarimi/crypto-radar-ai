@@ -1141,3 +1141,11 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .brandMark img{width:44px;height:44px;object-fit:contain;animation:crypto-radar-mark-breathe 4.8s ease-in-out infinite;filter:drop-shadow(0 0 9px rgba(80,231,195,.34))}
 @keyframes crypto-radar-mark-breathe{0%,100%{transform:scale(.97);filter:drop-shadow(0 0 5px rgba(80,231,195,.2))}50%{transform:scale(1.035);filter:drop-shadow(0 0 12px rgba(80,231,195,.52))}}
 @media(prefers-reduced-motion:reduce){.brandMark img{animation:none}}
+
+
+/* v3.24.6: compact Market Pulse typography and show complete token symbols */
+.marketPulseHeading>div>span{font-size:10.4px!important}
+.marketPulseHeading>div>small{font-size:7.2px!important}
+.marketPulseSettings{font-size:8px!important}
+.marketPulseItem .marketPulseSymbol{font-size:8px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.15}
+.marketPulseItem span:not(.marketPulseSymbol){font-size:9.6px!important}

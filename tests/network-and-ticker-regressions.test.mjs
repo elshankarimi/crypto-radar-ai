@@ -91,7 +91,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3\.24\.5"/);
+  assert.match(app, /const APP_VERSION="3\.24\.6"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -107,3 +107,6 @@ test("device registry Durable Objects remove per-minute KV list quota dependence
   assert.match(wrangler,/name = "DEVICE_REGISTRY"/);
   assert.match(wrangler,/tag = "v2-device-registry"/);
 });
+
+
+test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});

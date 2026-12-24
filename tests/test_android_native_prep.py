@@ -169,5 +169,37 @@ android {
         self.assertIn("<AIAnalystPanel language={language}", app)
 
 
+
+    def test_updater_accepts_current_repository_release_assets(self):
+        root = Path(__file__).resolve().parents[1]
+        plugin = (root / "android-native" / "RadarNativePlugin.java").read_text(encoding="utf-8")
+        self.assertIn("/elshankarimi/crypto-radar-ai/releases/download/", plugin)
+        self.assertNotIn("/elshankarimi/revoker/releases/download/", plugin)
+        self.assertIn("releasePath.group(1).equals(releasePath.group(2))", plugin)
+        self.assertIn("overlayStatus", plugin)
+
+    def test_overlay_survives_app_task_removal_and_recovers_after_service_recreation(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
+        plugin = (root / "android-native" / "RadarNativePlugin.java").read_text(encoding="utf-8")
+        app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn('putBoolean("enabled",true)', service)
+        self.assertIn('getBoolean("enabled",false)', service)
+        self.assertIn("onTaskRemoved", service)
+        self.assertIn("scheduleRestart()", service)
+        self.assertIn("setAndAllowWhileIdle", service)
+        self.assertIn("return START_STICKY", service)
+        self.assertIn("cancelScheduledRestart", plugin)
+        self.assertIn("RadarNative.overlayStatus()", app)
+        self.assertIn("name:w.name", app)
+
+    def test_market_pulse_uses_compact_text_and_wraps_long_symbols(self):
+        root = Path(__file__).resolve().parents[1]
+        styles = (root / "src" / "style.css").read_text(encoding="utf-8")
+        self.assertIn(".marketPulseItem .marketPulseSymbol{font-size:8px!important", styles)
+        self.assertIn("white-space:normal!important", styles)
+        self.assertIn("overflow-wrap:anywhere", styles)
+        self.assertIn(".marketPulseItem span:not(.marketPulseSymbol){font-size:9.6px!important}", styles)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

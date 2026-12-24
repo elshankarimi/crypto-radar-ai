@@ -134,6 +134,7 @@ public class RadarNativePlugin extends Plugin {
     if(Build.VERSION.SDK_INT>=23 && !Settings.canDrawOverlays(getContext())) {
       call.reject("اجازه نمایش روی برنامه‌های دیگر داده نشده است."); return;
     }
+    if(!getContext().getSharedPreferences("radar_overlay",Context.MODE_PRIVATE).edit().putBoolean("enabled",true).commit()){call.reject("ذخیره وضعیت نمایشگر شناور ناموفق بود.");return;}
     JSONArray items=call.getArray("items");
     com.getcapacitor.JSObject settings=call.getObject("settings");
     Intent i=new Intent(getContext(),TickerOverlayService.class);
@@ -144,10 +145,16 @@ public class RadarNativePlugin extends Plugin {
     call.resolve();
   }
   @PluginMethod public void stopOverlay(PluginCall call) {
+    getContext().getSharedPreferences("radar_overlay",Context.MODE_PRIVATE).edit().putBoolean("enabled",false).commit();
+    TickerOverlayService.cancelScheduledRestart(getContext());
     Intent i=new Intent(getContext(),TickerOverlayService.class);
     i.setAction(TickerOverlayService.STOP);
-    getContext().startService(i);
+    try{getContext().startService(i);}catch(RuntimeException ignored){getContext().stopService(new Intent(getContext(),TickerOverlayService.class));}
     call.resolve();
+  }
+  @PluginMethod public void overlayStatus(PluginCall call) {
+    boolean enabled=getContext().getSharedPreferences("radar_overlay",Context.MODE_PRIVATE).getBoolean("enabled",false);
+    call.resolve(new JSObject().put("enabled",enabled));
   }
   @PluginMethod public void showNotification(PluginCall call) {
     String title=call.getString("title");
@@ -230,9 +237,11 @@ public class RadarNativePlugin extends Plugin {
     String url=call.getString("url"),filename=call.getString("filename");
     try {
       Uri uri=Uri.parse(url==null?"":url);
-      if(!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||uri.getPath()==null||
-        !uri.getPath().startsWith("/elshankarimi/revoker/releases/download/")||filename==null||
-        !filename.matches("Crypto-Radar-AI-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk")) { call.reject("آدرس یا نام فایل به‌روزرسانی معتبر نیست.");return; }
+      String path=uri.getPath();
+      java.util.regex.Matcher releasePath=java.util.regex.Pattern.compile("^/elshankarimi/crypto-radar-ai/releases/download/v?([0-9]+\\.[0-9]+\\.[0-9]+)/Crypto-Radar-AI-([0-9]+\\.[0-9]+\\.[0-9]+)\\.apk$").matcher(path==null?"":path);
+      boolean validReleasePath=releasePath.matches()&&releasePath.group(1).equals(releasePath.group(2));
+      if(!"https".equals(uri.getScheme())||!"github.com".equals(uri.getHost())||uri.getUserInfo()!=null||uri.getPort()!=-1||uri.getQuery()!=null||uri.getFragment()!=null||
+        !validReleasePath||filename==null||!filename.equals("Crypto-Radar-AI-"+releasePath.group(1)+".apk")) { call.reject("آدرس یا نام فایل به‌روزرسانی معتبر نیست.");return; }
       android.app.DownloadManager manager=(android.app.DownloadManager)getContext().getSystemService(Context.DOWNLOAD_SERVICE);
       if(manager==null){call.reject("مدیر دانلود اندروید در دسترس نیست.");return;}
       android.app.DownloadManager.Request request=new android.app.DownloadManager.Request(uri)

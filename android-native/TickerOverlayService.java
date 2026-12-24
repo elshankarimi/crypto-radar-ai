@@ -29,6 +29,7 @@ public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
   private static final String WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
   private static final long REFRESH_MS=60_000L;
+  private static final int RESTART_REQUEST_CODE=4109;
   private WindowManager wm;
   private LinearLayout panel;
   private LinearLayout rowsContainer;
@@ -79,10 +80,49 @@ public class TickerOverlayService extends Service {
     }
   }
 
+  private static PendingIntent restartPendingIntent(Context context){
+    Intent restart=new Intent(context,TickerOverlayService.class);
+    restart.setAction(START);
+    int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
+    return Build.VERSION.SDK_INT>=26?PendingIntent.getForegroundService(context,RESTART_REQUEST_CODE,restart,flags):PendingIntent.getService(context,RESTART_REQUEST_CODE,restart,flags);
+  }
+
+  public static void cancelScheduledRestart(Context context){
+    AlarmManager alarm=(AlarmManager)context.getSystemService(ALARM_SERVICE);
+    PendingIntent pending=restartPendingIntent(context);
+    if(alarm!=null)alarm.cancel(pending);
+    pending.cancel();
+  }
+
+  private void scheduleRestart(){
+    if(!getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false))return;
+    AlarmManager alarm=(AlarmManager)getSystemService(ALARM_SERVICE);
+    if(alarm==null)return;
+    PendingIntent pending=restartPendingIntent(this);
+    long triggerAt=System.currentTimeMillis()+15_000L;
+    if(Build.VERSION.SDK_INT>=23)alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,triggerAt,pending);
+    else alarm.set(AlarmManager.RTC_WAKEUP,triggerAt,pending);
+  }
+
+  private void stopByUser(){
+    getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putBoolean("enabled",false).commit();
+    cancelScheduledRestart(this);
+    handler.removeCallbacks(refreshTask);
+    handler.removeCallbacks(wakeLockRenewal);
+    removePanel();
+    stopForeground(true);
+    stopSelf();
+  }
+
   @Override public int onStartCommand(Intent intent,int flags,int id){
     if(intent!=null && STOP.equals(intent.getAction())){
-      handler.removeCallbacks(refreshTask);handler.removeCallbacks(wakeLockRenewal);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
+      stopByUser();
+      return START_NOT_STICKY;
     }
+    android.content.SharedPreferences prefs=getSharedPreferences("radar_overlay",MODE_PRIVATE);
+    if(intent==null&&!prefs.getBoolean("enabled",false)){stopSelf();return START_NOT_STICKY;}
+    prefs.edit().putBoolean("enabled",true).apply();
+    cancelScheduledRestart(this);
     if(Build.VERSION.SDK_INT>=26){
       Intent stop=new Intent(this,TickerOverlayService.class);stop.setAction(STOP);
       PendingIntent pi=PendingIntent.getService(this,4108,stop,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
@@ -121,7 +161,8 @@ public class TickerOverlayService extends Service {
           if(!symbol.matches("[A-Za-z0-9._-]{1,24}")||!("cex".equals(kind)||"dex".equals(kind))||price.length()>32||change.length()>16)continue;
           JSONObject safe=new JSONObject();
           safe.put("id",source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").substring(0,Math.min(160,source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").length())));
-          safe.put("symbol",symbol);safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
+          String name=source.optString("name",symbol);
+          safe.put("symbol",symbol);safe.put("name",name.substring(0,Math.min(80,name.length())));safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
           safe.put("updatedAt",Math.max(0,source.optLong("updatedAt",0)));
           if("dex".equals(kind)){
             String chain=source.optString("chain",""),address=source.optString("address","");
@@ -176,7 +217,7 @@ public class TickerOverlayService extends Service {
       close.setTextSize(20*overlayScale);
       close.setGravity(Gravity.CENTER);
       close.setContentDescription("بستن نمایشگر شناور");
-      close.setOnClickListener(v->{handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();});
+      close.setOnClickListener(v->stopByUser());
       header.addView(close,new LinearLayout.LayoutParams(dp(30),dp(30)));
       panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
       rowsContainer=new LinearLayout(this);
@@ -285,7 +326,8 @@ public class TickerOverlayService extends Service {
       }else{
         String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
         if(symbol.isEmpty())return null;
-        query="symbol="+URLEncoder.encode(symbol,"UTF-8");
+        String name=item.optString("name","");
+        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
       }
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
@@ -323,7 +365,13 @@ public class TickerOverlayService extends Service {
   }
 
   private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;}}
+  @Override public void onTaskRemoved(Intent rootIntent){
+    scheduleRestart();
+    super.onTaskRemoved(rootIntent);
+  }
+
   @Override public void onDestroy(){
+    scheduleRestart();
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
     if(io!=null)io.shutdownNow();
