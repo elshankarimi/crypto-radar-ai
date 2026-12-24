@@ -51,25 +51,6 @@ cat > "$RES/mipmap-anydpi-v26/ic_launcher_round.xml" <<'XML'
     <foreground android:drawable="@drawable/ic_launcher_foreground"/>
 </adaptive-icon>
 XML
-# Explicitly bind the installed Android application and round launcher icons.
-python3 - "$MANIFEST" <<'PYICON'
-import re, sys
-from pathlib import Path
-path = Path(sys.argv[1])
-source = path.read_text(encoding="utf-8")
-match = re.search(r"<application\\b[^>]*>", source)
-if not match: raise SystemExit("AndroidManifest.xml has no application element")
-tag = match.group(0)
-for attr, value in (("icon", "@mipmap/ic_launcher"), ("roundIcon", "@mipmap/ic_launcher_round")):
-    pattern = "android:" + attr + "=\"[^\"]*\""
-    replacement = "android:" + attr + "=\"" + value + "\""
-    if re.search(pattern, tag): tag = re.sub(pattern, replacement, tag, count=1)
-    else: tag = tag[:-1] + " " + replacement + ">"
-source = source[:match.start()] + tag + source[match.end():]
-path.write_text(source, encoding="utf-8")
-if "android:icon=\"@mipmap/ic_launcher\"" not in tag or "android:roundIcon=\"@mipmap/ic_launcher_round\"" not in tag: raise SystemExit("Launcher icon references were not applied")
-print("Verified explicit launcher icon and roundIcon manifest references")
-PYICON
 # Configure Google Services plugin for Firebase Cloud Messaging.
 ROOT_GRADLE="$ROOT/android/build.gradle"
 APP_GRADLE="$APP/build.gradle"
@@ -145,3 +126,22 @@ fi
 if ! grep -q 'TickerOverlayService' "$MANIFEST"; then
   sed -i 's#</application>#<service android:name=".TickerOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating cryptocurrency price ticker" /></service>\n    </application>#' "$MANIFEST"
 fi
+# Explicitly bind the installed Android application and round launcher icons.
+python3 - "$MANIFEST" <<'PYICON'
+import re, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+match = re.search(r"<application\\b[^>]*>", source)
+if not match: raise SystemExit("AndroidManifest.xml has no application element")
+tag = match.group(0)
+for attr, value in (("icon", "@mipmap/ic_launcher"), ("roundIcon", "@mipmap/ic_launcher_round")):
+    pattern = "android:" + attr + "=\"[^\"]*\""
+    replacement = "android:" + attr + "=\"" + value + "\""
+    if re.search(pattern, tag): tag = re.sub(pattern, replacement, tag, count=1)
+    else: tag = tag[:-1] + " " + replacement + ">"
+source = source[:match.start()] + tag + source[match.end():]
+path.write_text(source, encoding="utf-8")
+if "android:icon=\"@mipmap/ic_launcher\"" not in tag or "android:roundIcon=\"@mipmap/ic_launcher_round\"" not in tag: raise SystemExit("Launcher icon references were not applied")
+print("Verified explicit launcher icon and roundIcon manifest references")
+PYICON
