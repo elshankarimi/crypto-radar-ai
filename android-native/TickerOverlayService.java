@@ -269,14 +269,14 @@ public class TickerOverlayService extends Service {
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
         pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
         pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
-        pct.setTextSize((overlayWidth<150?9:10)*overlayScale);
+        pct.setTextSize((overlayWidth<150?10:11)*overlayScale);
         pct.setTypeface(null,1);
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
         TextView price=new TextView(this);
         price.setText("$"+item.optString("price","—"));
-        price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
-        price.setTextSize((overlayWidth<150?9:10)*overlayScale);
+        price.setTextColor(0xFFFFD54A);
+        price.setTextSize((overlayWidth<150?10:11)*overlayScale);
         price.setTypeface(null,1);
         price.setGravity(Gravity.END);
         price.setSingleLine(true);
