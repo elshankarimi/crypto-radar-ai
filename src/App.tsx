@@ -95,6 +95,7 @@ export default function App(){
  const [language,setLanguage]=useState<AppLanguage>(()=>read<AppLanguage>("cra-language","fa")==="en"?"en":"fa");
  useEffect(()=>{
   localStorage.setItem("cra-language",language);
+  if(Capacitor.isNativePlatform())void RadarNative.savePersistentSettings({settings:{"cra-language":language}}).catch(()=>undefined);
   const root=document.querySelector<HTMLElement>(".shell");
   if(!root)return;
   const apply=()=>translateDom(root,language);
