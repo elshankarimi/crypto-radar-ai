@@ -132,7 +132,7 @@ import re, sys
 from pathlib import Path
 path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
-match = re.search(r"<application\\b[^>]*>", source)
+match = re.search(r"<application[^>]*>", source)
 if not match: raise SystemExit("AndroidManifest.xml has no application element")
 tag = match.group(0)
 for attr, value in (("icon", "@mipmap/ic_launcher"), ("roundIcon", "@mipmap/ic_launcher_round")):
