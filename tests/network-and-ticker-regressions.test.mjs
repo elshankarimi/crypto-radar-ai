@@ -55,12 +55,12 @@ test("Market Pulse supports the TON-to-GRAM rename and refreshes missing live CE
   assert.match(marketData, /GRAM:"gram"/);
   assert.match(marketData, /TON:"gram"/);
   assert.match(worker, /GRAM:"gram"/);
-  assert.match(worker, /api\\.coingecko\\.com\\/api\\/v3\\/simple\\/price/);
+  assert.match(worker, /api\.coingecko\.com\/api\/v3\/simple\/price/);
   assert.match(app, /"TRX","GRAM","SUI"/);
-  assert.match(app, /id==="TONUSDT"\\?"GRAMUSDT"/);
+  assert.match(app, /id==="TONUSDT"\?"GRAMUSDT"/);
   assert.match(app, /const pulseCexKey=/);
-  assert.match(app, /tickersRef\\.current\\[w\\.id\\]/);
-  assert.match(app, /api\\/market\\/quote\\?symbol=/);
+  assert.match(app, /tickersRef\.current\[w\.id\]/);
+  assert.match(app, /api\/market\/quote\?symbol=/);
 });
 test("automatic summary notification controls are rendered only once", () => {
   assert.equal((app.match(/اعلان خودکار/g) || []).length, 1);
