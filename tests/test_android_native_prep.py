@@ -44,7 +44,7 @@ android {
 """,
                 encoding="utf-8",
             )
-            (root / "package.json").write_text('{"version":"3.23.2"}', encoding="utf-8")
+            (root / "package.json").write_text('{"version":"3.23.3"}', encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -71,7 +71,7 @@ android {
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
             self.assertIn("versionCode 32302", gradle)
-            self.assertIn('versionName "3.23.2"', gradle)
+            self.assertIn('versionName "3.23.3"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
@@ -101,7 +101,7 @@ android {
         self.assertIn('className="marketMetricsViewport" dir="ltr"', app)
         self.assertIn('offset-=24*', app)
         self.assertIn('className="marketMetricsShell" data-no-swipe', app)
-        self.assertIn("touch-action:pan-x", styles)
+        self.assertIn("touch-action:pan-x", styles)\n        self.assertIn(".marketPulseStrip{direction:ltr!important", styles)
         self.assertIn('className="chartControlRow" data-no-swipe', app)
         self.assertIn(".chartControlRow{display:flex", styles)
         self.assertIn(".ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important", styles)
