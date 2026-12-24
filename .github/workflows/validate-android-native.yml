@@ -53,6 +53,7 @@ jobs:
           set -euo pipefail
           printf 'test-only-keystore' > android/app/crypto-radar-release.jks
           python3 scripts/configure-android-signing.py
-          grep -Fq 'cryptoRadarRelease' android/app/build.gradle
-          grep -Fq 'setStoreFile(project.file("crypto-radar-release.jks"))' android/app/build.gradle
+          grep -Fq 'CRYPTO_RADAR_RELEASE_SIGNING_V5' android/app/build.gradle
+          grep -Fq 'storeFile file("crypto-radar-release.jks")' android/app/build.gradle
+          grep -Fq 'signingConfig signingConfigs.release' android/app/build.gradle
           (cd android && ./gradlew --no-daemon :app:verifyCryptoRadarReleaseSigning :app:validateSigningRelease :app:compileDebugJavaWithJavac)
