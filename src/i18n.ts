@@ -472,6 +472,13 @@ const translations: Record<string, string> = {
   "⚠️ داده معتبر کافی از چند منبع در دسترس نیست؛ این وضعیت به معنی نبود حجم غیرعادی نیست.": "⚠️ Not enough reliable multi-source data is available; this does not mean unusual volume is absent.",
   "🟢 خرید": "🟢 Buy",
   "🔴 فروش": "🔴 Sell",
+  "تغییر افکت": "Change effect",
+  "از ۷ رأی هم‌جهت": "of 7 aligned votes",
+  "رأی هم‌جهت": "aligned votes",
+  "(حجم دلاری تفکیک نشده)": "(USD volume not broken down)",
+  "· حجم ·": "· Volume ·",
+  "حجم": "Volume",
+  "تغییر زبان به فارسی": "Switch to Persian",
 };
 
 const textCache = new WeakMap<Text, string>();
@@ -489,11 +496,29 @@ export function translateText(value: string, language: AppLanguage): string {
     return value.slice(0, start) + exact + value.slice(start + trimmed.length);
   }
   let translated = value;
+  // Translate known phrases and standalone labels inside mixed dynamic text nodes.
+  const entries = Object.entries(translations).filter(([source]) => source.length >= 3)
+    .sort((a, b) => b[0].length - a[0].length);
+  for (const [source, target] of entries) {
+    if (/\s/.test(source)) {
+      translated = translated.replaceAll(source, target);
+    } else {
+      const escaped = source.replace(/[.*+?^${}()|[\]\\]/g, "\\  let translated = value;
   // Translate known Persian phrases inside mixed dynamic text nodes (prices, counts and labels).
   const phrases = Object.entries(translations)
     .filter(([source]) => source.length >= 5 && /\s/.test(source))
     .sort((a, b) => b[0].length - a[0].length);
   for (const [source, target] of phrases) translated = translated.replaceAll(source, target);
+  const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
+  const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
+  translated = translated.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String(arabicDigits.indexOf(digit)))
+    .replace(/٪/g, "%");
+  return translated;");
+      const boundary = new RegExp("(^|[\\s·:،;؛,()])" + escaped + "(?=$|[\\s·:،;؛,()])", "g");
+      translated = translated.replace(boundary, (_match, prefix) => prefix + target);
+    }
+  }
   const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
   const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
   translated = translated.replace(/[۰-۹]/g, digit => String(persianDigits.indexOf(digit)))
