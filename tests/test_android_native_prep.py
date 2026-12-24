@@ -87,6 +87,8 @@ android {
             self.assertIn("TickerOverlayService", manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
+            self.assertIn('android:icon="@mipmap/ic_launcher"', manifest)
+            self.assertIn('android:roundIcon="@mipmap/ic_launcher_round"', manifest)
             resources = app / "src" / "main" / "res"
             for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
                 self.assertTrue((resources / f"mipmap-{density}" / "ic_launcher.webp").is_file())
