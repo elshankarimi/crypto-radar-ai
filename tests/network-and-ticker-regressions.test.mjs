@@ -91,7 +91,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3\.24\.0"/);
+  assert.match(app, /const APP_VERSION="3\.24\.2"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
