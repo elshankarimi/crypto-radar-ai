@@ -20,8 +20,8 @@ if not match:
     raise SystemExit("package.json version must be semantic MAJOR.MINOR.PATCH")
 major, minor, patch = map(int, match.groups())
 version_code = major * 10000 + minor * 100 + patch
-if version_code <= 32200:
-    raise SystemExit("Android versionCode must be greater than the previous 3.22.0 release")
+if version_code <= 32300:
+    raise SystemExit("Android versionCode must be greater than the previous 3.23.0 release")
 source = gradle_path.read_text(encoding="utf-8")
 source, code_count = re.subn(r"(?m)^(\s*versionCode\s+)\d+\s*$", lambda m: m.group(1) + str(version_code), source)
 name_pattern = r"""(?m)^(\s*versionName\s+)(["'])([^"']*)(["'])\s*$"""
