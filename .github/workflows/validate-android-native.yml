@@ -5,6 +5,7 @@ on:
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
+      - "scripts/configure-android-signing.py"
       - "src/App.tsx"
       - ".github/workflows/validate-android-native.yml"
 permissions:
