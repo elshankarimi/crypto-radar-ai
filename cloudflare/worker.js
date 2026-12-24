@@ -838,7 +838,7 @@ async function handleAiAnalysis(request, env) {
   }});
   if (!providers.length) return response({error:"هیچ ارائه‌دهنده AI فعال نیست؛ Workers AI یا کلید یک سرویس جایگزین را پیکربندی کن.",aiConfigured:false},503);
   const clean=(v,max=500)=>typeof v==="string"?v.replace(/[<>]/g,"").slice(0,max):"", list=v=>Array.isArray(v)?v.slice(0,4).map(x=>clean(x,300)).filter(Boolean):[];
-  const hasPersianText=value=>typeof value==="string"?/[\\u0600-\\u06FF]/.test(value):Array.isArray(value)?value.some(hasPersianText):!!value&&typeof value==="object"?Object.values(value).some(hasPersianText):false;
+  const hasPersianText=value=>typeof value==="string"?/[\u0600-\u06FF]/.test(value):Array.isArray(value)?value.some(hasPersianText):!!value&&typeof value==="object"?Object.values(value).some(hasPersianText):false;
   for (const p of providers) {
     try {
       const rawOutput=String(await p.run()||"").trim().replace(/^\u0060{3}(?:json)?\s*/i,"").replace(/\s*\u0060{3}$/,"");
