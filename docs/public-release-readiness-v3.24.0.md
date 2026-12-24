@@ -35,3 +35,13 @@ Never load-test production without an approved window and budget. Use synthetic 
 ## Rollback
 
 Keep the user-approved v3.23.10 baseline unchanged. Roll back the Worker and APK independently if either deployment fails; do not overwrite the baseline tag or branch.
+
+## Staging load probe
+
+After a dedicated staging Worker and isolated test data are provisioned, run:
+
+```bash
+BASE_URL=https://<staging-host> CONFIRM_STAGING=yes npm run test:load:staging
+```
+
+The script refuses the production/default `workers.dev` hostname, supports only the health endpoint or cached BTC quote endpoint, and reports request throughput, p50/p95/p99 latency, status counts and network errors. Start with low concurrency and increase only while monitoring Cloudflare and upstream quotas. The script is intentionally not run against production by CI.
