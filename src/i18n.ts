@@ -479,6 +479,13 @@ const translations: Record<string, string> = {
   "· حجم ·": "· Volume ·",
   "حجم": "Volume",
   "تغییر زبان به فارسی": "Switch to Persian",
+  "انتقال بخش به بالا": "Move panel up",
+  "انتقال بخش به پایین": "Move panel down",
+  "اشتراک تصویر همین بخش": "Share this panel as an image",
+  "کوتاه‌تر کردن بخش": "Reduce panel height",
+  "بلندتر کردن بخش": "Increase panel height",
+  "باریک‌تر کردن بخش": "Reduce panel width",
+  "پهن‌تر کردن بخش": "Increase panel width",
 };
 
 const textCache = new WeakMap<Text, string>();
