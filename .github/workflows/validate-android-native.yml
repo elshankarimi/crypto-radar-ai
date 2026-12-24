@@ -54,4 +54,4 @@ jobs:
           python3 scripts/configure-android-signing.py
           grep -Fq 'cryptoRadarRelease' android/app/build.gradle
           grep -Fq 'setStoreFile(project.file("crypto-radar-release.jks"))' android/app/build.gradle
-          ./gradlew --no-daemon :app:validateSigningRelease :app:compileDebugJavaWithJavac
+          (cd android && ./gradlew --no-daemon :app:validateSigningRelease :app:compileDebugJavaWithJavac)
