@@ -53,7 +53,5 @@ jobs:
           printf 'test-only-keystore' > android/app/crypto-radar-release.jks
           python3 scripts/configure-android-signing.py
           grep -Fq 'cryptoRadarRelease' android/app/build.gradle
-          grep -Fq 'maybeCreate("release").signingConfig' android/app/build.gradle
-      - name: Compile Android Java only (no APK packaging)
-        working-directory: android
-        run: ./gradlew :app:compileDebugJavaWithJavac
+          grep -Fq 'setStoreFile(project.file("crypto-radar-release.jks"))' android/app/build.gradle
+          ./gradlew --no-daemon :app:validateSigningRelease :app:compileDebugJavaWithJavac
