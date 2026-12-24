@@ -1091,3 +1091,27 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .ema7Line{stroke:#f6c453}.ema30Line{stroke:#45b8ed}.ema200Line{stroke:#f18a55;stroke-width:2.4}
 .bandLine{stroke:#a18bea;stroke-dasharray:5 3}.bandMidLine{stroke:#8d82bb;stroke-dasharray:2 4;stroke-width:1.2}
 @media(max-width:520px){.marketMetric{min-width:116px;padding:5px 8px}.chartDigitalControls{gap:5px}.chartIndicatorButtons button{padding:6px 8px}}
+
+/* 3.23.1: thinner EMA overlays, manually draggable market ticker and compact chart toolbar */
+.ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important;opacity:.88}
+.ema200Line{stroke-width:1.15!important}
+.marketPulseStrip{touch-action:pan-x;overscroll-behavior-x:contain}
+.marketMetricsShell{padding:5px 0;overflow:hidden}
+.marketMetricsViewport{width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;cursor:grab}
+.marketMetricsViewport::-webkit-scrollbar{display:none}
+.marketMetricsTrack{display:flex;width:max-content;direction:ltr;animation:none;will-change:scroll-position}
+.marketMetricsGroup{direction:ltr}
+.chartControlRow{display:flex;align-items:center;gap:4px;width:100%;min-width:0;margin:6px 0 4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x;white-space:nowrap}
+.chartControlRow::-webkit-scrollbar{display:none}
+.chartControlRow .chartTypeSwitch{flex:0 0 auto;gap:3px;margin:0}
+.chartControlRow .chartTypeSwitch button{padding:3px 6px;font-size:9px}
+.chartControlRow .chartTools{display:flex;align-items:center;flex:0 0 auto;gap:4px;min-width:max-content;margin:0}
+.chartControlRow .chartIndicatorButtons,.chartControlRow .chartDigitalControls{display:flex;flex-wrap:nowrap;align-items:center;gap:3px}
+.chartControlRow .chartIndicatorButtons button,.chartControlRow .chartSizeControl button{padding:3px 5px;font-size:8px;line-height:1.15;border-radius:6px}
+.chartControlRow .chartDigitalControls{justify-content:flex-start}
+.chartControlRow .chartDigitalControls label{gap:2px;font-size:8px}
+.chartControlRow .chartDigitalControls input{width:34px;padding:3px 2px;font-size:8px}
+.chartControlRow .chartSizeControl{gap:3px;padding:1px 3px;border-radius:6px}
+.chartControlRow .chartSizeControl b{min-width:42px;font-size:8px}
+.chartControlRow .chartSizeControl button{padding:3px 5px}
+@media(max-width:520px){.chartControlRow{gap:3px}.chartControlRow .chartTools{gap:3px}.chartControlRow .chartIndicatorButtons,.chartControlRow .chartDigitalControls{gap:2px}}

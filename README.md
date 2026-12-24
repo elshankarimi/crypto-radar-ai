@@ -2,6 +2,11 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
+## Release 3.23.1
+- Reduced EMA 7/30/200 stroke widths; moved chart type, indicator, Bollinger and chart-size controls into one compact horizontal rail.
+- Stabilized market-pulse scrolling across language direction changes and made the global metrics ticker touch-scrollable in the opposite direction.
+- Removed provider attribution from the total-market-cap label, corrected the Android app label to the version-neutral product name, and made AI analysis language follow the selected app language.
+
 ## Market data architecture
 - Binance public WebSocket/REST and Binance spot OHLCV candles.
 - Parallel spot quote checks across Binance, KuCoin and Bybit, with CoinGecko as an aggregated reference.

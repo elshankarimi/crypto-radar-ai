@@ -44,7 +44,7 @@ android {
 """,
                 encoding="utf-8",
             )
-            (root / "package.json").write_text('{"version":"3.23.0"}', encoding="utf-8")
+            (root / "package.json").write_text('{"version":"3.23.1"}', encoding="utf-8")
             (app / "google-services.json").write_text("{}", encoding="utf-8")
             (manifest_dir / "AndroidManifest.xml").write_text(
                 """<manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -70,8 +70,8 @@ android {
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
             gradle = (app / "build.gradle").read_text(encoding="utf-8")
-            self.assertIn("versionCode 32300", gradle)
-            self.assertIn('versionName "3.23.0"', gradle)
+            self.assertIn("versionCode 32301", gradle)
+            self.assertIn('versionName "3.23.1"', gradle)
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
@@ -84,6 +84,40 @@ android {
             self.assertIn("TickerOverlayService", manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
+
+
+    def test_android_display_name_has_no_stale_version_suffix(self):
+        config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
+        source = config.read_text(encoding="utf-8")
+        self.assertIn('appName:"Crypto Radar AI"', source)
+        self.assertNotIn("3.19.0", source)
+
+    def test_market_tickers_scroll_in_opposite_directions_and_ignore_page_swipes(self):
+        root = Path(__file__).resolve().parents[1]
+        app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        styles = (root / "src" / "style.css").read_text(encoding="utf-8")
+        self.assertIn('className="marketPulseStrip" dir="ltr"', app)
+        self.assertIn('viewport.scrollLeft+=24*', app)
+        self.assertIn('className="marketMetricsViewport" dir="rtl"', app)
+        self.assertIn('viewport.scrollLeft-=24*', app)
+        self.assertIn('className="marketMetricsShell" data-no-swipe', app)
+        self.assertIn("touch-action:pan-x", styles)
+        self.assertIn('className="chartControlRow" data-no-swipe', app)
+        self.assertIn(".chartControlRow{display:flex", styles)
+        self.assertIn(".ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important", styles)
+
+    def test_ai_analysis_prompt_obeys_selected_language(self):
+        worker = Path(__file__).resolve().parents[1] / "cloudflare" / "worker.js"
+        source = worker.read_text(encoding="utf-8")
+        self.assertIn('payload.language === "en" ? "English" : "Persian"', source)
+        self.assertIn("Every natural-language value in the JSON response must use", source)
+        self.assertIn('if(outputLanguage==="English"&&hasPersianText(a))', source)
+        self.assertIn('language: payload.language === "en" ? "en" : "fa"', source)
+        self.assertIn('"ai-analysis:" + symbol + ":" + timeframe + ":" + (payload.language === "en" ? "en" : "fa")', source)
+        panel = (Path(__file__).resolve().parents[1] / "src" / "AIAnalystPanel.tsx").read_text(encoding="utf-8")
+        app = (Path(__file__).resolve().parents[1] / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn("language:current.language", panel)
+        self.assertIn("<AIAnalystPanel language={language}", app)
 
 
 if __name__ == "__main__":
