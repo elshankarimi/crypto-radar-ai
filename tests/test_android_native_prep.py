@@ -88,6 +88,7 @@ android {
                 "POST_NOTIFICATIONS",
                 "SYSTEM_ALERT_WINDOW",
                 "FOREGROUND_SERVICE_SPECIAL_USE",
+                "WAKE_LOCK",
             ):
                 self.assertIn(permission, manifest)
             self.assertIn("TickerOverlayService", manifest)
@@ -108,6 +109,15 @@ android {
                 self.assertGreater(icon.getpixel((216, 216))[3], 0)
             adaptive = (resources / "mipmap-anydpi-v26" / "ic_launcher_cr_ai.xml").read_text()
             self.assertIn("@drawable/ic_launcher_cr_ai_foreground", adaptive)
+
+    def test_overlay_service_keeps_cpu_awake_and_updates_by_stable_asset_key(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
+        self.assertIn("PowerManager.PARTIAL_WAKE_LOCK", service)
+        self.assertIn("handler.postDelayed(wakeLockRenewal,8*60_000L)", service)
+        self.assertIn("cpuWakeLock.acquire(10*60_000L)", service)
+        self.assertIn("stableItemKey(candidate).equals(itemKey)", service)
+        self.assertIn('connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
 
     def test_android_display_name_has_no_stale_version_suffix(self):
         config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
