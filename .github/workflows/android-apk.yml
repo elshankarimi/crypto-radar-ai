@@ -19,7 +19,7 @@ on:
       - "index.html"
       - ".github/workflows/android-apk.yml"
   pull_request:
-    branches: [feature/lit-analysis]
+    branches: [feature/lit-analysis, fix/market-pulse-single-token-v3.24.1]
 permissions:
   contents: write
 concurrency:
