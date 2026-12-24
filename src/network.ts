@@ -2,12 +2,12 @@ const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
- const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),1800);
+ const controller=new AbortController();const timeout=window.setTimeout(()=>controller.abort(),3500);
  try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;return await fetch(url,{...init,signal});}
  finally{window.clearTimeout(timeout);}
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
- const timeout=AbortSignal.timeout(4200),combined=signal?AbortSignal.any([signal,timeout]):timeout;
+ const timeout=AbortSignal.timeout(6500),combined=signal?AbortSignal.any([signal,timeout]):timeout;
  return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url),{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
