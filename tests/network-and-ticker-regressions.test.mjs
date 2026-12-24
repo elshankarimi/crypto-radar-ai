@@ -69,17 +69,18 @@ test("automatic summary notification controls are rendered only once", () => {
 });
 
 
+
 test("Worker rate limits fail closed when the Durable Object limiter is unavailable", () => {
-  assert.match(worker, /async function enforceRateLimit[\\s\\S]*?allowed === true[\\s\\S]*?allowed === false[\\s\\S]*?}, 503\)/);
+  assert.match(worker, /async function enforceRateLimit[\s\S]*?allowed === true[\s\S]*?allowed === false[\s\S]*?}, 503\)/);
   assert.match(worker, /rate limiter temporarily unavailable; retry shortly/);
-  assert.doesNotMatch(worker, /allowRateLimit\\([^\\n]+\\) === false/);
-  assert.doesNotMatch(worker, /if\\s*\\(!await allowRateLimit/);
+  assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
+  assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
 });
 
 test("scheduled notifications reuse shared upstream data across devices in one cron run", () => {
-  assert.match(worker, /const shared = \\{ spotTickers: null, dexQuotes: new Map\\(\\), candles: new Map\\(\\), flowTrades: new Map\\(\\) \\}/);
-  assert.match(worker, /if \\(!shared\\.spotTickers\\) shared\\.spotTickers = getSpotTickers\\(\\)/);
-  assert.match(worker, /shared\\.dexQuotes\\.has\\(quoteKey\\)/);
-  assert.match(worker, /shared\\.candles\\.has\\(candleKey\\)/);
-  assert.match(worker, /shared\\.flowTrades\\.has\\(pair\\)/);
+  assert.match(worker, /const shared = \{ spotTickers: null, dexQuotes: new Map\(\), candles: new Map\(\), flowTrades: new Map\(\) \}/);
+  assert.match(worker, /if \(!shared\.spotTickers\) shared\.spotTickers = getSpotTickers\(\)/);
+  assert.match(worker, /shared\.dexQuotes\.has\(quoteKey\)/);
+  assert.match(worker, /shared\.candles\.has\(candleKey\)/);
+  assert.match(worker, /shared\.flowTrades\.has\(pair\)/);
 });
