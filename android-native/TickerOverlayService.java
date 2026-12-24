@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONArray;
@@ -34,6 +35,8 @@ public class TickerOverlayService extends Service {
   private WindowManager.LayoutParams params;
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
+  private PowerManager.WakeLock cpuWakeLock;
+  private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
   private boolean refreshLoopStarted=false;
   private int overlayOpacity=86;
@@ -45,7 +48,19 @@ public class TickerOverlayService extends Service {
     super.onCreate();
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
+    renewCpuWakeLock();
+    handler.postDelayed(wakeLockRenewal,8*60_000L);
     createChannel();
+  }
+
+  private void renewCpuWakeLock(){
+    try{
+      PowerManager manager=(PowerManager)getSystemService(POWER_SERVICE);
+      if(manager==null)return;
+      if(cpuWakeLock==null)cpuWakeLock=manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"CryptoRadarAI:OverlayRefresh");
+      if(!cpuWakeLock.isHeld())cpuWakeLock.acquire(10*60_000L);
+      else {cpuWakeLock.release();cpuWakeLock.acquire(10*60_000L);}
+    }catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Could not renew CPU wake lock",error);}
   }
 
   private void createChannel(){
@@ -57,7 +72,7 @@ public class TickerOverlayService extends Service {
 
   @Override public int onStartCommand(Intent intent,int flags,int id){
     if(intent!=null && STOP.equals(intent.getAction())){
-      handler.removeCallbacks(refreshTask);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
+      handler.removeCallbacks(refreshTask);handler.removeCallbacks(wakeLockRenewal);removePanel();stopForeground(true);stopSelf();return START_NOT_STICKY;
     }
     if(Build.VERSION.SDK_INT>=26){
       Intent stop=new Intent(this,TickerOverlayService.class);stop.setAction(STOP);
@@ -175,56 +190,45 @@ public class TickerOverlayService extends Service {
     close.setTextSize(20*overlayScale);
     rowsContainer.removeAllViews();
     synchronized(items){
-      for(int i=0;i<items.size();i+=2){
+      for(int i=0;i<items.size();i++){
+        JSONObject item=items.get(i);
+        String change=item.optString("change","0");
+        double d=0;
+        try{d=Double.parseDouble(change);}catch(Exception ignored){}
+        boolean negative=item.optBoolean("changeNegative",d<0);
+        long updated=item.optLong("updatedAt",0);
+        boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         LinearLayout row=new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setWeightSum(2f);
-        row.setMeasureWithLargestChildEnabled(false);
-        row.setPadding(0,dp(2*overlayScale),0,dp(2*overlayScale));
-        for(int j=i;j<Math.min(i+2,items.size());j++){
-          JSONObject item=items.get(j);
-          String change=item.optString("change","0");
-          double d=0;
-          try{d=Double.parseDouble(change);}catch(Exception ignored){}
-          boolean negative=item.optBoolean("changeNegative",d<0);
-          long updated=item.optLong("updatedAt",0);
-          boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
-          LinearLayout cell=new LinearLayout(this);
-          cell.setOrientation(LinearLayout.VERTICAL);
-          cell.setGravity(Gravity.CENTER_VERTICAL);
-          cell.setMinimumWidth(0);
-          cell.setPadding(dp(4*overlayScale),dp(3*overlayScale),dp(4*overlayScale),dp(3*overlayScale));
-          LinearLayout top=new LinearLayout(this);
-          top.setOrientation(LinearLayout.HORIZONTAL);
-          top.setGravity(Gravity.CENTER_VERTICAL);
-          TextView sym=new TextView(this);
-          sym.setText(item.optString("symbol"));
-          sym.setTextColor(Color.WHITE);
-          sym.setTextSize((overlayWidth<150?8:10)*overlayScale);
-          sym.setTypeface(null,1);
-          sym.setSingleLine(true);
-          TextView pct=new TextView(this);
-          String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
-          pct.setText((Math.abs(d)<0.01?"":negative?"":"+")+displayChange+"%");
-          pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
-          pct.setTextSize((overlayWidth<150?7:9)*overlayScale);
-          pct.setGravity(Gravity.END);
-          top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
-          top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
-          TextView price=new TextView(this);
-          price.setText("$"+item.optString("price","—"));
-          price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
-          price.setTextSize((overlayWidth<150?7:9)*overlayScale);
-          price.setGravity(Gravity.START);
-          price.setSingleLine(true);
-          cell.addView(top,new LinearLayout.LayoutParams(-1,-2));
-          cell.addView(price,new LinearLayout.LayoutParams(-1,-2));
-          int availableWidth=dp(overlayWidth*overlayScale)-2*sidePadding-dp(4*overlayScale);
-          LinearLayout.LayoutParams cellParams=new LinearLayout.LayoutParams(Math.max(dp(38*overlayScale),availableWidth/2),-2);
-          if(j>i)cellParams.leftMargin=dp(4*overlayScale);
-          row.addView(cell,cellParams);
-        }
+        row.setPadding(0,dp(3*overlayScale),0,dp(3*overlayScale));
+        LinearLayout top=new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sym=new TextView(this);
+        sym.setText(item.optString("symbol"));
+        sym.setTextColor(Color.WHITE);
+        sym.setTextSize((overlayWidth<150?9:11)*overlayScale);
+        sym.setTypeface(null,1);
+        sym.setSingleLine(true);
+        TextView pct=new TextView(this);
+        String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
+        pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
+        pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+        pct.setTextSize((overlayWidth<150?9:10)*overlayScale);
+        pct.setTypeface(null,1);
+        pct.setGravity(Gravity.END);
+        top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
+        top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
+        TextView price=new TextView(this);
+        price.setText("$"+item.optString("price","—"));
+        price.setTextColor(stale?0xFF8794A5:0xFFDCE6F4);
+        price.setTextSize((overlayWidth<150?9:10)*overlayScale);
+        price.setTypeface(null,1);
+        price.setGravity(Gravity.START);
+        price.setSingleLine(true);
+        row.addView(top,new LinearLayout.LayoutParams(-1,-2));
+        row.addView(price,new LinearLayout.LayoutParams(-1,-2));
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
@@ -234,15 +238,16 @@ public class TickerOverlayService extends Service {
   private void refreshQuotes(){
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
-    for(int i=0;i<snapshot.size();i++){
-      final int index=i;final JSONObject item=snapshot.get(i);
+    for(JSONObject item:snapshot){
+      final String itemKey=stableItemKey(item);
       if(io==null||io.isShutdown())return;
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
         if(quote==null)return;
         synchronized(items){
-          if(index>=items.size())return;
-          JSONObject current=items.get(index);
+          JSONObject current=null;
+          for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
+          if(current==null)return;
           try{
             current.put("price",quote.getString("price"));
             if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
@@ -271,6 +276,8 @@ public class TickerOverlayService extends Service {
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
       connection.setRequestProperty("Accept","application/json");
+      connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
+      connection.setUseCaches(false);
       if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
@@ -287,6 +294,12 @@ public class TickerOverlayService extends Service {
     finally{if(connection!=null)connection.disconnect();}
   }
 
+  private String stableItemKey(JSONObject item){
+    String id=item.optString("id","");
+    if(!id.isEmpty())return id;
+    return item.optString("kind","")+":"+item.optString("symbol","")+":"+item.optString("chain","")+":"+item.optString("address","");
+  }
+
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
   private void persistItems(){
@@ -298,7 +311,9 @@ public class TickerOverlayService extends Service {
   private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;}}
   @Override public void onDestroy(){
     handler.removeCallbacks(refreshTask);
+    handler.removeCallbacks(wakeLockRenewal);
     if(io!=null)io.shutdownNow();
+    try{if(cpuWakeLock!=null&&cpuWakeLock.isHeld())cpuWakeLock.release();}catch(RuntimeException ignored){}
     removePanel();super.onDestroy();
   }
   @Override public IBinder onBind(Intent i){return null;}

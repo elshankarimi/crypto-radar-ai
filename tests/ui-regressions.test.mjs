@@ -45,3 +45,9 @@ test("professional animated crypto radar logo is used in app and Android", () =>
   assert.match(prep, /for density, size in/);
   assert.match(prep, /ic_launcher_cr_ai_art/);
 });
+
+test("market pulse uses regular-weight token names and percentages", () => {
+  assert.ok(app.includes('<span className="marketPulseSymbol">{asset.symbol}</span><span className={change==null?"muted":change>=0?"up":"down"}>'));
+  assert.ok(css.includes(".marketPulseSymbol{font-size:10px;font-weight:400;"));
+  assert.ok(css.includes(".marketPulseItem span:not(.marketPulseSymbol){grid-column:2;grid-row:1;font-size:12px;font-weight:400;"));
+});

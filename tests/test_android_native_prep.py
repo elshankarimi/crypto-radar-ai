@@ -88,6 +88,7 @@ android {
                 "POST_NOTIFICATIONS",
                 "SYSTEM_ALERT_WINDOW",
                 "FOREGROUND_SERVICE_SPECIAL_USE",
+                "WAKE_LOCK",
             ):
                 self.assertIn(permission, manifest)
             self.assertIn("TickerOverlayService", manifest)
@@ -109,6 +110,15 @@ android {
             adaptive = (resources / "mipmap-anydpi-v26" / "ic_launcher_cr_ai.xml").read_text()
             self.assertIn("@drawable/ic_launcher_cr_ai_foreground", adaptive)
 
+    def test_overlay_service_keeps_cpu_awake_and_updates_by_stable_asset_key(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
+        self.assertIn("PowerManager.PARTIAL_WAKE_LOCK", service)
+        self.assertIn("handler.postDelayed(wakeLockRenewal,8*60_000L)", service)
+        self.assertIn("cpuWakeLock.acquire(10*60_000L)", service)
+        self.assertIn("stableItemKey(candidate).equals(itemKey)", service)
+        self.assertIn('connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
+
     def test_android_display_name_has_no_stale_version_suffix(self):
         config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
         source = config.read_text(encoding="utf-8")
@@ -129,6 +139,15 @@ android {
         self.assertIn('className="chartControlRow" data-no-swipe', app)
         self.assertIn(".chartControlRow{display:flex", styles)
         self.assertIn(".ema7Line,.ema30Line,.ema200Line{stroke-width:1.05!important", styles)
+
+    def test_overlay_renders_one_bold_token_per_row_with_bold_price_and_percent(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
+        self.assertIn("for(int i=0;i<items.size();i++)", service)
+        self.assertNotIn("i+=2", service)
+        self.assertIn('pct.setTypeface(null,1);', service)
+        self.assertIn('price.setTypeface(null,1);', service)
+        self.assertIn('negative?"-":"+"', service)
 
     def test_ai_analysis_prompt_obeys_selected_language(self):
         worker = Path(__file__).resolve().parents[1] / "cloudflare" / "worker.js"
