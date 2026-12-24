@@ -367,6 +367,7 @@ const translations: Record<string, string> = {
   "انتخاب توکن‌ها": "Select tokens",
   "هشدار": "Alert",
   "اعلان پس‌زمینه پس از همگام‌سازی موفق با سرور فعال می‌شود.": "Background notifications activate after successful server sync.",
+  "نبض بازار": "Market pulse",
   "تنظیم نمادها": "Choose symbols",
   "تنظیم نبض بازار": "Market pulse settings",
   "نمای زنده بازار": "Live market view",
@@ -460,7 +461,7 @@ const translations: Record<string, string> = {
   "🪙 انتخاب توکن‌ها": "🪙 Select tokens",
   "🔊 صدای اعلان": "🔊 Notification sound",
   "📳 لرزش اعلان": "📳 Notification vibration",
-  "Crypto Radar AI · نسخه 3.21.1": "Crypto Radar AI · Version 3.21.1",
+  "Crypto Radar AI · نسخه 3.22.0": "Crypto Radar AI · Version 3.22.0",
   
   "٪ · PF ": "% · PF ",
   "🟢 صعودی": "🟢 Bullish",
