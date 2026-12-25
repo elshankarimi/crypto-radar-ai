@@ -48,6 +48,8 @@ test("LIT verdict is emitted only when timeframe data exists and records confirm
 test("aggregate verdict requires three valid signals across at least two independent domains",()=>{
  const insufficient=fuseMarketVerdicts([evidence("chart","technical","bullish",.8),evidence("osc","technical","bullish",.7)]);
  assert.equal(insufficient.status,"insufficient");
+ const missingDomain=fuseMarketVerdicts([evidence("chart","technical","bullish",.8),evidence("osc","technical","bullish",.7),evidence("flow","flow","bullish",.6)]);
+ assert.equal(missingDomain.status,"insufficient");
  const bullish=fuseMarketVerdicts([
   evidence("chart","technical","bullish",.8),
   evidence("osc","technical","bullish",.7),
@@ -63,7 +65,8 @@ test("aggregate verdict returns wait when independent sources conflict or become
  const conflict=fuseMarketVerdicts([
   evidence("chart","technical","bullish",.8),
   evidence("osc","technical","bullish",.7),
-  evidence("flow","flow","bearish",-.8)
+  evidence("flow","flow","bearish",-.8),
+  evidence("lit","structure","neutral",0)
  ]);
  assert.equal(conflict.status,"conflict");
  assert.equal(conflict.bias,"neutral");
