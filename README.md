@@ -2,8 +2,8 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
-## Release 3.23.4
-- Fixed Gram/TON ticker migration and resilient Market Pulse quote fallbacks; removed duplicated automatic-notification controls; redesigned the animated app and launcher logos. Also fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
+## Release 3.24.26 (current hardening build)
+- Repaired SQLite-backed Cloudflare Durable Object storage for rate limiting and device registration; added live health probes so deployment cannot pass while either service is unreadable. Tightened new-device enrollment to 10 attempts per IP per hour. Added regression tests for rate limits, registry persistence and app/Worker proxy-host parity.\n- Floating radar now falls back directly to public CEX spot APIs and DexScreener for all eight assets when Worker quotes are unavailable or stale; quote fallback is bounded to reduce battery/network use. Added Bybit EU proxy support.\n- Fixed Gram/TON ticker migration and resilient Market Pulse quote fallbacks; removed duplicated automatic-notification controls; redesigned the animated app and launcher logos. Also fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
 - Fixed the dominance ticker measuring only its first metric instead of the full group, while retaining opposite-direction scrolling.
 - Redesigned the brand mark as a professional candlestick/radar identity, with a matching Android adaptive launcher vector (no platform mascot).
 - Routed public market REST calls through the Cloudflare Worker first, with direct fallback; added missing CoinMarketCap, BlockchainCenter and Alternative.me proxy hosts, safe CoinGecko demo-key fallback, and longer proxy-aware request timeouts for VPN-free use.
@@ -32,7 +32,7 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 - KCEX spot quote fallback via CoinGecko's public exchange ticker endpoint (`kcex`); availability and freshness depend on CoinGecko coverage and public API limits.
 
 ## Cloudflare Worker setup
-Deploy `cloudflare/worker.js` to the existing `crypto-radar-alerts` Worker and keep its `RADAR_KV` binding. The quote proxy route is `GET /api/market/quote?symbol=BTC`.
+Deploy `cloudflare/worker.js` to the existing `crypto-radar-alerts` Worker with the `RADAR_KV`, `RATE_LIMITER`, `DEVICE_REGISTRY`, notification queue and Workers AI bindings declared in `wrangler.toml`. The quote proxy route is `GET /api/market/quote?symbol=BTC`.
 
 API credentials must be stored as **Cloudflare Worker secrets**, never in the app or Git:
 - Workers AI is the default on-demand analysis provider (`@cf/qwen/qwen3.8-27b`) via the Cloudflare `[ai]` binding. The free allocation is 10,000 Neurons/day; exhausted free quota triggers provider fallback.
@@ -58,7 +58,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 - On-demand AI market analysis through the configured provider fallback chain, using current indicators, selected timeframe OHLCV, four-year historical comparison, available flow/fundamental/news/security context. Provider keys stay in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
 - Dashboard module order controls persisted locally.
 - Touch pull-to-refresh and manual refresh.
-- Android floating ticker for the first 10 watchlist assets; a foreground service stores the list and refreshes CEX/DEX quotes through the Worker every 60 seconds, even after the app UI is closed (subject to Android/HyperOS background and network policies).
+- Android floating ticker for up to 8 watchlist assets; a foreground service stores the list and refreshes CEX/DEX quotes through the Worker every 60 seconds, with handset-side direct CEX/DEX fallback when Worker data is unavailable or stale, even after the app UI is closed (subject to Android/HyperOS background and network policies).
 - Local technical alerts; 24/7 price/percentage push monitoring requires deploying the updated Worker, an FCM service-account secret, configured RADAR_KV binding and Android notification permission. The foreground scan runs while the app is open; server-side flow and high-impact watchlist news pushes require Worker deployment and FCM configuration. News alerts can be toggled in the alert panel.
 
 ## Important boundaries
@@ -75,12 +75,12 @@ npm run build
 GitHub Actions -> Build Android APK -> Run workflow. The generated signed release APK is available as a workflow artifact and is published to GitHub Releases after signature verification. The private keystore stays in GitHub Actions secrets; never commit signing keys.
 
 ## Data and privacy
-Only public market data endpoints are queried. API keys, when configured, belong in Cloudflare Worker secrets. Watchlist and alert data are stored locally and synchronized to the configured Worker for push alerts.
+Only public market data endpoints are queried. API keys, when configured, belong in Cloudflare Worker secrets. Watchlist and alert data are stored locally and synchronized to the configured Worker for push alerts. Android network routing sends only a binary `networkMode` value (`vpn` or `fallback`) to the Worker; it does not transmit Wi-Fi names, cellular identifiers or precise location.
 
 
 ## Deploying the updated alert worker
 
-After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports version `3.20.7`, then enable notifications in the Android app and confirm Cloud Sync reports success.
+After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports Worker version `3.24.0`, `rateLimiterReadable: true` and `registryReadable: true`, then enable notifications in the Android app and confirm Cloud Sync reports success.
 
 
 ## Release 3.22.0
