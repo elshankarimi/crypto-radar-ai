@@ -44,6 +44,7 @@ public class TickerOverlayService extends Service {
   private PulseLineView pulseLine;
   private volatile long lastLiveDataAt=0L;
   private WindowManager.LayoutParams params;
+  private View closeButton;
   private final View.OnTouchListener dragTouchListener=new View.OnTouchListener(){
     private int startX,startY,originX,originY;private boolean moved;
     @Override public boolean onTouch(View view,MotionEvent event){
@@ -51,7 +52,8 @@ public class TickerOverlayService extends Service {
       switch(event.getActionMasked()){
         case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;moved=false;return true;
         case MotionEvent.ACTION_MOVE:int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;if(Math.abs(dx)>5||Math.abs(dy)>5)moved=true;if(moved){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;
-        case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:return true;
+        case MotionEvent.ACTION_UP:if(view==closeButton&&!moved)stopByUser();return true;
+        case MotionEvent.ACTION_CANCEL:return true;
         default:return true;
       }
     }
@@ -273,7 +275,8 @@ public class TickerOverlayService extends Service {
       close.setTextSize(20*overlayScale);
       close.setGravity(Gravity.CENTER);
       close.setContentDescription("بستن نمایشگر شناور");
-      close.setOnClickListener(v->stopByUser());
+      closeButton=close;
+      close.setOnTouchListener(dragTouchListener);
       header.addView(close,new LinearLayout.LayoutParams(dp(30*overlayScale),dp(30*overlayScale)));
       panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
       rowsContainer=new LinearLayout(this);
