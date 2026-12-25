@@ -237,12 +237,15 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
   assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
   assert.match(worker,/globalLongShortAccountRatio/);
   assert.match(worker,/openInterestHist/);
+  assert.match(worker,/priceRows\.length<2/);
 });
 
 test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
   assert.match(app,/kcexRare\?"—"/);
   assert.match(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(overlay,/source=KCEX/);
+  assert.match(overlay,/fetchKcexSpotQuote/);
+  assert.ok(overlay.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
   assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
   assert.ok(worker.includes('preferredSource==="KCEX"'));
   assert.ok(worker.includes('identifier==="kcex"'));

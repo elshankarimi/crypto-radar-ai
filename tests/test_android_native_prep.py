@@ -160,6 +160,8 @@ android {
         self.assertIn("cycleOverlayColor()", service)
         self.assertIn("KCEX", service)
         self.assertIn("source=KCEX", service)
+        self.assertIn("fetchKcexSpotQuote", service)
+        self.assertIn("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare", service)
         self.assertIn('top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));', service)
         self.assertIn('sym.setMaxWidth', service)
         self.assertIn('price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL)', service)

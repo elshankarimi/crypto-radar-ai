@@ -408,7 +408,27 @@ public class TickerOverlayService extends Service {
     }
   }
 
+  private JSONObject fetchKcexSpotQuote(){
+    HttpURLConnection connection=null;
+    try{
+      URL url=new URL("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
+      connection=(HttpURLConnection)url.openConnection();connection.setRequestMethod("GET");connection.setConnectTimeout(8000);connection.setReadTimeout(8000);
+      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("User-Agent","Crypto-Radar-AI/3.24.14");
+      if(connection.getResponseCode()!=200)return null;
+      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
+      JSONArray tickers=new JSONObject(body.toString()).optJSONArray("tickers");if(tickers==null)return null;
+      for(int i=0;i<tickers.length();i++){
+        JSONObject row=tickers.optJSONObject(i);if(row==null)continue;JSONObject market=row.optJSONObject("market");
+        if(!"RARE".equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||market==null||!"kcex".equalsIgnoreCase(market.optString("identifier"))||!row.has("is_stale")||row.optBoolean("is_stale",true)||row.optBoolean("is_anomaly",false))continue;
+        double price=row.optDouble("last",Double.NaN);if(!Double.isFinite(price)||price<=0)continue;
+        JSONObject quote=new JSONObject();quote.put("price",String.valueOf(price));quote.put("source","KCEX Spot");quote.put("pair","RARE/USDT");return quote;
+      }
+    }catch(Exception ignored){return null;}finally{if(connection!=null)connection.disconnect();}
+    return null;
+  }
+
   private JSONObject fetchQuote(JSONObject item){
+    if("KCEX".equalsIgnoreCase(item.optString("exchange")))return fetchKcexSpotQuote();
     HttpURLConnection connection=null;
     try{
       String query;

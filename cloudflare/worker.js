@@ -799,30 +799,30 @@ async function getDerivativesPositioning(symbol) {
     let ratioRows=ratioResult.status==="fulfilled"&&Array.isArray(ratioResult.value)?ratioResult.value:[];
     let priceRows=priceResult.status==="fulfilled"&&Array.isArray(priceResult.value)?priceResult.value.map(x=>({close:Number(x[4]),timestamp:Number(x[6])})):[];
     let fundingSource=fundingRows.length?"Binance USD-M Futures":null,oiSource=oiRows.length?"Binance USD-M Futures":null,ratioSource=ratioRows.length?"Binance USD-M Futures":null,priceSource=priceRows.length?"Binance USD-M Futures":null;
-    if(!fundingRows.length||!oiRows.length||!ratioRows.length||!priceRows.length){
+    if(!fundingRows.length||oiRows.length<2||!ratioRows.length||priceRows.length<2){
       const bybit=await Promise.allSettled([
         fetchJson("https://api.bybit.com/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=8"),
-        fetchJson("https://api.bybit.com/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=2"),
+        fetchJson("https://api.bybit.com/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=3"),
         fetchJson("https://api.bybit.com/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1"),
-        fetchJson("https://api.bybit.com/v5/market/kline?category=linear&symbol="+encodeURIComponent(pair)+"&interval=60&limit=2")
+        fetchJson("https://api.bybit.com/v5/market/kline?category=linear&symbol="+encodeURIComponent(pair)+"&interval=60&limit=3")
       ]);
       if(!fundingRows.length&&bybit[0].status==="fulfilled"){fundingRows=(bybit[0].value.result?.list||[]).map(x=>({fundingRate:x.fundingRate,fundingTime:x.fundingRateTimestamp}));if(fundingRows.length)fundingSource="Bybit Linear Perpetuals";}
-      if(!oiRows.length&&bybit[1].status==="fulfilled"){oiRows=(bybit[1].value.result?.list||[]).slice().reverse().map(x=>({sumOpenInterestValue:Number(x.openInterest),timestamp:Number(x.timestamp)}));if(oiRows.length)oiSource="Bybit Linear Perpetuals";}
+      if(oiRows.length<2&&bybit[1].status==="fulfilled"){oiRows=(bybit[1].value.result?.list||[]).slice().reverse().map(x=>({sumOpenInterestValue:Number(x.openInterest),timestamp:Number(x.timestamp)}));if(oiRows.length)oiSource="Bybit Linear Perpetuals";}
       if(!ratioRows.length&&bybit[2].status==="fulfilled"){ratioRows=(bybit[2].value.result?.list||[]).map(x=>({longShortRatio:Number(x.buyRatio)/Math.max(Number(x.sellRatio),1e-9),timestamp:Number(x.timestamp)}));if(ratioRows.length)ratioSource="Bybit Linear Perpetuals";}
-      if(!priceRows.length&&bybit[3].status==="fulfilled"){priceRows=(bybit[3].value.result?.list||[]).slice().reverse().map(x=>({close:Number(x[4]),timestamp:Number(x[0])}));if(priceRows.length)priceSource="Bybit Linear Perpetuals";}
+      if(priceRows.length<2&&bybit[3].status==="fulfilled"){priceRows=(bybit[3].value.result?.list||[]).slice().reverse().map(x=>({close:Number(x[4]),timestamp:Number(x[0])}));if(priceRows.length)priceSource="Bybit Linear Perpetuals";}
     }
-    if(!fundingRows.length||!oiRows.length||!ratioRows.length||!priceRows.length){
+    if(!fundingRows.length||oiRows.length<2||!ratioRows.length||priceRows.length<2){
       const instId=symbol+"-USDT-SWAP";
       const okx=await Promise.allSettled([
         fetchJson("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(instId)+"&limit=8"),
         fetchJson("https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId="+encodeURIComponent(instId)+"&period=1H&limit=2"),
         fetchJson("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(symbol)+"&period=1H"),
-        fetchJson("https://www.okx.com/api/v5/market/candles?instId="+encodeURIComponent(instId)+"&bar=1H&limit=2")
+        fetchJson("https://www.okx.com/api/v5/market/candles?instId="+encodeURIComponent(instId)+"&bar=1H&limit=3")
       ]);
       if(!fundingRows.length&&okx[0].status==="fulfilled"&&okx[0].value.code==="0"){fundingRows=okx[0].value.data||[];if(fundingRows.length)fundingSource="OKX USDT SWAP";}
-      if(!oiRows.length&&okx[1].status==="fulfilled"&&okx[1].value.code==="0"){oiRows=(okx[1].value.data||[]).slice().reverse().map(x=>({sumOpenInterestValue:Number(x[3]),timestamp:Number(x[0])}));if(oiRows.length)oiSource="OKX USDT SWAP";}
+      if(oiRows.length<2&&okx[1].status==="fulfilled"&&okx[1].value.code==="0"){oiRows=(okx[1].value.data||[]).slice().reverse().map(x=>({sumOpenInterestValue:Number(x[3]),timestamp:Number(x[0])}));if(oiRows.length)oiSource="OKX USDT SWAP";}
       if(!ratioRows.length&&okx[2].status==="fulfilled"&&okx[2].value.code==="0"){ratioRows=(okx[2].value.data||[]).slice(0,1).map(x=>({longShortRatio:Number(x[1]),timestamp:Number(x[0])}));if(ratioRows.length)ratioSource="OKX USDT SWAP";}
-      if(!priceRows.length&&okx[3].status==="fulfilled"&&okx[3].value.code==="0"){priceRows=(okx[3].value.data||[]).slice().reverse().map(x=>({close:Number(x[4]),timestamp:Number(x[0])}));if(priceRows.length)priceSource="OKX USDT SWAP";}
+      if(priceRows.length<2&&okx[3].status==="fulfilled"&&okx[3].value.code==="0"){priceRows=(okx[3].value.data||[]).slice().reverse().map(x=>({close:Number(x[4]),timestamp:Number(x[0])}));if(priceRows.length)priceSource="OKX USDT SWAP";}
     }
     const rates=fundingRows.map(x=>Number(x.fundingRate)).filter(Number.isFinite),funding=rates.length?meanValue(rates):null;
     const oiNow=oiRows.length?Number(oiRows[oiRows.length-1].sumOpenInterestValue):NaN,oiPrev=oiRows.length>1?Number(oiRows[oiRows.length-2].sumOpenInterestValue):NaN;
