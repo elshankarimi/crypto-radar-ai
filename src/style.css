@@ -1199,3 +1199,11 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .smartFlowRow>.volumeAbnormal,.smartFlowRow>.volumeSplit,.smartFlowRow>small{grid-column:1/-1}
 .smartFlowRow>small{padding-top:5px;border-top:1px solid rgba(139,169,204,.12);line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:520px){.panelHead{gap:5px}.panelHead .panelMove button{min-width:22px;min-height:22px;padding:2px 4px;font-size:9px}.panelHead>.panelTitleGroup h2,.panelHead>h2{font-size:13px}}
+
+/* Two price alerts per row, each with a compact single-line action area. */
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.alertRulesGrid .alertItem{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;margin:0;padding:8px 7px;border:1px solid rgba(139,169,204,.13);border-radius:9px}
+.alertRulesGrid .alertItem>span{min-width:0;overflow-wrap:anywhere;font-size:10px}
+.alertRulesGrid .alertItem button{flex:0 0 auto;min-width:0;padding:5px 6px;font-size:9px}
+.alertRulesGrid .alertItem .alertToggleButton{min-width:48px}
+@media(max-width:370px){.alertRulesGrid{gap:5px}.alertRulesGrid .alertItem{gap:3px;padding:6px 4px}.alertRulesGrid .alertItem>span{font-size:9px}.alertRulesGrid .alertItem button{padding:4px 4px}}
