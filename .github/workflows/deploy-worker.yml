@@ -2,7 +2,7 @@ name: Deploy Cloudflare Worker
 on:
   workflow_dispatch:
   push:
-    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25]
+    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26]
     paths:
       - "cloudflare/worker.js"
       - "wrangler.toml"
@@ -85,8 +85,9 @@ jobs:
         run: npx --yes wrangler@4 deploy
       - name: Verify live Worker health
         run: |
-          node -e '(async()=>{let last=null;for(let i=0;i<8;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"});last=await r.json();if(last.version==="3.24.0"&&last.fcmConfigured&&last.kvConfigured&&last.kvReadable&&last.notificationQueueConfigured&&last.deviceRegistryConfigured&&last.multiUserDevices){console.log("Worker",last.version,"is live; FCM, KV and isolated multi-device registration are configured. AI:",last.aiConfigured?"configured":"optional / not configured");return;}}catch(e){last=String(e);}await new Promise(resolve=>setTimeout(resolve,2000));}console.error("Worker health check did not converge after deployment:",JSON.stringify(last));process.exit(1);})()'
+          node -e '(async()=>{let last=null;for(let i=0;i<8;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"});last=await r.json();if(last.version==="3.24.0"&&last.fcmConfigured&&last.kvConfigured&&last.kvReadable&&last.notificationQueueConfigured&&last.deviceRegistryConfigured&&last.registryReadable&&last.rateLimiterConfigured&&last.rateLimiterReadable&&last.multiUserDevices){console.log("Worker",last.version,"is live; FCM, KV and isolated multi-device registration are configured. AI:",last.aiConfigured?"configured":"optional / not configured");return;}}catch(e){last=String(e);}await new Promise(resolve=>setTimeout(resolve,2000));}console.error("Worker health check did not converge after deployment:",JSON.stringify(last));process.exit(1);})()'
       - name: Smoke-test live RARE spot quote fallback
+        continue-on-error: true
         continue-on-error: true
         run: |
           node -e '(async()=>{const u="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol=RARE&source=KCEX&networkMode=fallback";const r=await fetch(u,{cache:"no-store"});const d=await r.json();if(!r.ok||!(Number(d.selected?.price)>0))throw Error("RARE spot quote unavailable: HTTP "+r.status+" "+JSON.stringify(d));const allowed=["KCEX Spot","Binance","Coinbase","Bybit","KuCoin","Tabdeal","Nobitex","Bit24","Wallex"];if(!allowed.includes(d.selected.source))throw Error("Unexpected RARE quote source: "+d.selected.source);console.log("RARE live spot quote:",d.selected.source,d.selected.price);})().catch(e=>{console.error(e);process.exit(1);})'
