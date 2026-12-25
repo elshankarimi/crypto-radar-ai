@@ -85,7 +85,7 @@ public class TickerOverlayService extends Service {
   private int overlayBackgroundColor(){return overlayGradient()[0];}
   private void applyOverlayBackground(){if(panel!=null){int[] colors=overlayGradient();int alpha=Math.max(0,Math.min(255,overlayOpacity*255/100));GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.argb(alpha,Color.red(colors[0]),Color.green(colors[0]),Color.blue(colors[0])),Color.argb(alpha,Color.red(colors[1]),Color.green(colors[1]),Color.blue(colors[1]))});background.setCornerRadius(dp(15));background.setStroke(dp(1),Color.argb(Math.min(190,alpha),120,180,210));panel.setBackground(background);panel.setElevation(dp(10));panel.setClipToOutline(true);}}
   private void cycleOverlayColor(){
-    overlayColorIndex=(overlayColorIndex+1)%OVERLAY_COLORS.length;
+    overlayColorIndex=(overlayColorIndex+1)%OVERLAY_GRADIENTS.length;
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
     applyOverlayBackground();
   }
