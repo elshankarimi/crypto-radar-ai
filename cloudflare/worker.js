@@ -743,6 +743,40 @@ async function getCoinGlassPublicLth() {
   const previous=supply/(1+changePct/100),delta=supply-previous;
   return {supply,changePct,delta,timestamp};
 }
+async function getDerivativesPositioning(symbol) {
+  const unavailable=detail=>indicatorRow(null,null,detail,"Binance USD-M Futures",null);
+  const pair=symbol+"USDT";
+  try{
+    const [fundingResult,oiResult,ratioResult]=await Promise.allSettled([
+      fetchJson("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=8"),
+      fetchJson("https://fapi.binance.com/futures/data/openInterestHist?symbol="+encodeURIComponent(pair)+"&period=1h&limit=2"),
+      fetchJson("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1")
+    ]);
+    const fundingRows=fundingResult.status==="fulfilled"&&Array.isArray(fundingResult.value)?fundingResult.value:[];
+    const oiRows=oiResult.status==="fulfilled"&&Array.isArray(oiResult.value)?oiResult.value:[];
+    const ratioRows=ratioResult.status==="fulfilled"&&Array.isArray(ratioResult.value)?ratioResult.value:[];
+    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length)return unavailable("داده موقعیت‌گیری مشتقات برای این دارایی در دسترس نیست.");
+    const rates=fundingRows.map(x=>Number(x.fundingRate)).filter(Number.isFinite);
+    const funding=rates.length?meanValue(rates):null;
+    const oiNow=oiRows.length?Number(oiRows[oiRows.length-1].sumOpenInterestValue):NaN;
+    const oiPrev=oiRows.length>1?Number(oiRows[oiRows.length-2].sumOpenInterestValue):NaN;
+    const oiChange=Number.isFinite(oiNow)&&Number.isFinite(oiPrev)&&oiPrev>0?(oiNow/oiPrev-1)*100:null;
+    const ratio=ratioRows.length?Number(ratioRows[ratioRows.length-1].longShortRatio):NaN;
+    const fundingBias=funding===null?0:-22*Math.tanh(funding*1800);
+    const oiBias=oiChange===null?0:Math.max(-8,Math.min(8,oiChange*1.2));
+    const crowdBias=Number.isFinite(ratio)?-10*Math.tanh((ratio-1)*1.2):0;
+    const components=[funding!==null,oiChange!==null,Number.isFinite(ratio)].filter(Boolean).length;
+    const score=Math.max(0,Math.min(100,50+fundingBias+oiBias+crowdBias));
+    const pct=v=>(v>0?"+":"")+v.toFixed(2)+"%";
+    const value=[
+      funding===null?null:"Funding "+pct(funding*100),
+      oiChange===null?null:"OI "+pct(oiChange)+"/1h",
+      Number.isFinite(ratio)?"L/S "+ratio.toFixed(2):null
+    ].filter(Boolean).join(" · ");
+    const updated=Math.max(...fundingRows.map(x=>Number(x.fundingTime)||0),...oiRows.map(x=>Number(x.timestamp)||0),...ratioRows.map(x=>Number(x.timestamp)||0));
+    return indicatorRow(score,value,"ترکیب نرخ فاندینگ، تغییر ارزش Open Interest طی یک ساعت و نسبت حساب‌های لانگ به شورت. امتیاز پایین‌تر می‌تواند نشانه ازدحام لانگ‌ها و ریسک فشار فروش باشد؛ این شاخص جریان نقدی اسپات نیست.", "Binance USD-M Futures · "+components+"/3 شاخص",updated||now());
+  }catch(error){return unavailable("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
+}
 async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
@@ -787,8 +821,8 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
       }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
     }
   }
-  const flow=await getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)}));
-  return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
+  const [flow,derivativesPositioning]=await Promise.all([getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)})),getDerivativesPositioning(symbol)]);
+  return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,derivativesPositioning,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
 }
 function b64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -1444,7 +1478,7 @@ export default {
       const symbol=cleanSymbol(url.searchParams.get("symbol"));
       const interval=String(url.searchParams.get("interval")||"1h");
       if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
-      const cacheKey="indicators:v1:"+symbol+":"+interval;
+      const cacheKey="indicators:v2:"+symbol+":"+interval;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
         const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
