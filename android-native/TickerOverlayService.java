@@ -606,18 +606,6 @@ public class TickerOverlayService extends Service {
   // Never substitute a perpetual/futures ticker for a spot quote.
   private JSONObject fetchRareDirectQuote(){
     try{
-      String raw=requestPublicText("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
-      if(raw!=null){
-        JSONArray rows=new JSONObject(raw).optJSONArray("tickers");
-        if(rows!=null)for(int i=0;i<rows.length();i++){
-          JSONObject row=rows.optJSONObject(i),market=row==null?null:row.optJSONObject("market");
-          if(row!=null&&"RARE".equalsIgnoreCase(row.optString("base"))&&"USDT".equalsIgnoreCase(row.optString("target"))&&market!=null&&"kcex".equalsIgnoreCase(market.optString("identifier"))&&!row.optBoolean("is_stale",false)&&!row.optBoolean("is_anomaly",false)){
-            JSONObject out=rareQuote(row.optDouble("last",Double.NaN),0,"KCEX Spot");if(out!=null)return out;
-          }
-        }
-      }
-    }catch(Exception ignored){}
-    try{
       JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT");
       if(x!=null){JSONObject out=rareQuote(x.optDouble("lastPrice",Double.NaN),x.optDouble("priceChangePercent",0),"Binance");if(out!=null)return out;}
     }catch(Exception ignored){}
