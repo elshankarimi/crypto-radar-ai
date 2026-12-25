@@ -258,7 +258,8 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
 test("RARE floating quote uses the shared multi-source quote gateway instead of a KCEX-only dead end",()=>{
   assert.doesNotMatch(app,/kcexRare\?"—"/);
   assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
-  assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);\n  assert.match(app,/exchange:rareCex\?"":w\.exchange\|\|""/);
+  assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
+  assert.match(app,/exchange:rareCex\?"":w\.exchange\|\|""/);
   assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
