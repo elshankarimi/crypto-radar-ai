@@ -1097,25 +1097,25 @@ function baseAssetSymbol(pair) {
 }
 
 async function getTokenUnlocks(symbol, name, env) {
-  const cacheKey = "token-unlocks:multi:v3:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "token-unlocks:multi:v4:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
   const providers = [];
   let tokenUnlocksPublicAvailable=false;
   try {
     let publicData;
-    let cachedPublic=null;try{cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v1");}catch(_){}
+    let cachedPublic=null;try{cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v2");}catch(_){}
     if(cachedPublic) publicData=JSON.parse(cachedPublic);
     else {
       publicData=await fetchJson("https://tokenunlocks.org/api/unlocks.json");
-      try { await env.RADAR_KV.put("tokenunlocks:events:v1",JSON.stringify(publicData),{expirationTtl:1800}); } catch (_) {}
+      try { await env.RADAR_KV.put("tokenunlocks:events:v2",JSON.stringify(publicData),{expirationTtl:1800}); } catch (_) {}
     }
     const publicRows=Array.isArray(publicData?.events)?publicData.events:[];
     tokenUnlocksPublicAvailable=true;
     let tokenList=[];
     try {
-      const cachedTokens=await env.RADAR_KV.get("tokenunlocks:tokens:v1");
+      const cachedTokens=await env.RADAR_KV.get("tokenunlocks:tokens:v2");
       const tokenData=cachedTokens?JSON.parse(cachedTokens):await fetchJson("https://tokenunlocks.org/api/tokens.json");
-      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v1",JSON.stringify(tokenData),{expirationTtl:1800});
+      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v2",JSON.stringify(tokenData),{expirationTtl:1800});
       tokenList=Array.isArray(tokenData?.tokens)?tokenData.tokens:Array.isArray(tokenData?.data)?tokenData.data:Array.isArray(tokenData)?tokenData:[];
     } catch (_) {}
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
@@ -1128,11 +1128,11 @@ async function getTokenUnlocks(symbol, name, env) {
   let patternPlusAvailable=false;
   try {
     let patternData;
-    let cachedPattern=null;try{cachedPattern=await env.RADAR_KV.get("patternplus:unlocks:v1");}catch(_){}
+    let cachedPattern=null;try{cachedPattern=await env.RADAR_KV.get("patternplus:unlocks:v2");}catch(_){}
     if(cachedPattern)patternData=JSON.parse(cachedPattern);
     else {
       patternData=await fetchJson("https://pattern.plus/api/v1/unlocks.json");
-      try { await env.RADAR_KV.put("patternplus:unlocks:v1",JSON.stringify(patternData),{expirationTtl:1800}); } catch (_) {}
+      try { await env.RADAR_KV.put("patternplus:unlocks:v2",JSON.stringify(patternData),{expirationTtl:1800}); } catch (_) {}
     }
     const rows=Array.isArray(patternData?.data)?patternData.data:[];
     patternPlusAvailable=true;
