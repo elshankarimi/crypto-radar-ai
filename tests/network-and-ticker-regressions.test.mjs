@@ -276,8 +276,9 @@ test("RARE floating quote uses the shared multi-source quote gateway instead of 
   assert.match(worker,/market-indicators",60,60,undefined,true/);
 });
 
-test("one to three floating radar assets use a bold centered second price line",()=>{
-  assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=3/);
+test("floating radar renders all eight assets with a bold centered second price line",()=>{
+  assert.match(overlay,/boolean twoLineLayout=true/);
+  assert.match(overlay,/Math\.min\(8,array\.length\(\)\)/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
   assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(18f\)\)/);
