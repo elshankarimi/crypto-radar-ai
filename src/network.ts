@@ -1,3 +1,10 @@
+import {Capacitor,registerPlugin} from "@capacitor/core";
+type NativeNetworkState={connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean};
+const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>}>("RadarNative");
+export async function getNetworkMode():"vpn"|"fallback" {
+ if(!Capacitor.isNativePlatform())return "fallback";
+ try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
+}
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir"]);
 const inFlight=new Map<string,Promise<Response>>();
