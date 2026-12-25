@@ -21,11 +21,11 @@ test("oscillator ensemble detects sustained bullish and bearish trends",()=>{
 
 test("institutional verdict ignores unavailable metrics and requires independent fresh evidence",()=>{
  const metric=(signal,score,source)=>({signal,score,value:null,detail:"",source,updatedAt:now});
- const bundle={fetchedAt:now,etfFlow:metric("bullish",85,"ETF"),longTermHolders:metric("bullish",80,"LTH"),whales:metric("unavailable",null,"Nansen"),spotDemand:metric("bullish",90,"CVD"),smartAccumulation:metric("unavailable",null,"Nansen"),orderBookImbalance:metric("unavailable",null,"Book"),fundingRate:metric("neutral",50,"Funding"),openInterest:metric("unavailable",null,"OI"),longShortRatio:metric("unavailable",null,"L/S"),derivativesPositioning:metric("unavailable",null,"Derivatives")};
+ const bundle={fetchedAt:now,etfFlow:metric("bullish",85,"ETF"),longTermHolders:metric("bullish",80,"LTH"),whales:metric("unavailable",null,"Nansen"),spotDemand:metric("bullish",90,"CVD"),smartAccumulation:metric("unavailable",null,"Nansen"),orderBookImbalance:metric("bullish",75,"OrderBook"),fundingRate:metric("neutral",50,"Funding"),openInterest:metric("unavailable",null,"OI"),longShortRatio:metric("unavailable",null,"L/S"),derivativesPositioning:metric("unavailable",null,"Derivatives")};
  const result=buildInstitutionalVerdict(bundle);
  assert.ok(result);
  assert.equal(result.bias,"bullish");
- assert.equal(result.sampleCount,4);
+ assert.equal(result.sampleCount,5);
  assert.equal(buildInstitutionalVerdict(null),null);
 });
 
@@ -80,4 +80,10 @@ test("closed-candle filter removes live bars, invalid OHLC and duplicate timesta
  const result=closedCandlesForTimeframe([...rows,rows[2],{...rows[1],high:1,low:10}], "5m",now);
  assert.equal(result.length,3);
  assert.deepEqual(result.map(x=>x.time),[rows[0].time,rows[1].time,rows[2].time]);
+});
+
+test("unavailable neutral metrics are not counted as evidence",()=>{
+ const metric=(signal,score)=>({signal,score,value:null,detail:"",source:"test",updatedAt:now});
+ const empty={fetchedAt:now,etfFlow:metric("neutral",null),longTermHolders:metric("neutral",null),whales:metric("unavailable",null),spotDemand:metric("unavailable",null),smartAccumulation:metric("unavailable",null),orderBookImbalance:metric("unavailable",null),fundingRate:metric("unavailable",null),openInterest:metric("unavailable",null),longShortRatio:metric("unavailable",null),derivativesPositioning:metric("unavailable",null)};
+ assert.equal(buildInstitutionalVerdict(empty),null);
 });
