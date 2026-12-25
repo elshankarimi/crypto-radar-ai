@@ -220,6 +220,8 @@ public class TickerOverlayService extends Service {
     try { showPanelInternal(); }
     catch (RuntimeException error) {
       android.util.Log.e("CryptoRadarOverlay","Overlay rendering failed",error);
+      getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();
+      cancelScheduledRestart(this);
       removePanel();
       handler.removeCallbacks(refreshTask);
       stopForeground(true);
@@ -238,16 +240,20 @@ public class TickerOverlayService extends Service {
       applyOverlayBackground();
       panel.setOnClickListener(v->cycleOverlayColor());
       LinearLayout header=new LinearLayout(this);
+      header.setOrientation(LinearLayout.HORIZONTAL);
       header.setGravity(Gravity.CENTER_VERTICAL);
       TextView title=new TextView(this);
       title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
       title.setTextColor(0xFF66E2BC);
       title.setTextSize((overlayWidth<150?8:11)*overlayScale);
-      title.setPadding(2,0,2,dp(5*overlayScale));
+      title.setPadding(2,0,2,0);
       title.setTypeface(null,0);
+      title.setSingleLine(true);
+      title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      title.setIncludeFontPadding(false);
       header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
       pulseLine=new PulseLineView(this);
-      header.addView(pulseLine,new LinearLayout.LayoutParams(dp(overlayWidth<170?38:54),dp(18)));
+      header.addView(pulseLine,new LinearLayout.LayoutParams(dp(pulseWidthDp()*overlayScale),dp(18*overlayScale)));
       TextView close=new TextView(this);
       close.setText("×");
       close.setTextColor(0xFFFF7887);
@@ -255,7 +261,7 @@ public class TickerOverlayService extends Service {
       close.setGravity(Gravity.CENTER);
       close.setContentDescription("بستن نمایشگر شناور");
       close.setOnClickListener(v->stopByUser());
-      header.addView(close,new LinearLayout.LayoutParams(dp(30),dp(30)));
+      header.addView(close,new LinearLayout.LayoutParams(dp(30*overlayScale),dp(30*overlayScale)));
       panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
       rowsContainer=new LinearLayout(this);
       rowsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -275,8 +281,16 @@ public class TickerOverlayService extends Service {
     TextView title=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(0);
     title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
     title.setTextSize((overlayWidth<150?8:11)*overlayScale);
-    TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(1);
+    TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(2);
     close.setTextSize(20*overlayScale);
+    ViewGroup.LayoutParams pulseParams=pulseLine.getLayoutParams();
+    pulseParams.width=dp(pulseWidthDp()*overlayScale);
+    pulseParams.height=dp(18*overlayScale);
+    pulseLine.setLayoutParams(pulseParams);
+    ViewGroup.LayoutParams closeParams=close.getLayoutParams();
+    closeParams.width=dp(30*overlayScale);
+    closeParams.height=dp(30*overlayScale);
+    close.setLayoutParams(closeParams);
     rowsContainer.removeAllViews();
     synchronized(items){
       for(int i=0;i<items.size();i++){
@@ -409,6 +423,8 @@ public class TickerOverlayService extends Service {
     if(!id.isEmpty())return id;
     return item.optString("kind","")+":"+item.optString("symbol","")+":"+item.optString("chain","")+":"+item.optString("address","");
   }
+
+  private int pulseWidthDp(){return Math.max(24,Math.min(64,Math.round(overlayWidth*0.18f)));}
 
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
