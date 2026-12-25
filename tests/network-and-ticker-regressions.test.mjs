@@ -117,8 +117,9 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /رفتار هولدرهای بلندمدت/);
   assert.match(app, /معاملات درشت/);
   assert.match(app, /تقاضای واقعی بازار اسپات/);
-  assert.match(app, /پروکسی انباشت/);
-  assert.match(app, /موقعیت‌گیری مشتقات/);
+  assert.match(app, /عدم‌تعادل عمق سفارش/);
+  assert.match(app, /نرخ فاندینگ مشتقات/);
+  assert.match(app, /نسبت حساب‌های لانگ به شورت/);
   assert.match(marketData, /derivativesPositioning/);
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
@@ -140,7 +141,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
-  assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(11f\)\)/);
+  assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
   assert.match(overlay, /top\.addView\(sym,new LinearLayout\.LayoutParams\(-2,-2\)\)/);
@@ -223,7 +224,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/api\.nansen\.ai\/api\/v1\/tgm\/flow-intelligence/);
   assert.match(worker,/env\.NANSEN_API_KEY/);
-  assert.match(worker,/indicators:v3:/);
+  assert.match(worker,/indicators:v5:/);
   assert.match(marketData,/asset\.address/);
   assert.match(app,/address=\{chosen\.address\}/);
 });
@@ -242,8 +243,8 @@ test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
   assert.match(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(overlay,/source=KCEX/);
   assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
-  assert.match(worker,/preferredSource===\\"KCEX\\"/);
-  assert.match(worker,/identifier===\\"kcex\\"/);
+  assert.ok(worker.includes('preferredSource==="KCEX"'));
+  assert.ok(worker.includes('identifier==="kcex"'));
 });
 
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
@@ -255,7 +256,8 @@ test("capital flow indicators remain visible with their source even when a metri
 });
 
 
-test("large-trade and accumulation labels distinguish Nansen wallet intelligence from proxy signals",()=>{
+test("large-trade and smart-money labels never misrepresent order-flow proxies as identified wallets",()=>{
  assert.match(app,/whales\?\.source\?\.includes\("Nansen"\)\?"جریان نهنگ‌ها":"معاملات درشت"/);
- assert.match(app,/smartAccumulation\?\.source\?\.includes\("Nansen"\)\?"جریان پول هوشمند":"پروکسی انباشت"/);
+ assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
+ assert.match(app,/عدم‌تعادل عمق سفارش/);
 });
