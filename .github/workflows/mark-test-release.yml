@@ -1,4 +1,4 @@
-name: Keep v3.24.18 as a test prerelease
+name: Keep test builds out of latest stable
 on:
   push:
     branches: [fix/complete-overlay-alert-flow-v3.24.18]
@@ -7,22 +7,24 @@ on:
 permissions:
   contents: write
 jobs:
-  mark-test-prerelease:
+  mark-test-prereleases:
     runs-on: ubuntu-latest
     steps:
-      - name: Mark v3.24.18 as prerelease, not latest stable
+      - name: Mark v3.24.16, v3.24.17 and v3.24.18 as test prereleases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="v3.24.18"
-          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)"
-          test -n "$RELEASE_ID"
-          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
-            -F prerelease=true -F make_latest=false \
-            -f name="Crypto Radar AI 3.24.18 (Test)" \
-            -f body="Signed test build for user validation. This is not the stable release. The stable baseline remains v3.24.15; do not treat this build as production until user testing and approval are complete."
-          test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq .prerelease)" = "true"
+          for VERSION in 3.24.16 3.24.17 3.24.18; do
+            TAG="v$VERSION"
+            RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)"
+            test -n "$RELEASE_ID"
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
+              -F prerelease=true -F make_latest=false \
+              -f name="Crypto Radar AI $VERSION (Test)" \
+              -f body="Signed test build for user validation. This is not a stable release. The stable baseline remains v3.24.15; do not treat this build as production until user testing and approval are complete."
+            test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq .prerelease)" = "true"
+          done
           LATEST_TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
-          test "$LATEST_TAG" != "$TAG"
-          echo "v3.24.18 is a test prerelease; latest stable remains $LATEST_TAG."
+          test "$LATEST_TAG" = "v3.24.15"
+          echo "Latest stable release is $LATEST_TAG; v3.24.16–v3.24.18 remain test prereleases."
