@@ -674,44 +674,92 @@ async function getIranFlowSnapshot(symbol) {
     sourceCount:tradeSources.size+bookSources.size
   };
 }
+
+async function getFarsideEtfFlows(symbol) {
+  const page=symbol==="BTC"?"https://farside.co.uk/bitcoin-etf-flow-all-data/":symbol==="ETH"?"https://farside.co.uk/ethereum-etf-flow-all-data/":null;
+  if(!page)throw new Error("No public spot ETF flow table for this asset");
+  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw new Error("Farside HTTP "+response.status);
+  const html=await response.text();
+  const tables=[...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(x=>x[0]);
+  const marker=symbol==="BTC"?"IBIT":"ETHA";
+  const table=tables.find(x=>x.includes(marker)&&/\bTotal\b/.test(x));
+  if(!table)throw new Error("Farside ETF table not found");
+  const flows=[];
+  for(const match of table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)){
+    const cells=[...match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>x[1].replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim());
+    if(cells.length<3||!/^\d{1,2}\s+[A-Za-z]{3}\s+\d{4}$/.test(cells[0]))continue;
+    const raw=String(cells[cells.length-1]||"").replace(/,/g,"").trim();
+    if(!raw||raw==="-"||raw==="—")continue;
+    const negative=/^\([\d.]+\)$/.test(raw),numeric=Number(raw.replace(/[()]/g,""));
+    const timestamp=Date.parse(cells[0]+" UTC");
+    if(!Number.isFinite(numeric)||!Number.isFinite(timestamp))continue;
+    flows.push({timestamp,flow_usd:numeric*(negative?-1:1)*1e6});
+  }
+  if(flows.length<14)throw new Error("Farside returned insufficient finalized ETF flow rows");
+  return flows;
+}
+async function getCoinGlassPublicLth() {
+  const page="https://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings";
+  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw new Error("CoinGlass public page HTTP "+response.status);
+  const html=await response.text();
+  const text=html.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\s+/g," ");
+  const latest=text.match(/Latest\s+([\d,.]+)\s*([MK])\s+(\d{4}-\d{2}-\d{2})\s*[·]\s*([\d,.]+)\s*[·]\s*BTC/i);
+  const change=text.match(/30D change\s+(-?[\d.]+)%\s+Prev\.\s*([\d,.]+)\s*M/i);
+  if(!latest||!change)throw new Error("CoinGlass public LTH summary unavailable");
+  const supply=Number(latest[4].replace(/,/g,"")),changePct=Number(change[1]),timestamp=Date.parse(latest[3]+"T00:00:00Z");
+  if(!Number.isFinite(supply)||!Number.isFinite(changePct)||!Number.isFinite(timestamp))throw new Error("Invalid public LTH values");
+  const previous=supply/(1+changePct/100),delta=supply-previous;
+  return {supply,changePct,delta,timestamp};
+}
 async function getInstitutionalIndicators(symbol,env) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
-  const cgHeaders={"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"};
-  let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","CoinGlass");
-  let lth=unavailable(symbol==="BTC"?"داده هولدر بلندمدت در دسترس نیست":"سری مستقیم LTH فقط برای بیت‌کوین منتشر می‌شود","CoinGlass");
-  if(env.COINGLASS_API_KEY){
-    const etfAsset={BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"xrp",HYPE:"hype"}[symbol];
-    if(etfAsset){
-      try{
-        const result=await fetchJson("https://open-api-v4.coinglass.com/api/etf/"+etfAsset+"/flow-history",{headers:cgHeaders});
-        const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
-        if(String(result.code)==="0"&&rows.length>=14){
-          const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
-          const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
-          etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷روز","خالص جریان ETF اسپات در ۷ روز اخیر؛ داده روزانه","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
-        }
-      }catch(error){etf=unavailable("داده ETF دریافت نشد؛ دسترسی API یا سطح پلن را بررسی کن","CoinGlass · "+String(error?.message||error).slice(0,80));}
-    }else etf=unavailable("برای این نماد ETF اسپاتِ قابل ردیابی تعریف نشده است","CoinGlass");
-    if(symbol==="BTC"){
-      try{
-        const result=await fetchJson("https://open-api-v4.coinglass.com/api/index/bitcoin-long-term-holder-supply",{headers:cgHeaders});
-        const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.long_term_holder_supply))).slice(-240);
-        if(String(result.code)==="0"&&rows.length>=40){
-          const changes=[];for(let i=30;i<rows.length;i++)changes.push(Number(rows[i].long_term_holder_supply)-Number(rows[i-30].long_term_holder_supply));
-          const sample=changes.slice(-90),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
-          const sign=last>0?"+":last<0?"−":"";
-          lth=indicatorRow(50+15*z,sign+Math.round(Math.abs(last)).toLocaleString("en-US")+" BTC/۳۰روز","تغییر عرضه BTC در اختیار هولدرهای بلندمدت طی ۳۰ روز؛ شاخص روزانه و ذاتاً با تأخیر","CoinGlass · LTH supply",Number(rows[rows.length-1].timestamp));
-        }
-      }catch(error){lth=unavailable("داده LTH دریافت نشد؛ این اندپوینت به سطح پلن Startup یا بالاتر نیاز دارد","CoinGlass · "+String(error?.message||error).slice(0,80));}
+  let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
+  if(symbol==="BTC"||symbol==="ETH"){
+    try{
+      const rows=await getFarsideEtfFlows(symbol),weekly=[];
+      for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
+      const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
+      etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ واحد داده منبع میلیون دلار است","Farside Investors · BTC/ETH spot ETFs",rows[rows.length-1].timestamp);
+    }catch(error){
+      if(env.COINGLASS_API_KEY){
+        try{
+          const asset={BTC:"bitcoin",ETH:"ethereum"}[symbol],result=await fetchJson("https://open-api-v4.coinglass.com/api/etf/"+asset+"/flow-history",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"}});
+          const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
+          if(String(result.code)==="0"&&rows.length>=14){
+            const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
+            const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
+            etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
+          }else throw new Error("CoinGlass ETF data unavailable");
+        }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
+      }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
     }
-  }else{
-    etf=unavailable("کلید CoinGlass روی Worker پیکربندی نشده است","CoinGlass");
-    if(symbol==="BTC")lth=unavailable("کلید CoinGlass پیکربندی نشده؛ داده مستقیم LTH در دسترس نیست","CoinGlass");
+  }else etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
+  let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
+  if(symbol==="BTC"){
+    try{
+      const metric=await getCoinGlassPublicLth(),score=50+metric.changePct*4,sign=metric.delta>0?"+":metric.delta<0?"−":"";
+      lth=indicatorRow(score,sign+Math.round(Math.abs(metric.delta)).toLocaleString("en-US")+" BTC/۳۰روز",
+        "عرضه BTC جابه‌جانشده حداقل ۱۵۵ روز؛ تغییر ۳۰روزه "+metric.changePct.toFixed(2)+"٪. این شاخص رفتاری و با تأخیر است، نه تقاضای لحظه‌ای.",
+        "CoinGlass public LTH · 155d+",metric.timestamp);
+    }catch(error){
+      if(env.COINGLASS_API_KEY){
+        try{
+          const result=await fetchJson("https://open-api-v4.coinglass.com/api/index/bitcoin-long-term-holder-supply",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"}});
+          const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.long_term_holder_supply))).slice(-240);
+          if(String(result.code)==="0"&&rows.length>=40){
+            const changes=[];for(let i=30;i<rows.length;i++)changes.push(Number(rows[i].long_term_holder_supply)-Number(rows[i-30].long_term_holder_supply));
+            const sample=changes.slice(-90),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
+            lth=indicatorRow(50+15*z,(last>0?"+":"−")+Math.round(Math.abs(last)).toLocaleString("en-US")+" BTC/۳۰روز","تغییر عرضه BTC در اختیار هولدرهای بلندمدت طی ۳۰ روز","CoinGlass API · LTH supply",Number(rows[rows.length-1].timestamp));
+          }else throw new Error("CoinGlass LTH data unavailable");
+        }catch(fallbackError){lth=unavailable("صفحه عمومی و API داده LTH را ارائه نکردند","CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
+      }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
+    }
   }
   const flow=await getIranFlowSnapshot(symbol).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)}));
   return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
 }
-
 function b64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
