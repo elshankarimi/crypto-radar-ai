@@ -1183,3 +1183,24 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .digitalIndicators .oscillatorVerdict>b{font-size:10px}
 .digitalIndicators .oscillatorVerdict>strong{font-size:12px;white-space:nowrap}
 .digitalIndicators .institutionalIndicatorHeader{padding:7px 9px}
+
+
+/* Evidence-weighted verdict fusion and two-column alert cards. */
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin-top:8px}
+.alertRuleItem{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;min-width:0;padding:9px;border:1px solid #263449;border-radius:10px;background:rgba(13,21,35,.58);font-size:11px}
+.alertRuleItem>span{min-width:0;overflow-wrap:anywhere;line-height:1.55}
+.alertRuleItem>button{min-width:28px;min-height:28px;padding:4px 6px}
+.institutionalVerdict,.flowVerdict{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;margin:8px 0;padding:10px 12px;border:1px solid #2b3a50;border-radius:11px;background:rgba(17,29,46,.7)}
+.institutionalVerdict b,.flowVerdict b{font-size:11px;color:#c5d2e4}
+.institutionalVerdict strong,.flowVerdict strong{font-size:12px}
+.institutionalVerdict small,.flowVerdict small{grid-column:1/-1;color:#8798ae;font-size:10px;line-height:1.65}
+.institutionalVerdict.bullish,.flowVerdict.bullish{border-color:rgba(50,190,140,.42)}
+.institutionalVerdict.bearish,.flowVerdict.bearish{border-color:rgba(245,105,125,.42)}
+.aggregateVerdictHero{display:grid;gap:7px;margin:10px 0 12px;padding:14px;border:1px solid #30415a;border-radius:13px;background:linear-gradient(120deg,rgba(22,39,61,.86),rgba(15,24,39,.8))}
+.aggregateVerdictHero>strong{font-size:19px;line-height:1.4}
+.aggregateVerdictHero>span{font-size:11px;color:#b8c7db;line-height:1.6}
+.aggregateVerdictHero>small{font-size:10px;color:#8798ae;line-height:1.7}
+.aggregateVerdictHero.ready.bullish{border-color:rgba(48,194,139,.55)}
+.aggregateVerdictHero.ready.bearish{border-color:rgba(245,105,125,.55)}
+.aggregateVerdictHero.conflict,.aggregateVerdictHero.insufficient,.aggregateVerdictHero.weak{border-color:rgba(173,157,106,.45)}
+@media(max-width:390px){.alertRulesGrid{gap:6px}.alertRuleItem{gap:4px;padding:7px}.alertRuleItem>button{min-width:25px;padding:3px}}
