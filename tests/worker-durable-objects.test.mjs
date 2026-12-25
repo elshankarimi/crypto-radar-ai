@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { RateLimitDurableObject, DeviceRegistryDurableObject } from "../cloudflare/worker.js";
 
 function mockContext() {
@@ -61,4 +62,16 @@ test("SQLite-backed device registry persists unique IDs and answers health check
   const healthAfter = await object.fetch(request("/health"));
   assert.deepEqual(await healthAfter.json(), { ok: true, count: 2 });
   assert.equal((await object.fetch(request("/register", "POST", { deviceIds: ["invalid"] }))).status, 400);
+});
+
+test("every app market-proxy host is accepted by the Worker proxy allowlist", () => {
+  const network = readFileSync(new URL("../src/network.ts", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const appMatch = network.match(/const ALLOWED=new Set\\(\\[([^\\]]+)\\]\\)/);
+  const workerMatch = worker.match(/const allowedHosts = new Set\\(\\[([^\\]]+)\\]\\)/);
+  assert.ok(appMatch, "app market allowlist exists");
+  assert.ok(workerMatch, "Worker market allowlist exists");
+  const parse = value => [...value.matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  const missing = parse(appMatch[1]).filter(host => !parse(workerMatch[1]).includes(host));
+  assert.deepEqual(missing, []);
 });
