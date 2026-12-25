@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { RateLimitDurableObject, DeviceRegistryDurableObject } from "../cloudflare/worker.js";
+
+function mockContext() {
+  const values = new Map();
+  const kv = {
+    get(key) { return values.get(key); },
+    put(key, value) { values.set(key, structuredClone(value)); }
+  };
+  return { storage: { kv, transactionSync(callback) { return callback(); } } };
+}
+
+function request(path, method = "GET", body) {
+  return new Request("https://durable-object.internal" + path, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+test("SQLite-backed rate limiter health probe and atomic quota enforcement work", async () => {
+  const object = new RateLimitDurableObject(mockContext());
+  const health = await object.fetch(request("/health"));
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
+
+  const check = () => object.fetch(request("/check", "POST", {
+    scope: "unit-test",
+    key: "device-ip",
+    limit: 2,
+    ttlSeconds: 60
+  }));
+  assert.deepEqual(await (await check()).json(), { allowed: true });
+  assert.deepEqual(await (await check()).json(), { allowed: true });
+  assert.deepEqual(await (await check()).json(), { allowed: false });
+  assert.deepEqual(await (await object.fetch(request("/check", "POST", {
+    scope: "unit-test",
+    key: "different-ip",
+    limit: 2,
+    ttlSeconds: 60
+  }))).json(), { allowed: true });
+});
+
+test("SQLite-backed device registry persists unique IDs and answers health checks", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext());
+  const first = "device_identifier_1234567890";
+  const second = "device_identifier_0987654321";
+
+  const healthBefore = await object.fetch(request("/health"));
+  assert.equal(healthBefore.status, 200);
+  assert.deepEqual(await healthBefore.json(), { ok: true, count: 0 });
+
+  const register = await object.fetch(request("/register", "POST", { deviceIds: [first, second, first, "bad"] }));
+  assert.equal(register.status, 200);
+  assert.deepEqual(await register.json(), { ok: true, count: 2 });
+
+  const list = await object.fetch(request("/list"));
+  assert.deepEqual((await list.json()).devices.sort(), [first, second].sort());
+
+  const healthAfter = await object.fetch(request("/health"));
+  assert.deepEqual(await healthAfter.json(), { ok: true, count: 2 });
+  assert.equal((await object.fetch(request("/register", "POST", { deviceIds: ["invalid"] }))).status, 400);
+});
