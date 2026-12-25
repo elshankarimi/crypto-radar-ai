@@ -149,3 +149,31 @@ test("floating radar centers a larger bold yellow price between symbol and perce
 });
 
 test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
+
+test("live CEX flow splits actual taker buys and sells across four exchange trade feeds", () => {
+  assert.match(intelligence, /api\\.binance\\.com\\/api\\/v3\\/aggTrades/);
+  assert.match(intelligence, /api\\.exchange\\.coinbase\\.com\\/products\\/.*\\/trades/);
+  assert.match(intelligence, /api\\.kucoin\\.com\\/api\\/v1\\/market\\/histories/);
+  assert.match(intelligence, /api\\.bybit\\.com\\/v5\\/market\\/recent-trade/);
+  assert.match(intelligence, /Number\\(r\\[11\\]\\)/);
+  assert.match(intelligence, /directionalSource/);
+  assert.match(app, /خالص معاملات:/);
+});
+
+test("main pages can be reordered only after a three-second hold and persist their order", () => {
+  assert.match(app, /pageHoldTimer\.current=window\.setTimeout[\s\S]*?3000/);
+  assert.match(app, /pageOrder\.map\(page=>/);
+  assert.match(app, /data-page-key=\{page\}/);
+  assert.match(app, /setPageOrder\(prev=>/);
+  assert.match(app, /cra-page-order/);
+  assert.match(css, /\.pageNav button\.isReordering/);
+});
+
+test("floating radar heartbeat turns cyan for fresh quotes and red when stale", () => {
+  assert.match(overlay, /class PulseLineView extends View/);
+  assert.match(overlay, /0xFF55DDF7/);
+  assert.match(overlay, /0xFFFF4B5D/);
+  assert.match(overlay, /lastLiveDataAt>0/);
+  assert.match(overlay, /lastLiveDataAt=System\.currentTimeMillis\(\)/);
+  assert.match(overlay, /postInvalidateDelayed\(55L\)/);
+});
