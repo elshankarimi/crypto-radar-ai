@@ -155,6 +155,8 @@ test("live CEX flow splits actual taker buys and sells across four exchange trad
   assert.match(intelligence, /api\.exchange\.coinbase\.com\/products\/.*\/trades/);
   assert.match(intelligence, /api\.kucoin\.com\/api\/v1\/market\/histories/);
   assert.match(intelligence, /api\.bybit\.com\/v5\/market\/recent-trade/);
+  assert.match(intelligence, /www\.okx\.com\/api\/v5\/market\/trades/);
+  assert.match(intelligence, /api\.gateio\.ws\/api\/v4\/spot\/trades/);
   assert.match(intelligence, /Number\(r\[11\]\)/);
   assert.match(intelligence, /directionalSource/);
   assert.match(app, /خالص معاملات:/);
@@ -166,6 +168,7 @@ test("main pages can be reordered only after a three-second hold and persist the
   assert.match(app, /data-page-key=\{page\}/);
   assert.match(app, /setPageOrder\(prev=>/);
   assert.match(app, /cra-page-order/);
+  assert.match(app, /setPointerCapture\(e\.pointerId\)/);
   assert.match(css, /\.pageNav button\.isReordering/);
 });
 
