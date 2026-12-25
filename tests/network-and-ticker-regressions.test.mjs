@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]16"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]17"/);\n  assert.doesNotMatch(app, /درصد تغییر ۲۴ساعته/);\n  assert.match(app, /smartFlowTitle/);\n  assert.match(app, /smartFlowMain/);\n  assert.match(css, /\.alertRulesGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);\n  assert.match(css, /\.compactFlow>small/);\n  assert.match(css, /\.panelHead \.panelMove/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -140,7 +140,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);\n  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(19f\)\)/);\n  assert.match(overlay, /boolean twoLineLayout=items\.size\(\)<=8/);\n  assert.match(overlay, /REFRESH_MS=15_000L/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
