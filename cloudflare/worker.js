@@ -654,7 +654,7 @@ async function getIranFlowSnapshot(symbol) {
   if(settled[6].status==="fulfilled")addBook(settled[6].value,"Bitpin");
   const buy=trades.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),sell=trades.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),total=buy+sell;
   const spotScore=total>0?buy/total*100:null;
-  const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(10000,p90);
+  const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(1,p90);
   const large=trades.filter(x=>x.usd>=threshold),largeBuy=large.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),largeSell=large.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),largeTotal=largeBuy+largeSell;
   const whaleScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null;
   const depthTotal=bidDepth+askDepth,depthScore=depthTotal>0?bidDepth/depthTotal*100:null;
@@ -720,8 +720,8 @@ async function getInstitutionalIndicators(symbol,env) {
     try{
       const rows=await getFarsideEtfFlows(symbol),weekly=[];
       for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
-      const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
-      etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ واحد داده منبع میلیون دلار است","Farside Investors · BTC/ETH spot ETFs",rows[rows.length-1].timestamp);
+      const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+      etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ واحد داده منبع میلیون دلار است","Farside Investors · BTC/ETH spot ETFs",rows[rows.length-1].timestamp);
     }catch(error){
       if(env.COINGLASS_API_KEY){
         try{
@@ -729,8 +729,8 @@ async function getInstitutionalIndicators(symbol,env) {
           const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
           if(String(result.code)==="0"&&rows.length>=14){
             const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
-            const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
-            etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
+            const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+            etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
           }else throw new Error("CoinGlass ETF data unavailable");
         }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
       }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
