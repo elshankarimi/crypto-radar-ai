@@ -624,7 +624,9 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
   const pair=symbol+"USDT",bitpinPair=symbol+"_USDT";
   const urls=[
     "https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",
-    "https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100"
+    "https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",
+    "https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+encodeURIComponent(pair)+"&limit=1000",
+    "https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+encodeURIComponent(pair)+"&limit=50"
   ];
   const settled=await Promise.allSettled(urls.map(url=>fetchJson(url)));
   const trades=[],tradeSources=new Set();
@@ -645,6 +647,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
     if(added)tradeSources.add(source);
   };
   if(settled[0].status==="fulfilled")addTrades(Array.isArray(settled[0].value)?settled[0].value:[],"Binance","binance");
+  if(settled[2].status==="fulfilled")addTrades(settled[2].value?.result?.list||[],"Bybit","local");
   const sumBook=(rows)=>{
     if(!Array.isArray(rows))return 0;
     return rows.slice(0,25).reduce((sum,row)=>{
@@ -661,6 +664,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
     if(bids>0&&asks>0){bidDepth+=bids;askDepth+=asks;bidLevels.push(...levelValues(bidRows));askLevels.push(...levelValues(askRows));bookSources.add(source);}
   };
   if(settled[1].status==="fulfilled")addBook(settled[1].value,"Binance");
+  if(settled[3].status==="fulfilled")addBook({bids:settled[3].value?.result?.b||[],asks:settled[3].value?.result?.a||[]},"Bybit");
   if(allowLocalFallback&&tradeSources.size===0&&bookSources.size===0){
     const localUrls=[
       "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
@@ -744,18 +748,30 @@ async function getCoinGlassPublicLth() {
   return {supply,changePct,delta,timestamp};
 }
 async function getDerivativesPositioning(symbol) {
-  const unavailable=detail=>indicatorRow(null,null,detail,"Binance USD-M Futures",null);
+  const unavailable=detail=>indicatorRow(null,null,detail,"Binance / Bybit public derivatives",null);
   const pair=symbol+"USDT";
   try{
-    const [fundingResult,oiResult,ratioResult]=await Promise.allSettled([
+    let [fundingResult,oiResult,ratioResult]=await Promise.allSettled([
       fetchJson("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=8"),
       fetchJson("https://fapi.binance.com/futures/data/openInterestHist?symbol="+encodeURIComponent(pair)+"&period=1h&limit=2"),
       fetchJson("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1")
     ]);
-    const fundingRows=fundingResult.status==="fulfilled"&&Array.isArray(fundingResult.value)?fundingResult.value:[];
-    const oiRows=oiResult.status==="fulfilled"&&Array.isArray(oiResult.value)?oiResult.value:[];
-    const ratioRows=ratioResult.status==="fulfilled"&&Array.isArray(ratioResult.value)?ratioResult.value:[];
-    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length)return unavailable("داده موقعیت‌گیری مشتقات برای این دارایی در دسترس نیست.");
+    let fundingRows=fundingResult.status==="fulfilled"&&Array.isArray(fundingResult.value)?fundingResult.value:[];
+    let oiRows=oiResult.status==="fulfilled"&&Array.isArray(oiResult.value)?oiResult.value:[];
+    let ratioRows=ratioResult.status==="fulfilled"&&Array.isArray(ratioResult.value)?ratioResult.value:[];
+    let source="Binance USD-M Futures";
+    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length){
+      const bybit=await Promise.allSettled([
+        fetchJson("https://api.bybit.com/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=8"),
+        fetchJson("https://api.bybit.com/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=2"),
+        fetchJson("https://api.bybit.com/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1")
+      ]);
+      fundingRows=bybit[0].status==="fulfilled"?(bybit[0].value.result?.list||[]).map(x=>({fundingRate:x.fundingRate,fundingTime:x.fundingRateTimestamp})): [];
+      oiRows=bybit[1].status==="fulfilled"?(bybit[1].value.result?.list||[]).slice().reverse().map(x=>({sumOpenInterestValue:x.openInterest,timestamp:x.timestamp})): [];
+      ratioRows=bybit[2].status==="fulfilled"?(bybit[2].value.result?.list||[]).map(x=>({longShortRatio:Number(x.buyRatio)/Math.max(Number(x.sellRatio),1e-9),timestamp:x.timestamp})): [];
+      source="Bybit Linear Perpetuals";
+    }
+    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length)return unavailable("داده موقعیت‌گیری مشتقات از Binance و Bybit در دسترس نیست.");
     const rates=fundingRows.map(x=>Number(x.fundingRate)).filter(Number.isFinite);
     const funding=rates.length?meanValue(rates):null;
     const oiNow=oiRows.length?Number(oiRows[oiRows.length-1].sumOpenInterestValue):NaN;
@@ -774,7 +790,7 @@ async function getDerivativesPositioning(symbol) {
       Number.isFinite(ratio)?"L/S "+ratio.toFixed(2):null
     ].filter(Boolean).join(" · ");
     const updated=Math.max(...fundingRows.map(x=>Number(x.fundingTime)||0),...oiRows.map(x=>Number(x.timestamp)||0),...ratioRows.map(x=>Number(x.timestamp)||0));
-    return indicatorRow(score,value,"ترکیب نرخ فاندینگ، تغییر ارزش Open Interest طی یک ساعت و نسبت حساب‌های لانگ به شورت. امتیاز پایین‌تر می‌تواند نشانه ازدحام لانگ‌ها و ریسک فشار فروش باشد؛ این شاخص جریان نقدی اسپات نیست.", "Binance USD-M Futures · "+components+"/3 شاخص",updated||now());
+    return indicatorRow(score,value,"ترکیب نرخ فاندینگ، تغییر ارزش Open Interest طی یک ساعت و نسبت حساب‌های لانگ به شورت. امتیاز پایین‌تر می‌تواند نشانه ازدحام لانگ‌ها و ریسک فشار فروش باشد؛ این شاخص جریان نقدی اسپات نیست.",source+" · "+components+"/3 شاخص",updated||now());
   }catch(error){return unavailable("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
 }
 async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
