@@ -1207,3 +1207,27 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .alertRulesGrid .alertItem button{flex:0 0 auto;min-width:0;padding:5px 6px;font-size:9px}
 .alertRulesGrid .alertItem .alertToggleButton{min-width:48px}
 @media(max-width:370px){.alertRulesGrid{gap:5px}.alertRulesGrid .alertItem{gap:3px;padding:6px 4px}.alertRulesGrid .alertItem>span{font-size:9px}.alertRulesGrid .alertItem button{padding:4px 4px}}
+
+
+/* v3.24.17: consistent panel headers, paired alert rows and readable flow cards */
+.panelHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
+.panelHead>h2,.panelHead>div:has(>h2){order:1;flex:1 1 auto;min-width:0}
+.panelHead>.panelTransferControls,.panelHead>.panelMove,.panelHead>.panelTitleGroup{order:2}
+.panelHead>.panelTransferControls{display:contents}
+.panelHead>.panelTitleGroup{display:contents}
+.panelHead .panelMove{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;order:2;margin-inline-start:auto}
+.panelHead .panelMove button{min-width:30px;min-height:30px;padding:4px 7px;display:inline-grid;place-items:center}
+.panelHead>.watchCount,.panelHead>.muted,.panelHead>.liveTag,.panelHead>.signalBadge,.panelHead>.alertSelectedSymbol,.panelHead>.notificationPermissionButton{order:3}
+.panelHead.alertPanelHead .panelTitleGroup{display:contents}
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.alertRulesGrid>.alertItem{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.compactFlow{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
+.compactFlow>b{display:block;width:100%;padding-bottom:7px;border-bottom:1px solid #29364b;font-size:13px}
+.compactFlow>.flowDirection,.compactFlow>.flowWhales{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;width:100%;line-height:1.65}
+.compactFlow>small{display:block;width:100%;margin-top:auto;padding-top:7px;border-top:1px solid #29364b;color:#8796ad;line-height:1.65;overflow-wrap:anywhere}
+.smartFlowRow{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
+.smartFlowTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding-bottom:7px;border-bottom:1px solid #29364b}
+.smartFlowTitle>b{font-size:13px}
+.smartFlowMain{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;line-height:1.7}
+.smartFlowRow>small{display:block;width:100%;margin-top:auto;padding-top:7px;border-top:1px solid #29364b;color:#8796ad;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:520px){.alertRulesGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.alertRulesGrid>.alertItem{padding:8px 6px;font-size:11px}.panelHead{gap:6px 8px}.panelHead>h2,.panelHead>div:has(>h2){font-size:14px}.panelHead .panelMove button{min-width:28px;min-height:28px}}
