@@ -88,7 +88,7 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   assert.deepEqual(missing, []);
 });
 
-test("production throttling avoids per-request Durable Objects and registry fan-out uses one shard", () => {
+test("production throttling and notification fan-out avoid exhausted Durable Objects", () => {
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const rateStart = worker.indexOf("async function allowRateLimit");
@@ -99,9 +99,9 @@ test("production throttling avoids per-request Durable Objects and registry fan-
   const scheduledStart = worker.indexOf("async scheduled(");
   const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
   const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
-  assert.ok(scheduledBlock.includes('idFromName("device-registry:v2")'), "scheduled fan-out uses one stable registry object");
-  assert.equal((scheduledBlock.match(/env\.DEVICE_REGISTRY\.get\(/g) || []).length, 1, "scheduled fan-out makes one registry request");
-  assert.ok(!scheduledBlock.includes("for(let shard=0;shard<64"), "scheduled fan-out does not query 64 registry shards");
+  assert.ok(scheduledBlock.includes('device:index:v2:'), "scheduled fan-out reads the KV device index");
+  assert.ok(!scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out does not invoke Durable Objects");
+  assert.ok(scheduledBlock.includes("length:8"), "scheduled fan-out reads only eight compact index shards");
   assert.ok(wrangler.includes('name = "REQUEST_LIMITER"'), "native rate limit binding is configured");
   assert.ok(wrangler.includes("period = 60"), "native rate limiter uses a supported 60-second period");
 });
