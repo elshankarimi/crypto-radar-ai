@@ -638,7 +638,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
     if(!Array.isArray(rows))return;
     let added=0;
     for(const t of rows){
-      const price=Number(t.price||t.p),quantity=Number(t.quantity||t.volume||t.base_amount||t.amount||t.q);
+      const price=Number(t.price||t.p||t.px),quantity=Number(t.quantity||t.volume||t.base_amount||t.amount||t.qty||t.sz||t.size||t.q);
       const quote=Number(t.quote_amount||t.sum)||price*quantity;
       if(!Number.isFinite(price)||price<=0||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(quote)||quote<=0)continue;
       const buy=kind==="binance"?t.m!==true:(t.isBuyOrder===true||t.isBuyer===true||String(t.side||t.type||"").toLowerCase()==="buy");
