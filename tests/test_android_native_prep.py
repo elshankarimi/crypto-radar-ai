@@ -117,6 +117,11 @@ android {
         self.assertIn("handler.postDelayed(wakeLockRenewal,8*60_000L)", service)
         self.assertIn("cpuWakeLock.acquire(10*60_000L)", service)
         self.assertIn("stableItemKey(candidate).equals(itemKey)", service)
+        self.assertIn("return fetchDirectQuote(item)", service)
+        self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item)", service)
+        self.assertIn("private JSONObject fetchDirectDexQuote(JSONObject item)", service)
+        self.assertIn("api.dexscreener.com/latest/dex/tokens/", service)
+        self.assertIn("api.bybit.eu", service)
         self.assertIn('connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
 
     def test_android_display_name_has_no_stale_version_suffix(self):
