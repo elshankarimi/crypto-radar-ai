@@ -327,7 +327,7 @@ test("KCEX RARE overlay uses the official live WebSocket and responds to applica
 test("institutional indicators display title, source with primary value, and score/footer in separate rows",()=>{
  assert.match(app,/className="institutionalTitle"/);
  assert.match(app,/className="institutionalMain"/);
- assert.match(app,/className="institutionalMeta"/);
+ assert.match(app,/className=\{"institutionalMeta/);
  assert.match(css,/\.institutionalMain/);
  assert.match(css,/\.institutionalMeta/);
 });
