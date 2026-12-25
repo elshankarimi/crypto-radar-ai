@@ -179,7 +179,7 @@ export function fuseMarketVerdicts(input:Array<SignalEvidence|null>,now=Date.now
  });
  const weight=groupRows.reduce((sum,x)=>sum+x.weight,0),signed=groupRows.reduce((sum,x)=>sum+x.score*x.weight,0),gross=groupRows.reduce((sum,x)=>sum+Math.abs(x.score)*x.weight,0);
  const score=weight?clamp(signed/weight):0,agreement=gross?Math.abs(signed)/gross:0,evidenceCount=valid.length,groupCount=groups.length;
- if(evidenceCount<3||groupCount<2)return {bias:"neutral",label:"داده کافی نیست",score,confidence:0,agreement,evidenceCount,groupCount,status:"insufficient",reason:"برای حکم تجمیعی حداقل ۳ شاهد معتبر از دست‌کم ۲ حوزه مستقل لازم است."};
+ if(evidenceCount<3||groupCount<3)return {bias:"neutral",label:"داده کافی نیست",score,confidence:0,agreement,evidenceCount,groupCount,status:"insufficient",reason:"برای حکم اصلی، حداقل ۳ شاهد معتبر از هر سه حوزه تکنیکال، جریان سرمایه/معاملات و ساختار بازار لازم است."};
  const confidence=Math.round(Math.min(95,(20+Math.abs(score)*35+agreement*25+Math.min(1,evidenceCount/6)*12+Math.min(1,groupCount/3)*8)*(valid.reduce((s,x)=>s+pct(x.confidence)/100,0)/evidenceCount)));
  if(agreement<.35)return {bias:"neutral",label:"انتظار · تعارض سیگنال‌ها",score,confidence,agreement,evidenceCount,groupCount,status:"conflict",reason:"جهت شواهد مستقل هم‌سو نیست؛ تا رفع تعارض، حکم خرید یا فروش صادر نمی‌شود."};
  if(score>=.2)return {bias:"bullish",label:score>=.48?"صعودی قوی":"صعودی",score,confidence,agreement,evidenceCount,groupCount,status:"ready",reason:"شواهد تکنیکال، جریان سرمایه و ساختار بازار در مجموع برتری سمت خریداران را نشان می‌دهند؛ ورود همچنان به تأیید قیمت و مدیریت ریسک نیاز دارد."};
