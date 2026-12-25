@@ -30,21 +30,19 @@ function rateLimitShard(value) {
 }
 async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
   try {
-    if (!env.RATE_LIMITER) return null;
+    if (!env.REQUEST_LIMITER) return null;
     const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
-    const name = String(scope).slice(0, 80) + ":" + rateLimitShard(ip);
-    const id = env.RATE_LIMITER.idFromName(name);
-    const stub = env.RATE_LIMITER.get(id);
-    const result = await stub.fetch("https://rate-limit.internal/check", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ key: ip, scope: String(scope).slice(0, 80), limit: Math.max(1, Math.min(10000, Number(limit) || 1)), ttlSeconds: Math.max(1, Math.min(86400, Number(ttlSeconds) || 60)) })
-    });
-    if (!result.ok) return null;
-    const data = await result.json();
-    return data?.allowed === true ? true : data?.allowed === false ? false : null;
+    const identity = await hashDeviceSecret(ip);
+    const requestedLimit = Math.max(1, Math.min(10000, Number(limit) || 1));
+    const windowSeconds = Math.max(1, Math.min(86400, Number(ttlSeconds) || 60));
+    // Cloudflare's native limiter is approximate per colo; weighted deltas preserve
+    // each route's relative budget without one Durable Object request per API call.
+    const perMinuteLimit = Math.max(1, Math.min(600, Math.ceil(requestedLimit * 60 / windowSeconds)));
+    const delta = Math.max(1, Math.ceil(600 / perMinuteLimit));
+    const result = await env.REQUEST_LIMITER.limit({ key: String(scope).slice(0, 80) + ":" + identity, delta });
+    return result?.success === true ? true : result?.success === false ? false : null;
   } catch (error) {
-    console.error("Durable rate limiter unavailable; request denied.", String(error?.message || error).slice(0, 100));
+    console.error("Native rate limiter unavailable.", String(error?.message || error).slice(0, 100));
     return null;
   }
 }
@@ -1379,28 +1377,42 @@ async function handleAiAnalysis(request, env) {
 }
 
 async function registerDeviceIds(env,deviceIds) {
-  if(!env.DEVICE_REGISTRY)throw new Error("DEVICE_REGISTRY binding is unavailable");
+  if(!env.RADAR_KV)throw new Error("RADAR_KV binding is unavailable");
   const groups=new Map();
-  for(const id of deviceIds){if(!/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))continue;const shard=rateLimitShard(String(id));if(!groups.has(shard))groups.set(shard,[]);groups.get(shard).push(String(id));}
+  for(const id of deviceIds){
+    if(!/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))continue;
+    const shard=rateLimitShard(String(id))%8;
+    if(!groups.has(shard))groups.set(shard,[]);
+    groups.get(shard).push(String(id));
+  }
   await Promise.all([...groups.entries()].map(async([shard,ids])=>{
-    const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:"+shard));
-    const result=await stub.fetch("https://registry.internal/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceIds:ids})});
-    if(!result.ok)throw new Error("device registry write failed: "+result.status);
+    const key="device:index:v2:"+shard;
+    await withKvRetry(async()=>{
+      let stored=[];
+      const raw=await env.RADAR_KV.get(key,{cacheTtl:30});
+      if(raw){try{const parsed=JSON.parse(raw);if(Array.isArray(parsed))stored=parsed;}catch{}}
+      const devices=new Set(stored.filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(String(id||""))));
+      for(const id of ids)devices.add(id);
+      await env.RADAR_KV.put(key,JSON.stringify([...devices].slice(0,10000)));
+    });
   }));
 }
 
 async function backfillDeviceRegistry(env) {
-  const stateKey="system:device-registry-backfill:v1";
+  const stateKey="system:device-index-backfill:v2";
   try {
     const state=JSON.parse(await env.RADAR_KV.get(stateKey)||"{}");
-    if(state.done===true)return;
+    if(state.done===true)return true;
     const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(state.cursor?{cursor:state.cursor}:{})});
     const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
-    await registerDeviceIds(env,ids);
-    await env.RADAR_KV.put(stateKey,JSON.stringify({done:Boolean(page.list_complete),cursor:page.list_complete?null:page.cursor,updatedAt:now()}));
-    console.log("Device registry backfill page complete",ids.length,"devices; finished:",Boolean(page.list_complete));
+    if(ids.length)await registerDeviceIds(env,ids);
+    const done=Boolean(page.list_complete);
+    await env.RADAR_KV.put(stateKey,JSON.stringify({done,cursor:done?null:page.cursor,updatedAt:now()}));
+    console.log("Device KV index backfill page complete",ids.length,"devices; finished:",done);
+    return done;
   } catch(error) {
-    console.warn("Device registry backfill deferred; notification processing continues from registered shards.",String(error?.message||error).slice(0,180));
+    console.warn("Device KV index backfill deferred; notification processing continues from indexed devices.",String(error?.message||error).slice(0,180));
+    return false;
   }
 }
 
@@ -1574,11 +1586,10 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      let kvReadable=false,kvError=null,registryReadable=false,registryError=null,rateLimiterReadable=false,rateLimiterError=null;
-      if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
-      if(env.RATE_LIMITER){try{const stub=env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("health-probe"));const result=await stub.fetch("https://rate-limit.internal/health");if(result.ok){const data=await result.json();rateLimiterReadable=data?.ok===true;rateLimiterError=data?.error||null;}else{rateLimiterError="HTTP "+result.status;}}catch(error){rateLimiterError=String(error?.message||error).slice(0,120);console.warn("Rate limiter health probe failed",rateLimiterError);}}
-      if(env.DEVICE_REGISTRY){try{const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:0"));const result=await stub.fetch("https://registry.internal/health");if(result.ok){const data=await result.json();registryReadable=data?.ok===true;registryError=data?.error||null;}else{registryError="HTTP "+result.status;}}catch(error){registryError=String(error?.message||error).slice(0,120);console.warn("Device registry health probe failed",registryError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,registryError,rateLimiterConfigured:Boolean(env.RATE_LIMITER),rateLimiterReadable,rateLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      let kvReadable=false,kvError=null,deviceIndexReadable=false,deviceIndexError=null,requestLimiterReadable=false,requestLimiterError=null;
+      if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");deviceIndexReadable=true;kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);deviceIndexError=kvError;}}
+      if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -1870,21 +1881,14 @@ export default {
   },
 
   async scheduled(_event, env) {
-    if(!env.RADAR_KV||!env.NOTIFICATION_QUEUE||!env.DEVICE_REGISTRY){console.error("KV, notification queue or device registry binding is unavailable; scheduled fan-out stopped.");return;}
+    if(!env.RADAR_KV||!env.NOTIFICATION_QUEUE){console.error("KV or notification queue binding is unavailable; scheduled fan-out stopped.");return;}
     await backfillDeviceRegistry(env);
     let messages=[];
     const flush=async()=>{if(messages.length){await env.NOTIFICATION_QUEUE.sendBatch(messages);messages=[];}};
-    for(let shard=0;shard<64;shard++){
-      const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:"+shard));
-      const result=await stub.fetch("https://registry.internal/list");
-      if(!result.ok)throw new Error("device registry read failed for shard "+shard+": "+result.status);
-      const data=await result.json();
-      for(const deviceId of data.devices||[]){
-        if(!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))continue;
-        messages.push({body:{deviceId}});
-        if(messages.length===100)await flush();
-      }
-    }
+    const shards=await Promise.all(Array.from({length:8},(_,shard)=>env.RADAR_KV.get("device:index:v2:"+shard,{cacheTtl:30}).catch(error=>{console.warn("Device index shard unavailable",shard,String(error?.message||error).slice(0,100));return null;})));
+    const deviceIds=new Set();
+    for(const raw of shards){if(!raw)continue;try{const ids=JSON.parse(raw);if(Array.isArray(ids))for(const id of ids)if(/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))deviceIds.add(id);}catch{}}
+    for(const deviceId of deviceIds){messages.push({body:{deviceId}});if(messages.length===100)await flush();}
     await flush();
   },
 
