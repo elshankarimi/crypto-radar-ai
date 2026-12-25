@@ -801,9 +801,10 @@ async function getCoinGlassPublicLth() {
   const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw new Error("CoinGlass public page HTTP "+response.status);
   const html=await response.text();
-  const text=html.replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\s+/g," ");
-  const latest=text.match(/Latest\s+([\d,.]+)\s*([MK])\s+(\d{4}-\d{2}-\d{2})\s*[·]\s*([\d,.]+)\s*[·]\s*BTC/i);
-  const change=text.match(/30D change\s+(-?[\d.]+)%\s+Prev\.\s*([\d,.]+)\s*M/i);
+  // CoinGlass now hydrates this summary inside Next.js script payloads; keep script text instead of deleting it.
+  const text=html.replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\\u0026/g,"&").replace(/\\u003c/gi,"<").replace(/\\u003e/gi,">").replace(/\\n/g," ").replace(/\\\"/g,'"').replace(/\s+/g," ");
+  const latest=text.match(/Latest[\\s\\S]{0,100}?([\\d,.]+)\\s*([MK])\\s+(\\d{4}-\\d{2}-\\d{2})\\s*[·\\u00b7|]\\s*([\\d,.]+)\\s*[·\\u00b7|]\\s*BTC/i);
+  const change=text.match(/30D change[\\s\\S]{0,100}?(-?[\\d.]+)%[\\s\\S]{0,40}?Prev\\.?\\s*([\\d,.]+)\\s*M/i);
   if(!latest||!change)throw new Error("CoinGlass public LTH summary unavailable");
   const supply=Number(latest[4].replace(/,/g,"")),changePct=Number(change[1]),timestamp=Date.parse(latest[3]+"T00:00:00Z");
   if(!Number.isFinite(supply)||!Number.isFinite(changePct)||!Number.isFinite(timestamp))throw new Error("Invalid public LTH values");
