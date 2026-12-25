@@ -305,6 +305,50 @@ async function getCoinbaseKlines(symbol, interval, limit) {
   }
   throw lastError || new Error("Coinbase candles unavailable");
 }
+
+async function getIranSpotTickers() {
+  const jobs = await Promise.allSettled([
+    fetchJson("https://api.wallex.ir/v1/markets"),
+    fetchJson("https://api.bitpin.org/api/v1/mkt/tickers/"),
+    fetchJson("https://apiv2.nobitex.ir/market/stats?dstCurrency=usdt")
+  ]);
+  const out = new Map();
+  const add = (symbol, price, change, high, low, volume, source) => {
+    const pair = String(symbol || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    if (!/^[A-Z0-9]{2,20}USDT$/.test(pair) || !validPrice(Number(price))) return;
+    const row = { symbol: pair, lastPrice: Number(price), priceChangePercent: Number(change) || 0,
+      highPrice: Number(high) || Number(price), lowPrice: Number(low) || Number(price),
+      quoteVolume: Number(volume) || 0, volume: Number(volume) || 0, closeTime: now(), source };
+    const previous = out.get(pair);
+    if (!previous || row.quoteVolume > previous.quoteVolume) out.set(pair, row);
+  };
+  if (jobs[0].status === "fulfilled") {
+    const symbols = jobs[0].value?.result?.symbols || jobs[0].value?.symbols || {};
+    for (const [pair, item] of Object.entries(symbols)) {
+      if (!String(pair).endsWith("USDT")) continue;
+      const stats = item?.stats || {};
+      add(pair, stats.lastPrice, stats["24h_ch"], stats["24h_highPrice"], stats["24h_lowPrice"], stats["24h_quoteVolume"], "Wallex");
+    }
+  }
+  if (jobs[1].status === "fulfilled") {
+    const rows = Array.isArray(jobs[1].value) ? jobs[1].value : jobs[1].value?.results || jobs[1].value?.data || [];
+    for (const item of rows) {
+      const pair = String(item?.symbol || "").toUpperCase();
+      if (!pair.endsWith("_USDT")) continue;
+      add(pair.replace("_", ""), item.price, item.daily_change_price, item.high, item.low, null, "Bitpin");
+    }
+  }
+  if (jobs[2].status === "fulfilled") {
+    const stats = jobs[2].value?.stats || {};
+    for (const [pair, item] of Object.entries(stats)) {
+      const normalized = String(pair).toUpperCase().replace("-", "");
+      if (!normalized.endsWith("USDT")) continue;
+      add(normalized, item.latest, item.dayChange, item.dayHigh, item.dayLow, item.volumeDst, "Nobitex");
+    }
+  }
+  return [...out.values()].sort((a,b) => Number(b.quoteVolume || 0) - Number(a.quoteVolume || 0));
+}
+
 async function getFallbackSpotTickers(symbols = []) {
   try { return await getBybitSpotTickers(); }
   catch (bybitError) {
@@ -312,7 +356,7 @@ async function getFallbackSpotTickers(symbols = []) {
     try { return await getKucoinSpotTickers(); }
     catch (kucoinError) {
       console.warn("KuCoin spot unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
-      return await getCoinbaseSpotTickers(symbols);
+      const rows = await getCoinbaseSpotTickers(symbols); return rows.length ? rows : await getIranSpotTickers();
     }
   }
 }
@@ -326,6 +370,33 @@ async function getSpotTickers(symbols = []) {
     return await getFallbackSpotTickers(symbols);
   }
 }
+
+async function getIranUdfKlines(host, symbol, interval, limit) {
+  const resolution = { "5m":"5", "15m":"15", "1h":"60", "4h":"240", "1d":"D", "1w":"W", "1M":"M" }[interval];
+  const seconds = { "5m":300, "15m":900, "1h":3600, "4h":14400, "1d":86400, "1w":604800, "1M":2592000 }[interval];
+  if (!resolution || !seconds) throw new Error("Unsupported local candle interval");
+  const to = Math.floor(now()/1000), from = to - seconds * Math.min(500, limit) * 1.15;
+  const url = host + "/market/udf/history?symbol=" + encodeURIComponent(symbol) + "&resolution=" + encodeURIComponent(resolution) + "&from=" + Math.floor(from) + "&to=" + to;
+  const data = await fetchJson(url);
+  if (data.s !== "ok" || !Array.isArray(data.t) || !data.t.length) throw new Error("Local UDF candles unavailable");
+  const rows = [];
+  for (let i=0;i<data.t.length;i++) {
+    const time=Number(data.t[i])*1000,open=Number(data.o?.[i]),high=Number(data.h?.[i]),low=Number(data.l?.[i]),close=Number(data.c?.[i]),volume=Number(data.v?.[i]);
+    if (![time,open,high,low,close,volume].every(Number.isFinite) || close<=0) continue;
+    rows.push([time,open,high,low,close,volume,time,volume*close,0,0,"NaN",0]);
+  }
+  if (!rows.length) throw new Error("Local UDF returned no valid candles");
+  return rows.slice(-limit);
+}
+async function getIranSpotKlines(symbol, interval, limit) {
+  let lastError;
+  for (const host of ["https://api.wallex.ir","https://apiv2.nobitex.ir"]) {
+    try { return await getIranUdfKlines(host, symbol, interval, limit); }
+    catch (error) { lastError=error; console.warn("Local exchange candles unavailable",host,String(error?.message||error).slice(0,100)); }
+  }
+  throw lastError || new Error("Iranian exchange candles unavailable");
+}
+
 async function getSpotKlines(symbol, interval, limit) {
   try {
     const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + encodeURIComponent(interval) + "&limit=" + limit);
@@ -354,7 +425,8 @@ async function getSpotKlines(symbol, interval, limit) {
         });
       } catch (kucoinError) {
         console.warn("KuCoin candles unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
-        return await getCoinbaseKlines(symbol, interval, limit);
+        try { return await getCoinbaseKlines(symbol, interval, limit); }
+        catch (coinbaseError) { console.warn("Coinbase candles unavailable; trying Iranian exchanges", String(coinbaseError?.message || coinbaseError).slice(0,100)); return await getIranSpotKlines(symbol, interval, limit); }
       }
     }
   }
@@ -404,6 +476,33 @@ async function proxyBinanceFallback(target) {
 
 async function getCexQuote(symbol, env = {}, assetName = "") {
   const requests = [
+    (async () => {
+      const x = await fetchJson("https://api.wallex.ir/v1/markets");
+      const item = (x.result?.symbols || x.symbols || {})[symbol + "USDT"];
+      const stats = item?.stats || {}, price = Number(stats.lastPrice);
+      if (!validPrice(price)) throw new Error("Wallex pair unavailable");
+      return { source:"Wallex", market:"CEX", price, change24h:Number(stats["24h_ch"]) || 0,
+        highPrice:Number(stats["24h_highPrice"]) || price, lowPrice:Number(stats["24h_lowPrice"]) || price,
+        volume24h:Number(stats["24h_quoteVolume"]) || null, sourceTime:null, receivedAt:now() };
+    })(),
+    (async () => {
+      const rows = await fetchJson("https://api.bitpin.org/api/v1/mkt/tickers/");
+      const list = Array.isArray(rows) ? rows : rows.results || rows.data || [];
+      const item = list.find(x => String(x.symbol || "").toUpperCase() === symbol + "_USDT");
+      const price = Number(item?.price);
+      if (!validPrice(price)) throw new Error("Bitpin pair unavailable");
+      return { source:"Bitpin", market:"CEX", price, change24h:Number(item.daily_change_price) || 0,
+        highPrice:Number(item.high) || price, lowPrice:Number(item.low) || price, volume24h:null,
+        sourceTime:Number(item.timestamp) * 1000 || null, receivedAt:now() };
+    })(),
+    (async () => {
+      const x = await fetchJson("https://apiv2.nobitex.ir/market/stats?srcCurrency=" + encodeURIComponent(symbol.toLowerCase()) + "&dstCurrency=usdt");
+      const item = x.stats?.[symbol.toLowerCase() + "-usdt"], price = Number(item?.latest);
+      if (!validPrice(price)) throw new Error("Nobitex pair unavailable");
+      return { source:"Nobitex", market:"CEX", price, change24h:Number(item.dayChange) || 0,
+        highPrice:Number(item.dayHigh) || price, lowPrice:Number(item.dayLow) || price,
+        volume24h:Number(item.volumeDst) || null, sourceTime:null, receivedAt:now() };
+    })(),
     (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
       return { source: "Binance", market: "CEX", price: Number(x.lastPrice), change24h: Number(x.priceChangePercent), volume24h: Number(x.quoteVolume), sourceTime: Number(x.closeTime) || null, receivedAt: now() };
@@ -482,7 +581,7 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
       }
     } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
   }
-  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6 };
+  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9 };
   const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
     ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
   candidates.sort((a, b) => freshness(b) - freshness(a) || (order[a.source] ?? 99) - (order[b.source] ?? 99));
@@ -1117,7 +1216,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
