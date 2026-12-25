@@ -51,61 +51,89 @@ async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
 
 export class RateLimitDurableObject {
   constructor(ctx) { this.ctx = ctx; }
-  async fetch(request) {
-    if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
-    let payload;
-    try { payload = await request.json(); } catch { return new Response("invalid payload", { status: 400 }); }
-    const key = String(payload?.scope || "").slice(0, 80) + ":" + String(payload?.key || "").slice(0, 128);
-    const limit = Math.max(1, Math.min(10000, Number(payload?.limit) || 1));
-    const windowMs = Math.max(1000, Math.min(86400000, (Number(payload?.ttlSeconds) || 60) * 1000));
-    const timestamp = Date.now();
-    const allowed = await this.ctx.storage.transaction(async txn => {
-      const stored = await txn.get("buckets");
-      const buckets = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
-      for (const [bucketKey, bucket] of Object.entries(buckets)) {
-        if (!bucket || Number(bucket.resetAt) <= timestamp) delete buckets[bucketKey];
+  fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      try {
+        this.ctx.storage.transactionSync(() => {
+          const previous = Number(this.ctx.storage.kv.get("health-probe") || 0);
+          this.ctx.storage.kv.put("health-probe", previous + 1);
+        });
+        return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+      } catch (error) {
+        console.error("Rate limiter storage health check failed", String(error?.message || error).slice(0, 100));
+        return new Response(JSON.stringify({ ok: false }), { status: 503, headers: { "content-type": "application/json" } });
       }
-      const current = buckets[key];
-      if (current && Number(current.count) >= limit) {
-        await txn.put("buckets", buckets);
-        return false;
-      }
-      buckets[key] = current ? { count: Number(current.count) + 1, resetAt: current.resetAt } : { count: 1, resetAt: timestamp + windowMs };
-      const keys = Object.keys(buckets);
-      if (keys.length > 10000) {
-        keys.sort((a, b) => Number(buckets[a].resetAt) - Number(buckets[b].resetAt));
-        for (const staleKey of keys.slice(10000)) delete buckets[staleKey];
-      }
-      await txn.put("buckets", buckets);
-      return true;
-    });
-    return new Response(JSON.stringify({ allowed }), { headers: { "content-type": "application/json" } });
+    }
+    if (request.method !== "POST" || url.pathname !== "/check") return new Response("method not allowed", { status: 405 });
+    return (async () => {
+      let payload;
+      try { payload = await request.json(); } catch { return new Response("invalid payload", { status: 400 }); }
+      const key = String(payload?.scope || "").slice(0, 80) + ":" + String(payload?.key || "").slice(0, 128);
+      const limit = Math.max(1, Math.min(10000, Number(payload?.limit) || 1));
+      const windowMs = Math.max(1000, Math.min(86400000, (Number(payload?.ttlSeconds) || 60) * 1000));
+      const timestamp = Date.now();
+      const allowed = this.ctx.storage.transactionSync(() => {
+        const stored = this.ctx.storage.kv.get("buckets");
+        const buckets = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+        for (const [bucketKey, bucket] of Object.entries(buckets)) {
+          if (!bucket || Number(bucket.resetAt) <= timestamp) delete buckets[bucketKey];
+        }
+        const current = buckets[key];
+        if (current && Number(current.count) >= limit) {
+          this.ctx.storage.kv.put("buckets", buckets);
+          return false;
+        }
+        buckets[key] = current ? { count: Number(current.count) + 1, resetAt: current.resetAt } : { count: 1, resetAt: timestamp + windowMs };
+        const keys = Object.keys(buckets);
+        if (keys.length > 10000) {
+          keys.sort((a, b) => Number(buckets[a].resetAt) - Number(buckets[b].resetAt));
+          for (const staleKey of keys.slice(10000)) delete buckets[staleKey];
+        }
+        this.ctx.storage.kv.put("buckets", buckets);
+        return true;
+      });
+      return new Response(JSON.stringify({ allowed }), { headers: { "content-type": "application/json" } });
+    })();
   }
 }
+
 export class DeviceRegistryDurableObject {
   constructor(ctx) { this.ctx = ctx; }
-  async fetch(request) {
-    const url=new URL(request.url);
-    if (url.pathname==="/list" && request.method==="GET") {
-      const devices=await this.ctx.storage.get("devices")||[];
-      return new Response(JSON.stringify({devices}),{headers:{"content-type":"application/json"}});
+  fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/health" && request.method === "GET") {
+      try {
+        const devices = this.ctx.storage.kv.get("devices") || [];
+        return new Response(JSON.stringify({ ok: true, count: Array.isArray(devices) ? devices.length : 0 }), { headers: { "content-type": "application/json" } });
+      } catch (error) {
+        console.error("Device registry storage health check failed", String(error?.message || error).slice(0, 100));
+        return new Response(JSON.stringify({ ok: false }), { status: 503, headers: { "content-type": "application/json" } });
+      }
     }
-    if (url.pathname==="/register" && request.method==="POST") {
-      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
-      const ids=Array.isArray(payload?.deviceIds)?payload.deviceIds:[payload?.deviceId];
-      const valid=[...new Set(ids.map(String).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id)))].slice(0,1000);
-      if(!valid.length)return new Response("no valid device ids",{status:400});
-      const count=await this.ctx.storage.transaction(async txn=>{
-        const stored=await txn.get("devices");
-        const devices=new Set(Array.isArray(stored)?stored:[]);
-        for(const id of valid)devices.add(id);
-        const result=[...devices];
-        await txn.put("devices",result);
-        return result.length;
-      });
-      return new Response(JSON.stringify({ok:true,count}),{headers:{"content-type":"application/json"}});
+    if (url.pathname === "/list" && request.method === "GET") {
+      const devices = this.ctx.storage.kv.get("devices") || [];
+      return new Response(JSON.stringify({ devices }), { headers: { "content-type": "application/json" } });
     }
-    return new Response("not found",{status:404});
+    if (url.pathname === "/register" && request.method === "POST") {
+      return (async () => {
+        let payload;
+        try { payload = await request.json(); } catch { return new Response("invalid payload", { status: 400 }); }
+        const ids = Array.isArray(payload?.deviceIds) ? payload.deviceIds : [payload?.deviceId];
+        const valid = [...new Set(ids.map(String).filter(id => /^[A-Za-z0-9_-]{20,80}$/.test(id)))].slice(0, 1000);
+        if (!valid.length) return new Response("no valid device ids", { status: 400 });
+        const count = this.ctx.storage.transactionSync(() => {
+          const stored = this.ctx.storage.kv.get("devices");
+          const devices = new Set(Array.isArray(stored) ? stored : []);
+          for (const id of valid) devices.add(id);
+          const result = [...devices];
+          this.ctx.storage.kv.put("devices", result);
+          return result.length;
+        });
+        return new Response(JSON.stringify({ ok: true, count }), { headers: { "content-type": "application/json" } });
+      })();
+    }
+    return new Response("not found", { status: 404 });
   }
 }
 
@@ -1551,10 +1579,11 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/health" && request.method === "GET") {
-      let kvReadable=false,kvError=null,registryReadable=false;
+      let kvReadable=false,kvError=null,registryReadable=false,rateLimiterReadable=false;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
-      if(env.DEVICE_REGISTRY){try{const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:0"));const result=await stub.fetch("https://registry.internal/list");registryReadable=result.ok;}catch(error){console.warn("Device registry health probe failed",String(error?.message||error).slice(0,100));}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      if(env.RATE_LIMITER){try{const stub=env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("health-probe"));const result=await stub.fetch("https://rate-limit.internal/health");if(result.ok){const data=await result.json();rateLimiterReadable=data?.ok===true;}}catch(error){console.warn("Rate limiter health probe failed",String(error?.message||error).slice(0,100));}}
+      if(env.DEVICE_REGISTRY){try{const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:0"));const result=await stub.fetch("https://registry.internal/health");if(result.ok){const data=await result.json();registryReadable=data?.ok===true;}}catch(error){console.warn("Device registry health probe failed",String(error?.message||error).slice(0,100));}}
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,rateLimiterConfigured:Boolean(env.RATE_LIMITER),rateLimiterReadable,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
