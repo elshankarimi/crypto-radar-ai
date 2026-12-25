@@ -243,9 +243,9 @@ public class TickerOverlayService extends Service {
       header.setOrientation(LinearLayout.HORIZONTAL);
       header.setGravity(Gravity.CENTER_VERTICAL);
       TextView title=new TextView(this);
-      title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
+      title.setText("RADAR");
       title.setTextColor(0xFF66E2BC);
-      title.setTextSize((overlayWidth<150?8:11)*overlayScale);
+      title.setTextSize(10*overlayScale);
       title.setPadding(2,0,2,0);
       title.setTypeface(null,0);
       title.setSingleLine(true);
@@ -279,8 +279,8 @@ public class TickerOverlayService extends Service {
     panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
     params.width=dp(overlayWidth*overlayScale);
     TextView title=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(0);
-    title.setText(overlayWidth<150?"◈ RADAR":"◈ CRYPTO RADAR");
-    title.setTextSize((overlayWidth<150?8:11)*overlayScale);
+    title.setText("RADAR");
+    title.setTextSize(10*overlayScale);
     TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(2);
     close.setTextSize(20*overlayScale);
     ViewGroup.LayoutParams pulseParams=pulseLine.getLayoutParams();
@@ -424,7 +424,7 @@ public class TickerOverlayService extends Service {
     return item.optString("kind","")+":"+item.optString("symbol","")+":"+item.optString("chain","")+":"+item.optString("address","");
   }
 
-  private int pulseWidthDp(){return Math.max(24,Math.min(64,Math.round(overlayWidth*0.18f)));}
+  private int pulseWidthDp(){return Math.max(34,Math.min(110,Math.round(overlayWidth*0.30f)));}
 
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
