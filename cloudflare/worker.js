@@ -642,12 +642,13 @@ async function getIranFlowSnapshot(symbol) {
       return sum+(Number.isFinite(price)&&Number.isFinite(qty)&&price>0&&qty>0?price*qty:0);
     },0);
   };
-  let bidDepth=0,askDepth=0;const bookSources=new Set();
+  let bidDepth=0,askDepth=0;const bookSources=new Set(),bidLevels=[],askLevels[];
   const addBook=(data,source)=>{
     if(!data)return;
     const book=data.result?.[pair]||data.result||data;
-    const bids=sumBook(book.bids||book.bid),asks=sumBook(book.asks||book.ask);
-    if(bids>0&&asks>0){bidDepth+=bids;askDepth+=asks;bookSources.add(source);}
+    const bidRows=book.bids||book.bid,askRows=book.asks||book.ask,bids=sumBook(bidRows),asks=sumBook(askRows);
+    const levelValues=rows=>Array.isArray(rows)?rows.slice(0,50).map(row=>{const price=Number(Array.isArray(row)?row[0]:row.price),qty=Number(Array.isArray(row)?row[1]:row.quantity);return price>0&&qty>0?price*qty:0;}).filter(x=>Number.isFinite(x)&&x>0):[];
+    if(bids>0&&asks>0){bidDepth+=bids;askDepth+=asks;bidLevels.push(...levelValues(bidRows));askLevels.push(...levelValues(askRows));bookSources.add(source);}
   };
   if(settled[4].status==="fulfilled")addBook(settled[4].value,"Wallex");
   if(settled[5].status==="fulfilled")addBook(settled[5].value,"Nobitex");
@@ -656,7 +657,9 @@ async function getIranFlowSnapshot(symbol) {
   const spotScore=total>0?buy/total*100:null;
   const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(1,p90);
   const large=trades.filter(x=>x.usd>=threshold),largeBuy=large.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),largeSell=large.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),largeTotal=largeBuy+largeSell;
-  const whaleScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null;
+  let whaleScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null,whaleDetail="",whaleSource=sources;
+  if(whaleScore!==null){whaleDetail="معاملات اجراشده درشت: خرید "+formatFlowUsd(largeBuy)+" · فروش "+formatFlowUsd(largeSell)+" · آستانه "+formatFlowUsd(threshold);whaleSource+=" · معاملات درشت، نه شناسایی هویت کیف‌پول";}
+  else{const bookAll=[...bidLevels,...askLevels].sort((a,b)=>a-b),bookThreshold=Math.max(5000,bookAll.length?bookAll[Math.floor((bookAll.length-1)*.9)]:0),bigBids=bidLevels.filter(x=>x>=bookThreshold).reduce((a,x)=>a+x,0),bigAsks=askLevels.filter(x=>x>=bookThreshold).reduce((a,x)=>a+x,0),bigCount=bidLevels.filter(x=>x>=bookThreshold).length+askLevels.filter(x=>x>=bookThreshold).length,bigTotal=bigBids+bigAsks;whaleScore=bigCount>=2&&bigTotal>0?bigBids/bigTotal*100:null;whaleDetail=whaleScore===null?"معاملات یا سفارش‌های درشت کافی برای سیگنال معتبر وجود ندارد":"سفارش خرید درشت "+formatFlowUsd(bigBids)+" · سفارش فروش درشت "+formatFlowUsd(bigAsks)+" · آستانه "+formatFlowUsd(bookThreshold)+"؛ سفارش باز، نه معامله اجراشده";whaleSource=[...bookSources].join(" + ")+" · عمق سفارش";}
   const depthTotal=bidDepth+askDepth,depthScore=depthTotal>0?bidDepth/depthTotal*100:null;
   let smartScore=null;
   if(spotScore!==null&&depthScore!==null)smartScore=whaleScore!==null?spotScore*.35+whaleScore*.4+depthScore*.25:(spotScore*.58+depthScore*.42);
@@ -665,9 +668,7 @@ async function getIranFlowSnapshot(symbol) {
     spot:indicatorRow(spotScore,spotScore===null?null:spotScore.toFixed(0)+"/100",
       total>0?"خرید "+formatFlowUsd(buy)+" · فروش "+formatFlowUsd(sell)+" · "+trades.length+" معامله نمونه":"داده معاملات اسپات کافی نیست",
       sources,Math.max(0,...trades.map(x=>x.time))),
-    whales:indicatorRow(whaleScore,whaleScore===null?null:whaleScore.toFixed(0)+"/100",
-      large.length>=3?"خرید بزرگ "+formatFlowUsd(largeBuy)+" · فروش بزرگ "+formatFlowUsd(largeSell)+" · آستانه "+formatFlowUsd(threshold):"تعداد معاملات بزرگ برای سیگنال معتبر کافی نیست",
-      sources+" · معاملات درشت، نه شناسایی هویت کیف‌پول",Math.max(0,...large.map(x=>x.time))),
+    whales:indicatorRow(whaleScore,whaleScore===null?null:whaleScore.toFixed(0)+"/100",whaleDetail,whaleSource,now()),
     smart:indicatorRow(smartScore,smartScore===null?null:smartScore.toFixed(0)+"/100",
       depthScore===null?"عمق سفارش معتبر در دسترس نیست":"ترکیب CVD اسپات، جریان معاملات درشت و نسبت عمق سفارش خرید به فروش؛ پروکسی انباشت هوشمند، نه شناسایی قطعی کیف‌پول",
       [...tradeSources,...bookSources].join(" + ")||"منابع بازار",now()),
