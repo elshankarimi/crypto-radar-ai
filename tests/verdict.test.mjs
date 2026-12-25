@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts } from "../src/verdict.ts";
+import { closedCandlesForTimeframe, calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts } from "../src/verdict.ts";
 
 const now=Date.now();
 const makeCandles=(direction=1,count=260)=>Array.from({length:count},(_,i)=>{
- const close=100+direction*i*.45+Math.sin(i/4)*.12;
+ const close=100+direction*i*.2+Math.sin(i/4)*.12;
  return {time:now-(count-i)*60_000,open:close-direction*.12,high:close+.3,low:close-.3,close,volume:1000+i*2};
 });
 const evidence=(id,group,bias,score)=>({id,label:id,group,bias,score,confidence:80,updatedAt:now,maxAgeMs:60_000,weight:1,note:"test"});
@@ -62,13 +62,19 @@ test("aggregate verdict requires three valid signals across at least two indepen
 test("aggregate verdict returns wait when independent sources conflict or become stale",()=>{
  const conflict=fuseMarketVerdicts([
   evidence("chart","technical","bullish",.8),
-  evidence("osc","technical","bearish",-.7),
-  evidence("flow","flow","bearish",-.7),
-  evidence("lit","structure","bearish",-.6)
+  evidence("osc","technical","bullish",.7),
+  evidence("flow","flow","bearish",-.8)
  ]);
  assert.equal(conflict.status,"conflict");
  assert.equal(conflict.bias,"neutral");
  const stale={...evidence("old","flow","bullish",.9),updatedAt:now-3_600_000,maxAgeMs:60_000};
  const staleResult=fuseMarketVerdicts([evidence("chart","technical","bullish",.8),evidence("osc","technical","bullish",.7),stale]);
  assert.equal(staleResult.status,"insufficient");
+});
+
+test("closed-candle filter removes live bars, invalid OHLC and duplicate timestamps",()=>{
+ const rows=makeCandles(1,4),now=rows[3].time+60_000;
+ const result=closedCandlesForTimeframe([...rows,rows[2],{...rows[1],high:1,low:10}], "1m",now);
+ assert.equal(result.length,3);
+ assert.deepEqual(result.map(x=>x.time),[rows[0].time,rows[1].time,rows[2].time]);
 });
