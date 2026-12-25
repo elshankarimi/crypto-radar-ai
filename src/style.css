@@ -850,6 +850,7 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .oscillatorVerdict.neutral{color:#c4cbd7}
 .stochRsiDigital{border-color:rgba(79,170,244,.32)}
 .mfiDigital{border-color:rgba(186,142,255,.3)}
+.technicalDigital{min-height:64px}.technicalDigital .indicatorValue{display:grid;justify-items:end;gap:3px;min-width:0;text-align:end}.technicalDigital .indicatorValue strong{font-size:13px;font-weight:900;font-variant-numeric:tabular-nums}.technicalDigital .indicatorValue small{font-size:8px;line-height:1.5;text-align:end;overflow-wrap:anywhere}.technicalDigital.bullish{border-color:rgba(46,211,151,.42)}.technicalDigital.bearish{border-color:rgba(242,100,121,.42)}.technicalDigital.neutral{border-color:rgba(139,169,204,.2)}.emaDigital{background:linear-gradient(115deg,rgba(17,44,68,.52),rgba(5,12,22,.5))}.bollingerDigital{background:linear-gradient(115deg,rgba(55,39,85,.28),rgba(5,12,22,.5))}.atrDigital{background:linear-gradient(115deg,rgba(82,64,28,.2),rgba(5,12,22,.5))}.vwapDigital{background:linear-gradient(115deg,rgba(15,76,80,.26),rgba(5,12,22,.5))}.superTrendDigital{background:linear-gradient(115deg,rgba(28,66,50,.24),rgba(5,12,22,.5))}
 
 .institutionalIndicatorHeader{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-top:5px;border-bottom:1px solid rgba(139,169,204,.18);color:#dbe7f6}
 .institutionalIndicatorHeader b{font-size:11px;font-weight:850}
