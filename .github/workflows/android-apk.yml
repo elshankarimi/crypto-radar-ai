@@ -183,7 +183,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.17')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.17' || github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.18')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
