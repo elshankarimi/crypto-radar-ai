@@ -3,6 +3,9 @@ package com.cryptoradar.ai;
 import android.app.*;
 import android.content.*;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -12,6 +15,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
 import org.json.JSONArray;
@@ -36,6 +40,8 @@ public class TickerOverlayService extends Service {
   private WindowManager wm;
   private LinearLayout panel;
   private LinearLayout rowsContainer;
+  private PulseLineView pulseLine;
+  private volatile long lastLiveDataAt=0L;
   private WindowManager.LayoutParams params;
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
@@ -46,6 +52,32 @@ public class TickerOverlayService extends Service {
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
   private int overlayWidth=250;
+  private final class PulseLineView extends View {
+    private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path waveform=new Path();
+    PulseLineView(Context context){super(context);linePaint.setStyle(Paint.Style.STROKE);linePaint.setStrokeCap(Paint.Cap.ROUND);linePaint.setStrokeJoin(Paint.Join.ROUND);linePaint.setStrokeWidth(dp(1.8f));glowPaint.setStyle(Paint.Style.STROKE);glowPaint.setStrokeCap(Paint.Cap.ROUND);glowPaint.setStrokeJoin(Paint.Join.ROUND);glowPaint.setStrokeWidth(dp(5f));}
+    @Override protected void onDraw(Canvas canvas){
+      super.onDraw(canvas);
+      float width=getWidth(),height=getHeight();if(width<=0||height<=0)return;
+      boolean live=lastLiveDataAt>0&&System.currentTimeMillis()-lastLiveDataAt<=REFRESH_MS*2;
+      int color=live?0xFF55DDF7:0xFFFF4B5D;
+      linePaint.setColor(color);glowPaint.setColor(color);glowPaint.setAlpha(58);
+      float baseline=height*.52f,amplitude=Math.max(dp(3),height*.34f),period=dp(29);
+      float phase=(SystemClock.uptimeMillis()%1500L)/1500f*period;
+      waveform.reset();
+      for(float x=0;x<=width+2;x+=dp(1.5f)){
+        float p=((x+phase)%period)/period,y=baseline;
+        if(p>=.29f&&p<.37f)y=baseline-amplitude*((p-.29f)/.08f);
+        else if(p>=.37f&&p<.44f)y=baseline+amplitude*.78f*((p-.37f)/.07f);
+        else if(p>=.44f&&p<.54f)y=baseline-amplitude*.13f*(1f-(p-.44f)/.10f);
+        if(x==0)waveform.moveTo(x,y);else waveform.lineTo(x,y);
+      }
+      canvas.drawPath(waveform,glowPaint);canvas.drawPath(waveform,linePaint);
+      postInvalidateDelayed(55L);
+    }
+  }
+
   private int overlayColorIndex=0;
   private static final int[] OVERLAY_COLORS={0xFF1A2638,0xFF102B46,0xFF30204A,0xFF123B3A,0xFF493018};
   private int overlayBackgroundColor(){return OVERLAY_COLORS[Math.floorMod(overlayColorIndex,OVERLAY_COLORS.length)];}
@@ -214,6 +246,8 @@ public class TickerOverlayService extends Service {
       title.setPadding(2,0,2,dp(5*overlayScale));
       title.setTypeface(null,0);
       header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+      pulseLine=new PulseLineView(this);
+      header.addView(pulseLine,new LinearLayout.LayoutParams(dp(overlayWidth<170?38:54),dp(18)));
       TextView close=new TextView(this);
       close.setText("×");
       close.setTextColor(0xFFFF7887);
@@ -295,6 +329,7 @@ public class TickerOverlayService extends Service {
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
+    if(pulseLine!=null)pulseLine.invalidate();
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
 
@@ -317,8 +352,9 @@ public class TickerOverlayService extends Service {
             current.put("updatedAt",System.currentTimeMillis());
           }catch(Exception ignored){}
         }
+        lastLiveDataAt=System.currentTimeMillis();
         persistItems();
-        handler.post(this::showPanel);
+        handler.post(()->{if(pulseLine!=null)pulseLine.invalidate();showPanel();});
       });
     }
   }
@@ -382,7 +418,7 @@ public class TickerOverlayService extends Service {
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
   }
 
-  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;}}
+  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;pulseLine=null;}}
   @Override public void onTaskRemoved(Intent rootIntent){
     scheduleRestart();
     super.onTaskRemoved(rootIntent);
