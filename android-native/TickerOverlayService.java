@@ -3,6 +3,9 @@ package com.cryptoradar.ai;
 import android.app.*;
 import android.content.*;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.graphics.PixelFormat;
 import android.os.Build;
 import android.os.Handler;
@@ -334,7 +337,8 @@ public class TickerOverlayService extends Service {
         String name=item.optString("name","");
         query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
       }
-      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
+      String networkMode=isVpnActive()?"vpn":"fallback";
+      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
@@ -353,6 +357,15 @@ public class TickerOverlayService extends Service {
       return out;
     }catch(Exception ignored){return null;}
     finally{if(connection!=null)connection.disconnect();}
+  }
+
+  private boolean isVpnActive(){
+    try{
+      ConnectivityManager manager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+      Network active=manager==null?null:manager.getActiveNetwork();
+      NetworkCapabilities capabilities=active==null?null:manager.getNetworkCapabilities(active);
+      return capabilities!=null&&capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+    }catch(RuntimeException ignored){return false;}
   }
 
   private String stableItemKey(JSONObject item){
