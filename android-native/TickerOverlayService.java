@@ -617,7 +617,7 @@ public class TickerOverlayService extends Service {
     String preferred=item.optString("exchange","");
     List<String> sources=new ArrayList<>();
     if("Binance".equalsIgnoreCase(preferred)||"Bybit".equalsIgnoreCase(preferred)||"KuCoin".equalsIgnoreCase(preferred)||"Coinbase".equalsIgnoreCase(preferred)||"Gate.io".equalsIgnoreCase(preferred)||"OKX".equalsIgnoreCase(preferred)||"Bitget".equalsIgnoreCase(preferred))sources.add(preferred);
-    for(String source:new String[]{"Binance","Bybit","KuCoin","Coinbase","Gate.io","OKX","Bitget"})if(!sources.contains(source))sources.add(source);
+    for(String source:new String[]{"Binance","Bybit","KuCoin","Coinbase"})if(!sources.contains(source))sources.add(source);
     for(String source:sources){
       try{
         JSONObject data=null,row=null;
@@ -739,7 +739,7 @@ public class TickerOverlayService extends Service {
   }
 
   private JSONObject readPublicObject(String url){
-    try{String raw=requestPublicText(url);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}
+    try{String raw=requestPublicText(url,1800,2500);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}
   }
 
   private String requestPublicText(String url){return requestPublicText(url,2500,3500);}
