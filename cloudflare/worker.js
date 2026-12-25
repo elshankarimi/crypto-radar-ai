@@ -1495,7 +1495,8 @@ export default {
       const candleLimit=await rateLimitGuard(env,request,"market-candles",240,60); if(candleLimit)return candleLimit;
       try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
         if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
-        const candles=await getSpotKlines(symbol+"USDT",interval,limit);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
+        const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
+        const candles=await getSpotKlines(symbol+"USDT",interval,limit,allowLocalFallback);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
       } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
     }
 
