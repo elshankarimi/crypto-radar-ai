@@ -94,3 +94,9 @@ test("LIT evidence remains available to the aggregate verdict without opening it
   assert.doesNotMatch(lit,/if\(props\.hidden\)\{setRows\(\[\]\);return;\}/);
   assert.match(lit,/onVerdictChange\?\.\(buildLitVerdict/);
 });
+
+test("the main chart hint displays the fused verdict rather than technical-only bias",()=>{
+  assert.match(app,/className=\{"tradeHint aggregateTradeHint "\+finalVerdict\.bias\}/);
+  assert.match(app,/حکم تجمیعی: "\+finalVerdict\.label/);
+  assert.doesNotMatch(app,/تمایل به خرید · تأیید نشده/);
+});
