@@ -84,8 +84,8 @@ export function calculateOscillatorVerdict(input:Candle[]):SignalEvidence|null{
 function metricScore(metric:InstitutionalIndicator):number|null{
  if(metric.signal==="unavailable")return null;
  const raw=metric.score===null?null:clamp((metric.score-50)/50);
- if(metric.signal==="bullish")return raw===null?.35:Math.max(.18,Math.abs(raw));
- if(metric.signal==="bearish")return raw===null?-.35:-Math.max(.18,Math.abs(raw));
+ if(metric.signal==="bullish")return raw===null ? .35 : Math.max(.18,Math.abs(raw));
+ if(metric.signal==="bearish")return raw===null ? -.35 : -Math.max(.18,Math.abs(raw));
  if(metric.signal==="neutral")return raw!==null&&Math.abs(raw)>=.15?raw:0;
  return raw;
 }
