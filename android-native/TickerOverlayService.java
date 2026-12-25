@@ -138,7 +138,7 @@ public class TickerOverlayService extends Service {
       @Override public void onOpen(WebSocket webSocket,Response response){
         if(!kcexEnabled||!hasKcexRare()){kcexConnecting=false;webSocket.close(1000,"RARE no longer selected");return;}
         kcexSocket=webSocket;kcexConnecting=false;kcexSocketConnected=true;kcexReconnectAttempt=0;
-        webSocket.send("{\\"channel\\":\\"ex_single_market\\",\\"market\\":\\"rare_usdt\\",\\"event\\":\\"addChannel\\"}");
+        webSocket.send("{\"channel\":\"ex_single_market\",\"market\":\"rare_usdt\",\"event\":\"addChannel\"}");
       }
       @Override public void onMessage(WebSocket webSocket,String text){
         String message=text==null?"":text.trim();
