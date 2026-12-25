@@ -147,7 +147,7 @@ android {
         self.assertNotIn("i+=2", service)
         self.assertIn("OVERLAY_GRADIENTS={{0xFF0B1220,0xFF1D3553}", service)
         self.assertIn("GradientDrawable.Orientation.TL_BR", service)
-        self.assertIn("responsiveTextSize(14f)", service)
+        self.assertIn("responsiveTextSize(16f)", service)
         self.assertIn("top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR)", service)
         self.assertIn("price.setMaxLines(1)", service)
         self.assertIn("price.setHorizontallyScrolling(false)", service)
