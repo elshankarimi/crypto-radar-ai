@@ -255,17 +255,14 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
   assert.match(worker,/priceRows\.length<2/);
 });
 
-test("RARE floating quote uses the KCEX live WebSocket feed with gzip decoding and app-level heartbeat",()=>{
-  assert.match(app,/kcexRare\?"—"/);
-  assert.match(app,/exchange:kcexRare\?"KCEX"/);
-  assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
-  assert.match(overlay,/ex_single_market/);
-  assert.match(overlay,/ex_last_trade/);
-  assert.match(overlay,/GZIPInputStream/);
-  assert.match(overlay,/Base64\.decode/);
-  assert.match(overlay,/new JSONObject\(\)\.put\("pong"/);
-  assert.match(overlay,/applyRarePrice\(price/);
-  assert.doesNotMatch(overlay,/api\.coingecko\.com\/api\/v3\/exchanges\/kcex\/tickers/);
+test("RARE floating quote uses the shared multi-source quote gateway instead of a KCEX-only dead end",()=>{
+  assert.doesNotMatch(app,/kcexRare\?"—"/);
+  assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
+  assert.match(app,/exchange:w\.exchange\|\|""/);
+  assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
+  assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
+  assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
+  assert.match(worker,/preferredSource==="KCEX"/);
 });
 
 test("one to three floating radar assets use a bold centered second price line",()=>{
