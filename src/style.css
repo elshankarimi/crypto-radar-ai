@@ -1204,3 +1204,5 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .aggregateVerdictHero.ready.bearish{border-color:rgba(245,105,125,.55)}
 .aggregateVerdictHero.conflict,.aggregateVerdictHero.insufficient,.aggregateVerdictHero.weak{border-color:rgba(173,157,106,.45)}
 @media(max-width:390px){.alertRulesGrid{gap:6px}.alertRuleItem{gap:4px;padding:7px}.alertRuleItem>button{min-width:25px;padding:3px}}
+
+.aggregateTradeHint.bullish{color:#55cda8}.aggregateTradeHint.bearish{color:#f18a9a}.aggregateTradeHint.neutral{color:#b8c5d8}
