@@ -77,6 +77,10 @@ button{touch-action:manipulation}
 /* Multi-page app navigation */
 .pageNav{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:10px 12px;margin:12px 0 16px;border:1px solid #26364b;border-radius:14px;background:rgba(10,17,29,.94);backdrop-filter:blur(16px);scrollbar-width:none}
 .pageNav::-webkit-scrollbar{display:none}
+.pageNav{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.pageNav button{touch-action:pan-y;-webkit-touch-callout:none}
+.pageNav button.isReordering{border-color:#58d8f4;background:linear-gradient(135deg,#123b50,#142b43);color:#9beaff;box-shadow:0 0 0 2px rgba(88,216,244,.18),0 0 16px rgba(88,216,244,.22);transform:scale(1.04);cursor:grabbing}
+
 .pageNav button{flex:0 0 auto;border:1px solid transparent;border-radius:10px;background:transparent;color:#9eacc1;padding:9px 15px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
 .pageNav button:hover{background:#152438;color:#dce8f7}
 .pageNav button.active{border-color:#2d8e78;background:linear-gradient(135deg,#123b35,#172b3b);color:#83e5c7;font-weight:700;box-shadow:inset 0 0 0 1px #23594e}
