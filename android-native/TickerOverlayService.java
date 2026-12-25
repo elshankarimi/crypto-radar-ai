@@ -436,7 +436,6 @@ public class TickerOverlayService extends Service {
       for(int i=0;i<tickers.length();i++){
         JSONObject row=tickers.optJSONObject(i);if(row==null)continue;JSONObject market=row.optJSONObject("market");
         if(!"RARE".equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||market==null||!"kcex".equalsIgnoreCase(market.optString("identifier"))||row.optBoolean("is_stale",false)||row.optBoolean("is_anomaly",false))continue;
-        String tradedAt=row.optString("last_traded_at","");if(!tradedAt.isEmpty()){try{long traded=java.time.Instant.parse(tradedAt).toEpochMilli();if(System.currentTimeMillis()-traded>120_000L)continue;}catch(Exception ignored){}}
         double price=row.optDouble("last",Double.NaN);if(!Double.isFinite(price)||price<=0)continue;
         JSONObject quote=new JSONObject();quote.put("price",String.valueOf(price));quote.put("source","KCEX Spot");quote.put("pair","RARE/USDT");return quote;
       }
