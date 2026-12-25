@@ -232,6 +232,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
 test("the capital flow panel contains eight distinct source-backed indicators",()=>{
   for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\\?\\."+key));
   assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
+  assert.match(app,/data-indicator-count="8"/);
   assert.match(worker,/orderBookImbalance=indicatorRow\(flow\.depthScore/);
   assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
   assert.match(worker,/globalLongShortAccountRatio/);
