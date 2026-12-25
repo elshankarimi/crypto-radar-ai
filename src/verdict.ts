@@ -44,7 +44,7 @@ export function closedCandlesForTimeframe(input:Candle[],timeframe:string,now=Da
  });
 }
 
-export function calculateOscillatorVerdict(input:Candle[]):SignalEvidence|null{
+export function calculateOscillatorVerdict(input:Candle[],maxAgeMs=7*24*60*60*1000):SignalEvidence|null{
  const byTime=new Map<number,Candle>();
  for(const c of input){if([c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.close>0&&c.high>=c.low&&c.volume>=0)byTime.set(c.time,c);}
  const rows=[...byTime.values()].sort((a,b)=>a.time-b.time).slice(-300);
@@ -87,7 +87,7 @@ export function calculateOscillatorVerdict(input:Candle[]):SignalEvidence|null{
  const bias:VerdictBias=score>=.16&&agreement>=.28?"bullish":score<=-.16&&agreement>=.28?"bearish":"neutral";
  const confidence=Math.round(Math.min(88,30+Math.abs(score)*40+agreement*18));
  const directional=votes.filter(v=>Math.abs(v.score)>.05).length;
- return {id:"oscillators",label:"جمع‌بندی اسیلاتورها",group:"technical",bias,score,confidence,updatedAt:last.time,maxAgeMs:7*24*60*60*1000,weight:1,sampleCount:directional,note:"هم‌جهتی "+directional+" رأی از ۷ مؤلفه؛ RSI "+rsi.toFixed(1)+"، EMA20/50 و MACD، بولینگر، VWAP، OBV و SuperTrend."};
+ return {id:"oscillators",label:"جمع‌بندی اسیلاتورها",group:"technical",bias,score,confidence,updatedAt:last.time,maxAgeMs,weight:1,sampleCount:directional,note:"هم‌جهتی "+directional+" رأی از ۷ مؤلفه؛ RSI "+rsi.toFixed(1)+"، EMA20/50 و MACD، بولینگر، VWAP، OBV و SuperTrend."};
 }
 
 function metricScore(metric:InstitutionalIndicator):number|null{
