@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, fix/complete-overlay-alert-flow-v3.24.17]
+    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, fix/complete-overlay-alert-flow-v3.24.17, fix/complete-overlay-alert-flow-v3.24.18]
     paths:
       - "src/**"
       - "public/**"
