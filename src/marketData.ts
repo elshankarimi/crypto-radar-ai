@@ -33,9 +33,9 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
 export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators from the Cloudflare data gateway. */
-export async function fetchMarketIndicators(rawSymbol:string,interval:string):Promise<MarketIndicatorsBundle>{
+export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
- const mode=await getNetworkMode();const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode,{cache:"no-store",signal:AbortSignal.timeout(18000)});
+ const mode=await getNetworkMode();const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||""),{cache:"no-store",signal:AbortSignal.timeout(24000)});
  if(!r.ok)throw new Error("Institutional indicators unavailable (HTTP "+r.status+")");
  const data=await r.json();
  if(!data||typeof data!=="object"||!data.indicators)throw new Error("Invalid institutional indicator response");
