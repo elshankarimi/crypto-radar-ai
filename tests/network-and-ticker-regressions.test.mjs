@@ -268,7 +268,12 @@ test("RARE floating quote uses the shared multi-source quote gateway instead of 
   assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
-  assert.match(worker,/preferredSource==="KCEX"/);
+  assert.match(worker,/preferredSource==="KCEX"&&symbol==="RARE"/);
+  assert.match(worker,/KCEX Spot":0,Binance:1,Coinbase:2,Bybit:3,KuCoin:4/);
+  assert.match(worker,/source:"Bit24"/);
+  assert.match(worker,/api.bit24.cash\/api\/v3\/markets/);
+  assert.match(worker,/market-quote",120,60,undefined,true/);
+  assert.match(worker,/market-indicators",60,60,undefined,true/);
 });
 
 test("one to three floating radar assets use a bold centered second price line",()=>{
