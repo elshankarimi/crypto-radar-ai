@@ -1256,7 +1256,7 @@ async function handleAiAnalysis(request, env) {
     providers.push({provider:"OpenRouter · Free model router",model:"openrouter/free",run:()=>openRouterRequest("openrouter/free")});
   }
   if (env.AI && typeof env.AI.run === "function") {
-    providers.push({provider:"Cloudflare Workers AI · DeepSeek V4.1 Flash",model:"@cf/deepseek-ai/deepseek-v4.1-flash-1017",run:async()=>extract(await env.AI.run("@cf/deepseek-ai/deepseek-v4.1-flash-1017",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2}))});
+    providers.push({provider:"Cloudflare Workers AI · DeepSeek V4.1 Flash",model:"@cf/deepseek-ai/deepseek-v4.1-flash-1214",run:async()=>extract(await env.AI.run("@cf/deepseek-ai/deepseek-v4.1-flash-1214",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2}))});
     providers.push({provider:"Cloudflare Workers AI · Qwen 3.8 27B",model:"@cf/qwen/qwen3.8-27b",run:async()=>extract(await env.AI.run("@cf/qwen/qwen3.8-27b",{messages:[{role:"system",content:instructions+"\\nOutput one raw JSON object only. Do not use markdown or add commentary."},{role:"user",content:userInput}],max_completion_tokens:1400,temperature:0.2,reasoning_effort:"low"}))});
   }
   // OpenAI-compatible gateway calls are sequential fallbacks. Secrets never enter client code or logs.
@@ -1303,10 +1303,10 @@ async function handleAiAnalysis(request, env) {
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const timeframeOutlook=(Array.isArray(a.timeframeOutlook)?a.timeframeOutlook:[]).filter(x=>x&&multiTimeframeData.some(frame=>frame.timeframe===x.timeframe)&&["bullish","bearish","neutral"].includes(x.bias)).map(x=>{const history=context.learningProfile?.byTimeframe?.[x.timeframe],sampleCount=Number(history?.trades)||0;return {timeframe:x.timeframe,bias:x.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(x.confidence)||0))),reason:clean(x.reason,180),historicalWinRate:sampleCount>=30?Math.max(0,Math.min(100,Number(history.winRate)||0)):null,historicalSampleCount:sampleCount};});
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary,360),bullishFactors:list(a.bullishFactors).slice(0,2),bearishFactors:list(a.bearishFactors).slice(0,2),entryZone:clean(a.entryZone,180),invalidation:clean(a.invalidation,180),targets:list(a.targets).slice(0,2),scenarios:[],risks:list(a.risks).slice(0,2),timeHorizon:clean(a.timeHorizon,100),timeframeOutlook,disclaimer:clean(a.disclaimer,180)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.20.6",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.24.18",fallbackUsed:errors.length>0,fallbackCount:errors.length});
     } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
-  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.20.6"},503);
+  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.18"},503);
 }
 
 async function registerDeviceIds(env,deviceIds) {
@@ -1508,7 +1508,7 @@ export default {
       let kvReadable=false,kvError=null,registryReadable=false;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.DEVICE_REGISTRY){try{const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("device-registry:0"));const result=await stub.fetch("https://registry.internal/list");registryReadable=result.ok;}catch(error){console.warn("Device registry health probe failed",String(error?.message||error).slice(0,100));}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.0",aiEngineVersion:"3.24.0",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.18",aiEngineVersion:"3.24.18",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),registryReadable,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -1696,7 +1696,7 @@ export default {
             } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
           }
           if (env.AI && typeof env.AI.run === "function") {
-            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
+            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1214", "@cf/qwen/qwen3.8-27b"]) {
               try {
                 const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
                 const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
