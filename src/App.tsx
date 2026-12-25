@@ -1,6 +1,6 @@
 import {fetchMarket,getNetworkMode} from "./network";
 import {translateDom,type AppLanguage} from "./i18n";
-// v3.20.4: per-install notification identity, Android Keystore storage and isolated Worker sync.
+// v3.24.26: per-install Android Keystore identity, device-scoped Worker sync and resilient live market routing.
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {Activity,Bell,BellRing,BookmarkPlus,Clock3,Download,Languages,Palette,Plus,RefreshCw,Search,Settings2,Share2,ShieldCheck,Signal,Sparkles,Trash2,Wifi,X} from "lucide-react";
 import {Line,LineChart,ResponsiveContainer} from "recharts";
