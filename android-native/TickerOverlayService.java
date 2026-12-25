@@ -21,7 +21,17 @@ import android.view.*;
 import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import android.util.Base64;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
+import okio.ByteString;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.zip.GZIPInputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -32,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
@@ -67,6 +78,13 @@ public class TickerOverlayService extends Service {
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
   private int overlayWidth=250;
+  private final OkHttpClient kcexClient=new OkHttpClient.Builder().pingInterval(20,TimeUnit.SECONDS).build();
+  private volatile WebSocket kcexSocket;
+  private volatile boolean kcexSocketConnected=false;
+  private volatile boolean kcexEnabled=false;
+  private boolean kcexConnecting=false;
+  private int kcexReconnectAttempt=0;
+  private final Runnable kcexReconnectTask=()->{kcexConnecting=false;connectKcexSocket();};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -104,6 +122,108 @@ public class TickerOverlayService extends Service {
     applyOverlayBackground();
   }
   private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
+  private boolean hasKcexRare(){
+    synchronized(items){for(JSONObject item:items)if("KCEX".equalsIgnoreCase(item.optString("exchange"))&&"RARE".equalsIgnoreCase(item.optString("symbol")))return true;}
+    return false;
+  }
+  private synchronized void ensureKcexSocket(){
+    if(!hasKcexRare()){kcexEnabled=false;kcexSocketConnected=false;handler.removeCallbacks(kcexReconnectTask);WebSocket old=kcexSocket;kcexSocket=null;if(old!=null)old.close(1000,"RARE removed");return;}
+    kcexEnabled=true;
+    connectKcexSocket();
+  }
+  private synchronized void connectKcexSocket(){
+    if(!kcexEnabled||!hasKcexRare()||kcexSocketConnected||kcexConnecting||kcexSocket!=null)return;
+    kcexConnecting=true;
+    Request request=new Request.Builder().url("wss://ws.kkcex.com/websocket").build();
+    kcexClient.newWebSocket(request,new WebSocketListener(){
+      @Override public void onOpen(WebSocket webSocket,Response response){
+        kcexSocket=webSocket;kcexConnecting=false;kcexSocketConnected=true;kcexReconnectAttempt=0;
+        webSocket.send("{\\"channel\\":\\"ex_single_market\\",\\"market\\":\\"rare_usdt\\",\\"event\\":\\"addChannel\\"}");
+      }
+      @Override public void onMessage(WebSocket webSocket,String text){
+        String message=text==null?"":text.trim();
+        if("ping".equalsIgnoreCase(message)){webSocket.send("pong");return;}
+        handleKcexPayload(message,webSocket);
+      }
+      @Override public void onMessage(WebSocket webSocket,ByteString bytes){
+        try{
+          String encoded=bytes.utf8().trim();
+          byte[] compressed=Base64.decode(encoded,Base64.DEFAULT);
+          try(GZIPInputStream gzip=new GZIPInputStream(new ByteArrayInputStream(compressed));ByteArrayOutputStream output=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[4096];int count;while((count=gzip.read(buffer))!=-1)output.write(buffer,0,count);
+            handleKcexPayload(output.toString("UTF-8"),webSocket);
+          }
+        }catch(Exception error){android.util.Log.w("CryptoRadarOverlay","KCEX websocket payload decode failed",error);}
+      }
+      @Override public void onClosing(WebSocket webSocket,int code,String reason){webSocket.close(code,reason);}
+      @Override public void onClosed(WebSocket webSocket,int code,String reason){onKcexSocketLost(webSocket);}
+      @Override public void onFailure(WebSocket webSocket,Throwable error,Response response){
+        android.util.Log.w("CryptoRadarOverlay","KCEX websocket disconnected",error);onKcexSocketLost(webSocket);
+      }
+    });
+  }
+  private synchronized void onKcexSocketLost(WebSocket socket){
+    if(kcexSocket==socket)kcexSocket=null;
+    kcexSocketConnected=false;kcexConnecting=false;
+    if(kcexEnabled&&hasKcexRare()){
+      handler.removeCallbacks(kcexReconnectTask);
+      long delay=Math.min(30_000L,2_000L*(1L<<Math.min(4,kcexReconnectAttempt++)));
+      handler.postDelayed(kcexReconnectTask,delay);
+    }
+  }
+  private void handleKcexPayload(String payload,WebSocket socket){
+    try{
+      JSONObject root=new JSONObject(payload);
+      if(root.has("ping")){socket.send(new JSONObject().put("pong",root.opt("ping")).toString());return;}
+      JSONObject data=root.optJSONObject("data");if(data==null)return;
+      JSONArray records=data.optJSONArray("records");if(records==null)return;
+      for(int i=0;i<records.length();i++){
+        JSONArray record=records.optJSONArray(i);if(record==null||record.length()<3)continue;
+        if(!"rare_usdt".equalsIgnoreCase(record.optString(0)))continue;
+        double price=record.optDouble(2,Double.NaN);
+        if(Double.isFinite(price)&&price>0)updateKcexRarePrice(price);
+      }
+    }catch(Exception error){android.util.Log.w("CryptoRadarOverlay","KCEX websocket message parse failed",error);}
+  }
+  private void updateKcexRarePrice(double price){
+    boolean changed=false;String value=java.math.BigDecimal.valueOf(price).stripTrailingZeros().toPlainString();long now=System.currentTimeMillis();
+    synchronized(items){
+      for(JSONObject item:items){
+        if(!"KCEX".equalsIgnoreCase(item.optString("exchange"))||!"RARE".equalsIgnoreCase(item.optString("symbol")))continue;
+        try{item.put("price",value);item.put("updatedAt",now);changed=true;}catch(Exception ignored){}
+      }
+    }
+    if(!changed)return;
+    lastLiveDataAt=now;persistItems();
+    handler.post(()->{if(pulseLine!=null)pulseLine.invalidate();updateExistingRows();});
+  }
+  private TextView findTaggedText(View view,String tag){
+    if(view instanceof TextView&&tag.equals(view.getTag()))return (TextView)view;
+    if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){TextView found=findTaggedText(group.getChildAt(i),tag);if(found!=null)return found;}}
+    return null;
+  }
+  private void updateExistingRows(){
+    if(rowsContainer==null)return;
+    synchronized(items){
+      for(int i=0;i<rowsContainer.getChildCount();i++){
+        View row=rowsContainer.getChildAt(i);Object key=row.getTag();if(key==null)continue;JSONObject item=null;
+        for(JSONObject candidate:items)if(key.equals(stableItemKey(candidate))){item=candidate;break;}
+        if(item==null)continue;
+        TextView price=findTaggedText(row,"price"),pct=findTaggedText(row,"change");
+        if(price!=null)price.setText("$"+item.optString("price","—"));
+        if(pct!=null){
+          String change=item.optString("change","0");double d=0;try{d=Double.parseDouble(change);}catch(Exception ignored){}
+          boolean negative=item.optBoolean("changeNegative",d<0);String display=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
+          pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+display+"%");
+          pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+        }
+      }
+    }
+  }
+  private synchronized void closeKcexSocket(){
+    kcexEnabled=false;kcexSocketConnected=false;kcexConnecting=false;kcexReconnectAttempt=0;handler.removeCallbacks(kcexReconnectTask);
+    WebSocket old=kcexSocket;kcexSocket=null;if(old!=null)old.close(1000,"overlay stopped");
+  }
 
   @Override public void onCreate(){
     super.onCreate();
@@ -160,6 +280,7 @@ public class TickerOverlayService extends Service {
     cancelScheduledRestart(this);
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
+    closeKcexSocket();
     removePanel();
     stopForeground(true);
     stopSelf();
@@ -190,6 +311,7 @@ public class TickerOverlayService extends Service {
     overlayColorIndex=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("colorIndex",0);
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
+    ensureKcexSocket();
     if(!refreshLoopStarted){
       refreshLoopStarted=true;
       handler.postDelayed(refreshTask,1000);
@@ -322,6 +444,7 @@ public class TickerOverlayService extends Service {
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         boolean twoLineLayout=items.size()<=8;
         LinearLayout row=new LinearLayout(this);
+        row.setTag(stableItemKey(item));
         row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOnTouchListener(dragTouchListener);
@@ -340,6 +463,7 @@ public class TickerOverlayService extends Service {
         sym.setTypeface(null,0);
         sym.setSingleLine(true);
         TextView pct=new TextView(this);
+        pct.setTag("change");
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
         pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
         pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
@@ -349,10 +473,11 @@ public class TickerOverlayService extends Service {
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
         TextView price=new TextView(this);
+        price.setTag("price");
         price.setText("$"+item.optString("price","—"));
         price.setTextColor(0xFFFFD54A);
-        price.setTextSize(responsiveTextSize(14f));
-        if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(19*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        price.setTextSize(responsiveTextSize(16f));
+        if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(21*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         price.setTypeface(null,1);
         price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         price.setSingleLine(true);
@@ -379,8 +504,8 @@ public class TickerOverlayService extends Service {
           sym.setTypeface(null,0);sym.setTextSize(responsiveTextSize(10f));
           top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
           top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
-          price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(19f));
-          price.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+          price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(21f));
+          price.setTypeface(android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD));
           price.setLetterSpacing(0f);price.setPadding(0,dp(2*overlayScale),0,0);
           row.addView(top,new LinearLayout.LayoutParams(-1,-2));
           row.addView(price,new LinearLayout.LayoutParams(-1,-2));
@@ -402,6 +527,7 @@ public class TickerOverlayService extends Service {
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
     for(JSONObject item:snapshot){
       final String itemKey=stableItemKey(item);
+      if("KCEX".equalsIgnoreCase(item.optString("exchange"))&&kcexSocketConnected)continue;
       if(io==null||io.isShutdown())return;
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
@@ -419,7 +545,7 @@ public class TickerOverlayService extends Service {
         }
         lastLiveDataAt=System.currentTimeMillis();
         persistItems();
-        handler.post(()->{if(pulseLine!=null)pulseLine.invalidate();showPanel();});
+        handler.post(()->{if(pulseLine!=null)pulseLine.invalidate();updateExistingRows();});
       });
     }
   }
@@ -516,6 +642,7 @@ public class TickerOverlayService extends Service {
     scheduleRestart();
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
+    closeKcexSocket();
     if(io!=null)io.shutdownNow();
     try{if(cpuWakeLock!=null&&cpuWakeLock.isHeld())cpuWakeLock.release();}catch(RuntimeException ignored){}
     removePanel();super.onDestroy();
