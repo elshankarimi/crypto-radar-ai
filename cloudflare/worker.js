@@ -711,8 +711,30 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
     smart:indicatorRow(smartScore,smartScore===null?null:smartScore.toFixed(0)+"/100",
       depthScore===null?"عمق سفارش معتبر در دسترس نیست":"ترکیب CVD اسپات، جریان معاملات درشت و نسبت عمق سفارش خرید به فروش؛ پروکسی انباشت هوشمند، نه شناسایی قطعی کیف‌پول",
       [...tradeSources,...bookSources].join(" + ")||"منابع بازار",now()),
-    sourceCount:tradeSources.size+bookSources.size
+    sourceCount:tradeSources.size+bookSources.size,spotBuyUsd:buy,spotSellUsd:sell,tradeCount:trades.length,largeBuyUsd:largeBuy,largeSellUsd:largeSell,largeTradeCount:large.length,depthScore
   };
+}
+
+async function getDexAggregatedFlowSnapshot(symbol,tokenContext={}) {
+  const aliases={ethereum:"eth",eth:"eth",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",bnb:"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon_pos","polygon-pos":"polygon_pos",avalanche:"avax",avax:"avax",sui:"sui",ton:"ton",tron:"tron",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",linea:"linea",cronos:"cronos"};
+  const dexAliases={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",bnb:"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",sui:"sui",ton:"ton",tron:"tron",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",linea:"linea",cronos:"cronos"};
+  const requestedChain=String(tokenContext.chain||"").toLowerCase(),requestedAddress=String(tokenContext.address||"").trim();let network=aliases[requestedChain]||"",tokenAddress=requestedAddress,pool=null,tokenName=String(tokenContext.name||"");
+  const includedToken=(data,p)=>{const rel=p?.relationships||{},ids=[rel.base_token?.data?.id,rel.quote_token?.data?.id].filter(Boolean),inc=data?.included||[];return ids.map(id=>inc.find(x=>x.id===id)).find(x=>x&&String(x.attributes?.symbol||"").toUpperCase()===symbol)||null;};
+  let poolData;
+  if(tokenAddress&&network){poolData=await fetchJson("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/tokens/"+encodeURIComponent(tokenAddress)+"/pools?page=1&include=base_token,quote_token");const rows=Array.isArray(poolData.data)?poolData.data:[];pool=rows.filter(p=>String(p.attributes?.address||"").length>10).sort((a,b)=>(Number(b.attributes?.reserve_in_usd)||0)-(Number(a.attributes?.reserve_in_usd)||0))[0]||null;}
+  else{poolData=await fetchJson("https://api.geckoterminal.com/api/v2/search/pools?query="+encodeURIComponent(symbol)+"&include=base_token,quote_token");const rows=Array.isArray(poolData.data)?poolData.data:[];const candidates=rows.map(p=>({p,t:includedToken(poolData,p)})).filter(x=>x.t&&String(x.t.attributes?.symbol||"").toUpperCase()===symbol&&(!tokenName||String(x.t.attributes?.name||"").toLowerCase()===tokenName.toLowerCase()));const selected=candidates.sort((a,b)=>(Number(b.p.attributes?.reserve_in_usd)||0)-(Number(a.p.attributes?.reserve_in_usd)||0))[0];if(selected){pool=selected.p;tokenAddress=String(selected.t.attributes?.address||selected.t.id?.split("_").pop()||"");network=String(pool.id||"").split("_")[0];}}
+  if(!pool||!tokenAddress||!network)return null;const poolAddress=String(pool.attributes?.address||pool.id?.split("_").pop()||"");if(!poolAddress)return null;
+  const [tradeResult,dexResult]=await Promise.allSettled([fetchJson("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(poolAddress)+"/trades?token="+encodeURIComponent(tokenAddress)),fetchJson("https://api.dexscreener.com/latest/dex/tokens/"+encodeURIComponent(tokenAddress))]);
+  const rows=tradeResult.status==="fulfilled"&&Array.isArray(tradeResult.value?.data)?tradeResult.value.data:[],nowMs=now(),cutoff=nowMs-86400000,trades=rows.map(x=>x.attributes||{}).map(x=>({kind:String(x.kind||"").toLowerCase(),usd:Number(x.volume_in_usd),time:Date.parse(x.block_timestamp||x.timestamp||"")})).filter(x=>(x.kind==="buy"||x.kind==="sell")&&Number.isFinite(x.usd)&&x.usd>0&&Number.isFinite(x.time)&&x.time>=cutoff&&x.time<=nowMs);
+  const buy=trades.filter(x=>x.kind==="buy").reduce((s,x)=>s+x.usd,0),sell=trades.filter(x=>x.kind==="sell").reduce((s,x)=>s+x.usd,0),total=buy+sell,tx=pool.attributes?.transactions?.h24||{},buyCount=Math.max(0,Number(tx.buys)||0),sellCount=Math.max(0,Number(tx.sells)||0),spotScore=total>0?buy/total*100:buyCount+sellCount>0?buyCount/(buyCount+sellCount)*100:null;
+  const amounts=trades.map(x=>x.usd).sort((a,b)=>a-b),threshold=Math.max(500,amounts.length?amounts[Math.floor((amounts.length-1)*.9)]:0),large=trades.filter(x=>x.usd>=threshold),largeBuy=large.filter(x=>x.kind==="buy").reduce((s,x)=>s+x.usd,0),largeSell=large.filter(x=>x.kind==="sell").reduce((s,x)=>s+x.usd,0),largeTotal=largeBuy+largeSell,largeScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null;
+  const dsPairs=dexResult.status==="fulfilled"&&Array.isArray(dexResult.value?.pairs)?dexResult.value.pairs:[],dsChain=dexAliases[requestedChain]||dexAliases[network]||network,dsPair=dsPairs.filter(p=>String(p.chainId||"").toLowerCase()===dsChain&&[p.baseToken?.address,p.quoteToken?.address].some(a=>String(a||"").toLowerCase()===tokenAddress.toLowerCase())).sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0))[0],sources=["GeckoTerminal"];if(dsPair)sources.push("DexScreener");
+  return {spotScore,largeScore,spotBuyUsd:buy,spotSellUsd:sell,tradeCount:trades.length,buyCount,sellCount,largeBuyUsd:largeBuy,largeSellUsd:largeSell,largeTradeCount:large.length,spotValue:total>0?Math.round(spotScore)+"% خرید":buyCount+sellCount>0?Math.round(spotScore)+"% تعداد خرید":null,source:sources.join(" + "),updatedAt:Math.max(...trades.map(x=>x.time),Date.parse(pool.attributes?.pool_created_at||"")||0),resolvedChain:network,resolvedAddress:tokenAddress};
+}
+
+async function getNansenFlowIntelligence(chain,address,env) {
+  if(!env.NANSEN_API_KEY||!chain||!address)return null;const chains={eth:"ethereum",ethereum:"ethereum",sol:"solana",solana:"solana",sui:"sui",base:"base",bsc:"bnb",bnb:"bnb",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avax:"avalanche",avalanche:"avalanche",ton:"ton",tron:"tron",near:"near",sei:"sei",linea:"linea",mantle:"mantle"},nansenChain=chains[String(chain).toLowerCase()];if(!nansenChain)return null;
+  try{const result=await fetchJson("https://api.nansen.ai/api/v1/tgm/flow-intelligence",{method:"POST",headers:{apikey:env.NANSEN_API_KEY,"content-type":"application/json",accept:"application/json"},body:JSON.stringify({chain:nansenChain,token_address:address,timeframe:"1d"})});const row=Array.isArray(result.data)?result.data[0]:result.data;if(!row||typeof row!=="object")return null;const num=k=>Number.isFinite(Number(row[k]))?Number(row[k]):null,smart=num("smart_trader_net_flow_usd"),topPnl=num("top_pnl_net_flow_usd"),whale=num("whale_net_flow_usd"),exchange=num("exchange_net_flow_usd"),smartNet=(smart??0)+(topPnl??0),scale=Math.max(1000,Math.abs(smartNet)*.5+Math.abs(whale||0)*.25+Math.abs(exchange||0)*.25),score=net=>net===null?null:Math.max(0,Math.min(100,50+35*Math.tanh(net/scale)));return {smartNet:smart===null&&topPnl===null?null:smartNet,whaleNet:whale,smartScore:score(smart===null&&topPnl===null?null:smartNet),whaleScore:score(whale),smartWallets:(Number(row.smart_trader_wallet_count)||0)+(Number(row.top_pnl_wallet_count)||0),whaleWallets:Number(row.whale_wallet_count)||0,source:"Nansen · Token God Mode"};}catch(error){console.warn("Nansen flow intelligence unavailable",String(error?.message||error).slice(0,100));return null;}
 }
 
 async function getFarsideEtfFlows(symbol) {
@@ -811,7 +833,7 @@ async function getDerivativesPositioning(symbol) {
     return indicatorRow(score,value,"ترکیب نرخ فاندینگ، تغییر ارزش Open Interest طی یک ساعت و نسبت حساب‌های لانگ به شورت. امتیاز پایین‌تر می‌تواند نشانه ازدحام لانگ‌ها و ریسک فشار فروش باشد؛ این شاخص جریان نقدی اسپات نیست.",source+" · "+components+"/3 شاخص",updated||now());
   }catch(error){return unavailable("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
 }
-async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
+async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={}) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
   if(symbol==="BTC"||symbol==="ETH"){
@@ -855,8 +877,14 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
       }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
     }
   }
-  const [flow,derivativesPositioning]=await Promise.all([getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)})),getDerivativesPositioning(symbol)]);
-  return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,derivativesPositioning,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
+  const [flow,dexFlow,derivativesPositioning]=await Promise.all([getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("داده معاملات CEX موجود نیست","Binance · Bybit · OKX"),whales:unavailable("داده معاملات درشت موجود نیست","CEX"),smart:unavailable("داده کافی موجود نیست","CEX"),sourceCount:0,spotBuyUsd:0,spotSellUsd:0,tradeCount:0,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,depthScore:null,error:String(error?.message||error)})),getDexAggregatedFlowSnapshot(symbol,tokenContext).catch(()=>null),getDerivativesPositioning(symbol)]);
+  const nansen=dexFlow?await getNansenFlowIntelligence(dexFlow.resolvedChain,dexFlow.resolvedAddress,env):null;
+  const buy=Number(flow.spotBuyUsd||0)+Number(dexFlow?.spotBuyUsd||0),sell=Number(flow.spotSellUsd||0)+Number(dexFlow?.spotSellUsd||0),total=buy+sell,scores=[flow.spot?.score,dexFlow?.spotScore].filter(x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))),spotScore=total>0?buy/total*100:scores.length?meanValue(scores):null;
+  const spot=indicatorRow(spotScore,total>0?Math.round(spotScore)+"% خرید":dexFlow?.spotValue||flow.spot?.value,"نمونه معاملات چندبازاری؛ حجم نمونه با کل حجم بازار برابر نیست.",[flow.spot?.source,dexFlow?.source].filter(Boolean).join(" + ")||"منابع تجمیع‌شده",Math.max(Number(flow.spot?.updatedAt)||0,Number(dexFlow?.updatedAt)||0)||now());
+  const largeParts=[{score:flow.whales?.score,buy:Number(flow.largeBuyUsd)||0,sell:Number(flow.largeSellUsd)||0,source:flow.whales?.source},{score:dexFlow?.largeScore,buy:Number(dexFlow?.largeBuyUsd)||0,sell:Number(dexFlow?.largeSellUsd)||0,source:dexFlow?.source}].filter(x=>x.score!==null&&x.score!==undefined&&Number.isFinite(Number(x.score))),largeTotal=largeParts.reduce((s,x)=>s+x.buy+x.sell,0),largeScore=largeTotal>0?largeParts.reduce((s,x)=>s+x.buy,0)/largeTotal*100:largeParts.length?meanValue(largeParts.map(x=>Number(x.score))):null;
+  const whale=nansen?.whaleScore!==null&&nansen?.whaleScore!==undefined?indicatorRow(nansen.whaleScore,formatFlowUsd(nansen.whaleNet)+" خالص · "+nansen.whaleWallets+" کیف‌پول","جریان خالص کیف‌پول‌های برچسب‌خورده نهنگ.","Nansen · Whale labels",now()):indicatorRow(largeScore,largeScore===null?null:Math.round(largeScore)+"% خرید در معاملات درشت",largeScore===null?"داده معاملات درشت کافی نیست":"نمونه معاملات بزرگ؛ هویت کیف‌پول‌ها از این داده قابل تشخیص نیست.",[...new Set(largeParts.map(x=>x.source).filter(Boolean))].join(" + ")||"CEX / GeckoTerminal",now());
+  const smartScore=nansen?.smartScore!==null&&nansen?.smartScore!==undefined?nansen.smartScore:flow.smart?.score!==null&&flow.smart?.score!==undefined&&dexFlow?.spotScore!==null&&dexFlow?.spotScore!==undefined?meanValue([Number(flow.smart.score),Number(dexFlow.spotScore)]):flow.smart?.score??dexFlow?.spotScore??null,smart=indicatorRow(smartScore,nansen?.smartNet!==null&&nansen?.smartNet!==undefined?formatFlowUsd(nansen.smartNet)+" خالص · "+nansen.smartWallets+" کیف‌پول":smartScore===null?null:Math.round(smartScore)+"/100",nansen?"جریان خالص Smart Traders و Top PnL.":"پروکسی جریان سفارش؛ شناسایی قطعی کیف‌پول هوشمند نیست.",nansen?.source||[flow.smart?.source,dexFlow?.source].filter(Boolean).join(" + ")||"منابع بازار",now());
+  return {etfFlow:etf,longTermHolders:lth,whales:whale,spotDemand:spot,smartAccumulation:smart,derivativesPositioning,fetchedAt:now(),sourcesUsed:(flow.sourceCount||0)+(dexFlow?2:0)+(nansen?1:0)};
 }
 function b64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -1514,11 +1542,14 @@ export default {
       const interval=String(url.searchParams.get("interval")||"1h");
       if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
       const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback";
-      const cacheKey="indicators:v2:"+symbol+":"+interval+":"+networkMode;
+      const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
+      if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
+      const tokenContext={kind,chain,address,name};
+      const cacheKey="indicators:v3:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
         const allowLocalFallback=networkMode!=="vpn";
-        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback);
+        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext);
         const result={symbol,interval,indicators,updatedAt:now()};
         try{await env.RADAR_KV.put(cacheKey,JSON.stringify(result),{expirationTtl:90});}catch(_){}
         return response(result);
