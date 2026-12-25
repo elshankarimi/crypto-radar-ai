@@ -37,11 +37,13 @@ const labelFor=(bias:VerdictBias)=>bias==="bullish"?"صعودی":bias==="bearish
 
 export function closedCandlesForTimeframe(input:Candle[],timeframe:string,now=Date.now()):Candle[]{
  const duration:Record<string,number>={"5m":300_000,"15m":900_000,"1h":3_600_000,"4h":14_400_000,"1d":86_400_000,"1w":604_800_000};
- return input.filter(c=>{
-  if(!Number.isFinite(c.time))return false;
-  if(timeframe==="1M"){const end=new Date(c.time);end.setUTCMonth(end.getUTCMonth()+1);return end.getTime()<=now;}
-  const ms=duration[timeframe];return !ms||c.time+ms<=now;
- });
+ const byTime=new Map<number,Candle>();
+ for(const c of input){
+  if(![c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)||c.time<0||c.open<=0||c.high<=0||c.low<=0||c.close<=0||c.volume<0||c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high))continue;
+  const closed=timeframe==="1M"?(()=>{const end=new Date(c.time);end.setUTCMonth(end.getUTCMonth()+1);return end.getTime()<=now;})():(()=>{const ms=duration[timeframe];return !ms||c.time+ms<=now;})();
+  if(closed)byTime.set(c.time,c);
+ }
+ return [...byTime.values()].sort((a,b)=>a.time-b.time);
 }
 
 export function calculateOscillatorVerdict(input:Candle[],maxAgeMs=7*24*60*60*1000):SignalEvidence|null{
