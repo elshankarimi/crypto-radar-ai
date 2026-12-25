@@ -37,8 +37,8 @@ async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
     const windowSeconds = Math.max(1, Math.min(86400, Number(ttlSeconds) || 60));
     // Cloudflare's native limiter is approximate per colo; weighted deltas preserve
     // each route's relative budget without one Durable Object request per API call.
-    const perMinuteLimit = Math.max(1, Math.min(600, Math.ceil(requestedLimit * 60 / windowSeconds)));
-    const delta = Math.max(1, Math.ceil(600 / perMinuteLimit));
+    const perMinuteLimit = Math.max(1, Math.min(1200, Math.ceil(requestedLimit * 60 / windowSeconds)));
+    const delta = Math.max(1, Math.ceil(1200 / perMinuteLimit));
     const result = await env.REQUEST_LIMITER.limit({ key: String(scope).slice(0, 80) + ":" + identity, delta });
     return result?.success === true ? true : result?.success === false ? false : null;
   } catch (error) {
