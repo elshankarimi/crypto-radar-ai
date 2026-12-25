@@ -799,9 +799,9 @@ async function getFarsideEtfFlows(symbol) {
 async function getCoinGlassPublicLth() {
   const page="https://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings";
   const parseSummary=(raw)=>{
-    const text=String(raw||"").replace(/<script\\b[\\s\\S]*?<\\/script>/gi," ").replace(/<style\\b[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\\s+/g," ");
-    const latest=text.match(/Latest[\\s\\S]{0,160}?([\\d,.]+)\\s*([MK])\\s+(\\d{4}-\\d{2}-\\d{2})[\\s\\S]{0,100}?([\\d,.]+)[\\s\\S]{0,30}?BTC/i);
-    const change=text.match(/30D change[\\s\\S]{0,100}?(-?[\\d.]+)%[\\s\\S]{0,60}?Prev\\.?\\s*([\\d,.]+)\\s*M/i);
+    const text=String(raw||"").replace(/<script\b[\s\S]*?<\/script>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\s+/g," ");
+    const latest=text.match(/Latest[\s\S]{0,160}?([\d,.]+)\s*([MK])\s+(\d{4}-\d{2}-\d{2})[\s\S]{0,100}?([\d,.]+)[\s\S]{0,30}?BTC/i);
+    const change=text.match(/30D change[\s\S]{0,100}?(-?[\d.]+)%[\s\S]{0,60}?Prev\.?\s*([\d,.]+)\s*M/i);
     if(!latest||!change)return null;
     const multiplier=latest[2].toUpperCase()==="M"?1e6:1e3;
     const supply=Number(latest[4].replace(/,/g,""));
