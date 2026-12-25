@@ -99,7 +99,7 @@ test("app and worker release version are aligned", () => {
   assert.match(css, /\.alertRulesGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(css, /\.compactFlow>small/);
   assert.match(css, /\.panelHead \.panelMove/);
-  assert.match(worker, /version:\s*"3\.24\.0"/);
+  assert.match(worker, /version:\s*"3\.24\.18"/);
 });
 
 
@@ -335,4 +335,12 @@ test("floating radar price uses the increased 16sp single-line and 21sp two-line
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(16f\)\)/);
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(21f\)\)/);
  assert.match(overlay,/sans-serif-black/);
+});
+
+test("AI fallback uses the current documented DeepSeek V4.1 Flash model while Gemini stays first",()=>{
+ assert.match(worker,/env\.GEMINI_MODEL\|\|"gemini-3\.8-flash"/);
+ assert.ok(worker.indexOf("if (env.GEMINI_API_KEY)")<worker.indexOf("if (env.GROQ_API_KEY)"));
+ assert.match(worker,/@cf\/deepseek-ai\/deepseek-v4\.1-flash-1214/);
+ assert.doesNotMatch(worker,/@cf\/deepseek-ai\/deepseek-v4\.1-flash-1017/);
+ assert.match(worker,/aiEngineVersion:"3\.24\.18"/);
 });
