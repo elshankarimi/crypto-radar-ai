@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]10"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]11"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -179,4 +179,14 @@ test("floating radar heartbeat turns cyan for fresh quotes and red when stale", 
   assert.match(overlay, /lastLiveDataAt>0/);
   assert.match(overlay, /lastLiveDataAt=System\.currentTimeMillis\(\)/);
   assert.match(overlay, /postInvalidateDelayed\(55L\)/);
+});
+
+test("floating radar header keeps the pulse beside RADAR on one responsive row", () => {
+  assert.match(overlay, /header\.setOrientation\(LinearLayout\.HORIZONTAL\)/);
+  assert.match(overlay, /title\.setSingleLine\(true\)/);
+  assert.match(overlay, /title\.setEllipsize\(android\.text\.TextUtils\.TruncateAt\.END\)/);
+  assert.match(overlay, /pulseWidthDp\(\)/);
+  assert.match(overlay, /pulseParams\.width=dp\(pulseWidthDp\(\)\*overlayScale\)/);
+  assert.match(overlay, /getChildAt\(2\)/);
+  assert.doesNotMatch(overlay, /getChildAt\(1\);\s*close\.setTextSize/);
 });
