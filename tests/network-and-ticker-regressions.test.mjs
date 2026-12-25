@@ -151,11 +151,11 @@ test("floating radar centers a larger bold yellow price between symbol and perce
 test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
 
 test("live CEX flow splits actual taker buys and sells across four exchange trade feeds", () => {
-  assert.match(intelligence, /api\\.binance\\.com\\/api\\/v3\\/aggTrades/);
-  assert.match(intelligence, /api\\.exchange\\.coinbase\\.com\\/products\\/.*\\/trades/);
-  assert.match(intelligence, /api\\.kucoin\\.com\\/api\\/v1\\/market\\/histories/);
-  assert.match(intelligence, /api\\.bybit\\.com\\/v5\\/market\\/recent-trade/);
-  assert.match(intelligence, /Number\\(r\\[11\\]\\)/);
+  assert.match(intelligence, /api\.binance\.com\/api\/v3\/aggTrades/);
+  assert.match(intelligence, /api\.exchange\.coinbase\.com\/products\/.*\/trades/);
+  assert.match(intelligence, /api\.kucoin\.com\/api\/v1\/market\/histories/);
+  assert.match(intelligence, /api\.bybit\.com\/v5\/market\/recent-trade/);
+  assert.match(intelligence, /Number\(r\[11\]\)/);
   assert.match(intelligence, /directionalSource/);
   assert.match(app, /خالص معاملات:/);
 });
