@@ -428,7 +428,7 @@ public class TickerOverlayService extends Service {
   }
 
   private JSONObject fetchQuote(JSONObject item){
-    if("KCEX".equalsIgnoreCase(item.optString("exchange")))return fetchKcexSpotQuote();
+    if("KCEX".equalsIgnoreCase(item.optString("exchange"))){JSONObject direct=fetchKcexSpotQuote();if(direct!=null)return direct;}
     HttpURLConnection connection=null;
     try{
       String query;
