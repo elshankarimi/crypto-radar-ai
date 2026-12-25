@@ -73,8 +73,10 @@ test("automatic summary notification controls are rendered only once", () => {
 
 const wrangler = read("../wrangler.toml");
 
-test("rate limiting fails closed when the Durable Object is unavailable", () => {
-  assert.match(worker, /async function rateLimitGuard/);
+test("native rate limiting fails closed when its binding is unavailable", () => {
+  assert.match(worker, /async function allowRateLimit/);
+  assert.match(worker, /env\.REQUEST_LIMITER\.limit\(/);
+  assert.match(wrangler, /name = "REQUEST_LIMITER"/);
   assert.match(worker, /rate limiting service temporarily unavailable; retry shortly/);
   assert.match(worker, /\},503\)/);
   assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
@@ -115,16 +117,17 @@ test("app and worker release version are aligned", () => {
 });
 
 
-test("device registry Durable Objects remove per-minute KV list quota dependence", () => {
-  assert.match(worker, /export class DeviceRegistryDurableObject/);
+test("KV device index avoids per-minute Durable Object fan-out and list quota dependence", () => {
+  assert.match(worker, /async function registerDeviceIds/);
+  assert.match(worker, /device:index:v2:/);
   assert.match(worker, /async function backfillDeviceRegistry/);
   assert.match(worker, /await registerDeviceIds\(env,\[id\]\)/);
   const scheduled=worker.slice(worker.indexOf("  async scheduled(_event, env)"),worker.indexOf("  async queue(batch, env)"));
   assert.match(scheduled,/await backfillDeviceRegistry\(env\)/);
-  assert.match(scheduled,/DEVICE_REGISTRY/);
+  assert.match(scheduled,/device:index:v2:/);
+  assert.doesNotMatch(scheduled,/DEVICE_REGISTRY\.get/);
   assert.doesNotMatch(scheduled,/RADAR_KV\.list/);
-  assert.match(wrangler,/name = "DEVICE_REGISTRY"/);
-  assert.match(wrangler,/tag = "v2-device-registry"/);
+  assert.match(worker,/deviceIndexReadable/);
 });
 
 
