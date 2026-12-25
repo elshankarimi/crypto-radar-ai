@@ -373,7 +373,7 @@ public class TickerOverlayService extends Service {
         price.setLetterSpacing(-0.02f);
         sym.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);
         if(twoLineLayout){
-          sym.setTypeface(null,1);sym.setTextSize(responsiveTextSize(10f));sym.setMaxWidth(0);
+          sym.setTypeface(null,1);sym.setTextSize(responsiveTextSize(10f));
           top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
           top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
           price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(16f));

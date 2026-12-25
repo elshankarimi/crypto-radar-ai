@@ -251,6 +251,15 @@ test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
   assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
   assert.ok(worker.includes('preferredSource==="KCEX"'));
   assert.ok(worker.includes('identifier==="kcex"'));
+  assert.match(overlay,/row\\.optBoolean\\("is_stale",false\\)/);
+  assert.doesNotMatch(overlay,/!row\\.has\\("is_stale"\\)/);
+});
+
+test("one to three floating radar assets use a bold centered second price line",()=>{
+  assert.match(overlay,/boolean twoLineLayout=items\\.size\\(\\)<=3/);
+  assert.match(overlay,/row\\.setOrientation\\(twoLineLayout\\?LinearLayout\\.VERTICAL:LinearLayout\\.HORIZONTAL\\)/);
+  assert.match(overlay,/price\\.setGravity\\(Gravity\\.CENTER\\)/);
+  assert.match(overlay,/price\\.setTextSize\\(responsiveTextSize\\(16f\\)\\)/);
 });
 
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
