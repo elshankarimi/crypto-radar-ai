@@ -42,7 +42,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promi
  ]);
  const parseTime=(value:number)=>value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const tradeSources=tradeJobs.flatMap(result=>result.status==="fulfilled"?[result.value]:[]);
- const sampled:RawTrade[]=tradeSources.flatMap(source=>source.trades.map(t=>({...t,time:parseTime(t.time)})).filter(t=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
+ const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  let directional:any;
  if(sampled.length){
   directional=summarizeExchangeTrades(sampled,base,tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name).join(" + "));
