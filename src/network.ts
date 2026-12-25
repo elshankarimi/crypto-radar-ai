@@ -1,7 +1,7 @@
 import {Capacitor,registerPlugin} from "@capacitor/core";
 type NativeNetworkState={connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean};
 const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>}>("RadarNative");
-export async function getNetworkMode():"vpn"|"fallback" {
+export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  if(!Capacitor.isNativePlatform())return "fallback";
  try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
 }
