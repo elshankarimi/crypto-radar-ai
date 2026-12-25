@@ -555,7 +555,7 @@ public class TickerOverlayService extends Service {
     try{
       URL url=new URL("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
       connection=(HttpURLConnection)url.openConnection();connection.setRequestMethod("GET");connection.setConnectTimeout(8000);connection.setReadTimeout(8000);
-      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");connection.setUseCaches(false);connection.setRequestProperty("User-Agent","Crypto-Radar-AI/3.24.17");
+      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");connection.setUseCaches(false);connection.setRequestProperty("User-Agent","Crypto-Radar-AI/3.24.18");
       if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       JSONArray tickers=new JSONObject(body.toString()).optJSONArray("tickers");if(tickers==null)return null;
