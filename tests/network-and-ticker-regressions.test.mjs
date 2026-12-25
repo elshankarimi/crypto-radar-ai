@@ -146,8 +146,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(19f\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\\(16f\\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\\(21f\\)\)/);
   assert.match(overlay, /boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay, /REFRESH_MS=15_000L/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
@@ -268,7 +268,7 @@ test("up to eight floating radar assets use a larger bold centered second price 
   assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(19f\)\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\\(21f\\)\)/);
 });
  
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
@@ -307,4 +307,32 @@ test("panel resize controls adjust width and flow cards put sources last",()=>{
  assert.match(app,/resizePanel\(id,"width",5\)/);
  assert.match(css,/\.flowGrid \.compactFlow>small\{order:3/);
  assert.match(css,/\.smartFlowRow>small\{padding-top:5px;border-top/);
+});
+
+test("KCEX RARE overlay uses the official live WebSocket and responds to application heartbeats",()=>{
+ assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
+ assert.match(overlay,/ex_single_market/);
+ assert.match(overlay,/rare_usdt/);
+ assert.match(overlay,/GZIPInputStream/);
+ assert.match(overlay,/Base64\.decode/);
+ assert.match(overlay,/new JSONObject\(\)\.put\("pong"/);
+ assert.match(overlay,/onKcexSocketLost/);
+ assert.match(overlay,/kcexSocketConnected/);
+ assert.match(overlay,/updateExistingRows\(\)/);
+ assert.match(overlay,/setTag\("price"\)/);
+ assert.match(overlay,/sans-serif-black/);
+ assert.match(read("../scripts/prepare-android-native.sh"),/com\.squareup\.okhttp3:okhttp:4\.12\.0/);
+ assert.doesNotMatch(app,/setInterval\(sync,15000\)/);
+});
+test("institutional indicators display title, source with primary value, and score/footer in separate rows",()=>{
+ assert.match(app,/className="institutionalTitle"/);
+ assert.match(app,/className="institutionalMain"/);
+ assert.match(app,/className="institutionalMeta"/);
+ assert.match(css,/\.institutionalMain/);
+ assert.match(css,/\.institutionalMeta/);
+});
+test("floating radar price uses the increased 16sp single-line and 21sp two-line bold type",()=>{
+ assert.match(overlay,/responsiveTextSize\(16f\)/);
+ assert.match(overlay,/responsiveTextSize\(21f\)/);
+ assert.match(overlay,/sans-serif-black/);
 });
