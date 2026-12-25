@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts } from "../src/verdict.ts";
+
+const now=Date.now();
+const makeCandles=(direction=1,count=260)=>Array.from({length:count},(_,i)=>{
+ const close=100+direction*i*.45+Math.sin(i/4)*.12;
+ return {time:now-(count-i)*60_000,open:close-direction*.12,high:close+.3,low:close-.3,close,volume:1000+i*2};
+});
+const evidence=(id,group,bias,score)=>({id,label:id,group,bias,score,confidence:80,updatedAt:now,maxAgeMs:60_000,weight:1,note:"test"});
+
+test("oscillator ensemble detects sustained bullish and bearish trends",()=>{
+ const up=calculateOscillatorVerdict(makeCandles(1));
+ const down=calculateOscillatorVerdict(makeCandles(-1));
+ assert.ok(up);
+ assert.ok(down);
+ assert.equal(up.bias,"bullish");
+ assert.equal(down.bias,"bearish");
+ assert.ok(up.sampleCount>=5);
+});
+
+test("institutional verdict ignores unavailable metrics and requires independent fresh evidence",()=>{
+ const metric=(signal,score,source)=>({signal,score,value:null,detail:"",source,updatedAt:now});
+ const bundle={fetchedAt:now,etfFlow:metric("bullish",85,"ETF"),longTermHolders:metric("bullish",80,"LTH"),whales:metric("unavailable",null,"Nansen"),spotDemand:metric("bullish",90,"CVD"),smartAccumulation:metric("unavailable",null,"Nansen"),orderBookImbalance:metric("unavailable",null,"Book"),fundingRate:metric("neutral",50,"Funding"),openInterest:metric("unavailable",null,"OI"),longShortRatio:metric("unavailable",null,"L/S"),derivativesPositioning:metric("unavailable",null,"Derivatives")};
+ const result=buildInstitutionalVerdict(bundle);
+ assert.ok(result);
+ assert.equal(result.bias,"bullish");
+ assert.equal(result.sampleCount,4);
+ assert.equal(buildInstitutionalVerdict(null),null);
+});
+
+test("trade-flow verdict incorporates buy/sell imbalance and large-trade direction",()=>{
+ const flow={symbol:"RARE",windowHours:1,buyUsd:800,sellUsd:200,netUsd:600,buyRatio:.8,largeBuyUsd:300,largeSellUsd:20,largeTradeCount:4,whaleBuyCount:3,whaleSellCount:1,tradeCount:120,coverage:"sampled",sampleNote:"sample",updatedAt:now,marketKind:"CEX",source:"Binance",sources:["Binance","Bybit"],sourceCount:2,buyCount:70,sellCount:50,volumeUsd:2000,directionalSource:"Binance + Bybit"};
+ const result=buildTradeFlowVerdict([flow]);
+ assert.ok(result);
+ assert.equal(result.bias,"bullish");
+ assert.ok(result.confidence>50);
+});
+
+test("LIT verdict is emitted only when timeframe data exists and records confirmed count",()=>{
+ assert.equal(buildLitVerdict("bullish",2,[]),null);
+ const result=buildLitVerdict("bullish",2,[{result:{updatedAt:now}},{result:{updatedAt:now-1000}}]);
+ assert.ok(result);
+ assert.equal(result.bias,"bullish");
+ assert.equal(result.sampleCount,2);
+});
+
+test("aggregate verdict requires three valid signals across at least two independent domains",()=>{
+ const insufficient=fuseMarketVerdicts([evidence("chart","technical","bullish",.8),evidence("osc","technical","bullish",.7)]);
+ assert.equal(insufficient.status,"insufficient");
+ const bullish=fuseMarketVerdicts([
+  evidence("chart","technical","bullish",.8),
+  evidence("osc","technical","bullish",.7),
+  evidence("flow","flow","bullish",.6),
+  evidence("lit","structure","bullish",.5)
+ ]);
+ assert.equal(bullish.bias,"bullish");
+ assert.equal(bullish.status,"ready");
+ assert.equal(bullish.groupCount,3);
+});
+
+test("aggregate verdict returns wait when independent sources conflict or become stale",()=>{
+ const conflict=fuseMarketVerdicts([
+  evidence("chart","technical","bullish",.8),
+  evidence("osc","technical","bearish",-.7),
+  evidence("flow","flow","bearish",-.7),
+  evidence("lit","structure","bearish",-.6)
+ ]);
+ assert.equal(conflict.status,"conflict");
+ assert.equal(conflict.bias,"neutral");
+ const stale={...evidence("old","flow","bullish",.9),updatedAt:now-3_600_000,maxAgeMs:60_000};
+ const staleResult=fuseMarketVerdicts([evidence("chart","technical","bullish",.8),evidence("osc","technical","bullish",.7),stale]);
+ assert.equal(staleResult.status,"insufficient");
+});
