@@ -12,6 +12,14 @@ crons = ["* * * * *"]
 [ai]
 binding = "AI"
 
+[[ratelimits]]
+name = "REQUEST_LIMITER"
+namespace_id = "32426026"
+
+[ratelimits.simple]
+limit = 600
+period = 60
+
 
 [[durable_objects.bindings]]
 name = "RATE_LIMITER"
