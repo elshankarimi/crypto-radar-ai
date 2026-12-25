@@ -12,6 +12,7 @@ const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
+const aiPanel = read("../src/AIAnalystPanel.tsx");
 
 test("public market data uses Cloudflare proxy first and direct fallback second", () => {
   assert.match(network, /const proxy=async/);
@@ -343,4 +344,15 @@ test("AI fallback uses the current documented DeepSeek V4.1 Flash model while Ge
  assert.match(worker,/@cf\/deepseek-ai\/deepseek-v4\.1-flash-1214/);
  assert.doesNotMatch(worker,/@cf\/deepseek-ai\/deepseek-v4\.1-flash-1017/);
  assert.match(worker,/aiEngineVersion:"3\.24\.18"/);
+});
+
+test("AI analysis refuses stale quote timestamps as well as stale candles",()=>{
+ assert.match(aiPanel,/quoteReceivedAt>0/);
+ assert.match(aiPanel,/quoteAge<=90000/);
+ assert.match(aiPanel,/sourceAge<=120000/);
+ assert.match(aiPanel,/quoteTime=quoteSourceTime\|\|quoteReceivedAt/);
+ assert.match(app,/quoteReceivedAt=\{aggregatedQuote\?\.receivedAt/);
+ assert.match(worker,/const staleQuote=/);
+ assert.match(worker,/marketData\.quoteTime/);
+ assert.match(research,/quoteTime:Number\(data\.marketData\.quoteTime\)/);
 });
