@@ -1560,7 +1560,7 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const cacheKey="indicators:v6:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
+      const cacheKey="indicators:v7:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
         const allowLocalFallback=networkMode!=="vpn";
