@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]17"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]18"/);
   assert.doesNotMatch(app, /درصد تغییر ۲۴ساعته/);
   assert.match(app, /smartFlowTitle/);
   assert.match(app, /smartFlowMain/);
