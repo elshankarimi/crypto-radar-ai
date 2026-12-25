@@ -80,7 +80,7 @@ Only public market data endpoints are queried. API keys, when configured, belong
 
 ## Deploying the updated alert worker
 
-After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports Worker version `3.24.0`, `rateLimiterReadable: true` and `registryReadable: true`, then enable notifications in the Android app and confirm Cloud Sync reports success.
+After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports Worker version `3.24.26`, `rateLimiterReadable: true` and `registryReadable: true`, then enable notifications in the Android app and confirm Cloud Sync reports success.
 
 
 ## Release 3.22.0
