@@ -586,20 +586,103 @@ public class TickerOverlayService extends Service {
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       connection.setUseCaches(false);
-      if(connection.getResponseCode()!=200)return null;
+      if(connection.getResponseCode()!=200)return "RARE".equalsIgnoreCase(item.optString("symbol"))&&"cex".equalsIgnoreCase(item.optString("kind"))?fetchRareDirectQuote():null;
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
         String line;while((line=reader.readLine())!=null)body.append(line);
       }
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-      if(selected==null||!selected.has("price"))return null;
+      if(selected==null||!selected.has("price"))return "RARE".equalsIgnoreCase(item.optString("symbol"))&&"cex".equalsIgnoreCase(item.optString("kind"))?fetchRareDirectQuote():null;
       double price=selected.optDouble("price",Double.NaN);
       if(!Double.isFinite(price)||price<=0)return null;
       JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
       if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
       return out;
-    }catch(Exception ignored){return null;}
+    }catch(Exception ignored){return "RARE".equalsIgnoreCase(item.optString("symbol"))&&"cex".equalsIgnoreCase(item.optString("kind"))?fetchRareDirectQuote():null;}
     finally{if(connection!=null)connection.disconnect();}
+  }
+
+  // Last-mile RARE spot fallback: query public spot feeds from the handset when the Worker egress is region-blocked.
+  // Never substitute a perpetual/futures ticker for a spot quote.
+  private JSONObject fetchRareDirectQuote(){
+    try{
+      String raw=requestPublicText("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
+      if(raw!=null){
+        JSONArray rows=new JSONObject(raw).optJSONArray("tickers");
+        if(rows!=null)for(int i=0;i<rows.length();i++){
+          JSONObject row=rows.optJSONObject(i),market=row==null?null:row.optJSONObject("market");
+          if(row!=null&&"RARE".equalsIgnoreCase(row.optString("base"))&&"USDT".equalsIgnoreCase(row.optString("target"))&&market!=null&&"kcex".equalsIgnoreCase(market.optString("identifier"))&&!row.optBoolean("is_stale",false)&&!row.optBoolean("is_anomaly",false)){
+            JSONObject out=rareQuote(row.optDouble("last",Double.NaN),0,"KCEX Spot");if(out!=null)return out;
+          }
+        }
+      }
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT");
+      if(x!=null){JSONObject out=rareQuote(x.optDouble("lastPrice",Double.NaN),x.optDouble("priceChangePercent",0),"Binance");if(out!=null)return out;}
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.exchange.coinbase.com/products/RARE-USD/ticker");
+      if(x!=null){JSONObject out=rareQuote(x.optDouble("price",Double.NaN),0,"Coinbase");if(out!=null)return out;}
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT");
+      JSONArray rows=x==null?null:x.optJSONObject("result")==null?null:x.optJSONObject("result").optJSONArray("list");
+      if(rows!=null&&rows.length()>0){JSONObject row=rows.optJSONObject(0);JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("lastPrice",Double.NaN),row==null?0:row.optDouble("price24hPcnt",0)*100,"Bybit");if(out!=null)return out;}
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT");
+      JSONObject out=rareQuote(x==null||x.optJSONObject("data")==null?Double.NaN:x.optJSONObject("data").optDouble("last",Double.NaN),x==null||x.optJSONObject("data")==null?0:x.optJSONObject("data").optDouble("changeRate",0)*100,"KuCoin");if(out!=null)return out;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol=RARE_USDT");
+      JSONObject book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
+      double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
+      JSONObject out=rareQuote(bid>0&&ask>=bid?(bid+ask)/2:Double.NaN,0,"Tabdeal");if(out!=null)return out;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency=rare&dstCurrency=usdt");
+      JSONObject stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject("rare-usdt");
+      JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("latest",Double.NaN),row==null?0:row.optDouble("dayChange",0),"Nobitex");if(out!=null)return out;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://pro.bit24.cash/api/v3/markets?per_page=100&page=1");
+      JSONObject data=x==null?null:x.optJSONObject("data");JSONArray rows=data==null?null:data.optJSONArray("results");
+      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i),base=row==null?null:row.optJSONObject("base_coin"),quote=row==null?null:row.optJSONObject("quote_coin"),stats=row==null?null:row.optJSONObject("market_24h_information");if(base!=null&&quote!=null&&"RARE".equalsIgnoreCase(base.optString("symbol"))&&"USDT".equalsIgnoreCase(quote.optString("symbol"))){double price=stats==null?row.optDouble("each_price",Double.NaN):stats.optDouble("last_price",row.optDouble("each_price",Double.NaN));JSONObject out=rareQuote(price,stats==null?0:stats.optDouble("change_percent",0),"Bit24");if(out!=null)return out;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.wallex.ir/v1/markets");
+      JSONObject result=x==null?null:x.optJSONObject("result"),symbols=result==null?null:result.optJSONObject("symbols"),row=symbols==null?null:symbols.optJSONObject("RAREUSDT"),stats=row==null?null:row.optJSONObject("stats");
+      JSONObject out=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(out!=null)return out;
+    }catch(Exception ignored){}
+    return null;
+  }
+
+  private JSONObject rareQuote(double price,double change,String source){
+    if(!Double.isFinite(price)||price<=0)return null;
+    try{JSONObject out=new JSONObject();out.put("price",String.valueOf(price));if(Double.isFinite(change))out.put("change",String.valueOf(change));out.put("source",source);return out;}catch(Exception ignored){return null;}
+  }
+
+  private double firstBookPrice(JSONArray rows){
+    if(rows==null||rows.length()==0)return Double.NaN;
+    Object first=rows.opt(0);if(first instanceof JSONArray)return ((JSONArray)first).optDouble(0,Double.NaN);
+    if(first instanceof JSONObject)return ((JSONObject)first).optDouble("price",Double.NaN);
+    return Double.NaN;
+  }
+
+  private JSONObject readPublicObject(String url){
+    try{String raw=requestPublicText(url);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}
+  }
+
+  private String requestPublicText(String url){
+    HttpURLConnection c=null;
+    try{
+      c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(5000);c.setReadTimeout(7000);
+      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.23");
+      if(c.getResponseCode()!=200)return null;
+      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
+      return body.toString();
+    }catch(Exception ignored){return null;}finally{if(c!=null)c.disconnect();}
   }
 
   private boolean isVpnActive(){
