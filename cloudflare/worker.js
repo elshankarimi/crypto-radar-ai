@@ -1812,7 +1812,7 @@ export default {
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
         if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
-        const enrollmentLimit=await rateLimitGuard(env,request,"device-enroll",60,3600,"registration rate limit reached; retry later"); if(enrollmentLimit)return enrollmentLimit;
+        const enrollmentLimit=await rateLimitGuard(env,request,"device-enroll",10,3600,"registration rate limit reached; retry later"); if(enrollmentLimit)return enrollmentLimit;
         const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
         const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
