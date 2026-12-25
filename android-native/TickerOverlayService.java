@@ -428,7 +428,6 @@ public class TickerOverlayService extends Service {
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
     for(JSONObject item:snapshot){
-      if("KCEX".equalsIgnoreCase(item.optString("exchange"))&&"RARE".equalsIgnoreCase(item.optString("symbol")))continue;
       final String itemKey=stableItemKey(item);
       if(io==null||io.isShutdown())return;
       io.execute(()->{
@@ -569,7 +568,6 @@ public class TickerOverlayService extends Service {
 
 
   private JSONObject fetchQuote(JSONObject item){
-    if("KCEX".equalsIgnoreCase(item.optString("exchange"))&&"RARE".equalsIgnoreCase(item.optString("symbol")))return null;
     HttpURLConnection connection=null;
     try{
       String query;
