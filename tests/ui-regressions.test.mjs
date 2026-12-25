@@ -73,3 +73,17 @@ test("market pulse uses regular-weight token names and percentages", () => {
 
 
 test("oscillator and capital-flow panels contain no explanatory values or source labels",()=>{const start=app.indexOf("const OscillatorPanel=memo(function OscillatorPanel"),end=app.indexOf("// Ambient effects support",start),panel=app.slice(start,end);assert.ok(start>=0&&end>start);assert.doesNotMatch(panel,/institutionalSource|در حال دریافت داده|منبع داده در دسترس نیست|اشباع خرید|اشباع فروش|خط حمایت متحرک|هیستوگرام/);assert.match(panel,/روبه بالا/);assert.match(panel,/اصلاحی/);});
+
+test("price alerts render in a persistent two-column grid",()=>{
+  assert.match(app,/className="alertRulesGrid">\{rules\.map\(r=>/);
+  assert.match(app,/className="alertItem alertRuleItem"/);
+  assert.match(css,/\.alertRulesGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("the primary verdict fuses independent technical, capital-flow, trade-flow and LIT evidence",()=>{
+  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence\]\)/);
+  assert.match(app,/حکم اصلی تجمیعی/);
+  assert.match(app,/حکم جریان معاملات/);
+  assert.match(app,/حکم جریان سرمایه و رفتار بازیگران بزرگ/);
+  assert.match(css,/\.aggregateVerdictHero/);
+});
