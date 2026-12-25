@@ -77,8 +77,7 @@ test("rate limiting fails closed when the Durable Object is unavailable", () => 
   assert.match(worker, /rate limiting service temporarily unavailable; retry shortly/);
   assert.match(worker, /\},503\)/);
   assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
-  assert.doesNotMatch(worker, /allowRateLimit\([^
-]+\) === false/);
+  assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
 });
 
 test("notification fan-out is queue-backed, bounded, and retryable", () => {
@@ -118,13 +117,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /رفتار هولدرهای بلندمدت/);
   assert.match(app, /رفتار نهنگ‌ها/);
   assert.match(app, /تقاضای واقعی بازار اسپات/);
-  assert.match(app, /انباشت هوشمند/);
-  assert.match(app, /موقعیت‌گیری مشتقات/);
-  assert.match(marketData, /derivativesPositioning/);
-  assert.match(worker, /getDerivativesPositioning/);
-  assert.match(worker, /fapi\\.binance\\.com/);
-  assert.match(worker, /networkMode/);
-  assert.match(network, /getNetworkMode/);
+  assert.match(app, /انباشت هوشمند/);\n  assert.match(app, /موقعیت‌گیری مشتقات/);\n  assert.match(marketData, /derivativesPositioning/);\n  assert.match(worker, /getDerivativesPositioning/);\n  assert.match(worker, /fapi\\.binance\\.com/);\n  assert.match(worker, /networkMode/);\n  assert.match(network, /getNetworkMode/);
   assert.match(marketData, /api\/market\/indicators/);
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
@@ -144,10 +137,7 @@ test("floating radar centers a larger bold yellow price between symbol and perce
   assert.match(overlay, /price\.setTextSize\(\(overlayWidth<150\?13:15\)\*overlayScale\)/);
   assert.match(overlay, /pct\.setTextSize\(\(overlayWidth<150\?11:13\)\*overlayScale\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
-  assert.match(overlay, /sym\.setMaxWidth/);
-  assert.match(overlay, /top\.addView\(sym,new LinearLayout\.LayoutParams\(-2,-2\)\)/);
-  assert.match(overlay, /top\.addView\(price,new LinearLayout\.LayoutParams\(0,-2,1\.0f\)\)/);
-  assert.match(overlay, /top\.addView\(pct/);
+  assert.match(overlay, /sym\.setMaxWidth/);\n  assert.match(overlay, /top\.addView\(sym,new LinearLayout\.LayoutParams\(-2,-2\)\)/);\n  assert.match(overlay, /top\.addView\(price,new LinearLayout\.LayoutParams\(0,-2,1\.0f\)\)/);\n  assert.match(overlay, /top\.addView\(pct/);
 });
 
 test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
