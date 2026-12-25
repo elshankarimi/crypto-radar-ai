@@ -233,3 +233,12 @@ android {
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+def test_native_overlay_has_okhttp_dependency_and_silent_channel():
+    script = (ROOT / "scripts/prepare-android-native.sh").read_text(encoding="utf-8")
+    service = (ROOT / "android-native/TickerOverlayService.java").read_text(encoding="utf-8")
+    assert "com.squareup.okhttp3:okhttp:4.12.0" in script
+    assert "wss://ws.kkcex.com/websocket" in service
+    assert "radar_overlay_silent_v2" in service
+    assert "setOnlyAlertOnce(true)" in service
