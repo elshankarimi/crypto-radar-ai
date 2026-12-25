@@ -51,7 +51,9 @@ export function analyzeLIT(input:Candle[]):LitResult|null{
  const bullOb=findOb(true),bearOb=findOb(false),orderBlock=bullBreak&&bullOb?"OB صعودی: "+fmt(bullOb.low)+" – "+fmt(bullOb.high):bearBreak&&bearOb?"OB نزولی: "+fmt(bearOb.low)+" – "+fmt(bearOb.high):"Order Block معتبر پس از displacement شناسایی نشد";
  const bullScore=(sweptLow?2:0)+(bullBreak?2:0)+(higherLows?1:0)+(zone==="discount"?1:0),bearScore=(sweptHigh?2:0)+(bearBreak?2:0)+(lowerHighs?1:0)+(zone==="premium"?1:0);
  const bullAligned=sweptLow&&bullBreak,bearAligned=sweptHigh&&bearBreak;
- const bias:LitBias=bullAligned&&bullScore>bearScore?"bullish":bearAligned&&bearScore>bullScore?"bearish":"neutral",setup:LitResult["setup"]=bias!=="neutral"?"confirmed":(sweptLow||sweptHigh||bullBreak||bearBreak)?"watch":"none";
+ // A directional lean may be shown before the stricter sweep+break entry confirmation.
+ const bullDirectional=bullScore>=3&&bullScore-bearScore>=1.5,bearDirectional=bearScore>=3&&bearScore-bullScore>=1.5;
+ const bias:LitBias=bullAligned&&bullScore>bearScore?"bullish":bearAligned&&bearScore>bullScore?"bearish":bullDirectional?"bullish":bearDirectional?"bearish":"neutral",setup:LitResult["setup"]=bullAligned&&bias==="bullish"||bearAligned&&bias==="bearish"?"confirmed":bias!=="neutral"||sweptLow||sweptHigh||bullBreak||bearBreak?"watch":"none";
  const invalidation=bias==="bullish"?Math.min(...candles.slice(-8).map(c=>c.low)):bias==="bearish"?Math.max(...candles.slice(-8).map(c=>c.high)):null,notes:string[]=[];
  if(!buySide||!sellSide)notes.push("تعداد swingهای تأییدشده برای نقشه نقدینگی محدود است.");
  if(setup!=="confirmed")notes.push("تا هم‌زمانی هم‌جهت sweep و شکست ساختار، این خروجی سیگنال ورود نیست.");
