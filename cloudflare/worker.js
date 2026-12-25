@@ -594,12 +594,14 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
   }
   // Iranian exchanges are a true fallback: never query or select them while any international source is healthy.
-  const international = candidates.filter(x => !["Wallex","Nobitex","Bitpin","Tabdeal"].includes(x.source));
+  const aggregatorFallback = candidates.filter(x => x.source === "CoinPaprika");
+  const international = candidates.filter(x => !["Wallex","Nobitex","Bitpin","Tabdeal","CoinPaprika"].includes(x.source));
   if (international.length) candidates = international;
   else if (allowLocalFallback) {
     const localSettled = await Promise.allSettled(localRequests);
-    candidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
-  } else candidates = [];
+    const localCandidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
+    candidates = localCandidates.length ? localCandidates : aggregatorFallback;
+  } else candidates = aggregatorFallback;
   const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9, Tabdeal: 10 };
   const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
     ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
