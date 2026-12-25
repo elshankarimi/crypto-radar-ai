@@ -21,7 +21,7 @@ type RadarNativeBridge={downloadApk(options:{url:string;filename:string}):Promis
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
 // v3.24.14: adaptive quote fitting, direct KCEX spot feed and independent capital-flow metrics.
-const APP_VERSION="3.24.19";
+const APP_VERSION="3.24.20";
 
 function MarketMetricsStrip({language}:{language:AppLanguage}){
  const [metrics,setMetrics]=useState<{btc:number|null;alt:number|null;fear:number|null;cap:number|null}>({btc:null,alt:null,fear:null,cap:null});
@@ -98,7 +98,7 @@ const TradingChart=memo(function TradingChart({candles,support,resistance,chartT
 const OscillatorPanel=memo(function OscillatorPanel({candles,interval,symbol,kind,chain,address,name}:{candles:ChartCandle[];interval:string;symbol:string;kind:"cex"|"dex";chain?:string;address?:string;name:string}){
  const [institutionalIndicators,setInstitutionalIndicators]=useState<MarketIndicatorsBundle|null>(null),[institutionalBusy,setInstitutionalBusy]=useState(false);
  useEffect(()=>{let active=true,first=true;const load=()=>{if(first){setInstitutionalIndicators(null);setInstitutionalBusy(true);}fetchMarketIndicators(symbol,interval,{kind,chain,address,name}).then(data=>{if(active)setInstitutionalIndicators(data);}).catch(()=>{if(active&&first)setInstitutionalIndicators(null);}).finally(()=>{if(active&&first){setInstitutionalBusy(false);first=false;}});};void load();const timer=window.setInterval(load,180000);return()=>{active=false;window.clearInterval(timer);};},[symbol,interval,kind,chain,address,name]);
- const metricCard=(title:string,metric?:InstitutionalIndicator)=>{const signal=metric?.signal||"unavailable",label=signal==="bullish"?"انباشت":signal==="bearish"?"توزیع":signal==="neutral"?"متعادل":"داده ناکافی",score=metric?.score,displayValue=metric?.value||(score!==null&&score!==undefined?score.toFixed(0)+"/100":"—");return <div className={"digitalIndicator institutionalDigital "+signal}><div><b>{title}</b><small className="institutionalSource">{metric?.source||(institutionalBusy?"در حال دریافت داده":"منبع داده در دسترس نیست")}</small></div><div className="indicatorValue"><strong>{displayValue}</strong><small className={signal==="bullish"?"buyValue":signal==="bearish"?"sellValue":"muted"}>{score!==null&&score!==undefined?score.toFixed(0)+"/100 · "+label:label}</small></div></div>;};
+ const metricCard=(title:string,metric?:InstitutionalIndicator)=>{const score=metric?.score,verdict=score===null||score===undefined?"خنثی":score>=80?"صعودی":score>=60?"روبه بالا":score<=20?"نزولی":score<=40?"اصلاحی":"خنثی",tone=verdict==="صعودی"||verdict==="روبه بالا"?"bullish":verdict==="نزولی"||verdict==="اصلاحی"?"bearish":"neutral";return <div className={"digitalIndicator institutionalDigital "+tone}><b>{title}</b><strong className={tone==="bullish"?"buyValue":tone==="bearish"?"sellValue":"muted"}>{verdict}</strong></div>;};
  const rows=buildChartSeries(candles.slice(-600));
  if(rows.length<30)return <div className="chartEmpty">برای محاسبه دقیق ابزارها حداقل ۳۰ کندل معتبر لازم است.</div>;
  const current=rows[rows.length-1];
@@ -116,18 +116,19 @@ const OscillatorPanel=memo(function OscillatorPanel({candles,interval,symbol,kin
  const latestDate=new Date(current.time),utcDayStart=Date.UTC(latestDate.getUTCFullYear(),latestDate.getUTCMonth(),latestDate.getUTCDate()),rollingVwap=["1d","1w","1M"].includes(interval),vwapRows=rollingVwap?rows.slice(-20):rows.filter(r=>r.time>=utcDayStart),vwapVolume=vwapRows.reduce((sum,r)=>sum+Math.max(0,r.volume),0),vwap=vwapVolume>0?vwapRows.reduce((sum,r)=>sum+((r.high+r.low+r.close)/3)*Math.max(0,r.volume),0)/vwapVolume:null,vwapSignal=vwap===null?"neutral":current.close>vwap?"bullish":current.close<vwap?"bearish":"neutral",vwapDistance=vwap!==null&&vwap!==0?(current.close-vwap)/vwap*100:null;
  const volumeWindow=rows.slice(-21,-1),averageVolume=volumeWindow.length?volumeWindow.reduce((sum,r)=>sum+r.volume,0)/volumeWindow.length:0,volumeRatio=averageVolume>0?current.volume/averageVolume:null,previousObv=rows[Math.max(0,rows.length-21)].obv,obvChange=current.obv-previousObv,volumeSignal=obvChange>0?"bullish":obvChange<0?"bearish":"neutral";
  const directionSignals=[emaSignal,rsiSignal,macdSignal,bbSignal,vwapSignal,volumeSignal,superTrendSignal],bullishCount=directionSignals.filter(x=>x==="bullish").length,bearishCount=directionSignals.filter(x=>x==="bearish").length,neutralCount=directionSignals.length-bullishCount-bearishCount,summaryTone=bullishCount>bearishCount?"bullish":bearishCount>bullishCount?"bearish":"neutral";
- const signalText=(signal:string)=>signal==="bullish"?"صعودی":signal==="bearish"?"نزولی":"خنثی";
- const indicator=(title:string,subtitle:string,value:string,detail:string,signal:"bullish"|"bearish"|"neutral",className:string)=> <div className={"digitalIndicator technicalDigital "+className+" "+signal}><div><b>{title}</b><small>{subtitle}</small></div><div className="indicatorValue"><strong>{value}</strong><small className={signal==="bullish"?"buyValue":signal==="bearish"?"sellValue":"muted"}>{detail}</small></div></div>;
+ const signalVerdict=(signal:string,strong=false)=>signal==="bullish"?(strong?"صعودی":"روبه بالا"):signal==="bearish"?(strong?"نزولی":"اصلاحی"):"خنثی";
+ const signalTone=(signal:string)=>signal==="bullish"?"bullish":signal==="bearish"?"bearish":"neutral";
+ const indicator=(title:string,verdict:string,signal:string,className:string)=> <div className={"digitalIndicator technicalDigital "+className+" "+signalTone(signal)}><b>{title}</b><strong className={signalTone(signal)==="bullish"?"buyValue":signalTone(signal)==="bearish"?"sellValue":"muted"}>{verdict}</strong></div>;
  return <div className="digitalIndicators">
-  <div className={"oscillatorVerdict "+summaryTone}><b>هم‌جهتی ۷ ابزار جهت‌دار</b><strong>{signalText(summaryTone)}</strong><small>{bullishCount} صعودی · {bearishCount} نزولی · {neutralCount} خنثی · {symbol} · {interval} — ATR ابزار سنجش نوسان است، نه جهت.</small></div>
-  {indicator("شاخص قدرت نسبی · RSI (۱۴)","وایلدر · مومنتوم و محدوده اشباع",current.rsi.toFixed(2),current.rsi>=70?"اشباع خرید":current.rsi<=30?"اشباع فروش":signalText(rsiSignal),rsiSignal,"rsiDigital")}
-  {indicator("میانگین متحرک نمایی · EMA","۲۰ / ۵۰ / ۲۰۰ · قیمت "+money(current.close),money(ema20),"۲۰: "+fmt(ema20)+" · ۵۰: "+fmt(ema50)+" · ۲۰۰: "+(hasEma200?fmt(ema200):"داده ناکافی")+" · "+signalText(emaSignal),emaSignal,"emaDigital")}
-  {indicator("مکدی · MACD (۱۲،۲۶،۹)","خط مکدی و خط سیگنال",current.macd.toFixed(4),"سیگنال "+current.macdSignal.toFixed(4)+" · هیستوگرام "+current.macdHistogram.toFixed(4)+" · "+signalText(macdSignal),macdSignal,"macdDigital")}
-  {indicator("باندهای بولینگر · Bollinger","۲۰ دوره · ۲ انحراف معیار","%B "+bbPercentB.toFixed(1),"%B موقعیت قیمت · بالا "+fmt(bbUpper)+" · پایین "+fmt(bbLower)+" · "+signalText(bbSignal),bbSignal,"bollingerDigital")}
-  {indicator("میانگین دامنه واقعی · ATR (۱۴)","نوسان و فاصله حدضرر · بدون جهت",atr14===null?"—":fmt(atr14),atrPercent===null?"داده کافی نیست":"دامنه واقعی "+atrPercent.toFixed(2)+"٪ قیمت · ابزار مدیریت ریسک","neutral","atrDigital")}
-  {indicator("قیمت میانگین وزنی حجم · VWAP",rollingVwap?"میانگین ۲۰ کندل · بازه "+interval:"سشن UTC · بازه "+interval,vwap===null?"—":fmt(vwap),vwapDistance===null?"حجم معتبر در دسترس نیست":(vwapDistance>=0?"+":"")+vwapDistance.toFixed(2)+"٪ نسبت به VWAP · "+signalText(vwapSignal),vwapSignal,"vwapDigital")}
-  {indicator("حجم معاملات + حجم تعادلی · OBV","حجم آخرین کندل "+compactVolume(current.volume)+" · میانگین ۲۰ کندل",volumeRatio===null?"OBV "+compactVolume(current.obv):"حجم "+volumeRatio.toFixed(2)+"× میانگین","OBV "+(obvChange>0?"رو به افزایش":obvChange<0?"رو به کاهش":"بدون تغییر")+" · "+signalText(volumeSignal),volumeSignal,"volumeObvDigital")}
-  {indicator("سوپرترند · SuperTrend (۱۰،۳)","روند و حد متحرک مبتنی بر ATR",superTrend===null?"—":fmt(superTrend),superTrend===null?"داده کافی نیست":(superTrendSignal==="bullish"?"خط حمایت متحرک":"خط مقاومت متحرک")+" · "+signalText(superTrendSignal),superTrendSignal,"superTrendDigital")}
+  <div className={"oscillatorVerdict "+summaryTone}><b>جمع‌بندی اندیکاتورها</b><strong>{signalVerdict(summaryTone,Math.abs(bullishCount-bearishCount)>=3)}</strong></div>
+  {indicator("شاخص قدرت نسبی · RSI (۱۴)",signalVerdict(rsiSignal,current.rsi>=70||current.rsi<=30),rsiSignal,"rsiDigital")}
+  {indicator("میانگین متحرک نمایی · EMA",signalVerdict(emaSignal,hasEma200&&((emaSignal==="bullish"&&ema20>ema50&&current.close>ema200)||(emaSignal==="bearish"&&ema20<ema50&&current.close<ema200))),emaSignal,"emaDigital")}
+  {indicator("مکدی · MACD (۱۲،۲۶،۹)",signalVerdict(macdSignal,Math.abs(current.macdHistogram)/Math.max(current.close,1e-12)>=0.001),macdSignal,"macdDigital")}
+  {indicator("باندهای بولینگر · Bollinger",signalVerdict(bbSignal,bbPercentB>100||bbPercentB<0),bbSignal,"bollingerDigital")}
+  {indicator("میانگین دامنه واقعی · ATR (۱۴)","خنثی","neutral","atrDigital")}
+  {indicator("قیمت میانگین وزنی حجم · VWAP",signalVerdict(vwapSignal,Math.abs(vwapDistance??0)>=0.5),vwapSignal,"vwapDigital")}
+  {indicator("حجم معاملات + حجم تعادلی · OBV",signalVerdict(volumeSignal,(volumeRatio??0)>=1.5),volumeSignal,"volumeObvDigital")}
+  {indicator("سوپرترند · SuperTrend (۱۰،۳)",signalVerdict(superTrendSignal,true),superTrendSignal,"superTrendDigital")}
   <div className="institutionalIndicatorHeader" data-indicator-count="8" data-indicator-layout="distinct-eight" aria-label="شاخص‌های مستقل جریان سرمایه"><b>جریان سرمایه و رفتار بازیگران بزرگ</b></div>
   {metricCard("جریان سرمایه ETFها",institutionalIndicators?.etfFlow)}
   {metricCard("رفتار هولدرهای بلندمدت",institutionalIndicators?.longTermHolders)}
@@ -137,7 +138,7 @@ const OscillatorPanel=memo(function OscillatorPanel({candles,interval,symbol,kin
   {metricCard("نرخ فاندینگ مشتقات",institutionalIndicators?.fundingRate)}
   {metricCard("روند Open Interest",institutionalIndicators?.openInterest)}
   {metricCard("نسبت حساب‌های لانگ به شورت",institutionalIndicators?.longShortRatio)}
-  {!institutionalBusy&&institutionalIndicators&&[institutionalIndicators.etfFlow,institutionalIndicators.longTermHolders,institutionalIndicators.whales,institutionalIndicators.spotDemand,institutionalIndicators.orderBookImbalance,institutionalIndicators.fundingRate,institutionalIndicators.openInterest,institutionalIndicators.longShortRatio].every(x=>x.score===null)&&<small className="muted">داده کافی برای این دارایی در منابع فعلی موجود نیست.</small>}
+
  </div>;
 });
 // Ambient effects support four styles and full-screen or upper-quarter motion.
@@ -239,7 +240,7 @@ export default function App(){
  const [nativeNet,setNativeNet]=useState<{connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean}|null>(null),[overlayOn,setOverlayOn]=useState(false),[overlayBusy,setOverlayBusy]=useState(false);
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
  useEffect(()=>{if(!Capacitor.isNativePlatform())return;let active=true;RadarNative.overlayStatus().then(state=>{if(active)setOverlayOn(Boolean(state?.enabled));}).catch(()=>undefined);return()=>{active=false;};},[]);
- useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;const sync=()=>{void RadarNative.startOverlay(getOverlayPayload()).catch(()=>undefined);};sync();const timer=window.setInterval(sync,15000);return()=>clearInterval(timer);},[overlayOn,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex,watchStructureKey]);
+ useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;void RadarNative.startOverlay(getOverlayPayload()).catch(()=>undefined);},[overlayOn,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex,watchStructureKey]);
  const workerUrl="https://crypto-radar-alerts.love-elshan.workers.dev";
  useEffect(()=>{
   if(!Capacitor.isNativePlatform()){nativeSettingsReady.current=true;return;}
