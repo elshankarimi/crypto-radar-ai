@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]8"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]9"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -117,7 +117,7 @@ test("institutional digital oscillators use direct ETF/LTH data and local spot-f
   assert.match(app, /رفتار هولدرهای بلندمدت/);
   assert.match(app, /رفتار نهنگ‌ها/);
   assert.match(app, /تقاضای واقعی بازار اسپات/);
-  assert.match(app, /انباشت هوشمند/);
+  assert.match(app, /انباشت هوشمند/);\n  assert.match(app, /موقعیت‌گیری مشتقات/);\n  assert.match(marketData, /derivativesPositioning/);\n  assert.match(worker, /getDerivativesPositioning/);\n  assert.match(worker, /fapi\\.binance\\.com/);\n  assert.match(worker, /networkMode/);\n  assert.match(network, /getNetworkMode/);
   assert.match(marketData, /api\/market\/indicators/);
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
