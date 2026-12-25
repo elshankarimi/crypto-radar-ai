@@ -153,7 +153,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(16f\)\)/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
@@ -255,30 +255,30 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
   assert.match(worker,/priceRows\.length<2/);
 });
 
-test("RARE floating quote is pinned to the KCEX RARE/USDT spot market and tolerates optional stale metadata",()=>{
+test("RARE floating quote uses the KCEX live WebSocket feed with gzip decoding and app-level heartbeat",()=>{
   assert.match(app,/kcexRare\?"—"/);
   assert.match(app,/exchange:kcexRare\?"KCEX"/);
-  assert.match(overlay,/source=KCEX/);
-  assert.match(overlay,/fetchKcexSpotQuote/);
-  assert.ok(overlay.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
-  assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
-  assert.ok(worker.includes('preferredSource==="KCEX"'));
-  assert.ok(worker.includes('identifier==="kcex"'));
-  assert.match(overlay,/row\.optBoolean\("is_stale",false\)/);
-  assert.doesNotMatch(overlay,/!row\.has\("is_stale"\)/);
+  assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
+  assert.match(overlay,/ex_single_market/);
+  assert.match(overlay,/ex_last_trade/);
+  assert.match(overlay,/GZIPInputStream/);
+  assert.match(overlay,/Base64\.decode/);
+  assert.match(overlay,/new JSONObject\(\)\.put\("pong"/);
+  assert.match(overlay,/applyRarePrice\(price/);
+  assert.doesNotMatch(overlay,/api\.coingecko\.com\/api\/v3\/exchanges\/kcex\/tickers/);
 });
 
 test("one to three floating radar assets use a bold centered second price line",()=>{
   assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=3/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(16f\)\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(18f\)\)/);
 });
  
-test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
-  assert.match(app,/metric\?\.source\|\|\(institutionalBusy\?/);
-  assert.match(app,/داده ناکافی/);
-  assert.doesNotMatch(app,/if\(!metric\|\|metric\.score===null\)return null/);
+test("oscillator and capital-flow cards show only their title and one of five signal verdicts",()=>{
+  assert.match(app,/score>=80\?"صعودی":score>=60\?"روبه بالا":score<=20\?"نزولی":score<=40\?"اصلاحی":"خنثی"/);
+  assert.match(app,/signalVerdict/);
+  assert.doesNotMatch(app,/institutionalSource/);
   assert.doesNotMatch(app,/institutionalIndicatorNote/);
   assert.doesNotMatch(app,/آخرین دریافت:/);
 });
@@ -289,3 +289,6 @@ test("large-trade and smart-money labels never misrepresent order-flow proxies a
  assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
  assert.match(app,/عدم‌تعادل عمق سفارش/);
 });
+
+
+test("overlay updates do not restart the foreground service every 15 seconds",()=>{assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)/);assert.doesNotMatch(app,/setInterval\(sync,15000\)/);assert.match(overlay,/if\(Build\.VERSION\.SDK_INT>=26&&!foregroundStarted\)/);assert.match(overlay,/setOnlyAlertOnce\(true\)/);assert.match(overlay,/NotificationManager\.IMPORTANCE_MIN/);});
