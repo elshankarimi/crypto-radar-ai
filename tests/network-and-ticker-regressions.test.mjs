@@ -5,6 +5,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
 const app = read("../src/App.tsx");
+const packageJson = JSON.parse(read("../package.json"));
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
 const research = read("../src/research.ts");
@@ -91,8 +92,20 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
   assert.match(wrangler, /max_concurrency = 10/);
 });
 
+test("oscillator panel contains the selected eight technical indicators", () => {
+  const start = app.indexOf("const OscillatorPanel=memo(function OscillatorPanel");
+  const end = app.indexOf("// Ambient effects support", start);
+  assert.ok(start >= 0 && end > start, "oscillator panel boundaries must exist");
+  const panel = app.slice(start, end);
+  for (const indicator of ["RSI (۱۴)", "EMA", "MACD (۱۲،۲۶،۹)", "Bollinger", "ATR (۱۴)", "VWAP", "OBV", "SuperTrend (۱۰،۳)"]) {
+    assert.ok(panel.includes(indicator), `missing selected indicator: ${indicator}`);
+  }
+  assert.match(panel, /data-indicator-count="8"/);
+  assert.match(panel, /جریان سرمایه و رفتار بازیگران بزرگ/);
+});
+
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]15"/);
+  assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
