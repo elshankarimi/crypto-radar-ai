@@ -1107,7 +1107,7 @@ async function getTokenUnlocks(symbol, name, env) {
     if(cachedPublic) publicData=JSON.parse(cachedPublic);
     else {
       publicData=await fetchJson("https://tokenunlocks.org/api/unlocks.json");
-      try { await env.RADAR_KV.put("tokenunlocks:events:v1",JSON.stringify(publicData),{expirationTtl:43200}); } catch (_) {}
+      try { await env.RADAR_KV.put("tokenunlocks:events:v1",JSON.stringify(publicData),{expirationTtl:1800}); } catch (_) {}
     }
     const publicRows=Array.isArray(publicData?.events)?publicData.events:[];
     tokenUnlocksPublicAvailable=true;
@@ -1115,7 +1115,7 @@ async function getTokenUnlocks(symbol, name, env) {
     try {
       const cachedTokens=await env.RADAR_KV.get("tokenunlocks:tokens:v1");
       const tokenData=cachedTokens?JSON.parse(cachedTokens):await fetchJson("https://tokenunlocks.org/api/tokens.json");
-      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v1",JSON.stringify(tokenData),{expirationTtl:43200});
+      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v1",JSON.stringify(tokenData),{expirationTtl:1800});
       tokenList=Array.isArray(tokenData?.tokens)?tokenData.tokens:Array.isArray(tokenData?.data)?tokenData.data:Array.isArray(tokenData)?tokenData:[];
     } catch (_) {}
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
@@ -1132,7 +1132,7 @@ async function getTokenUnlocks(symbol, name, env) {
     if(cachedPattern)patternData=JSON.parse(cachedPattern);
     else {
       patternData=await fetchJson("https://pattern.plus/api/v1/unlocks.json");
-      try { await env.RADAR_KV.put("patternplus:unlocks:v1",JSON.stringify(patternData),{expirationTtl:21600}); } catch (_) {}
+      try { await env.RADAR_KV.put("patternplus:unlocks:v1",JSON.stringify(patternData),{expirationTtl:1800}); } catch (_) {}
     }
     const rows=Array.isArray(patternData?.data)?patternData.data:[];
     patternPlusAvailable=true;
@@ -1235,7 +1235,7 @@ async function getTokenUnlocks(symbol, name, env) {
   const configuredSources = [tokenUnlocksPublicAvailable?"TokenUnlocks.org":null,patternPlusAvailable?"PatternPlus":null,env.COINGLASS_API_KEY?"CoinGlass":null,env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.CRYPTORANK_API_KEY?"CryptoRank":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
   const sources = providers.map(x=>x.provider);
   const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "TokenUnlocks.org is public; add COINGLASS_API_KEY, TOKENOMIST_API_KEY, CMC_API_KEY, CRYPTORANK_API_KEY or DEFILLAMA_API_KEY for additional providers" };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 900 }); } catch (_) {}
+  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 300 }); } catch (_) {}
   return result;
 }
 
