@@ -108,7 +108,7 @@ export class DeviceRegistryDurableObject {
         return new Response(JSON.stringify({ ok: true, count: Array.isArray(devices) ? devices.length : 0 }), { headers: { "content-type": "application/json" } });
       } catch (error) {
         console.error("Device registry storage health check failed", String(error?.message || error).slice(0, 100));
-        return new Response(JSON.stringify({ ok: false }), { status: 503, headers: { "content-type": "application/json" } });
+        return new Response(JSON.stringify({ ok: false, error: String(error?.message || error).slice(0, 120) }), { status: 503, headers: { "content-type": "application/json" } });
       }
     }
     if (url.pathname === "/list" && request.method === "GET") {
