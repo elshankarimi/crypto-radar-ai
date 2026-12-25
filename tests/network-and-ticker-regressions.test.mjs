@@ -112,7 +112,7 @@ test("device registry Durable Objects remove per-minute KV list quota dependence
 
 
 test("institutional digital oscillators use ETF/LTH, external-first spot flow and futures positioning", () => {
-  assert.match(app, /fetchMarketIndicators\(symbol,interval\)/);
+  assert.match(app, /fetchMarketIndicators\(symbol,interval,\{kind,chain,address,name\}\)/);
   assert.match(app, /جریان سرمایه ETFها/);
   assert.match(app, /رفتار هولدرهای بلندمدت/);
   assert.match(app, /رفتار نهنگ‌ها/);
