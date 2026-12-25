@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
   private static final String WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-  private static final long REFRESH_MS=30_000L;
+  private static final long REFRESH_MS=15_000L;
   private static final int RESTART_REQUEST_CODE=4109;
   private WindowManager wm;
   private LinearLayout panel;
@@ -352,7 +352,7 @@ public class TickerOverlayService extends Service {
         price.setText("$"+item.optString("price","—"));
         price.setTextColor(0xFFFFD54A);
         price.setTextSize(responsiveTextSize(14f));
-        if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(14*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(19*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         price.setTypeface(null,1);
         price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         price.setSingleLine(true);
@@ -379,7 +379,7 @@ public class TickerOverlayService extends Service {
           sym.setTypeface(null,0);sym.setTextSize(responsiveTextSize(10f));
           top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
           top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
-          price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(18f));
+          price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(19f));
           price.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
           price.setLetterSpacing(0f);price.setPadding(0,dp(2*overlayScale),0,0);
           row.addView(top,new LinearLayout.LayoutParams(-1,-2));
@@ -429,7 +429,7 @@ public class TickerOverlayService extends Service {
     try{
       URL url=new URL("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
       connection=(HttpURLConnection)url.openConnection();connection.setRequestMethod("GET");connection.setConnectTimeout(8000);connection.setReadTimeout(8000);
-      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");connection.setUseCaches(false);connection.setRequestProperty("User-Agent","Crypto-Radar-AI/3.24.16");
+      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");connection.setUseCaches(false);connection.setRequestProperty("User-Agent","Crypto-Radar-AI/3.24.17");
       if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       JSONArray tickers=new JSONObject(body.toString()).optJSONArray("tickers");if(tickers==null)return null;
