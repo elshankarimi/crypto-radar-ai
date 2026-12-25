@@ -628,7 +628,9 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
     "https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",
     "https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",
     "https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+encodeURIComponent(pair)+"&limit=1000",
-    "https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+encodeURIComponent(pair)+"&limit=50"
+    "https://api.bybit.com/v5/market/orderbook?category=spot&symbol="+encodeURIComponent(pair)+"&limit=50",
+    "https://www.okx.com/api/v5/market/trades?instId="+encodeURIComponent(symbol+"-USDT")+"&limit=500",
+    "https://www.okx.com/api/v5/market/books?instId="+encodeURIComponent(symbol+"-USDT")+"&sz=50"
   ];
   const settled=await Promise.allSettled(urls.map(url=>fetchJson(url)));
   const trades=[],tradeSources=new Set();
@@ -640,7 +642,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
       const quote=Number(t.quote_amount||t.sum)||price*quantity;
       if(!Number.isFinite(price)||price<=0||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(quote)||quote<=0)continue;
       const buy=kind==="binance"?t.m!==true:(t.isBuyOrder===true||t.isBuyer===true||String(t.side||t.type||"").toLowerCase()==="buy");
-      let time=typeof t.timestamp==="string"?Date.parse(t.timestamp):Number(t.time||t.timestamp||0);
+      let time=typeof t.timestamp==="string"?Date.parse(t.timestamp):Number(t.time||t.timestamp||t.ts||0);
       if(Number.isFinite(time)&&time>0&&time<1e12)time*=1000;
       if(Number.isFinite(time)&&time>0&&now()-time>86400000)continue;
       trades.push({usd:quote,buy,time:Number.isFinite(time)?time:now(),source});
@@ -650,6 +652,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
   };
   if(settled[0].status==="fulfilled")addTrades(Array.isArray(settled[0].value)?settled[0].value:[],"Binance","binance");
   if(settled[2].status==="fulfilled")addTrades(settled[2].value?.result?.list||[],"Bybit","local");
+  if(settled[4].status==="fulfilled")addTrades(settled[4].value?.data||[],"OKX","local");
   const sumBook=(rows)=>{
     if(!Array.isArray(rows))return 0;
     return rows.slice(0,25).reduce((sum,row)=>{
@@ -667,6 +670,7 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
   };
   if(settled[1].status==="fulfilled")addBook(settled[1].value,"Binance");
   if(settled[3].status==="fulfilled")addBook({bids:settled[3].value?.result?.b||[],asks:settled[3].value?.result?.a||[]},"Bybit");
+  if(settled[5].status==="fulfilled")addBook({bids:settled[5].value?.data?.[0]?.bids||[],asks:settled[5].value?.data?.[0]?.asks||[]},"OKX");
   if(allowLocalFallback&&tradeSources.size===0&&bookSources.size===0){
     const localUrls=[
       "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
