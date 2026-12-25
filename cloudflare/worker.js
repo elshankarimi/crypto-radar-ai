@@ -798,18 +798,35 @@ async function getFarsideEtfFlows(symbol) {
 }
 async function getCoinGlassPublicLth() {
   const page="https://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings";
-  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
-  if(!response.ok)throw new Error("CoinGlass public page HTTP "+response.status);
-  const html=await response.text();
-  // CoinGlass now hydrates this summary inside Next.js script payloads; keep script text instead of deleting it.
-  const text=html.replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\\u0026/g,"&").replace(/\\u003c/gi,"<").replace(/\\u003e/gi,">").replace(/\\n/g," ").replace(/\\\"/g,'"').replace(/\s+/g," ");
-  const latest=text.match(/Latest[\\s\\S]{0,100}?([\\d,.]+)\\s*([MK])\\s+(\\d{4}-\\d{2}-\\d{2})\\s*[·\\u00b7|]\\s*([\\d,.]+)\\s*[·\\u00b7|]\\s*BTC/i);
-  const change=text.match(/30D change[\\s\\S]{0,100}?(-?[\\d.]+)%[\\s\\S]{0,40}?Prev\\.?\\s*([\\d,.]+)\\s*M/i);
-  if(!latest||!change)throw new Error("CoinGlass public LTH summary unavailable");
-  const supply=Number(latest[4].replace(/,/g,"")),changePct=Number(change[1]),timestamp=Date.parse(latest[3]+"T00:00:00Z");
-  if(!Number.isFinite(supply)||!Number.isFinite(changePct)||!Number.isFinite(timestamp))throw new Error("Invalid public LTH values");
-  const previous=supply/(1+changePct/100),delta=supply-previous;
-  return {supply,changePct,delta,timestamp};
+  const parseSummary=(raw)=>{
+    const text=String(raw||"").replace(/<script\\b[\\s\\S]*?<\\/script>/gi," ").replace(/<style\\b[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\\s+/g," ");
+    const latest=text.match(/Latest[\\s\\S]{0,160}?([\\d,.]+)\\s*([MK])\\s+(\\d{4}-\\d{2}-\\d{2})[\\s\\S]{0,100}?([\\d,.]+)[\\s\\S]{0,30}?BTC/i);
+    const change=text.match(/30D change[\\s\\S]{0,100}?(-?[\\d.]+)%[\\s\\S]{0,60}?Prev\\.?\\s*([\\d,.]+)\\s*M/i);
+    if(!latest||!change)return null;
+    const multiplier=latest[2].toUpperCase()==="M"?1e6:1e3;
+    const supply=Number(latest[4].replace(/,/g,""));
+    const changePct=Number(change[1]);
+    const timestamp=Date.parse(latest[3]+"T00:00:00Z");
+    if(!Number.isFinite(supply)||supply<=0||!Number.isFinite(changePct)||!Number.isFinite(timestamp))return null;
+    const previous=supply/(1+changePct/100);
+    return {supply,changePct,delta:supply-previous,timestamp};
+  };
+  let lastError="CoinGlass page unavailable";
+  try{
+    const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.23","Accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw new Error("CoinGlass HTTP "+response.status);
+    const metric=parseSummary(await response.text());
+    if(metric)return metric;
+    lastError="CoinGlass HTML summary format changed";
+  }catch(error){lastError=String(error?.message||error).slice(0,100);}
+  // Reader fallback extracts the same published daily LTH summary when CoinGlass serves a JS shell to Worker clients.
+  try{
+    const reader=await fetch("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{headers:{"Accept":"text/plain","X-Return-Format":"text","User-Agent":"CryptoRadarAI/3.24.23"},signal:AbortSignal.timeout(15000)});
+    if(!reader.ok)throw new Error("Reader HTTP "+reader.status);
+    const metric=parseSummary(await reader.text());
+    if(metric)return metric;
+    throw new Error("Reader summary did not contain LTH values");
+  }catch(error){throw new Error(lastError+"; reader: "+String(error?.message||error).slice(0,80));}
 }
 async function getDerivativesPositioning(symbol) {
   const unavailable=(detail,source="Binance / Bybit / OKX public derivatives")=>indicatorRow(null,null,detail,source,null);
