@@ -199,7 +199,7 @@ test("floating radar header keeps the pulse beside RADAR on one responsive row",
 test("floating radar exposes twelve selectable modern themes and uses gradient backgrounds",()=>{
   assert.match(app,/OVERLAY_THEMES=\[/);
   assert.match(app,/setOverlayColorIndex\(index\)/);
-  assert.match(overlay,/OVERLAY_GRADIENTS=\[\[/);
+  assert.match(overlay,/OVERLAY_GRADIENTS=\{\{/);
   assert.match(overlay,/GradientDrawable\.Orientation\.TL_BR/);
 });
 
