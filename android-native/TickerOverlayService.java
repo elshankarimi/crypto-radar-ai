@@ -229,7 +229,7 @@ public class TickerOverlayService extends Service {
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();
-        for(int i=0;i<Math.min(20,array.length());i++){
+        for(int i=0;i<Math.min(8,array.length());i++){
           JSONObject source=array.getJSONObject(i);
           String symbol=source.optString("symbol","");
           String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
@@ -345,7 +345,7 @@ public class TickerOverlayService extends Service {
         boolean negative=item.optBoolean("changeNegative",d<0);
         long updated=item.optLong("updatedAt",0);
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
-        boolean twoLineLayout=items.size()<=3;
+        boolean twoLineLayout=true;
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
