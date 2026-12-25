@@ -52,7 +52,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promi
  if(!valid.length)throw new Error("هیچ‌یک از چهار صرافی داده حجم معتبر برای این بازه ارائه نکرد.");
  const volumeUsd=valid.reduce((sum,x)=>sum+x.volume,0);
  const tradeSources=await tradeSamplePromise;
- const parseTime=(value:number)=>value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
+ const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  let directional:any;
  if(sampled.length){
@@ -65,7 +65,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promi
  const directionalNames=sampled.length?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):["Binance candles"];
  const directionalSource=directionalNames.join(" + ");
  const totalDirectional=directional.buyUsd+directional.sellUsd;
- const tradeCount=sampled.length?directional.tradeCount:directional.tradeCount;
+ const tradeCount=directional.tradeCount;
  const coverageNote=sampled.length
   ?"تفکیک خرید/فروش از معاملات اجراشده اخیر صرافی‌های "+directionalSource+" محاسبه شده است؛ این نمونه به سقف تاریخچه عمومی هر API محدود است و معادل کل معاملات بازه نیست."
   :"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است.";
