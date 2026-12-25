@@ -1096,6 +1096,7 @@ function baseAssetSymbol(pair) {
   return String(pair || "").replace(/(USDT|USDC|BUSD|FDUSD|TUSD|BTC|ETH|TRY|EUR|BRL)$/i, "").toUpperCase();
 }
 
+// v3.24.25: versioned short-lived unlock caches prevent stale 180-day schedules from persisting.
 async function getTokenUnlocks(symbol, name, env) {
   const cacheKey = "token-unlocks:multi:v4:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
   try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
