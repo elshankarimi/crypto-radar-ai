@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]11"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]12"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -189,4 +189,29 @@ test("floating radar header keeps the pulse beside RADAR on one responsive row",
   assert.match(overlay, /pulseParams\.width=dp\(pulseWidthDp\(\)\*overlayScale\)/);
   assert.match(overlay, /getChildAt\(2\)/);
   assert.doesNotMatch(overlay, /getChildAt\(1\);\s*close\.setTextSize/);
+});
+
+
+test("floating radar uses a short RADAR title and a longer width-responsive heartbeat",()=>{
+  assert.match(overlay,/title\.setText\("RADAR"\)/);
+  assert.doesNotMatch(overlay,/CRYPTO RADAR/);
+  assert.match(overlay,/overlayWidth\*0\.30f/);
+  assert.match(overlay,/Math\.min\(110/);
+});
+
+test("capital flow indicators use multi-aggregator DEX data and optional Nansen wallet intelligence",()=>{
+  assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/search\/pools/);
+  assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/networks\/.*\/trades\?token=/);
+  assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
+  assert.match(worker,/api\.nansen\.ai\/api\/v1\/tgm\/flow-intelligence/);
+  assert.match(worker,/env\.NANSEN_API_KEY/);
+  assert.match(worker,/indicators:v3:/);
+  assert.match(marketData,/asset\.address/);
+  assert.match(app,/address=\{chosen\.address\}/);
+});
+
+test("capital flow cards hide empty metrics and remove redundant explanatory paragraphs",()=>{
+  assert.match(app,/if\(!metric\|\|metric\.score===null\)return null/);
+  assert.doesNotMatch(app,/institutionalIndicatorNote/);
+  assert.doesNotMatch(app,/آخرین دریافت:/);
 });
