@@ -322,6 +322,7 @@ test("RARE floating radar has a handset-side ordered spot fallback when Worker e
   const sources=["api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT","api.exchange.coinbase.com/products/RARE-USD/ticker","api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT","api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT","api.tabdeal.org","apiv2.nobitex.ir","pro.bit24.cash/api/v3/markets","api.wallex.ir"];
   let previous=-1;
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
-  assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);\n  assert.match(overlay,/hasRareSelected\(\)/);
+  assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
+  assert.match(overlay,/hasRareSelected\(\)/);
   assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
 });
