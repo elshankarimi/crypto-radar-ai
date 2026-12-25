@@ -609,6 +609,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     return { source: "CoinGlass", market: "CEX", price, change24h: Number(row.price_change_percent_24h), sourceTime: null, volume24h: Number(row.volume_usd_24h) || null, receivedAt: now() };
   })());
   const settled = await Promise.allSettled(requests);
+  const sourceErrors=settled.map((x,i)=>x.status==="rejected"?{source:["Binance","KuCoin","Bybit","Gate.io","Coinbase","KCEX Spot"][i]||"market source "+i,error:String(x.reason?.message||x.reason).slice(0,100)}:null).filter(Boolean);
   let candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
   if (!candidates.length) {
     try {
@@ -640,7 +641,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     candidates=candidates.filter(x=>allowedRareSources.has(x.source)&&(!x.sourceTime||now()-Number(x.sourceTime)<120000));
     candidates.sort((a,b)=>(order[a.source]??99)-(order[b.source]??99));
   }else candidates.sort((a,b)=>freshness(b)-freshness(a)||(order[a.source]??99)-(order[b.source]??99));
-  return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
+  return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now(), errors:sourceErrors };
 }
 
 
@@ -1648,7 +1649,7 @@ export default {
             await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 });
           } catch (_) {}
         }
-        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: [] }, 502);
+        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
         return response(result);
       } catch (error) {
         return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
