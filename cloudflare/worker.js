@@ -356,7 +356,7 @@ async function getFallbackSpotTickers(symbols = []) {
     try { return await getKucoinSpotTickers(); }
     catch (kucoinError) {
       console.warn("KuCoin spot unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
-      const rows = await getCoinbaseSpotTickers(symbols); return rows.length ? rows : await getIranSpotTickers();
+      try { const rows = await getCoinbaseSpotTickers(symbols); return rows.length ? rows : await getIranSpotTickers(); } catch (_) { return await getIranSpotTickers(); }
     }
   }
 }
@@ -376,7 +376,8 @@ async function getIranUdfKlines(host, symbol, interval, limit) {
   const seconds = { "5m":300, "15m":900, "1h":3600, "4h":14400, "1d":86400, "1w":604800, "1M":2592000 }[interval];
   if (!resolution || !seconds) throw new Error("Unsupported local candle interval");
   const to = Math.floor(now()/1000), from = to - seconds * Math.min(500, limit) * 1.15;
-  const url = host + "/market/udf/history?symbol=" + encodeURIComponent(symbol) + "&resolution=" + encodeURIComponent(resolution) + "&from=" + Math.floor(from) + "&to=" + to;
+  const endpoint = host.indexOf("wallex.ir") >= 0 ? "/v1/udf/history" : "/market/udf/history";
+  const url = host + endpoint + "?symbol=" + encodeURIComponent(symbol) + "&resolution=" + encodeURIComponent(resolution) + "&from=" + Math.floor(from) + "&to=" + to;
   const data = await fetchJson(url);
   if (data.s !== "ok" || !Array.isArray(data.t) || !data.t.length) throw new Error("Local UDF candles unavailable");
   const rows = [];
