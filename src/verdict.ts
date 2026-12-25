@@ -95,7 +95,7 @@ function metricScore(metric:InstitutionalIndicator):number|null{
  const raw=metric.score===null?null:clamp((metric.score-50)/50);
  if(metric.signal==="bullish")return raw===null ? .35 : Math.max(.18,Math.abs(raw));
  if(metric.signal==="bearish")return raw===null ? -.35 : -Math.max(.18,Math.abs(raw));
- if(metric.signal==="neutral")return raw!==null&&Math.abs(raw)>=.15?raw:0;
+ if(metric.signal==="neutral")return raw===null?null:Math.abs(raw)>=.15?raw:0;
  return raw;
 }
 export function buildInstitutionalVerdict(bundle:MarketIndicatorsBundle|null):SignalEvidence|null{
@@ -106,12 +106,14 @@ export function buildInstitutionalVerdict(bundle:MarketIndicatorsBundle|null):Si
   {key:"whales",label:"معاملات درشت",weight:1.2},
   {key:"spotDemand",label:"تقاضای اسپات",weight:1.25},
   {key:"smartAccumulation",label:"پول هوشمند",weight:1.2},
+  {key:"orderBookImbalance",label:"عدم‌تعادل عمق سفارش",weight:.7},
   {key:"fundingRate",label:"فاندینگ",weight:.55},
   {key:"openInterest",label:"Open Interest",weight:.7},
   {key:"longShortRatio",label:"لانگ/شورت",weight:.5},
   {key:"derivativesPositioning",label:"موقعیت مشتقات",weight:.65}
  ];
  const usable=definitions.flatMap(def=>{
+  if(def.key==="orderBookImbalance"&&bundle.smartAccumulation&&metricScore(bundle.smartAccumulation)!==null&&Date.now()-(bundle.smartAccumulation.updatedAt||bundle.fetchedAt||0)<=60*60*1000)return [];
   const metric=bundle[def.key] as InstitutionalIndicator|undefined;
   if(!metric||typeof metric!=="object"||!("signal" in metric))return [];
   const updatedAt=metric.updatedAt||bundle.fetchedAt||0;
