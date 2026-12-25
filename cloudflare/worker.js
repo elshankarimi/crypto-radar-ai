@@ -553,6 +553,12 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
       if(!validPrice(price))throw new Error("Coinbase quote unavailable");
       return {source:"Coinbase",market:"CEX",price,change24h:open>0?(price/open-1)*100:0,volume24h:Number.isFinite(volume)?volume*price:null,receivedAt:now()};
     })(),
+    ...(symbol==="RARE"?[(async()=>{
+      const market=await fetchJson("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
+      const row=(market.tickers||[]).find(x=>String(x.base||"").toUpperCase()==="RARE"&&String(x.target||"").toUpperCase()==="USDT"&&x.market?.identifier==="kcex"&&validPrice(Number(x.last))&&x.is_stale!==true&&x.is_anomaly!==true);
+      if(!row)throw new Error("KCEX RARE fallback unavailable");
+      return {source:"KCEX Spot",market:"CEX",price:Number(row.last),change24h:null,volume24h:Number(row.converted_volume?.usd)||null,sourceTime:Date.parse(row.timestamp||row.last_traded_at||"")||null,receivedAt:now(),pair:"RARE/USDT"};
+    })()]:[])
 
   ];
   const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
@@ -610,7 +616,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     const localCandidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
     candidates = localCandidates.length ? localCandidates : aggregatorFallback;
   } else candidates = aggregatorFallback;
-  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9, Tabdeal: 10 };
+  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, "KCEX Spot": 6, CoinPaprika: 7, Wallex: 8, Nobitex: 9, Bitpin: 10, Tabdeal: 11 };
   const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
     ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
   candidates.sort((a, b) => freshness(b) - freshness(a) || (order[a.source] ?? 99) - (order[b.source] ?? 99));

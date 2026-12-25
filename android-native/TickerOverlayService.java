@@ -217,10 +217,9 @@ public class TickerOverlayService extends Service {
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     ensureRareSocket();
-    if(!refreshLoopStarted){
-      refreshLoopStarted=true;
-      handler.postDelayed(refreshTask,1000);
-    }
+    refreshLoopStarted=true;
+    handler.removeCallbacks(refreshTask);
+    handler.postDelayed(refreshTask,500);
     return START_STICKY;
   }
 
@@ -583,7 +582,7 @@ public class TickerOverlayService extends Service {
       }
       String networkMode=isVpnActive()?"vpn":"fallback";
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
-      connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(7000);
+      connection.setRequestMethod("GET");connection.setConnectTimeout(10000);connection.setReadTimeout(20000);
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       connection.setUseCaches(false);

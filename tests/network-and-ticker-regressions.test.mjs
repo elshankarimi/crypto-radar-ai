@@ -94,14 +94,19 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 
 test("oscillator panel contains the selected eight technical indicators", () => {
   const start = app.indexOf("const OscillatorPanel=memo(function OscillatorPanel");
-  const end = app.indexOf("// Ambient effects support", start);
+  const end = app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel", start);
   assert.ok(start >= 0 && end > start, "oscillator panel boundaries must exist");
   const panel = app.slice(start, end);
   for (const indicator of ["RSI (۱۴)", "EMA", "MACD (۱۲،۲۶،۹)", "Bollinger", "ATR (۱۴)", "VWAP", "OBV", "SuperTrend (۱۰،۳)"]) {
     assert.ok(panel.includes(indicator), `missing selected indicator: ${indicator}`);
   }
-  assert.match(panel, /data-indicator-count="8"/);
-  assert.match(panel, /جریان سرمایه و رفتار بازیگران بزرگ/);
+  assert.doesNotMatch(panel, /جریان سرمایه و رفتار بازیگران بزرگ|institutionalIndicators/);
+  const capitalStart = app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel");
+  const capitalEnd = app.indexOf("// Ambient effects support", capitalStart);
+  const capitalPanel = app.slice(capitalStart, capitalEnd);
+  assert.ok(capitalStart >= 0 && capitalEnd > capitalStart, "capital-flow panel must be independent");
+  assert.match(capitalPanel, /data-indicator-count="8"/);
+  assert.match(capitalPanel, /capitalFlowVerdictBadge/);
 });
 
 test("app and worker release version are aligned", () => {
@@ -290,3 +295,15 @@ test("large-trade and smart-money labels never misrepresent order-flow proxies a
 
 
 test("overlay updates do not restart the foreground service every 15 seconds",()=>{assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)/);assert.doesNotMatch(app,/setInterval\(sync,15000\)/);assert.match(overlay,/if\(Build\.VERSION\.SDK_INT>=26&&!foregroundStarted\)/);assert.match(overlay,/setOnlyAlertOnce\(true\)/);assert.match(overlay,/NotificationManager\.IMPORTANCE_MIN/);});
+
+test("floating radar refreshes immediately and allows enough time for aggregated quote sources",()=>{
+  assert.ok(overlay.includes("setConnectTimeout(10000)"));
+  assert.ok(overlay.includes("setReadTimeout(20000)"));
+  assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
+  assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
+});
+test("RARE remains multi-source with KCEX used only as an aggregate fallback",()=>{
+  assert.ok(worker.includes('symbol==="RARE"?[(async()=>{'));
+  assert.ok(worker.includes('source:"KCEX Spot"'));
+  assert.ok(worker.includes("const international = candidates.filter"));
+});
