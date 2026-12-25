@@ -70,3 +70,6 @@ test("market pulse uses regular-weight token names and percentages", () => {
   assert.ok(css.includes(".marketPulseSymbol{font-size:10px;font-weight:400;"));
   assert.ok(css.includes(".marketPulseItem span:not(.marketPulseSymbol){grid-column:2;grid-row:1;font-size:12px;font-weight:400;"));
 });
+
+
+test("oscillator and capital-flow panels contain no explanatory values or source labels",()=>{const start=app.indexOf("const OscillatorPanel=memo(function OscillatorPanel"),end=app.indexOf("// Ambient effects support",start),panel=app.slice(start,end);assert.ok(start>=0&&end>start);assert.doesNotMatch(panel,/institutionalSource|در حال دریافت داده|منبع داده در دسترس نیست|اشباع خرید|اشباع فروش|خط حمایت متحرک|هیستوگرام/);assert.match(panel,/روبه بالا/);assert.match(panel,/اصلاحی/);});
