@@ -115,9 +115,9 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /fetchMarketIndicators\(symbol,interval,\{kind,chain,address,name\}\)/);
   assert.match(app, /جریان سرمایه ETFها/);
   assert.match(app, /رفتار هولدرهای بلندمدت/);
-  assert.match(app, /جریان بازیگران بزرگ/);
+  assert.match(app, /معاملات درشت/);
   assert.match(app, /تقاضای واقعی بازار اسپات/);
-  assert.match(app, /جریان پول هوشمند/);
+  assert.match(app, /پروکسی انباشت/);
   assert.match(app, /موقعیت‌گیری مشتقات/);
   assert.match(marketData, /derivativesPositioning/);
   assert.match(worker, /getDerivativesPositioning/);
@@ -214,4 +214,10 @@ test("capital flow cards hide empty metrics and remove redundant explanatory par
   assert.match(app,/if\(!metric\|\|metric\.score===null\)return null/);
   assert.doesNotMatch(app,/institutionalIndicatorNote/);
   assert.doesNotMatch(app,/آخرین دریافت:/);
+});
+
+
+test("large-trade and accumulation labels distinguish Nansen wallet intelligence from proxy signals",()=>{
+ assert.match(app,/whales\?\.source\?\.includes\("Nansen"\)\?"جریان نهنگ‌ها":"معاملات درشت"/);
+ assert.match(app,/smartAccumulation\?\.source\?\.includes\("Nansen"\)\?"جریان پول هوشمند":"پروکسی انباشت"/);
 });
