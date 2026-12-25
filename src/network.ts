@@ -15,8 +15,8 @@ async function directRequest(url:string,init:RequestInit):Promise<Response>{
  finally{window.clearTimeout(timeout);}
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
- const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
- return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url),{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
+ const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
+ return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  const method=String(init.method||"GET").toUpperCase();let parsed:URL;
