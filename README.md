@@ -87,3 +87,8 @@ After merging the feature branch, deploy the updated Worker from the repository 
 - Configurable market pulse with 10–30 user-selected assets, a live right-to-left ticker, and direct chart navigation.
 - Horizontal swipes inside the market pulse scroll only the ticker and never change the app page.
 - App, package, Android `versionName`, and monotonically increasing `versionCode` are generated from the same package version.
+
+
+### Optional on-chain flow intelligence
+
+The capital-flow panel aggregates token-pool and trade samples from GeckoTerminal and cross-checks matching liquidity pairs with DexScreener. For labeled whale, Smart Trader, Top PnL and exchange net flows, optionally configure the Cloudflare Worker secret `NANSEN_API_KEY`. The app continues to use public DEX/CEX sources when this secret is not configured. Nansen data is queried only when a verified token contract and supported chain are available.
