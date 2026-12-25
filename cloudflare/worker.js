@@ -349,25 +349,25 @@ async function getIranSpotTickers() {
   return [...out.values()].sort((a,b) => Number(b.quoteVolume || 0) - Number(a.quoteVolume || 0));
 }
 
-async function getFallbackSpotTickers(symbols = []) {
+async function getFallbackSpotTickers(symbols = [], allowLocalFallback = true) {
   try { return await getBybitSpotTickers(); }
   catch (bybitError) {
     console.warn("Bybit spot unavailable; trying KuCoin", String(bybitError?.message || bybitError).slice(0, 100));
     try { return await getKucoinSpotTickers(); }
     catch (kucoinError) {
       console.warn("KuCoin spot unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
-      try { const rows = await getCoinbaseSpotTickers(symbols); return rows.length ? rows : await getIranSpotTickers(); } catch (_) { return await getIranSpotTickers(); }
+      try { const rows = await getCoinbaseSpotTickers(symbols); return rows.length ? rows : (allowLocalFallback ? await getIranSpotTickers() : []); } catch (_) { return allowLocalFallback ? await getIranSpotTickers() : []; }
     }
   }
 }
-async function getSpotTickers(symbols = []) {
+async function getSpotTickers(symbols = [], allowLocalFallback = true) {
   try {
     const data = await fetchJson("https://api.binance.com/api/v3/ticker/24hr");
     if (Array.isArray(data) && data.length) return data;
     throw new Error("Binance returned an empty ticker list");
   } catch (error) {
     console.warn("Binance ticker unavailable; using alternate spot source", String(error?.message || error).slice(0, 120));
-    return await getFallbackSpotTickers(symbols);
+    return await getFallbackSpotTickers(symbols,allowLocalFallback);
   }
 }
 
@@ -398,7 +398,7 @@ async function getIranSpotKlines(symbol, interval, limit) {
   throw lastError || new Error("Iranian exchange candles unavailable");
 }
 
-async function getSpotKlines(symbol, interval, limit) {
+async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true) {
   try {
     const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + encodeURIComponent(interval) + "&limit=" + limit);
     if (Array.isArray(rows) && rows.length) return rows;
@@ -427,12 +427,12 @@ async function getSpotKlines(symbol, interval, limit) {
       } catch (kucoinError) {
         console.warn("KuCoin candles unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
         try { return await getCoinbaseKlines(symbol, interval, limit); }
-        catch (coinbaseError) { console.warn("Coinbase candles unavailable; trying Iranian exchanges", String(coinbaseError?.message || coinbaseError).slice(0,100)); return await getIranSpotKlines(symbol, interval, limit); }
+        catch (coinbaseError) { console.warn("Coinbase candles unavailable", String(coinbaseError?.message || coinbaseError).slice(0,100)); if(allowLocalFallback)return await getIranSpotKlines(symbol, interval, limit); throw coinbaseError; }
       }
     }
   }
 }
-async function proxyBinanceFallback(target) {
+async function proxyBinanceFallback(target,allowLocalFallback=true) {
   const path = target.pathname, params = target.searchParams;
   if (path === "/api/v3/ticker/price" || path === "/api/v3/ticker/24hr") {
     let symbols = [];
@@ -441,7 +441,7 @@ async function proxyBinanceFallback(target) {
     else if (single) symbols = [single];
     else return null;
     if (!Array.isArray(symbols) || !symbols.length || symbols.length > 100 || symbols.some(x => !/^[A-Z0-9]{5,20}$/.test(String(x)))) return null;
-    const rows = await getFallbackSpotTickers(symbols), wanted = new Set(symbols);
+    const rows = await getFallbackSpotTickers(symbols,allowLocalFallback), wanted = new Set(symbols);
     const selected = rows.filter(x => wanted.has(x.symbol));
     if (path.endsWith("/price")) { const prices = selected.map(x => ({ symbol: x.symbol, price: x.lastPrice })).filter(x => validPrice(x.price)); return single ? (prices[0] || null) : prices; }
     return single ? (selected[0] || null) : selected;
@@ -449,7 +449,7 @@ async function proxyBinanceFallback(target) {
   if (path === "/api/v3/klines") {
     const symbol = cleanSymbol(params.get("symbol")), interval = params.get("interval") || "1h", limit = Math.max(1, Math.min(1000, Number(params.get("limit")) || 200));
     if (!/^[A-Z0-9]{5,20}$/.test(symbol)) return null;
-    return await getSpotKlines(symbol, interval, limit);
+    return await getSpotKlines(symbol, interval, limit,allowLocalFallback);
   }
   if (path === "/api/v3/exchangeInfo") {
     try {
@@ -1458,7 +1458,8 @@ export default {
         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
         const contentType = upstreamResponse.headers.get("content-type") || "";
         if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
-          const fallback = await proxyBinanceFallback(upstream);
+          const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
+          const fallback = await proxyBinanceFallback(upstream,allowLocalFallback);
           if (fallback !== null) return new Response(JSON.stringify(fallback), { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
         }
         if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
