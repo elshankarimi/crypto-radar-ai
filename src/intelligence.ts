@@ -31,6 +31,7 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   (async()=>{const j=await getJson("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+encodeURIComponent(pair)+"&limit=1000",12000);const rows=j.result?.list||[];if(!rows.length)throw Error("Bybit trades unavailable");return {name:"Bybit",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)}))};})()
  ];
  const promise=Promise.allSettled(jobs).then(results=>results.flatMap(result=>result.status==="fulfilled"?[result.value]:[]));
+ if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
  recentCexTradeCache.set(base,{at:now,promise});
  return promise;
 }
@@ -52,7 +53,6 @@ export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promi
  const volumeUsd=valid.reduce((sum,x)=>sum+x.volume,0);
  const tradeSources=await tradeSamplePromise;
  const parseTime=(value:number)=>value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
- const tradeSources=tradeJobs.flatMap(result=>result.status==="fulfilled"?[result.value]:[]);
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  let directional:any;
  if(sampled.length){
