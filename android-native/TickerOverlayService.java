@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -79,9 +80,10 @@ public class TickerOverlayService extends Service {
   }
 
   private int overlayColorIndex=0;
-  private static final int[] OVERLAY_COLORS={0xFF1A2638,0xFF102B46,0xFF30204A,0xFF123B3A,0xFF493018};
-  private int overlayBackgroundColor(){return OVERLAY_COLORS[Math.floorMod(overlayColorIndex,OVERLAY_COLORS.length)];}
-  private void applyOverlayBackground(){if(panel!=null)panel.setBackgroundColor(Color.argb((int)(overlayOpacity*2.55f),Color.red(overlayBackgroundColor()),Color.green(overlayBackgroundColor()),Color.blue(overlayBackgroundColor())));}
+  private static final int[][] OVERLAY_GRADIENTS={{0xFF0B1220,0xFF1D3553},{0xFF071F20,0xFF104B43},{0xFF17132B,0xFF39265D},{0xFF111827,0xFF263449},{0xFF2A101C,0xFF54253A},{0xFF082432,0xFF13546A},{0xFF2A1D0B,0xFF59401A},{0xFF2B1422,0xFF66314C},{0xFF0D1D3A,0xFF234A83},{0xFF092C2A,0xFF176B63},{0xFF161E2C,0xFF3A485D},{0xFF23142D,0xFF56356C}};
+  private int[] overlayGradient(){return OVERLAY_GRADIENTS[Math.floorMod(overlayColorIndex,OVERLAY_GRADIENTS.length)];}
+  private int overlayBackgroundColor(){return overlayGradient()[0];}
+  private void applyOverlayBackground(){if(panel!=null){int[] colors=overlayGradient();int alpha=Math.max(0,Math.min(255,overlayOpacity*255/100));GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.argb(alpha,Color.red(colors[0]),Color.green(colors[0]),Color.blue(colors[0])),Color.argb(alpha,Color.red(colors[1]),Color.green(colors[1]),Color.blue(colors[1]))});background.setCornerRadius(dp(15));background.setStroke(dp(1),Color.argb(Math.min(190,alpha),120,180,210));panel.setBackground(background);panel.setElevation(dp(10));panel.setClipToOutline(true);}}
   private void cycleOverlayColor(){
     overlayColorIndex=(overlayColorIndex+1)%OVERLAY_COLORS.length;
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
@@ -170,7 +172,7 @@ public class TickerOverlayService extends Service {
     }
     String data=intent==null?null:intent.getStringExtra("items");
     String settingsRaw=intent==null?null:intent.getStringExtra("settings");
-    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
+    if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));overlayColorIndex=Math.floorMod(settings.optInt("colorIndex",0),OVERLAY_GRADIENTS.length);getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).putInt("colorIndex",overlayColorIndex).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
     overlayColorIndex=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("colorIndex",0);
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
@@ -306,36 +308,45 @@ public class TickerOverlayService extends Service {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOnClickListener(v->cycleOverlayColor());
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0,dp(3*overlayScale),0,dp(3*overlayScale));
+        row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
+        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
         sym.setTextColor(Color.WHITE);
-        sym.setTextSize((overlayWidth<150?9:11)*overlayScale);
+        sym.setTextSize(responsiveTextSize(10f));
         sym.setTypeface(null,0);
         sym.setSingleLine(true);
         TextView pct=new TextView(this);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
         pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
         pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
-        pct.setTextSize((overlayWidth<150?11:13)*overlayScale);
+        pct.setTextSize(responsiveTextSize(11f));
         pct.setTypeface(null,1);
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
         TextView price=new TextView(this);
         price.setText("$"+item.optString("price","—"));
         price.setTextColor(0xFFFFD54A);
-        price.setTextSize((overlayWidth<150?13:15)*overlayScale);
+        price.setTextSize(responsiveTextSize(14f));
         price.setTypeface(null,1);
         price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         price.setSingleLine(true);
+        price.setMaxLines(1);
+        price.setHorizontallyScrolling(true);
+        price.setEllipsize(android.text.TextUtils.TruncateAt.END);
         price.setIncludeFontPadding(false);
-        sym.setMaxWidth(dp(Math.max(32,overlayWidth*0.30f)*overlayScale));
+        top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        sym.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        sym.setMaxWidth(dp(Math.max(28,overlayWidth*0.24f)*overlayScale));
+        pct.setMinWidth(dp(44*overlayScale));
+        pct.setMaxWidth(dp(58*overlayScale));
         sym.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sym.setPadding(0,0,dp(4*overlayScale),0);
-        pct.setPadding(dp(4*overlayScale),0,0,0);
+        pct.setPadding(dp(3*overlayScale),0,0,0);
+        price.setPadding(dp(3*overlayScale),0,dp(3*overlayScale),0);
         top.addView(sym,new LinearLayout.LayoutParams(-2,-2));
         top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));
         top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
@@ -424,6 +435,7 @@ public class TickerOverlayService extends Service {
     return item.optString("kind","")+":"+item.optString("symbol","")+":"+item.optString("chain","")+":"+item.optString("address","");
   }
 
+  private float responsiveTextSize(float base){float widthFactor=Math.max(.78f,Math.min(1.16f,.78f+(overlayWidth-100f)/650f));return Math.max(8f,base*widthFactor*overlayScale);}
   private int pulseWidthDp(){return Math.max(34,Math.min(110,Math.round(overlayWidth*0.30f)));}
 
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}

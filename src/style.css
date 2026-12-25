@@ -898,6 +898,11 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .smartFlowPanel>.panelHead .panelTransferControls{flex:0 0 auto}
 .smartFlowPanel>.panelHead .watchCount{font-size:10px;white-space:nowrap}
 .overlaySettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.overlayThemePicker{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;padding:9px 10px;border:1px solid rgba(var(--accent-rgb),.2);border-radius:12px;background:linear-gradient(120deg,rgba(18,30,48,.9),rgba(22,43,59,.72));box-shadow:inset 0 1px rgba(255,255,255,.04)}
+.overlayThemePicker>b{font-size:11px;color:#dce8f7;white-space:nowrap}
+.overlayThemeOptions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.overlayThemeOptions button{width:23px;height:23px;min-width:23px;padding:0;border:2px solid rgba(255,255,255,.24);border-radius:50%;box-shadow:0 2px 7px rgba(0,0,0,.3);transition:transform .16s,border-color .16s}
+.overlayThemeOptions button.active{border-color:#fff;outline:2px solid var(--accent);outline-offset:2px;transform:scale(1.08)}
 .overlayStepControl{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(44px,auto) 30px;align-items:center;gap:5px;padding:7px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;background:rgba(8,16,29,.55);font-size:11px}
 .overlayStepControl>span{min-width:0}.overlayStepControl strong{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .overlayStepControl button{width:30px;height:28px;padding:0;border:1px solid rgba(var(--accent-rgb),.35);border-radius:7px;background:rgba(var(--accent-rgb),.12);color:var(--accent);font-size:17px;line-height:1}

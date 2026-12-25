@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]12"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]13"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -139,13 +139,17 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(\(overlayWidth<150\?13:15\)\*overlayScale\)/);
-  assert.match(overlay, /pct\.setTextSize\(\(overlayWidth<150\?11:13\)\*overlayScale\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
+  assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(11f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
   assert.match(overlay, /top\.addView\(sym,new LinearLayout\.LayoutParams\(-2,-2\)\)/);
   assert.match(overlay, /top\.addView\(price,new LinearLayout\.LayoutParams\(0,-2,1\.0f\)\)/);
   assert.match(overlay, /top\.addView\(pct/);
+  assert.match(overlay, /top\.setLayoutDirection\(View\.LAYOUT_DIRECTION_LTR\)/);
+  assert.match(overlay, /price\.setMaxLines\(1\)/);
+  assert.match(overlay, /price\.setHorizontallyScrolling\(true\)/);
+  assert.match(overlay, /responsiveTextSize\(float base\)/);
 });
 
 test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
@@ -192,6 +196,13 @@ test("floating radar header keeps the pulse beside RADAR on one responsive row",
 });
 
 
+test("floating radar exposes twelve selectable modern themes and uses gradient backgrounds",()=>{
+  assert.match(app,/OVERLAY_THEMES=\[/);
+  assert.match(app,/setOverlayColorIndex\(index\)/);
+  assert.match(overlay,/OVERLAY_GRADIENTS=\[\[/);
+  assert.match(overlay,/GradientDrawable\.Orientation\.TL_BR/);
+});
+
 test("floating radar uses a short RADAR title and a longer width-responsive heartbeat",()=>{
   assert.match(overlay,/title\.setText\("RADAR"\)/);
   assert.doesNotMatch(overlay,/CRYPTO RADAR/);
@@ -210,8 +221,10 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
   assert.match(app,/address=\{chosen\.address\}/);
 });
 
-test("capital flow cards hide empty metrics and remove redundant explanatory paragraphs",()=>{
-  assert.match(app,/if\(!metric\|\|metric\.score===null\)return null/);
+test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
+  assert.match(app,/metric\?\.source\|\|\(institutionalBusy\?/);
+  assert.match(app,/داده ناکافی/);
+  assert.doesNotMatch(app,/if\(!metric\|\|metric\.score===null\)return null/);
   assert.doesNotMatch(app,/institutionalIndicatorNote/);
   assert.doesNotMatch(app,/آخرین دریافت:/);
 });
