@@ -1478,10 +1478,11 @@ export default {
       const symbol=cleanSymbol(url.searchParams.get("symbol"));
       const interval=String(url.searchParams.get("interval")||"1h");
       if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
-      const cacheKey="indicators:v2:"+symbol+":"+interval;
+      const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback";
+      const cacheKey="indicators:v2:"+symbol+":"+interval+":"+networkMode;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
-        const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
+        const allowLocalFallback=networkMode!=="vpn";
         const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback);
         const result={symbol,interval,indicators,updatedAt:now()};
         try{await env.RADAR_KV.put(cacheKey,JSON.stringify(result),{expirationTtl:90});}catch(_){}
@@ -1523,13 +1524,14 @@ export default {
         }
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        const cacheKey = "quote:cex:" + symbol;
+        const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
+        const cacheKey = "quote:cex:" + symbol + ":" + networkMode;
         try {
           const cached = await env.RADAR_KV.get(cacheKey);
           if (cached) return response(JSON.parse(cached));
         } catch (_) {}
         const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-        const allowLocalFallback = url.searchParams.get("networkMode") !== "vpn";
+        const allowLocalFallback = networkMode !== "vpn";
         const result = await getCexQuote(symbol, env, assetName, allowLocalFallback);
         if (result.selected) {
           try {
