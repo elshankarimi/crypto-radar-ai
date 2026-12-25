@@ -8,7 +8,7 @@
 - The first-enrollment endpoint does not use a shared `DEVICE_ENROLLMENT_SECRET`. Older documentation referring to that Worker secret and an in-app password field was obsolete. Do not add a shared enrollment secret to the APK.
 - Enrollment is rate-limited by client IP. Sync and test-push routes require `x-device-id` and `x-device-secret`; the Worker verifies the stored secret hash using a constant-time comparison.
 - The Worker uses Cloudflare's native approximate per-location Rate Limiting binding for request throttling. It does not write per-request rate-limit counters into KV or call a Durable Object for every API request.
-- A single transactional Device Registry Durable Object stores device IDs for scheduled push fan-out. It does not store device secrets or FCM tokens; those remain in separate device-scoped KV records.
+- Scheduled push fan-out uses eight compact KV device-index shards. Device IDs are stored in the index; device secrets and FCM tokens remain in their separate device-scoped records. The index is not an authentication source.
 
 ## Data sent to services
 
@@ -32,7 +32,7 @@
 
 1. Keep `FCM_SERVICE_ACCOUNT_JSON` and optional market/AI provider API keys in Cloudflare Worker secrets only. Never commit service-account JSON, API keys, signing keys or private credentials.
 2. Keep the `RADAR_KV`, `RATE_LIMITER`, `DEVICE_REGISTRY`, notification queue and Workers AI bindings configured as declared in `wrangler.toml`.
-3. Confirm `GET /health` reports `kvReadable: true`, `registryReadable: true` and `requestLimiterReadable: true`. A configured binding alone is not proof that its storage is readable.
+3. Confirm `GET /health` reports `kvReadable: true`, `deviceIndexReadable: true` and `requestLimiterReadable: true`. A configured binding alone is not proof that its storage is readable.
 4. Review Worker logs, queue retries and usage for unexpected AI requests, enrollment attempts or push sends.
 5. Rotate any API keys that were ever committed to the repository or shared publicly.
 6. Keep GitHub Actions permissions minimal, enable secret scanning, and review dependency and workflow updates.
