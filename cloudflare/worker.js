@@ -824,7 +824,7 @@ async function getDerivativesPositioning(symbol) {
       if(!ratioRows.length&&okx[2].status==="fulfilled"&&okx[2].value.code==="0"){ratioRows=(okx[2].value.data||[]).slice(0,1).map(x=>({longShortRatio:Number(x[1]),timestamp:Number(x[0])}));if(ratioRows.length)ratioSource="OKX USDT SWAP";}
       if(priceRows.length<2&&okx[3].status==="fulfilled"&&okx[3].value.code==="0"){priceRows=(okx[3].value.data||[]).slice().reverse().map(x=>({close:Number(x[4]),timestamp:Number(x[0])})).filter(x=>Number.isFinite(x.close)&&x.close>0);if(priceRows.length)priceSource="OKX USDT SWAP";}
     }
-    if(priceRows.length<2){try{const candles=await fetchJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval=1h&limit=3");if(Array.isArray(candles)){priceRows=candles.map(x=>({close:Number(x[4]),timestamp:Number(x[6])})).filter(x=>Number.isFinite(x.close)&&x.close>0);if(priceRows.length>=2)priceSource="Binance Spot · 1h candles";}}catch(error){console.warn("One-hour spot price confirmation unavailable",String(error?.message||error).slice(0,80));}}
+    if(priceRows.length<2){try{const candles=await getSpotKlines(pair,"1h",3,false);if(Array.isArray(candles)){priceRows=candles.map(x=>({close:Number(x[4]),timestamp:Number(x[6])})).filter(x=>Number.isFinite(x.close)&&x.close>0);if(priceRows.length>=2)priceSource="CEX Spot · 1h candles";}}catch(error){console.warn("One-hour spot price confirmation unavailable",String(error?.message||error).slice(0,80));}}
     const rates=fundingRows.map(x=>Number(x.fundingRate)).filter(Number.isFinite),funding=rates.length?meanValue(rates):null;
     const oiNow=oiRows.length?Number(oiRows[oiRows.length-1].sumOpenInterestValue):NaN,oiPrev=oiRows.length>1?Number(oiRows[oiRows.length-2].sumOpenInterestValue):NaN;
     const oiChange=Number.isFinite(oiNow)&&Number.isFinite(oiPrev)&&oiPrev>0?(oiNow/oiPrev-1)*100:null;
@@ -1560,7 +1560,7 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const cacheKey="indicators:v7:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
+      const cacheKey="indicators:v8:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
         const allowLocalFallback=networkMode!=="vpn";

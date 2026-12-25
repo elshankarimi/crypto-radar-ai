@@ -224,7 +224,8 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/api\.nansen\.ai\/api\/v1\/tgm\/flow-intelligence/);
   assert.match(worker,/env\.NANSEN_API_KEY/);
-  assert.match(worker,/indicators:v7:/);
+  assert.match(worker,/indicators:v8:/);
+  assert.match(worker,/getSpotKlines\(pair,"1h",3,false\)/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/klines\?symbol=/);
   assert.match(marketData,/asset\.address/);
   assert.match(app,/address=\{chosen\.address\}/);
