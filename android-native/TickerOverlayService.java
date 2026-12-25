@@ -665,7 +665,7 @@ public class TickerOverlayService extends Service {
   private String requestPublicText(String url){
     HttpURLConnection c=null;
     try{
-      c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(5000);c.setReadTimeout(7000);
+      c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(2500);c.setReadTimeout(3500);
       c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.23");
       if(c.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
