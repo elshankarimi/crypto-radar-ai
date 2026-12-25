@@ -5,11 +5,18 @@ import { RateLimitDurableObject, DeviceRegistryDurableObject } from "../cloudfla
 
 function mockContext() {
   const values = new Map();
-  const kv = {
-    get(key) { return values.get(key); },
-    put(key, value) { values.set(key, structuredClone(value)); }
+  const storage = {
+    async get(key) { return values.get(key); },
+    async put(key, value) { values.set(key, structuredClone(value)); },
+    async transaction(callback) {
+      const txn = {
+        async get(key) { return values.get(key); },
+        async put(key, value) { values.set(key, structuredClone(value)); }
+      };
+      return callback(txn);
+    }
   };
-  return { storage: { kv, transactionSync(callback) { return callback(); } } };
+  return { storage };
 }
 
 function request(path, method = "GET", body) {
