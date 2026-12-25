@@ -194,7 +194,6 @@ jobs:
           APK="Crypto-Radar-AI-$VERSION.apk"
           test -s "$APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" -f sha="${GITHUB_SHA}" -F force=true
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
           else
             gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Download and install from the in-app updater."
