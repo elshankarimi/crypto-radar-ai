@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 
 public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
@@ -78,7 +77,7 @@ public class TickerOverlayService extends Service {
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
   private int overlayWidth=250;
-  private final OkHttpClient kcexClient=new OkHttpClient.Builder().pingInterval(20,TimeUnit.SECONDS).build();
+  private final OkHttpClient kcexClient=new OkHttpClient.Builder().build();
   private volatile WebSocket kcexSocket;
   private volatile boolean kcexSocketConnected=false;
   private volatile boolean kcexEnabled=false;
@@ -127,7 +126,7 @@ public class TickerOverlayService extends Service {
     return false;
   }
   private synchronized void ensureKcexSocket(){
-    if(!hasKcexRare()){kcexEnabled=false;kcexSocketConnected=false;handler.removeCallbacks(kcexReconnectTask);WebSocket old=kcexSocket;kcexSocket=null;if(old!=null)old.close(1000,"RARE removed");return;}
+    if(!hasKcexRare()){kcexEnabled=false;kcexSocketConnected=false;kcexConnecting=false;handler.removeCallbacks(kcexReconnectTask);WebSocket old=kcexSocket;kcexSocket=null;if(old!=null)old.close(1000,"RARE removed");return;}
     kcexEnabled=true;
     connectKcexSocket();
   }
@@ -137,6 +136,7 @@ public class TickerOverlayService extends Service {
     Request request=new Request.Builder().url("wss://ws.kkcex.com/websocket").build();
     kcexClient.newWebSocket(request,new WebSocketListener(){
       @Override public void onOpen(WebSocket webSocket,Response response){
+        if(!kcexEnabled||!hasKcexRare()){kcexConnecting=false;webSocket.close(1000,"RARE no longer selected");return;}
         kcexSocket=webSocket;kcexConnecting=false;kcexSocketConnected=true;kcexReconnectAttempt=0;
         webSocket.send("{\\"channel\\":\\"ex_single_market\\",\\"market\\":\\"rare_usdt\\",\\"event\\":\\"addChannel\\"}");
       }
