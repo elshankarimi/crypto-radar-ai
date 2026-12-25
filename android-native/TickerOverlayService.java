@@ -317,8 +317,9 @@ public class TickerOverlayService extends Service {
         boolean negative=item.optBoolean("changeNegative",d<0);
         long updated=item.optLong("updatedAt",0);
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
+        boolean twoLineLayout=items.size()<=3;
         LinearLayout row=new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setOnTouchListener(dragTouchListener);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -371,10 +372,21 @@ public class TickerOverlayService extends Service {
         price.setIncludeFontPadding(false);
         price.setLetterSpacing(-0.02f);
         sym.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);
-        top.addView(sym,new LinearLayout.LayoutParams(-2,-2));
-        top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));
-        top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
-        row.addView(top,new LinearLayout.LayoutParams(-1,-2));
+        if(twoLineLayout){
+          sym.setTypeface(null,1);sym.setTextSize(responsiveTextSize(10f));sym.setMaxWidth(0);
+          top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
+          top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
+          price.setGravity(Gravity.CENTER);price.setTextSize(responsiveTextSize(16f));
+          price.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
+          price.setLetterSpacing(0f);price.setPadding(0,dp(2*overlayScale),0,0);
+          row.addView(top,new LinearLayout.LayoutParams(-1,-2));
+          row.addView(price,new LinearLayout.LayoutParams(-1,-2));
+        }else{
+          top.addView(sym,new LinearLayout.LayoutParams(-2,-2));
+          top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));
+          top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
+          row.addView(top,new LinearLayout.LayoutParams(-1,-2));
+        }
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
@@ -419,7 +431,7 @@ public class TickerOverlayService extends Service {
       JSONArray tickers=new JSONObject(body.toString()).optJSONArray("tickers");if(tickers==null)return null;
       for(int i=0;i<tickers.length();i++){
         JSONObject row=tickers.optJSONObject(i);if(row==null)continue;JSONObject market=row.optJSONObject("market");
-        if(!"RARE".equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||market==null||!"kcex".equalsIgnoreCase(market.optString("identifier"))||!row.has("is_stale")||row.optBoolean("is_stale",true)||row.optBoolean("is_anomaly",false))continue;
+        if(!"RARE".equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||market==null||!"kcex".equalsIgnoreCase(market.optString("identifier"))||row.optBoolean("is_stale",false)||row.optBoolean("is_anomaly",false))continue;
         double price=row.optDouble("last",Double.NaN);if(!Double.isFinite(price)||price<=0)continue;
         JSONObject quote=new JSONObject();quote.put("price",String.valueOf(price));quote.put("source","KCEX Spot");quote.put("pair","RARE/USDT");return quote;
       }
