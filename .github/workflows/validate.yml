@@ -1,7 +1,7 @@
 name: Validate source
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "audit/hardening-v3.24.26"]
   pull_request:
     branches: [main]
 permissions:
