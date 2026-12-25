@@ -35,6 +35,15 @@ const mean=(values:number[])=>values.length?values.reduce((sum,value)=>sum+value
 const ema=(values:number[],period:number)=>{if(!values.length)return 0;const k=2/(period+1);let value=values[0];for(let i=1;i<values.length;i++)value=values[i]*k+value*(1-k);return value;};
 const labelFor=(bias:VerdictBias)=>bias==="bullish"?"صعودی":bias==="bearish"?"نزولی":"خنثی";
 
+export function closedCandlesForTimeframe(input:Candle[],timeframe:string,now=Date.now()):Candle[]{
+ const duration:Record<string,number>={"5m":300_000,"15m":900_000,"1h":3_600_000,"4h":14_400_000,"1d":86_400_000,"1w":604_800_000};
+ return input.filter(c=>{
+  if(!Number.isFinite(c.time))return false;
+  if(timeframe==="1M"){const end=new Date(c.time);end.setUTCMonth(end.getUTCMonth()+1);return end.getTime()<=now;}
+  const ms=duration[timeframe];return !ms||c.time+ms<=now;
+ });
+}
+
 export function calculateOscillatorVerdict(input:Candle[]):SignalEvidence|null{
  const byTime=new Map<number,Candle>();
  for(const c of input){if([c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.close>0&&c.high>=c.low&&c.volume>=0)byTime.set(c.time,c);}
