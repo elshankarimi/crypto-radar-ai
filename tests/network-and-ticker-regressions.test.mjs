@@ -117,16 +117,17 @@ test("app and worker release version are aligned", () => {
 });
 
 
-test("single-shard device registry avoids 64 Durable Object calls per minute", () => {
+test("KV device index avoids Durable Object quota exhaustion during notification fan-out", () => {
   assert.match(worker, /async function registerDeviceIds/);
-  assert.match(worker, /device-registry:v2/);
+  assert.match(worker, /device:index:v2:/);
   assert.match(worker, /async function backfillDeviceRegistry/);
   assert.match(worker, /await registerDeviceIds\(env,\[id\]\)/);
   const scheduled=worker.slice(worker.indexOf("  async scheduled(_event, env)"),worker.indexOf("  async queue(batch, env)"));
   assert.match(scheduled,/await backfillDeviceRegistry\(env\)/);
-  assert.equal((scheduled.match(/env\.DEVICE_REGISTRY\.get\(/g)||[]).length,1);
-  assert.doesNotMatch(scheduled,/for\s*\(let shard=0;shard<64/);
-  assert.match(worker,/registryReadable/);
+  assert.match(scheduled,/device:index:v2:/);
+  assert.doesNotMatch(scheduled,/DEVICE_REGISTRY\.get/);
+  assert.doesNotMatch(scheduled,/RADAR_KV\.list/);
+  assert.match(worker,/deviceIndexReadable/);
 });
 
 
