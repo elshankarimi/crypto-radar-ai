@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]14"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]15"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -224,7 +224,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/api\.nansen\.ai\/api\/v1\/tgm\/flow-intelligence/);
   assert.match(worker,/env\.NANSEN_API_KEY/);
-  assert.match(worker,/indicators:v8:/);
+  assert.match(worker,/indicators:v9:/);
   assert.match(worker,/getSpotKlines\(pair,"1h",3,false\)/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/klines\?symbol=/);
   assert.match(marketData,/asset\.address/);
@@ -242,7 +242,7 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
   assert.match(worker,/priceRows\.length<2/);
 });
 
-test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
+test("RARE floating quote is pinned to the KCEX RARE/USDT spot market and tolerates optional stale metadata",()=>{
   assert.match(app,/kcexRare\?"—"/);
   assert.match(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(overlay,/source=KCEX/);
@@ -251,17 +251,17 @@ test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
   assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
   assert.ok(worker.includes('preferredSource==="KCEX"'));
   assert.ok(worker.includes('identifier==="kcex"'));
-  assert.match(overlay,/row\\.optBoolean\\("is_stale",false\\)/);
-  assert.doesNotMatch(overlay,/!row\\.has\\("is_stale"\\)/);
+  assert.match(overlay,/row\.optBoolean\("is_stale",false\)/);
+  assert.doesNotMatch(overlay,/!row\.has\("is_stale"\)/);
 });
 
 test("one to three floating radar assets use a bold centered second price line",()=>{
-  assert.match(overlay,/boolean twoLineLayout=items\\.size\\(\\)<=3/);
-  assert.match(overlay,/row\\.setOrientation\\(twoLineLayout\\?LinearLayout\\.VERTICAL:LinearLayout\\.HORIZONTAL\\)/);
-  assert.match(overlay,/price\\.setGravity\\(Gravity\\.CENTER\\)/);
-  assert.match(overlay,/price\\.setTextSize\\(responsiveTextSize\\(16f\\)\\)/);
+  assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=3/);
+  assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
+  assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(16f\)\)/);
 });
-
+ 
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
   assert.match(app,/metric\?\.source\|\|\(institutionalBusy\?/);
   assert.match(app,/داده ناکافی/);
