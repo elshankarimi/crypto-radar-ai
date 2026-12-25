@@ -205,7 +205,7 @@ public class TickerOverlayService extends Service {
         .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle("Crypto Radar AI")
         .setContentText("نمایشگر شناور فعال است")
-        .setSilent(true).setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
+        .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
         .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel,"بستن نمایشگر",pi).build()).build();
       startForeground(4107,n);
       foregroundStarted=true;
