@@ -312,3 +312,16 @@ test("RARE remains multi-source with KCEX used only as an aggregate fallback",()
   assert.ok(worker.includes('source:"KCEX Spot"'));
   assert.ok(worker.includes("const international = candidates.filter"));
 });
+
+
+test("RARE floating radar has a handset-side ordered spot fallback when Worker egress is blocked",()=>{
+  const start=overlay.indexOf("private JSONObject fetchRareDirectQuote");
+  const end=overlay.indexOf("private JSONObject rareQuote",start);
+  assert.ok(start>=0&&end>start,"direct RARE fallback must exist");
+  const fallback=overlay.slice(start,end);
+  const sources=["api.coingecko.com/api/v3/exchanges/kcex/tickers","api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT","api.exchange.coinbase.com/products/RARE-USD/ticker","api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT","api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT","api.tabdeal.org","apiv2.nobitex.ir","pro.bit24.cash/api/v3/markets","api.wallex.ir"];
+  let previous=-1;
+  for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
+  assert.match(fallback,/KCEX Spot/);
+  assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
+});
