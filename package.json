@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test:lit": "node --experimental-strip-types --test tests/lit.test.mjs tests/quote-freshness.test.mjs tests/ui-regressions.test.mjs tests/network-and-ticker-regressions.test.mjs tests/verdict.test.mjs",
+    "test:lit": "node --experimental-strip-types --test tests/lit.test.mjs tests/quote-freshness.test.mjs tests/ui-regressions.test.mjs tests/network-and-ticker-regressions.test.mjs tests/verdict.test.mjs tests/worker-durable-objects.test.mjs",
     "test:load:staging": "node scripts/load-test-staging.mjs"
   },
   "dependencies": {
