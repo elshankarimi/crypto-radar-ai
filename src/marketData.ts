@@ -31,7 +31,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
 
 
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
-export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
+export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators from the Cloudflare data gateway. */
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");

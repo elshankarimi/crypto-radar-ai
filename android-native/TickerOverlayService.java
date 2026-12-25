@@ -44,6 +44,18 @@ public class TickerOverlayService extends Service {
   private PulseLineView pulseLine;
   private volatile long lastLiveDataAt=0L;
   private WindowManager.LayoutParams params;
+  private final View.OnTouchListener dragTouchListener=new View.OnTouchListener(){
+    private int startX,startY,originX,originY;private boolean moved;
+    @Override public boolean onTouch(View view,MotionEvent event){
+      if(params==null||wm==null||panel==null)return false;
+      switch(event.getActionMasked()){
+        case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;moved=false;return true;
+        case MotionEvent.ACTION_MOVE:int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;if(Math.abs(dx)>5||Math.abs(dy)>5)moved=true;if(moved){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;
+        case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:return true;
+        default:return true;
+      }
+    }
+  };
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private PowerManager.WakeLock cpuWakeLock;
@@ -199,7 +211,7 @@ public class TickerOverlayService extends Service {
           JSONObject safe=new JSONObject();
           safe.put("id",source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").substring(0,Math.min(160,source.optString("id","").replaceAll("[^A-Za-z0-9:._-]","").length())));
           String name=source.optString("name",symbol);
-          safe.put("symbol",symbol);safe.put("name",name.substring(0,Math.min(80,name.length())));safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
+          safe.put("symbol",symbol);safe.put("name",name.substring(0,Math.min(80,name.length())));safe.put("kind",kind);safe.put("price",price);safe.put("change",change);safe.put("exchange",source.optString("exchange",""));safe.put("changeNegative",source.optBoolean("changeNegative",change.startsWith("-")));
           safe.put("updatedAt",Math.max(0,source.optLong("updatedAt",0)));
           if("dex".equals(kind)){
             String chain=source.optString("chain",""),address=source.optString("address","");
@@ -240,7 +252,6 @@ public class TickerOverlayService extends Service {
       int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
       panel.setPadding(sidePadding,dp(6*overlayScale),sidePadding,dp(6*overlayScale));
       applyOverlayBackground();
-      panel.setOnClickListener(v->cycleOverlayColor());
       LinearLayout header=new LinearLayout(this);
       header.setOrientation(LinearLayout.HORIZONTAL);
       header.setGravity(Gravity.CENTER_VERTICAL);
@@ -273,7 +284,7 @@ public class TickerOverlayService extends Service {
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      title.setOnTouchListener(new View.OnTouchListener(){int sx,sy;float tx,ty;boolean dragged;public boolean onTouch(View v,MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){sx=(int)e.getRawX();sy=(int)e.getRawY();tx=params.x;ty=params.y;dragged=false;return true;}if(e.getAction()==MotionEvent.ACTION_MOVE){int dx=(int)e.getRawX()-sx,dy=(int)e.getRawY()-sy;if(Math.abs(dx)>8||Math.abs(dy)>8)dragged=true;if(dragged){params.x=(int)(tx-dx);params.y=(int)(ty+dy);try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;}if(e.getAction()==MotionEvent.ACTION_UP){if(!dragged)cycleOverlayColor();return true;}return e.getAction()==MotionEvent.ACTION_CANCEL;}});
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsContainer.setOnTouchListener(dragTouchListener);
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
     }
     applyOverlayBackground();
@@ -306,24 +317,27 @@ public class TickerOverlayService extends Service {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setOnClickListener(v->cycleOverlayColor());
+        row.setOnTouchListener(dragTouchListener);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
         GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOnTouchListener(dragTouchListener);
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
         sym.setTextColor(Color.WHITE);
-        sym.setTextSize(responsiveTextSize(10f));
+        sym.setTextSize(responsiveTextSize(9f));
+        if(Build.VERSION.SDK_INT>=26)sym.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(10*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         sym.setTypeface(null,0);
         sym.setSingleLine(true);
         TextView pct=new TextView(this);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
         pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
         pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
-        pct.setTextSize(responsiveTextSize(11f));
+        pct.setTextSize(responsiveTextSize(9f));
+        if(Build.VERSION.SDK_INT>=26)pct.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(10*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         pct.setTypeface(null,1);
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
@@ -331,22 +345,29 @@ public class TickerOverlayService extends Service {
         price.setText("$"+item.optString("price","—"));
         price.setTextColor(0xFFFFD54A);
         price.setTextSize(responsiveTextSize(14f));
+        if(Build.VERSION.SDK_INT>=26)price.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(14*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         price.setTypeface(null,1);
         price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         price.setSingleLine(true);
         price.setMaxLines(1);
-        price.setHorizontallyScrolling(true);
-        price.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        price.setHorizontallyScrolling(false);
+        price.setEllipsize(null);
         price.setIncludeFontPadding(false);
         top.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         sym.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        sym.setMaxWidth(dp(Math.max(28,overlayWidth*0.24f)*overlayScale));
-        pct.setMinWidth(dp(44*overlayScale));
-        pct.setMaxWidth(dp(58*overlayScale));
+        sym.setMaxWidth(dp(Math.max(16,overlayWidth*0.18f)*overlayScale));
+        sym.setMinWidth(0);
+        pct.setMinWidth(dp(28*overlayScale));
+        pct.setMaxWidth(dp(46*overlayScale));
+        price.setMinWidth(0);
         sym.setEllipsize(android.text.TextUtils.TruncateAt.END);
         sym.setPadding(0,0,dp(4*overlayScale),0);
-        pct.setPadding(dp(3*overlayScale),0,0,0);
-        price.setPadding(dp(3*overlayScale),0,dp(3*overlayScale),0);
+        pct.setPadding(dp(2*overlayScale),0,0,0);
+        pct.setIncludeFontPadding(false);
+        price.setPadding(dp(2*overlayScale),0,dp(2*overlayScale),0);
+        price.setIncludeFontPadding(false);
+        price.setLetterSpacing(-0.02f);
+        sym.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);
         top.addView(sym,new LinearLayout.LayoutParams(-2,-2));
         top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));
         top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
@@ -396,7 +417,7 @@ public class TickerOverlayService extends Service {
         String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
         if(symbol.isEmpty())return null;
         String name=item.optString("name","");
-        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
+        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"))+("KCEX".equalsIgnoreCase(item.optString("exchange"))?"&source=KCEX":"");
       }
       String networkMode=isVpnActive()?"vpn":"fallback";
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
