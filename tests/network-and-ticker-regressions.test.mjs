@@ -146,8 +146,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\\(16f\\)\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\\(21f\\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(16f\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(21f\)\)/);
   assert.match(overlay, /boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay, /REFRESH_MS=15_000L/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
@@ -268,7 +268,7 @@ test("up to eight floating radar assets use a larger bold centered second price 
   assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\\(21f\\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(21f\)\)/);
 });
  
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
@@ -332,7 +332,7 @@ test("institutional indicators display title, source with primary value, and sco
  assert.match(css,/\.institutionalMeta/);
 });
 test("floating radar price uses the increased 16sp single-line and 21sp two-line bold type",()=>{
- assert.match(overlay,/responsiveTextSize\(16f\)/);
- assert.match(overlay,/responsiveTextSize\(21f\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(16f\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(21f\)\)/);
  assert.match(overlay,/sans-serif-black/);
 });
