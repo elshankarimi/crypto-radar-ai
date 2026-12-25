@@ -833,14 +833,14 @@ async function getDerivativesPositioning(symbol) {
     const priceChange=Number.isFinite(priceNow)&&Number.isFinite(pricePrev)&&pricePrev>0?(priceNow/pricePrev-1)*100:null;
     const pct=v=>(v>0?"+":"")+v.toFixed(3)+"%";
     const fundingScore=funding===null?null:50-32*Math.tanh(funding*1400);
-    const oiScore=oiChange===null||priceChange===null?null:50+28*Math.tanh(priceChange*.8)*Math.max(-1,Math.min(1,oiChange/2));
+    const oiConfidence=oiChange===null?null:oiChange>=0?1:.6,oiScore=oiChange===null||priceChange===null?null:50+28*Math.tanh(priceChange*.8)*oiConfidence;
     const ratioScore=Number.isFinite(ratio)&&ratio>0?50-30*Math.tanh((ratio-1)*1.25):null;
     const fundingUpdated=Math.max(0,...fundingRows.map(x=>Number(x.fundingTime)||0));
     const oiUpdated=Math.max(0,...oiRows.map(x=>Number(x.timestamp)||0),...priceRows.map(x=>Number(x.timestamp)||0));
     const ratioUpdated=Math.max(0,...ratioRows.map(x=>Number(x.timestamp)||0));
     const fundingMetric=indicatorRow(fundingScore,funding===null?null:pct(funding*100),"میانگین نرخ فاندینگ قراردادهای دائمی؛ نرخ مثبت یعنی لانگ‌ها به شورت‌ها پرداخت می‌کنند و ازدحام لانگ می‌تواند ریسک فشار فروش را بالا ببرد.",fundingSource||"Binance / Bybit / OKX · Funding",fundingUpdated||now());
     const oiValue=oiChange===null?null:"OI "+pct(oiChange)+" · قیمت "+(priceChange===null?"—":pct(priceChange))+"/1h";
-    const oiMetric=indicatorRow(oiScore,oiValue,"تغییر یک‌ساعته Open Interest همراه با جهت قیمت همان بازه؛ رشد OI فقط در کنار حرکت قیمت تفسیر می‌شود و به‌تنهایی ورود پول یا جهت قطعی را ثابت نمی‌کند.",[oiSource,priceSource].filter(Boolean).join(" + ")||"Binance / Bybit / OKX · OI + 1h candles",oiUpdated||now());
+    const oiMetric=indicatorRow(oiScore,oiValue,"تغییر یک‌ساعته Open Interest و جهت قیمت همان بازه؛ امتیاز از جهت قیمت می‌آید و هنگام کاهش OI با اطمینان کمتر محاسبه می‌شود. رشد OI به‌تنهایی ورود پول یا جهت قطعی را ثابت نمی‌کند.",[...new Set([oiSource,priceSource].filter(Boolean))].join(" + ")||"Binance / Bybit / OKX · OI + 1h candles",oiUpdated||now());
     const ratioMetric=indicatorRow(ratioScore,Number.isFinite(ratio)&&ratio>0?"L/S "+ratio.toFixed(3):null,"نسبت حساب‌های لانگ به شورت در بازار قراردادهای دائمی؛ نسبت بالاتر از ۱ نشان‌دهنده غلبه تعداد حساب‌های لانگ است، نه حجم سرمایه آن‌ها.",ratioSource||"Binance / Bybit / OKX · Account ratio",ratioUpdated||now());
     const validScores=[fundingScore,oiScore,ratioScore].filter(x=>x!==null&&Number.isFinite(x)),combined=validScores.length?meanValue(validScores):null;
     const combinedMetric=indicatorRow(combined,validScores.length?validScores.length+"/3 مؤلفه":null,"نمای کلی سه سنجه مستقل مشتقات؛ در رابط اصلی هر سنجه جداگانه نمایش داده می‌شود.",[fundingSource,oiSource,ratioSource].filter(Boolean).join(" + ")||"Binance / Bybit / OKX",Math.max(fundingUpdated,oiUpdated,ratioUpdated)||now());
@@ -1560,7 +1560,7 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const cacheKey="indicators:v8:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
+      const cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
         const allowLocalFallback=networkMode!=="vpn";
