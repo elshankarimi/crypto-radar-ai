@@ -1172,3 +1172,38 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .marketPulseSettings{font-size:8px!important}
 .marketPulseItem .marketPulseSymbol{font-size:8px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.15}
 .marketPulseItem span:not(.marketPulseSymbol){font-size:9.6px!important}
+
+
+/* v3.24.16: compact panel tool row, two-column price alerts, and clearer flow cards. */
+.panelHead{gap:8px;min-width:0;flex-wrap:nowrap}
+.panelHead>.panelTransferControls{order:2;display:flex;align-items:center;flex:0 0 auto;margin-inline-start:auto}
+.panelHead>.panelTitleGroup{order:1;display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;flex-wrap:nowrap}
+.panelHead>.panelTitleGroup h2,.panelHead>h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panelHead>.panelMove{order:2;flex:0 0 auto;margin-inline-start:auto}
+.panelHead .panelMove{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap;margin-inline-start:auto}
+.panelHead .panelMove button{min-width:25px;min-height:24px;padding:2px 5px;white-space:nowrap}
+.panelHead>.watchCount,.panelHead>.muted,.panelHead>.liveTag,.panelHead>.signalBadge{flex:0 1 auto;min-width:0;white-space:nowrap}
+[data-panel-id="alerts"] .alertItem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;padding:9px 7px;border:1px solid rgba(139,169,204,.13);border-radius:9px;margin-top:6px;min-width:0}
+[data-panel-id="alerts"] .alertItem button{justify-self:end}
+[data-panel-id="alerts"] .alertItem button:last-child{grid-column:2;grid-row:1}
+[data-panel-id="alerts"] .alertItem .alertToggleButton{grid-column:1;grid-row:1;justify-self:start}
+.flowGrid .compactFlow{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0}
+.flowGrid .compactFlow>b{order:0;align-self:flex-start}
+.flowGrid .compactFlow .flowDirection{order:1;flex-wrap:wrap;justify-content:flex-start}
+.flowGrid .compactFlow .flowWhales{order:2;flex-wrap:wrap;justify-content:flex-start}
+.flowGrid .compactFlow>small{order:3;margin-top:auto;padding-top:5px;border-top:1px solid rgba(139,169,204,.12);line-height:1.55;overflow-wrap:anywhere}
+.smartFlowRow{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 9px;padding:10px 8px}
+.smartFlowRow>b{grid-column:1;grid-row:1;min-width:0}
+.smartFlowRow>.smartFlowKind{grid-column:2;grid-row:1;justify-self:end}
+.smartFlowRow>strong{grid-column:1/-1;grid-row:2;justify-self:start}
+.smartFlowRow>.volumeAbnormal,.smartFlowRow>.volumeSplit,.smartFlowRow>small{grid-column:1/-1}
+.smartFlowRow>small{padding-top:5px;border-top:1px solid rgba(139,169,204,.12);line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:520px){.panelHead{gap:5px}.panelHead .panelMove button{min-width:22px;min-height:22px;padding:2px 4px;font-size:9px}.panelHead>.panelTitleGroup h2,.panelHead>h2{font-size:13px}}
+
+/* Two price alerts per row, each with a compact single-line action area. */
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.alertRulesGrid .alertItem{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;margin:0;padding:8px 7px;border:1px solid rgba(139,169,204,.13);border-radius:9px}
+.alertRulesGrid .alertItem>span{min-width:0;overflow-wrap:anywhere;font-size:10px}
+.alertRulesGrid .alertItem button{flex:0 0 auto;min-width:0;padding:5px 6px;font-size:9px}
+.alertRulesGrid .alertItem .alertToggleButton{min-width:48px}
+@media(max-width:370px){.alertRulesGrid{gap:5px}.alertRulesGrid .alertItem{gap:3px;padding:6px 4px}.alertRulesGrid .alertItem>span{font-size:9px}.alertRulesGrid .alertItem button{padding:4px 4px}}

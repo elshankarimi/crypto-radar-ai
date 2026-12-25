@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]15"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]16"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -255,11 +255,11 @@ test("RARE floating quote is pinned to the KCEX RARE/USDT spot market and tolera
   assert.doesNotMatch(overlay,/!row\.has\("is_stale"\)/);
 });
 
-test("one to three floating radar assets use a bold centered second price line",()=>{
-  assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=3/);
+test("up to eight floating radar assets use a larger bold centered second price line",()=>{
+  assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(16f\)\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(18f\)\)/);
 });
  
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
@@ -275,4 +275,27 @@ test("large-trade and smart-money labels never misrepresent order-flow proxies a
  assert.match(app,/whales\?\.source\?\.includes\("Nansen"\)\?"جریان نهنگ‌ها":"معاملات درشت"/);
  assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
  assert.match(app,/عدم‌تعادل عمق سفارش/);
+});
+
+
+test("floating radar polls more frequently, sorts by 24-hour gain, and keeps KCEX stale prices visible",()=>{
+ assert.match(overlay,/REFRESH_MS=30_000L/);
+ assert.match(overlay,/sortItemsByChange\(\)/);
+ assert.match(overlay,/items\.sort\(\(a,b\)->Double\.compare\(b\.optDouble\("change",0\),a\.optDouble\("change",0\)\)\)/);
+ assert.match(overlay,/Cache-Control.*no-cache, no-store/);
+ assert.match(overlay,/row\.optBoolean\("is_stale",false\)/);
+ assert.doesNotMatch(overlay,/last_traded_at/);
+});
+
+test("price alerts omit the 24-hour change label and render two assets per row",()=>{
+ assert.doesNotMatch(app,/r\.kind==="price"\?"قیمت":"تغییر ۲۴ساعته"/);
+ assert.match(app,/className="alertRulesGrid"/);
+ assert.match(css,/\.alertRulesGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("panel resize controls adjust width and flow cards put sources last",()=>{
+ assert.match(app,/resizePanel\(id,"width",-5\)/);
+ assert.match(app,/resizePanel\(id,"width",5\)/);
+ assert.match(css,/\.flowGrid \.compactFlow>small\{order:3/);
+ assert.match(css,/\.smartFlowRow>small\{padding-top:5px;border-top/);
 });
