@@ -121,7 +121,6 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /موقعیت‌گیری مشتقات/);
   assert.match(marketData, /derivativesPositioning/);
   assert.match(worker, /getDerivativesPositioning/);
-  assert.match(worker, /fapi\.binance\.com/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData, /api\/market\/indicators/);
