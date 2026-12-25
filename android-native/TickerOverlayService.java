@@ -278,10 +278,15 @@ public class TickerOverlayService extends Service {
         price.setTextColor(0xFFFFD54A);
         price.setTextSize((overlayWidth<150?13:15)*overlayScale);
         price.setTypeface(null,1);
-        price.setGravity(Gravity.CENTER);
+        price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         price.setSingleLine(true);
-        top.addView(sym,new LinearLayout.LayoutParams(0,-2,1));
-        top.addView(price,new LinearLayout.LayoutParams(0,-2,1));
+        price.setIncludeFontPadding(false);
+        sym.setMaxWidth(dp(Math.max(32,overlayWidth*0.30f)*overlayScale));
+        sym.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sym.setPadding(0,0,dp(4*overlayScale),0);
+        pct.setPadding(dp(4*overlayScale),0,0,0);
+        top.addView(sym,new LinearLayout.LayoutParams(-2,-2));
+        top.addView(price,new LinearLayout.LayoutParams(0,-2,1.0f));
         top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
         row.addView(top,new LinearLayout.LayoutParams(-1,-2));
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
