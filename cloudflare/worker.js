@@ -475,7 +475,7 @@ async function proxyBinanceFallback(target) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "") {
+async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true) {
   const localRequests = [
 (async () => {
       const x = await fetchJson("https://api.wallex.ir/v1/markets");
@@ -596,10 +596,10 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
   // Iranian exchanges are a true fallback: never query or select them while any international source is healthy.
   const international = candidates.filter(x => !["Wallex","Nobitex","Bitpin","Tabdeal"].includes(x.source));
   if (international.length) candidates = international;
-  else {
+  else if (allowLocalFallback) {
     const localSettled = await Promise.allSettled(localRequests);
     candidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
-  }
+  } else candidates = [];
   const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9, Tabdeal: 10 };
   const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
     ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
@@ -620,16 +620,11 @@ function formatFlowUsd(value) {
   const abs=Math.abs(n);
   return sign+"$"+(abs>=1e9?(abs/1e9).toFixed(2)+"B":abs>=1e6?(abs/1e6).toFixed(2)+"M":abs>=1e3?(abs/1e3).toFixed(1)+"K":abs.toFixed(0));
 }
-async function getIranFlowSnapshot(symbol) {
+async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
   const pair=symbol+"USDT",bitpinPair=symbol+"_USDT";
   const urls=[
-    "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
-    "https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),
-    "https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(bitpinPair)+"/",
     "https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",
-    "https://api.wallex.ir/v1/depth?symbol="+encodeURIComponent(pair),
-    "https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(pair),
-    "https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(bitpinPair)+"/"
+    "https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100"
   ];
   const settled=await Promise.allSettled(urls.map(url=>fetchJson(url)));
   const trades=[],tradeSources=new Set();
@@ -649,10 +644,7 @@ async function getIranFlowSnapshot(symbol) {
     }
     if(added)tradeSources.add(source);
   };
-  if(settled[0].status==="fulfilled")addTrades(settled[0].value?.result?.latestTrades||[],"Wallex","local");
-  if(settled[1].status==="fulfilled")addTrades(settled[1].value?.trades||[],"Nobitex","local");
-  if(settled[2].status==="fulfilled")addTrades(Array.isArray(settled[2].value)?settled[2].value:(settled[2].value?.results||[]),"Bitpin","local");
-  if(settled[3].status==="fulfilled")addTrades(Array.isArray(settled[3].value)?settled[3].value:[],"Binance","binance");
+  if(settled[0].status==="fulfilled")addTrades(Array.isArray(settled[0].value)?settled[0].value:[],"Binance","binance");
   const sumBook=(rows)=>{
     if(!Array.isArray(rows))return 0;
     return rows.slice(0,25).reduce((sum,row)=>{
@@ -668,9 +660,28 @@ async function getIranFlowSnapshot(symbol) {
     const levelValues=rows=>Array.isArray(rows)?rows.slice(0,50).map(row=>{const price=Number(Array.isArray(row)?row[0]:row.price),qty=Number(Array.isArray(row)?row[1]:row.quantity);return price>0&&qty>0?price*qty:0;}).filter(x=>Number.isFinite(x)&&x>0):[];
     if(bids>0&&asks>0){bidDepth+=bids;askDepth+=asks;bidLevels.push(...levelValues(bidRows));askLevels.push(...levelValues(askRows));bookSources.add(source);}
   };
-  if(settled[4].status==="fulfilled")addBook(settled[4].value,"Wallex");
-  if(settled[5].status==="fulfilled")addBook(settled[5].value,"Nobitex");
-  if(settled[6].status==="fulfilled")addBook(settled[6].value,"Bitpin");
+  if(settled[1].status==="fulfilled")addBook(settled[1].value,"Binance");
+  if(allowLocalFallback&&tradeSources.size===0&&bookSources.size===0){
+    const localUrls=[
+      "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
+      "https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),
+      "https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(bitpinPair)+"/",
+      "https://api.tabdeal.org/r/api/v1/trades?tabdealSymbol="+encodeURIComponent(symbol+"_USDT"),
+      "https://api.wallex.ir/v1/depth?symbol="+encodeURIComponent(pair),
+      "https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(pair),
+      "https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(bitpinPair)+"/",
+      "https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(symbol+"_USDT")
+    ];
+    const local=await Promise.allSettled(localUrls.map(url=>fetchJson(url)));
+    if(local[0].status==="fulfilled")addTrades(local[0].value?.result?.latestTrades||[],"Wallex","local");
+    if(local[1].status==="fulfilled")addTrades(local[1].value?.trades||[],"Nobitex","local");
+    if(local[2].status==="fulfilled")addTrades(Array.isArray(local[2].value)?local[2].value:(local[2].value?.results||[]),"Bitpin","local");
+    if(local[3].status==="fulfilled")addTrades(local[3].value?.data||local[3].value?.trades||[],"Tabdeal","local");
+    if(local[4].status==="fulfilled")addBook(local[4].value,"Wallex");
+    if(local[5].status==="fulfilled")addBook(local[5].value,"Nobitex");
+    if(local[6].status==="fulfilled")addBook(local[6].value,"Bitpin");
+    if(local[7].status==="fulfilled")addBook(local[7].value,"Tabdeal");
+  }
   const buy=trades.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),sell=trades.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),total=buy+sell;
   const spotScore=total>0?buy/total*100:null;
   const sources=[...tradeSources].join(" + ")||"منبع معاملات در دسترس نیست";
@@ -732,7 +743,7 @@ async function getCoinGlassPublicLth() {
   const previous=supply/(1+changePct/100),delta=supply-previous;
   return {supply,changePct,delta,timestamp};
 }
-async function getInstitutionalIndicators(symbol,env) {
+async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
   if(symbol==="BTC"||symbol==="ETH"){
@@ -776,7 +787,7 @@ async function getInstitutionalIndicators(symbol,env) {
       }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
     }
   }
-  const flow=await getIranFlowSnapshot(symbol).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)}));
+  const flow=await getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)}));
   return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
 }
 function b64url(bytes) {
@@ -1436,7 +1447,8 @@ export default {
       const cacheKey="indicators:v1:"+symbol+":"+interval;
       try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
       try{
-        const indicators=await getInstitutionalIndicators(symbol,env);
+        const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
+        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback);
         const result={symbol,interval,indicators,updatedAt:now()};
         try{await env.RADAR_KV.put(cacheKey,JSON.stringify(result),{expirationTtl:90});}catch(_){}
         return response(result);
@@ -1483,7 +1495,8 @@ export default {
           if (cached) return response(JSON.parse(cached));
         } catch (_) {}
         const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-        const result = await getCexQuote(symbol, env, assetName);
+        const allowLocalFallback = url.searchParams.get("networkMode") !== "vpn";
+        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback);
         if (result.selected) {
           try {
             // Cloudflare KV requires expirationTtl >= 60 seconds.
