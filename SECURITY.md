@@ -1,40 +1,39 @@
 # Security and privacy notes
 
-## Required Cloudflare Worker secret
+## Device identity and enrollment
 
-The push-registration endpoint is protected by a private enrollment secret. Configure a strong random value as the Worker secret named `DEVICE_ENROLLMENT_SECRET` before deploying this version.
+- Each Android installation creates a random 256-bit device secret and a separate random device ID. The device ID is an identifier, not an authentication secret.
+- The device secret is encrypted at rest with AES-GCM using a key held by Android Keystore. It is not stored in browser localStorage. The app keeps the decrypted value in memory while it is needed.
+- First enrollment uses `POST /api/register` with the device ID, device secret and Firebase Cloud Messaging token. The Worker hashes the secret and stores the hash with that device's FCM token in Cloudflare KV. A later token refresh must present the same secret; another secret cannot claim an existing device ID.
+- The first-enrollment endpoint does not use a shared `DEVICE_ENROLLMENT_SECRET`. Older documentation referring to that Worker secret and an in-app password field was obsolete. Do not add a shared enrollment secret to the APK.
+- Enrollment is rate-limited by client IP. Sync and test-push routes require `x-device-id` and `x-device-secret`; the Worker verifies the stored secret hash using a constant-time comparison.
+- The Device Registry Durable Objects store device IDs for scheduled fan-out. They do not store device secrets or FCM tokens.
 
-Generate one locally, for example:
+## Data sent to services
 
-```sh
-openssl rand -hex 32
-```
+- When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, selected news/summary settings and notification preferences to the Worker. The Worker stores each installation's data under a device-scoped KV prefix so one device cannot read another device's configuration by guessing its ID.
+- The FCM token is sent to the Worker and stored in Cloudflare KV so scheduled notifications can be delivered. It is held in app memory rather than persistent browser localStorage.
+- AI analysis sends the selected asset's symbol/name, market and timeframe, recent price/indicator data, OHLCV candles, and available fundamentals, flow, news, token-security findings and cycle-comparison data to the Worker. The Worker uses its configured Workers AI binding and may use configured third-party AI fallbacks. Provider credentials remain in Cloudflare Worker secrets.
+- Public market and research requests expose the device's IP address and requested public asset identifiers to the corresponding provider as part of normal HTTPS requests. The Worker hashes client IPs for rate-limit keys; Cloudflare may separately process request metadata under its service terms.
+- Android network routing sends the Worker a binary `networkMode` query value (`vpn` or `fallback`) to select appropriate upstream fallback behavior. It does not send Wi-Fi names, cellular identifiers, VPN provider names, or precise location.
+- Watchlists, alert rules, preferences and the local signal journal are stored on-device in app/browser storage. They are not end-to-end encrypted. Android app-private storage is protected by the OS, but users should enable device encryption and a strong screen lock.
+- The optional CoinGecko Demo API key is held in session storage rather than persistent local storage.
+- The floating ticker requires the user's explicit “display over other apps” permission and runs a foreground service while enabled. It stores up to eight ticker rows in app-private SharedPreferences. It requests quotes through the Worker and, if necessary, directly from public CEX or DEX market endpoints. The service uses a binary VPN/fallback mode indicator; it does not transmit the user's network name or location.
 
-Store the value as the GitHub Actions repository secret `DEVICE_ENROLLMENT_SECRET`. The deploy workflow uploads it to the `crypto-radar-alerts` Worker. Alternatively, configure it directly in Cloudflare Workers & Pages → crypto-radar-alerts → Settings → Variables and Secrets. Never put the value in Git, the app bundle, a public issue, or a normal environment variable. Enter it only in the app's password field when pairing the device. It is held in app memory for the current session and is not written to local storage. The already-paired device can refresh the same FCM token without re-entering the secret; changing to a different token requires the secret again.
+## Isolation model and limitations
 
-The Worker also needs its existing `RADAR_KV` binding. New device enrollment or token replacement fails closed if the KV binding or enrollment secret is missing. Enrollment attempts are rate-limited by client IP; the existing paired token can be refreshed without re-enrollment.
-
-## Data handling
-
-- AI analysis sends the selected asset's symbol/name, market and timeframe, recent price/indicator data, OHLCV candles, and available fundamentals, flow, news, token-security findings, and cycle-comparison data to the Worker. The Worker uses its configured Cloudflare AI binding and may use configured third-party AI fallbacks (Groq, Gemini, or OpenAI). Do not submit personal details, wallet seed phrases, private keys, exchange credentials, or other secrets.
-- Market and research requests made directly by the app expose the device IP to the corresponding public data providers as part of normal HTTPS requests. The Worker hashes the client IP for rate-limit keys; Cloudflare may separately process request metadata under its own service terms.
-- Watchlists, alert rules, panel preferences (including page placement and manual order), and the local signal journal are stored on the device in browser storage. They are not encrypted end-to-end; device encryption and a strong screen lock are recommended.
-- The interface uses system fonts and does not fetch Google Fonts, avoiding an extra third-party font request.
-- When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, and the FCM device token to the Worker. The Worker stores the device token and alert configuration in Cloudflare KV so scheduled alerts can run.
-- The CoinGecko Demo API key is held in session storage rather than persistent local storage.
-- The FCM token is held in memory by the app and is not persisted in browser local storage.
-- The optional Android floating ticker requires the user to grant the special “display over other apps” permission and runs a foreground service while enabled. It stores up to 20 selected ticker entries (symbol/price and, for DEX assets, chain/contract address) in app-private SharedPreferences; it sends quote lookups to the Worker but does not send the local VPN/Wi-Fi/cellular status.
-- Public market/research endpoints expose public market data only. AI analysis is IP-rate-limited; never send wallet seed phrases, private keys, exchange API secrets, or other credentials in analysis payloads.
-
-## Account and isolation model
-
-The current app has no sign-in or per-user identity. Cloud alert state uses one shared `device_token` and shared alert/watchlist records in the Worker KV namespace. This is suitable only for a single owner/device workflow; do not offer the current deployment as a public multi-user service. Multi-user support requires authenticated identities, per-user KV keys, authorization on every sync/read/write route, and a migration plan for existing records.
+- The app has no user account or sign-in identity. Isolation is per installation/device, not per human account. Different installations receive independent device IDs, secrets, FCM tokens and cloud configuration; there is no account-level cross-device sync.
+- Initial device enrollment is intentionally self-service and does not require a shared secret embedded in the public APK. Rate limits reduce automated abuse but cannot prove that a new registration belongs to a particular person. Do not treat this as an authenticated public multi-tenant account system.
+- Public market-data endpoints are intentionally accessible without device authentication. Device configuration sync and test-push operations require the per-device secret.
+- The app's Content Security Policy restricts script sources and limits outbound connections to the app and known API hosts. Android cleartext traffic is disabled and app backup is disabled in the generated manifest.
 
 ## Operational checklist
 
-1. Add `DEVICE_ENROLLMENT_SECRET` to GitHub Actions secrets before running the deploy workflow, or configure it directly as a Cloudflare Worker secret.
-2. Rotate any API keys that were ever committed to the repository or shared publicly.
-3. Review Cloudflare Worker logs and usage for unexpected AI requests or push sends.
-4. Keep GitHub Actions permissions minimal and enable secret scanning in repository settings. Dependabot updates are configured for npm and GitHub Actions.
-5. Keep `package-lock.json` committed and use `npm ci` in CI so dependency resolution follows the lockfile.
-6. Treat automated token-contract checks as screening signals, not proof that a token is safe.
+1. Keep `FCM_SERVICE_ACCOUNT_JSON` and optional market/AI provider API keys in Cloudflare Worker secrets only. Never commit service-account JSON, API keys, signing keys or private credentials.
+2. Keep the `RADAR_KV`, `RATE_LIMITER`, `DEVICE_REGISTRY`, notification queue and Workers AI bindings configured as declared in `wrangler.toml`.
+3. Confirm `GET /health` reports `kvReadable: true`, `rateLimiterReadable: true` and `registryReadable: true`. A configured binding alone is not proof that its storage is readable.
+4. Review Worker logs, queue retries and usage for unexpected AI requests, enrollment attempts or push sends.
+5. Rotate any API keys that were ever committed to the repository or shared publicly.
+6. Keep GitHub Actions permissions minimal, enable secret scanning, and review dependency and workflow updates.
+7. Keep `package-lock.json` committed and use `npm ci` in CI so dependency resolution follows the lockfile.
+8. Treat automated token-contract checks as screening signals, not proof that a token is safe.
