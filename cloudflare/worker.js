@@ -655,7 +655,8 @@ async function getIranFlowSnapshot(symbol) {
   if(settled[6].status==="fulfilled")addBook(settled[6].value,"Bitpin");
   const buy=trades.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),sell=trades.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),total=buy+sell;
   const spotScore=total>0?buy/total*100:null;
-  const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(1,p90);
+  const sources=[...tradeSources].join(" + ")||"منبع معاملات در دسترس نیست";
+  const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(10000,p90);
   const large=trades.filter(x=>x.usd>=threshold),largeBuy=large.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),largeSell=large.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),largeTotal=largeBuy+largeSell;
   let whaleScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null,whaleDetail="",whaleSource=sources;
   if(whaleScore!==null){whaleDetail="معاملات اجراشده درشت: خرید "+formatFlowUsd(largeBuy)+" · فروش "+formatFlowUsd(largeSell)+" · آستانه "+formatFlowUsd(threshold);whaleSource+=" · معاملات درشت، نه شناسایی هویت کیف‌پول";}
@@ -663,7 +664,6 @@ async function getIranFlowSnapshot(symbol) {
   const depthTotal=bidDepth+askDepth,depthScore=depthTotal>0?bidDepth/depthTotal*100:null;
   let smartScore=null;
   if(spotScore!==null&&depthScore!==null)smartScore=whaleScore!==null?spotScore*.35+whaleScore*.4+depthScore*.25:(spotScore*.58+depthScore*.42);
-  const sources=[...tradeSources].join(" + ")||"منبع معاملات در دسترس نیست";
   return {
     spot:indicatorRow(spotScore,spotScore===null?null:spotScore.toFixed(0)+"/100",
       total>0?"خرید "+formatFlowUsd(buy)+" · فروش "+formatFlowUsd(sell)+" · "+trades.length+" معامله نمونه":"داده معاملات اسپات کافی نیست",
