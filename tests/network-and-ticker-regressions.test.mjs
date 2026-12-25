@@ -268,7 +268,7 @@ test("up to eight floating radar assets use a larger bold centered second price 
   assert.match(overlay,/boolean twoLineLayout=items\.size\(\)<=8/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(18f\)\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(19f\)\)/);
 });
  
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{
