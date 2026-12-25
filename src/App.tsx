@@ -22,7 +22,7 @@ type RadarNativeBridge={downloadApk(options:{url:string;filename:string}):Promis
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
 // v3.24.14: adaptive quote fitting, direct KCEX spot feed and independent capital-flow metrics.
-const APP_VERSION="3.24.23";
+const APP_VERSION="3.24.24";
 
 function MarketMetricsStrip({language}:{language:AppLanguage}){
  const [metrics,setMetrics]=useState<{btc:number|null;alt:number|null;fear:number|null;cap:number|null}>({btc:null,alt:null,fear:null,cap:null});
