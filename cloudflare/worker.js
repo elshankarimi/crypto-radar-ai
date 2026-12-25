@@ -642,7 +642,7 @@ async function getIranFlowSnapshot(symbol) {
       return sum+(Number.isFinite(price)&&Number.isFinite(qty)&&price>0&&qty>0?price*qty:0);
     },0);
   };
-  let bidDepth=0,askDepth=0;const bookSources=new Set(),bidLevels=[],askLevels[];
+  let bidDepth=0,askDepth=0;const bookSources=new Set(),bidLevels=[],askLevels=[];
   const addBook=(data,source)=>{
     if(!data)return;
     const book=data.result?.[pair]||data.result||data;
