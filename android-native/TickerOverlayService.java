@@ -471,8 +471,8 @@ public class TickerOverlayService extends Service {
       rareSocketClient.newWebSocket(request,new WebSocketListener(){
         @Override public void onOpen(WebSocket webSocket,Response response){
           rareSocket=webSocket;rareSocketConnecting=false;rareReconnectDelayMs=1000;
-          webSocket.send("{\\"channel\\":\\"ex_single_market\\",\\"market\\":\\"rare_usdt\\",\\"event\\":\\"addChannel\\"}");
-          webSocket.send("{\\"channel\\":\\"ex_last_trade\\",\\"market\\":\\"rare_usdt\\",\\"since\\":0,\\"event\\":\\"addChannel\\"}");
+          webSocket.send("{\"channel\":\"ex_single_market\",\"market\":\"rare_usdt\",\"event\":\"addChannel\"}");
+          webSocket.send("{\"channel\":\"ex_last_trade\",\"market\":\"rare_usdt\",\"since\":0,\"event\":\"addChannel\"}");
         }
         @Override public void onMessage(WebSocket webSocket,String text){handleRareText(text);}
         @Override public void onMessage(WebSocket webSocket,ByteString bytes){try{handleRareText(decodeRareFrame(bytes.toByteArray()));}catch(Exception error){android.util.Log.w("CryptoRadarOverlay","Could not decode KCEX market frame",error);}}
