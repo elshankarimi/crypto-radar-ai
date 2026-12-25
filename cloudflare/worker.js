@@ -22,7 +22,7 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-// Durable, cross-isolate rate limiting. Requests fail closed when the DO is unavailable.
+// Stable sharding for compact KV device-index keys.
 function rateLimitShard(value) {
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
@@ -136,7 +136,7 @@ async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpe
   const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
   if (allowed===true) return null;
   if (allowed===false) return response({error:message||"request limit reached; retry later"},429);
-  // Public read-only market feeds must remain available during a Durable Object outage.
+  // Public read-only market feeds may fail open if the native limiter is temporarily unavailable.
   // Cloudflare edge protections and short KV caches still apply; sensitive write routes stay fail-closed.
   if(failOpen){console.error("Market read rate limiter unavailable; allowing bounded public read:",scope);return null;}
   return response({error:"rate limiting service temporarily unavailable; retry shortly"},503);
