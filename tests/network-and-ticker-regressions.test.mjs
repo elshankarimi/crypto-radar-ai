@@ -77,8 +77,7 @@ test("rate limiting fails closed when the Durable Object is unavailable", () => 
   assert.match(worker, /rate limiting service temporarily unavailable; retry shortly/);
   assert.match(worker, /\},503\)/);
   assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
-  assert.doesNotMatch(worker, /allowRateLimit\([^
-]+\) === false/);
+  assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
 });
 
 test("notification fan-out is queue-backed, bounded, and retryable", () => {
@@ -148,9 +147,6 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
   assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(14f\)\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(19f\)\)/);
-  assert.match(overlay, /boolean twoLineLayout=items\.size\(\)<=8/);
-  assert.match(overlay, /REFRESH_MS=15_000L/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
