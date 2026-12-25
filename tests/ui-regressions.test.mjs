@@ -7,6 +7,7 @@ const app = read("../src/App.tsx");
 const css = read("../src/style.css");
 const html = read("../index.html");
 const logo = read("../public/icon.svg");
+const lit = read("../src/LitAnalysisPanel.tsx");
 const prep = read("../scripts/prepare-android-native.sh");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
@@ -86,4 +87,10 @@ test("the primary verdict fuses independent technical, capital-flow, trade-flow 
   assert.match(app,/حکم جریان معاملات/);
   assert.match(app,/حکم جریان سرمایه و رفتار بازیگران بزرگ/);
   assert.match(css,/\.aggregateVerdictHero/);
+});
+
+test("LIT evidence remains available to the aggregate verdict without opening its panel",()=>{
+  assert.match(lit,/const frames:Frame\[\]=\["15m","1h","4h"\]/);
+  assert.doesNotMatch(lit,/if\(props\.hidden\)\{setRows\(\[\]\);return;\}/);
+  assert.match(lit,/onVerdictChange\?\.\(buildLitVerdict/);
 });
