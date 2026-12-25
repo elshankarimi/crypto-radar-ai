@@ -87,3 +87,20 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   const missing = appHosts.filter(host => !workerHosts.includes(host));
   assert.deepEqual(missing, []);
 });
+
+test("production throttling and notification fan-out avoid per-request Durable Object calls", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const rateStart = worker.indexOf("async function allowRateLimit");
+  const rateEnd = worker.indexOf("\n}", rateStart);
+  const rateBlock = worker.slice(rateStart, rateEnd);
+  assert.ok(rateBlock.includes("env.REQUEST_LIMITER.limit("), "native rate limiter is used");
+  assert.ok(!rateBlock.includes("env.RATE_LIMITER.get("), "request throttling does not invoke Durable Objects");
+  const scheduledStart = worker.indexOf("async scheduled(");
+  const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
+  const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
+  assert.ok(scheduledBlock.includes('device:index:v2:'), "scheduled fan-out reads the KV device index");
+  assert.ok(!scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out does not invoke 64 Durable Objects");
+  assert.ok(wrangler.includes('name = "REQUEST_LIMITER"'), "native rate limit binding is configured");
+  assert.ok(wrangler.includes("period = 60"), "native rate limiter uses a supported 60-second period");
+});
