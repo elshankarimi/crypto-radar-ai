@@ -73,8 +73,8 @@ test("aggregate verdict returns wait when independent sources conflict or become
 });
 
 test("closed-candle filter removes live bars, invalid OHLC and duplicate timestamps",()=>{
- const rows=makeCandles(1,4),now=rows[3].time+60_000;
- const result=closedCandlesForTimeframe([...rows,rows[2],{...rows[1],high:1,low:10}], "1m",now);
+ const rows=makeCandles(1,4),now=rows[3].time+299_999;
+ const result=closedCandlesForTimeframe([...rows,rows[2],{...rows[1],high:1,low:10}], "5m",now);
  assert.equal(result.length,3);
  assert.deepEqual(result.map(x=>x.time),[rows[0].time,rows[1].time,rows[2].time]);
 });
