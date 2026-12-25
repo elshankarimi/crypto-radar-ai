@@ -771,7 +771,19 @@ async function getDerivativesPositioning(symbol) {
       ratioRows=bybit[2].status==="fulfilled"?(bybit[2].value.result?.list||[]).map(x=>({longShortRatio:Number(x.buyRatio)/Math.max(Number(x.sellRatio),1e-9),timestamp:x.timestamp})): [];
       source="Bybit Linear Perpetuals";
     }
-    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length)return unavailable("داده موقعیت‌گیری مشتقات از Binance و Bybit در دسترس نیست.");
+    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length){
+      const instId=symbol+"-USDT-SWAP";
+      const okx=await Promise.allSettled([
+        fetchJson("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(instId)+"&limit=8"),
+        fetchJson("https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId="+encodeURIComponent(instId)+"&period=1H&limit=2"),
+        fetchJson("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(symbol)+"&period=1H")
+      ]);
+      fundingRows=okx[0].status==="fulfilled"&&okx[0].value.code==="0"?(okx[0].value.data||[]):[];
+      oiRows=okx[1].status==="fulfilled"&&okx[1].value.code==="0"?(okx[1].value.data||[]).slice().reverse().map(x=>({sumOpenInterestValue:Number(x[3]),timestamp:Number(x[0])})): [];
+      ratioRows=okx[2].status==="fulfilled"&&okx[2].value.code==="0"?(okx[2].value.data||[]).slice(0,1).map(x=>({longShortRatio:Number(x[1]),timestamp:Number(x[0])})): [];
+      source="OKX USDT SWAP";
+    }
+    if(!fundingRows.length&&!oiRows.length&&!ratioRows.length)return unavailable("داده موقعیت‌گیری مشتقات از Binance، Bybit و OKX در دسترس نیست.");
     const rates=fundingRows.map(x=>Number(x.fundingRate)).filter(Number.isFinite);
     const funding=rates.length?meanValue(rates):null;
     const oiNow=oiRows.length?Number(oiRows[oiRows.length-1].sumOpenInterestValue):NaN;
