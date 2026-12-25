@@ -1231,3 +1231,21 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .smartFlowMain{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;line-height:1.7}
 .smartFlowRow>small{display:block;width:100%;margin-top:auto;padding-top:7px;border-top:1px solid #29364b;color:#8796ad;line-height:1.65;overflow-wrap:anywhere}
 @media(max-width:520px){.alertRulesGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.alertRulesGrid>.alertItem{padding:8px 6px;font-size:11px}.panelHead{gap:6px 8px}.panelHead>h2,.panelHead>div:has(>h2){font-size:14px}.panelHead .panelMove button{min-width:28px;min-height:28px}}
+
+/* v3.24.18: keep each panel title and its three actions on one horizontal row. */
+.panelHead:has(.panelMove){display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:7px;min-width:0;}
+.panelHead>.panelTransferControls{display:contents!important;}
+.panelHead .panelMove{display:inline-flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center;gap:3px;white-space:nowrap;min-width:max-content;max-width:none;}
+.panelHead .panelMove button{display:inline-flex!important;flex:0 0 auto!important;min-width:25px!important;width:auto!important;min-height:25px!important;padding:2px 5px!important;white-space:nowrap!important;overflow-wrap:normal!important;}
+.panelHead:has(.panelMove)>:not(.panelMove):not(.panelTransferControls){min-width:0;}
+.panelTitleGroup{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:6px;min-width:0;}
+.panelTitleGroup .panelMove{flex:0 0 auto!important;}
+/* Institutional indicators: title, source + primary value, then score/distribution. */
+.institutionalDigital{display:grid!important;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px!important;min-width:0;}
+.institutionalTitle{display:block;min-width:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere;}
+.institutionalMain{display:flex;align-items:baseline;justify-content:space-between;gap:7px;min-width:0;}
+.institutionalMain .institutionalSource{display:block;min-width:0;font-size:9px;line-height:1.4;overflow-wrap:anywhere;opacity:.82;}
+.institutionalMain strong{display:block;flex:0 0 auto;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.institutionalMeta{display:block;padding-top:4px;border-top:1px solid rgba(139,169,204,.12);font-size:9px;line-height:1.4;overflow-wrap:anywhere;}
+/* Keep the four real-trade cards compact after removing their redundant source footnotes. */
+.intelligencePanel .compactFlow{gap:7px;}
