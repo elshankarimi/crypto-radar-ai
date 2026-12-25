@@ -847,6 +847,20 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .stochRsiDigital{border-color:rgba(79,170,244,.32)}
 .mfiDigital{border-color:rgba(186,142,255,.3)}
 
+.institutionalIndicatorHeader{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;margin-top:5px;border-bottom:1px solid rgba(139,169,204,.18);color:#dbe7f6}
+.institutionalIndicatorHeader b{font-size:11px;font-weight:850}
+.institutionalIndicatorHeader small,.institutionalSource{font-size:8px;color:#91a1b7}
+.institutionalDigital{border-color:rgba(104,160,214,.28);min-width:0}
+.institutionalDigital.bullish{border-color:rgba(46,211,151,.42)}
+.institutionalDigital.bearish{border-color:rgba(242,100,121,.42)}
+.institutionalDigital.unavailable{opacity:.72}
+.institutionalDigital .indicatorValue strong{font-size:14px;font-weight:900}
+.institutionalDigital .indicatorValue small{font-size:8px}
+.institutionalDigital>div:first-child{min-width:0}
+.institutionalDigital>div:first-child small{overflow-wrap:anywhere;line-height:1.55}
+.institutionalIndicatorNote{grid-column:1/-1;font-size:8px;line-height:1.65;color:#8998ad;padding:4px 3px}
+
+
 .aiFallbackNotice{display:block;margin:7px 0;padding:7px 9px;border-radius:8px;border:1px solid rgba(232,180,75,.35);background:rgba(160,105,25,.1);color:#e9c47a;line-height:1.55}
 
 
