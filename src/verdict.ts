@@ -115,7 +115,7 @@ export function buildInstitutionalVerdict(bundle:MarketIndicatorsBundle|null):Si
   {key:"derivativesPositioning",label:"موقعیت مشتقات",weight:.65}
  ];
  const usable=definitions.flatMap(def=>{
-  if(def.key==="orderBookImbalance"&&bundle.smartAccumulation&&metricScore(bundle.smartAccumulation)!==null&&Date.now()-(bundle.smartAccumulation.updatedAt||bundle.fetchedAt||0)<=60*60*1000)return [];
+  if(def.key==="orderBookImbalance"&&bundle.smartAccumulation&&metricScore(bundle.smartAccumulation)!==null&&Date.now()-(bundle.smartAccumulation.updatedAt||bundle.fetchedAt||0)<=60*60*1000&&(bundle.smartAccumulation.updatedAt||bundle.fetchedAt||0)<=Date.now()+60_000)return [];
   const metric=bundle[def.key] as InstitutionalIndicator|undefined;
   if(!metric||typeof metric!=="object"||!("signal" in metric))return [];
   const updatedAt=metric.updatedAt||bundle.fetchedAt||0;
