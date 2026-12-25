@@ -46,6 +46,25 @@ test("professional animated crypto radar logo is used in app and Android", () =>
   assert.match(prep, /ic_launcher_cr_ai_art/);
 });
 
+test("page swipe navigation follows the user-reordered page sequence",()=>{
+  assert.match(app,/const index=pageOrder\.indexOf\(activePage\);navigatePage\(pageOrder\[/);
+  assert.doesNotMatch(app,/navigatePage\(APP_PAGES\[\(index/);
+});
+
+test("panel movement controls are available only after a two-second hold and width buttons are removed",()=>{
+  assert.match(app,/setTimeout\(\(\)=>setReorderPanel\(id\|\|null\),2000\)/);
+  assert.match(app,/transferPanel\(reorderPanel\)/);
+  assert.doesNotMatch(app,/title="انتقال بخش به بالا"/);
+  assert.doesNotMatch(app,/title="پهن‌تر کردن بخش"/);
+  assert.doesNotMatch(app,/title="باریک‌تر کردن بخش"/);
+});
+
+test("floating radar theme choices persist and sync to the native overlay",()=>{
+  assert.match(app,/cra-overlay-color/);
+  assert.match(app,/colorIndex:latest\.overlayColorIndex/);
+  assert.match(app,/overlayThemeOptions/);
+});
+
 test("market pulse uses regular-weight token names and percentages", () => {
   assert.ok(app.includes('<span className="marketPulseSymbol">{asset.symbol}</span><span className={change==null?"muted":change>=0?"up":"down"}>'));
   assert.ok(css.includes(".marketPulseSymbol{font-size:10px;font-weight:400;"));

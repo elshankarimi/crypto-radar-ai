@@ -1,3 +1,10 @@
+import {Capacitor,registerPlugin} from "@capacitor/core";
+type NativeNetworkState={connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean};
+const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>}>("RadarNative");
+export async function getNetworkMode():Promise<"vpn"|"fallback"> {
+ if(!Capacitor.isNativePlatform())return "fallback";
+ try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
+}
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir"]);
 const inFlight=new Map<string,Promise<Response>>();
@@ -8,8 +15,8 @@ async function directRequest(url:string,init:RequestInit):Promise<Response>{
  finally{window.clearTimeout(timeout);}
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
- const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
- return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url),{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
+ const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
+ return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  const method=String(init.method||"GET").toUpperCase();let parsed:URL;

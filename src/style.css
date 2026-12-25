@@ -77,6 +77,10 @@ button{touch-action:manipulation}
 /* Multi-page app navigation */
 .pageNav{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:10px 12px;margin:12px 0 16px;border:1px solid #26364b;border-radius:14px;background:rgba(10,17,29,.94);backdrop-filter:blur(16px);scrollbar-width:none}
 .pageNav::-webkit-scrollbar{display:none}
+.pageNav{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.pageNav button{touch-action:pan-y;-webkit-touch-callout:none}
+.pageNav button.isReordering{border-color:#58d8f4;background:linear-gradient(135deg,#123b50,#142b43);color:#9beaff;box-shadow:0 0 0 2px rgba(88,216,244,.18),0 0 16px rgba(88,216,244,.22);transform:scale(1.04);cursor:grabbing}
+
 .pageNav button{flex:0 0 auto;border:1px solid transparent;border-radius:10px;background:transparent;color:#9eacc1;padding:9px 15px;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s,color .18s}
 .pageNav button:hover{background:#152438;color:#dce8f7}
 .pageNav button.active{border-color:#2d8e78;background:linear-gradient(135deg,#123b35,#172b3b);color:#83e5c7;font-weight:700;box-shadow:inset 0 0 0 1px #23594e}
@@ -894,6 +898,11 @@ select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid 
 .smartFlowPanel>.panelHead .panelTransferControls{flex:0 0 auto}
 .smartFlowPanel>.panelHead .watchCount{font-size:10px;white-space:nowrap}
 .overlaySettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.overlayThemePicker{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:9px 0;padding:9px 10px;border:1px solid rgba(var(--accent-rgb),.2);border-radius:12px;background:linear-gradient(120deg,rgba(18,30,48,.9),rgba(22,43,59,.72));box-shadow:inset 0 1px rgba(255,255,255,.04)}
+.overlayThemePicker>b{font-size:11px;color:#dce8f7;white-space:nowrap}
+.overlayThemeOptions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.overlayThemeOptions button{width:23px;height:23px;min-width:23px;padding:0;border:2px solid rgba(255,255,255,.24);border-radius:50%;box-shadow:0 2px 7px rgba(0,0,0,.3);transition:transform .16s,border-color .16s}
+.overlayThemeOptions button.active{border-color:#fff;outline:2px solid var(--accent);outline-offset:2px;transform:scale(1.08)}
 .overlayStepControl{display:grid;grid-template-columns:minmax(0,1fr) 30px minmax(44px,auto) 30px;align-items:center;gap:5px;padding:7px;border:1px solid rgba(var(--accent-rgb),.18);border-radius:10px;background:rgba(8,16,29,.55);font-size:11px}
 .overlayStepControl>span{min-width:0}.overlayStepControl strong{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .overlayStepControl button{width:30px;height:28px;padding:0;border:1px solid rgba(var(--accent-rgb),.35);border-radius:7px;background:rgba(var(--accent-rgb),.12);color:var(--accent);font-size:17px;line-height:1}
@@ -1163,3 +1172,80 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .marketPulseSettings{font-size:8px!important}
 .marketPulseItem .marketPulseSymbol{font-size:8px!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.15}
 .marketPulseItem span:not(.marketPulseSymbol){font-size:9.6px!important}
+
+
+/* v3.24.16: compact panel tool row, two-column price alerts, and clearer flow cards. */
+.panelHead{gap:8px;min-width:0;flex-wrap:nowrap}
+.panelHead>.panelTransferControls{order:2;display:flex;align-items:center;flex:0 0 auto;margin-inline-start:auto}
+.panelHead>.panelTitleGroup{order:1;display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0;flex-wrap:nowrap}
+.panelHead>.panelTitleGroup h2,.panelHead>h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panelHead>.panelMove{order:2;flex:0 0 auto;margin-inline-start:auto}
+.panelHead .panelMove{display:inline-flex;align-items:center;gap:4px;flex-wrap:nowrap;margin-inline-start:auto}
+.panelHead .panelMove button{min-width:25px;min-height:24px;padding:2px 5px;white-space:nowrap}
+.panelHead>.watchCount,.panelHead>.muted,.panelHead>.liveTag,.panelHead>.signalBadge{flex:0 1 auto;min-width:0;white-space:nowrap}
+[data-panel-id="alerts"] .alertItem{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;padding:9px 7px;border:1px solid rgba(139,169,204,.13);border-radius:9px;margin-top:6px;min-width:0}
+[data-panel-id="alerts"] .alertItem button{justify-self:end}
+[data-panel-id="alerts"] .alertItem button:last-child{grid-column:2;grid-row:1}
+[data-panel-id="alerts"] .alertItem .alertToggleButton{grid-column:1;grid-row:1;justify-self:start}
+.flowGrid .compactFlow{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0}
+.flowGrid .compactFlow>b{order:0;align-self:flex-start}
+.flowGrid .compactFlow .flowDirection{order:1;flex-wrap:wrap;justify-content:flex-start}
+.flowGrid .compactFlow .flowWhales{order:2;flex-wrap:wrap;justify-content:flex-start}
+.flowGrid .compactFlow>small{order:3;margin-top:auto;padding-top:5px;border-top:1px solid rgba(139,169,204,.12);line-height:1.55;overflow-wrap:anywhere}
+.smartFlowRow{grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:6px 9px;padding:10px 8px}
+.smartFlowRow>b{grid-column:1;grid-row:1;min-width:0}
+.smartFlowRow>.smartFlowKind{grid-column:2;grid-row:1;justify-self:end}
+.smartFlowRow>strong{grid-column:1/-1;grid-row:2;justify-self:start}
+.smartFlowRow>.volumeAbnormal,.smartFlowRow>.volumeSplit,.smartFlowRow>small{grid-column:1/-1}
+.smartFlowRow>small{padding-top:5px;border-top:1px solid rgba(139,169,204,.12);line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:520px){.panelHead{gap:5px}.panelHead .panelMove button{min-width:22px;min-height:22px;padding:2px 4px;font-size:9px}.panelHead>.panelTitleGroup h2,.panelHead>h2{font-size:13px}}
+
+/* Two price alerts per row, each with a compact single-line action area. */
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;min-width:0}
+.alertRulesGrid .alertItem{display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;margin:0;padding:8px 7px;border:1px solid rgba(139,169,204,.13);border-radius:9px}
+.alertRulesGrid .alertItem>span{min-width:0;overflow-wrap:anywhere;font-size:10px}
+.alertRulesGrid .alertItem button{flex:0 0 auto;min-width:0;padding:5px 6px;font-size:9px}
+.alertRulesGrid .alertItem .alertToggleButton{min-width:48px}
+@media(max-width:370px){.alertRulesGrid{gap:5px}.alertRulesGrid .alertItem{gap:3px;padding:6px 4px}.alertRulesGrid .alertItem>span{font-size:9px}.alertRulesGrid .alertItem button{padding:4px 4px}}
+
+
+/* v3.24.17: consistent panel headers, paired alert rows and readable flow cards */
+.panelHead{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
+.panelHead>h2,.panelHead>div:has(>h2){order:1;flex:1 1 auto;min-width:0}
+.panelHead>.panelTransferControls,.panelHead>.panelMove,.panelHead>.panelTitleGroup{order:2}
+.panelHead>.panelTransferControls{display:contents}
+.panelHead>.panelTitleGroup{display:contents}
+.panelHead .panelMove{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;order:2;margin-inline-start:auto}
+.panelHead .panelMove button{min-width:30px;min-height:30px;padding:4px 7px;display:inline-grid;place-items:center}
+.panelHead>.watchCount,.panelHead>.muted,.panelHead>.liveTag,.panelHead>.signalBadge,.panelHead>.alertSelectedSymbol,.panelHead>.notificationPermissionButton{order:3}
+.panelHead.alertPanelHead .panelTitleGroup{display:contents}
+.alertRulesGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.alertRulesGrid>.alertItem{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.compactFlow{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
+.compactFlow>b{display:block;width:100%;padding-bottom:7px;border-bottom:1px solid #29364b;font-size:13px}
+.compactFlow>.flowDirection,.compactFlow>.flowWhales{display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;width:100%;line-height:1.65}
+.compactFlow>small{display:block;width:100%;margin-top:auto;padding-top:7px;border-top:1px solid #29364b;color:#8796ad;line-height:1.65;overflow-wrap:anywhere}
+.smartFlowRow{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
+.smartFlowTitle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding-bottom:7px;border-bottom:1px solid #29364b}
+.smartFlowTitle>b{font-size:13px}
+.smartFlowMain{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;width:100%;line-height:1.7}
+.smartFlowRow>small{display:block;width:100%;margin-top:auto;padding-top:7px;border-top:1px solid #29364b;color:#8796ad;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:520px){.alertRulesGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.alertRulesGrid>.alertItem{padding:8px 6px;font-size:11px}.panelHead{gap:6px 8px}.panelHead>h2,.panelHead>div:has(>h2){font-size:14px}.panelHead .panelMove button{min-width:28px;min-height:28px}}
+
+/* v3.24.18: keep each panel title and its three actions on one horizontal row. */
+.panelHead:has(.panelMove){display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:7px;min-width:0;}
+.panelHead>.panelTransferControls{display:contents!important;}
+.panelHead .panelMove{display:inline-flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;align-items:center;gap:3px;white-space:nowrap;min-width:max-content;max-width:none;}
+.panelHead .panelMove button{display:inline-flex!important;flex:0 0 auto!important;min-width:25px!important;width:auto!important;min-height:25px!important;padding:2px 5px!important;white-space:nowrap!important;overflow-wrap:normal!important;}
+.panelHead:has(.panelMove)>:not(.panelMove):not(.panelTransferControls){min-width:0;}
+.panelTitleGroup{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:6px;min-width:0;}
+.panelTitleGroup .panelMove{flex:0 0 auto!important;}
+/* Institutional indicators: title, source + primary value, then score/distribution. */
+.institutionalDigital{display:grid!important;grid-template-columns:minmax(0,1fr);align-content:start;gap:5px!important;min-width:0;}
+.institutionalTitle{display:block;min-width:0;font-size:11px;line-height:1.45;overflow-wrap:anywhere;}
+.institutionalMain{display:flex;align-items:baseline;justify-content:space-between;gap:7px;min-width:0;}
+.institutionalMain .institutionalSource{display:block;min-width:0;font-size:9px;line-height:1.4;overflow-wrap:anywhere;opacity:.82;}
+.institutionalMain strong{display:block;flex:0 0 auto;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.institutionalMeta{display:block;padding-top:4px;border-top:1px solid rgba(139,169,204,.12);font-size:9px;line-height:1.4;overflow-wrap:anywhere;}
+/* Keep the four real-trade cards compact after removing their redundant source footnotes. */
+.intelligencePanel .compactFlow{gap:7px;}

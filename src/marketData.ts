@@ -1,7 +1,7 @@
-import {fetchMarket} from "./network";
+import {fetchMarket,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
-export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin";
+export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
 export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
@@ -21,21 +21,21 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   (async()=>{try{const search=await get("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(base)+"&c=currencies&limit=10",12000);const currency=(search.currencies||[]).find((x:any)=>String(x.symbol||"").toUpperCase()===base&&x.is_active!==false);if(!currency?.id)return null;const ticker=await get("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(currency.id)+"?quotes=USD",12000);const price=safeNum(ticker?.quotes?.USD?.price);return price?{symbol:base,price,source:"CoinPaprika" as QuoteSource,sourceTime:null,receivedAt:Date.now(),quality:"receive-time" as const,market:"aggregated" as const}:null;}catch{return null;}})(),
 
  ];
- jobs.push((async()=>{try{const r=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+base+"&name="+encodeURIComponent(assetName),12000);const x=r.selected;if(!x)return null;const price=safeNum(x.price);return price?{symbol:base,price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),quality:x.sourceTime?"exchange-timestamp":"receive-time",market:x.market==="CEX"?"CEX":"aggregated"}:null;}catch{return null;}})());
+ jobs.push((async()=>{try{const mode=await getNetworkMode();const r=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+base+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000);const x=r.selected;if(!x)return null;const price=safeNum(x.price);return price?{symbol:base,price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),quality:x.sourceTime?"exchange-timestamp":"receive-time",market:x.market==="CEX"?"CEX":"aggregated"}:null;}catch{return null;}})());
  const rows=(await Promise.all(jobs)).filter((x):x is Candidate=>!!x&&Date.now()-x.receivedAt<15000&&(!x.sourceTime||(Date.now()-x.sourceTime>=-5000&&Date.now()-x.sourceTime<120000)));
  if(!rows.length)return null;
- const priority:Record<QuoteSource,number>={Binance:0,CoinGecko:1,CoinGlass:2,CoinMarketCap:3,KuCoin:4,Bybit:5,Coinbase:6,OKX:7,"Gate.io":8,Bitget:9,KCEX:10,CoinPaprika:11,DexScreener:12,GeckoTerminal:13,Wallex:14,Nobitex:15,Bitpin:16};
+ const priority:Record<QuoteSource,number>={Binance:0,CoinGecko:1,CoinGlass:2,CoinMarketCap:3,KuCoin:4,Bybit:5,Coinbase:6,OKX:7,"Gate.io":8,Bitget:9,KCEX:10,CoinPaprika:11,DexScreener:12,GeckoTerminal:13,Wallex:14,Nobitex:15,Bitpin:16,Tabdeal:17};
  rows.sort((a,b)=>compareQuoteFreshness(a,b)||priority[a.source]-priority[b.source]);
  const best=rows[0];return {...best,ageMs:best.sourceTime?Math.max(0,Date.now()-best.sourceTime):null};
 }
 
 
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
-export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;fetchedAt:number};
+export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;orderBookImbalance:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators from the Cloudflare data gateway. */
-export async function fetchMarketIndicators(rawSymbol:string,interval:string):Promise<MarketIndicatorsBundle>{
+export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
- const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval),{cache:"no-store",signal:AbortSignal.timeout(18000)});
+ const mode=await getNetworkMode();const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||""),{cache:"no-store",signal:AbortSignal.timeout(24000)});
  if(!r.ok)throw new Error("Institutional indicators unavailable (HTTP "+r.status+")");
  const data=await r.json();
  if(!data||typeof data!=="object"||!data.indicators)throw new Error("Invalid institutional indicator response");

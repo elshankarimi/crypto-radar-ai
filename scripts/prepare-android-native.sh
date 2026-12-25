@@ -95,6 +95,9 @@ fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
   printf '\napply plugin: "com.google.gms.google-services"\n' >> "$APP_GRADLE"
 fi
+if [ -f "$APP_GRADLE" ] && ! grep -q 'com.squareup.okhttp3:okhttp' "$APP_GRADLE"; then
+  sed -i '/dependencies[[:space:]]*{/a\    implementation "com.squareup.okhttp3:okhttp:4.12.0"' "$APP_GRADLE"
+fi
 if [ ! -f "$APP/google-services.json" ]; then
   echo "Missing android/app/google-services.json (configure GOOGLE_SERVICES_JSON GitHub Actions secret)." >&2
   exit 1

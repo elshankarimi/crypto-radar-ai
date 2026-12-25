@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3]
+    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, fix/complete-overlay-alert-flow-v3.24.17, fix/complete-overlay-alert-flow-v3.24.18]
     paths:
       - "src/**"
       - "public/**"
@@ -14,6 +14,7 @@ on:
       - "package-lock.json"
       - "config/google-services.json"
       - "package.json"
+      - ".github/workflows/android-apk.yml"
       - "capacitor.config.ts"
       - "vite.config.ts"
       - "index.html"
@@ -183,7 +184,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/lit-analysis'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.17' || github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.18')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -195,8 +196,22 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
           else
-            gh release create "$TAG" "$APK" "$APK.sha256" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Download and install from the in-app updater."
+            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Download and install from the in-app updater."
           fi
+      - name: Keep v3.24.18 as a test prerelease (not latest stable)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/complete-overlay-alert-flow-v3.24.18'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v3.24.18"
+          RELEASE_ID="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)"
+          test -n "$RELEASE_ID"
+          gh api --method PATCH "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" \
+            -F prerelease=true -F make_latest=false \
+            -f name="Crypto Radar AI 3.24.18 (Test)" \
+            -f body="Signed test build for user validation. This is not the stable release. The stable baseline remains v3.24.15; do not treat this build as production until user testing and approval are complete."
+          test "$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" --jq .prerelease)" = "true"
       - uses: actions/upload-artifact@v6
         with:
           name: crypto-radar-ai-release-apk

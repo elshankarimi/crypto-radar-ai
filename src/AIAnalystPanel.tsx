@@ -10,12 +10,12 @@ import type {LearningProfile} from "./learning";
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w";
 type Props={
  symbol:string;name:string;kind:"cex"|"dex";chain?:string;address?:string;pair?:string;timeframe:Frame;
- candles:Candle[];price:number;change24h:number;
+ candles:Candle[];price:number;change24h:number;quoteReceivedAt:number;quoteSourceTime?:number|null;quoteSource?:string;
  indicators:unknown;levels:unknown;
  flow:unknown;news:Array<{title:string;source?:string;publishedAt?:string}>;
  security?:unknown;learningProfile?:LearningProfile;language:"fa"|"en";hidden?:boolean;order?:number;controls?:ReactNode;
 };
-type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}};
+type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteTime?:number;quoteSource:string;candleSource:string}};
 const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
 function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
 function saveAiCache(key:string,value:CachedAIResult){try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const next={...(all&&typeof all==="object"?all:{}),[key]:value};const entries=Object.entries(next).sort((x,y)=>Number((y[1] as any)?.generatedAt||0)-Number((x[1] as any)?.generatedAt||0)).slice(0,60);localStorage.setItem(AI_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));}catch{}}
@@ -33,15 +33,15 @@ export default function AIAnalystPanel(p:Props){
   const current=latest.current,key=[current.language,current.kind,current.symbol.toUpperCase(),current.chain||"",current.address||"",current.pair||"",current.timeframe].join("|");
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
   const controller=new AbortController();activeController.current=controller;requestLock.current=key;setBusy(true);setError("");if(force)setCloudBlocked(false);
-  let freshFallback:{candles:Candle[];price:number;indicators:unknown;levels:unknown;flow:unknown;change24h:number;marketData:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}|null=null;
+  let freshFallback:{candles:Candle[];price:number;indicators:unknown;levels:unknown;flow:unknown;change24h:number;marketData:{fetchedAt:number;candleTime:number;quoteTime:number;quoteSource:string;candleSource:string}}|null=null;
   try{
-   let candles:Candle[]=[],livePrice=0,liveChange=0,quoteSource="",candleSource="",quoteTime=Date.now(),liveFlow:unknown=null,liveNews:Array<{title:string;source?:string;publishedAt?:string}>=[];
+   let candles:Candle[]=[],livePrice=0,liveChange=0,quoteSource="",candleSource="",quoteTime=0,liveFlow:unknown=null,liveNews:Array<{title:string;source?:string;publishedAt?:string}>=[];
    const frameMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000};
    const inAppCandles=current.candles.filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.close>0);
-   const inAppLast=inAppCandles[inAppCandles.length-1];
-   const inAppFresh=inAppCandles.length>=20&&Number.isFinite(current.price)&&current.price>0&&!!inAppLast&&Date.now()-inAppLast.time<=frameMs[current.timeframe]*3;
+   const inAppLast=inAppCandles[inAppCandles.length-1],quoteReceivedAt=Number(current.quoteReceivedAt)||0,quoteSourceTime=Number(current.quoteSourceTime)||0,quoteAge=Date.now()-quoteReceivedAt,sourceAge=quoteSourceTime?Date.now()-quoteSourceTime:0,quoteFresh=quoteReceivedAt>0&&quoteAge>=-10000&&quoteAge<=90000&&(!quoteSourceTime||sourceAge>=-10000&&sourceAge<=120000);
+   const inAppFresh=inAppCandles.length>=20&&Number.isFinite(current.price)&&current.price>0&&!!inAppLast&&Date.now()-inAppLast.time<=frameMs[current.timeframe]*3&&quoteFresh;
    if(inAppFresh){
-    candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource=current.language==="en"?"In-app live data":"داده زنده داخل برنامه";candleSource=current.language==="en"?"Fresh in-app candles":"کندل‌های تازه برنامه";quoteTime=Date.now();liveFlow=current.flow||null;liveNews=current.news||[];
+    candles=inAppCandles.slice(-60);livePrice=current.price;liveChange=current.change24h;quoteSource=current.quoteSource||(current.language==="en"?"In-app live data":"داده زنده داخل برنامه");candleSource=current.language==="en"?"Fresh in-app candles":"کندل‌های تازه برنامه";quoteTime=quoteSourceTime||quoteReceivedAt;liveFlow=current.flow||null;liveNews=current.news||[];
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
     const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -54,7 +54,7 @@ export default function AIAnalystPanel(p:Props){
     livePrice=Number(ticker?.price);const change=Number(ticker?.change24h);liveChange=Number.isFinite(change)?change:current.change24h;
     if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("سرویس چندمنبعی پاسخ معتبر قیمت یا کندل برنگرداند.");
     candles=rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite));
-    quoteSource=String(ticker.source||"Worker multi-source CEX");candleSource="Worker Binance / Bybit / KuCoin / Coinbase fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
+    quoteSource=String(ticker.source||"Worker multi-source CEX");candleSource="Worker Binance / Bybit / KuCoin / Coinbase fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||0;
     const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
    }else{
     if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
@@ -64,9 +64,10 @@ export default function AIAnalystPanel(p:Props){
      fetchDexChange24h(current.chain,current.address),
      fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null)
     ]);
-    candles=dexCandles;livePrice=Number(quote?.price);liveChange=change??current.change24h;quoteSource=quote?.source||"DexScreener / GeckoTerminal";candleSource="GeckoTerminal OHLCV";quoteTime=Number(quote?.receivedAt)||Date.now();if(flow)liveFlow=flow;
+    candles=dexCandles;livePrice=Number(quote?.price);liveChange=change??current.change24h;quoteSource=quote?.source||"DexScreener / GeckoTerminal";candleSource="GeckoTerminal OHLCV";quoteTime=Number(quote?.receivedAt)||0;if(flow)liveFlow=flow;
    }
    if(candles.length<20||!Number.isFinite(livePrice)||livePrice<=0)throw new Error("داده زنده و معتبر کافی برای این دارایی دریافت نشد.");
+    if(!Number.isFinite(quoteTime)||quoteTime<=0||Date.now()-quoteTime>120000||quoteTime>Date.now()+10000)throw new Error("آخرین قیمت بازار تازه نیست؛ برای جلوگیری از تحلیل با قیمت قدیمی، داده جدید دریافت کن.");
    candles=candles.slice(-60);
    const analysisFrames=["15m","1h","4h","1d","1w"] as const;
    const multiTimeframeData=(await Promise.all(analysisFrames.map(async timeframe=>{
@@ -110,7 +111,7 @@ export default function AIAnalystPanel(p:Props){
  const a=result?.analysis,uiError=isEn?(error?(error.includes("قدیمی است")||error.includes("تازه نیست")?"Live market data is stale. Refresh the market data and try again.":"AI analysis is unavailable. Check your connection and try again."):""):error;
  return <section data-panel-id="aiAnalyst" className="panel aiAnalystPanel" hidden={p.hidden} style={{order:p.order}}>
   <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>{t("تحلیلگر هوش مصنوعی","AI Analyst")} · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy}>{t("تحلیل با درخواست من","Analyze now")}</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?t("در حال تحلیل…","Analyzing…"):a?biasLabel(a.bias,p.language):uiError?t("نیازمند بررسی","Needs attention"):t("در انتظار داده","Waiting for data")}</span></div></div>
-  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias,p.language)} · {t("قدرت شواهد","Evidence strength")} {a.confidence}%</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {t("تحلیل","Analysis")} {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):""}</small>{result?.marketData&&<small>{t("داده تازه بازار: ","Fresh market data: ")}{result.marketData.quoteSource} · {t("کندل: ","Candles: ")}{result.marketData.candleSource} · {t("دریافت ","Fetched ")}{new Date(result.marketData.fetchedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})} · {t("آخرین کندل ","Latest candle ")}{new Date(result.marketData.candleTime).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})}</small>}</div>
+  {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias,p.language)} · {t("قدرت شواهد","Evidence strength")} {a.confidence}%</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {t("تحلیل","Analysis")} {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):""}</small>{result?.marketData&&<small>{t("داده تازه بازار: ","Fresh market data: ")}{result.marketData.quoteSource} · {t("کندل: ","Candles: ")}{result.marketData.candleSource} · {t("دریافت ","Fetched ")}{new Date(result.marketData.fetchedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})} · {t("زمان قیمت ","Quote time ")}{result.marketData.quoteTime?new Date(result.marketData.quoteTime).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):"—"} · {t("آخرین کندل ","Latest candle ")}{new Date(result.marketData.candleTime).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})}</small>}</div>
    <div className="aiAnalystGrid">
     <div><b>{t("🟢 عوامل مثبت","🟢 Bullish factors")}</b>{(a.bullishFactors||[]).map((x,i)=><small key={"p"+i}>{x}</small>)}</div>
     <div><b>{t("🔴 عوامل منفی","🔴 Bearish factors")}</b>{(a.bearishFactors||[]).map((x,i)=><small key={"n"+i}>{x}</small>)}</div>
