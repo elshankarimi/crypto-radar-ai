@@ -588,6 +588,129 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
   return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now() };
 }
 
+
+function indicatorSignal(score) { return score===null || !Number.isFinite(score) ? "unavailable" : score>=60 ? "bullish" : score<=40 ? "bearish" : "neutral"; }
+function indicatorRow(score, value, detail, source, updatedAt) {
+  const clean = score===null || !Number.isFinite(Number(score)) ? null : Math.max(0,Math.min(100,Number(score)));
+  return { score:clean, signal:indicatorSignal(clean), value:value===null?null:String(value), detail:String(detail||""), source:String(source||"—"), updatedAt:Number(updatedAt)||null };
+}
+function meanValue(values) { return values.length ? values.reduce((a,b)=>a+b,0)/values.length : 0; }
+function stdValue(values) { if(values.length<2)return 0;const m=meanValue(values);return Math.sqrt(meanValue(values.map(x=>(x-m)*(x-m)))); }
+function formatFlowUsd(value) {
+  const n=Number(value)||0,sign=n>0?"+":n<0?"−":"";
+  const abs=Math.abs(n);
+  return sign+"$"+(abs>=1e9?(abs/1e9).toFixed(2)+"B":abs>=1e6?(abs/1e6).toFixed(2)+"M":abs>=1e3?(abs/1e3).toFixed(1)+"K":abs.toFixed(0));
+}
+async function getIranFlowSnapshot(symbol) {
+  const pair=symbol+"USDT",bitpinPair=symbol+"_USDT";
+  const urls=[
+    "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
+    "https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),
+    "https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(bitpinPair)+"/",
+    "https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",
+    "https://api.wallex.ir/v1/depth?symbol="+encodeURIComponent(pair),
+    "https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(pair),
+    "https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(bitpinPair)+"/"
+  ];
+  const settled=await Promise.allSettled(urls.map(url=>fetchJson(url)));
+  const trades=[],tradeSources=new Set();
+  const addTrades=(rows,source,kind)=>{
+    if(!Array.isArray(rows))return;
+    let added=0;
+    for(const t of rows){
+      const price=Number(t.price||t.p),quantity=Number(t.quantity||t.volume||t.base_amount||t.amount||t.q);
+      const quote=Number(t.quote_amount||t.sum)||price*quantity;
+      if(!Number.isFinite(price)||price<=0||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(quote)||quote<=0)continue;
+      const buy=kind==="binance"?t.m!==true:(t.isBuyOrder===true||t.isBuyer===true||String(t.side||t.type||"").toLowerCase()==="buy");
+      let time=typeof t.timestamp==="string"?Date.parse(t.timestamp):Number(t.time||t.timestamp||0);
+      if(Number.isFinite(time)&&time>0&&time<1e12)time*=1000;
+      if(Number.isFinite(time)&&time>0&&now()-time>86400000)continue;
+      trades.push({usd:quote,buy,time:Number.isFinite(time)?time:now(),source});
+      added++;
+    }
+    if(added)tradeSources.add(source);
+  };
+  if(settled[0].status==="fulfilled")addTrades(settled[0].value?.result?.latestTrades||[],"Wallex","local");
+  if(settled[1].status==="fulfilled")addTrades(settled[1].value?.trades||[],"Nobitex","local");
+  if(settled[2].status==="fulfilled")addTrades(Array.isArray(settled[2].value)?settled[2].value:(settled[2].value?.results||[]),"Bitpin","local");
+  if(settled[3].status==="fulfilled")addTrades(Array.isArray(settled[3].value)?settled[3].value:[],"Binance","binance");
+  const sumBook=(rows)=>{
+    if(!Array.isArray(rows))return 0;
+    return rows.slice(0,25).reduce((sum,row)=>{
+      const price=Number(Array.isArray(row)?row[0]:row.price),qty=Number(Array.isArray(row)?row[1]:row.quantity);
+      return sum+(Number.isFinite(price)&&Number.isFinite(qty)&&price>0&&qty>0?price*qty:0);
+    },0);
+  };
+  let bidDepth=0,askDepth=0;const bookSources=new Set();
+  const addBook=(data,source)=>{
+    if(!data)return;
+    const book=data.result?.[pair]||data.result||data;
+    const bids=sumBook(book.bids||book.bid),asks=sumBook(book.asks||book.ask);
+    if(bids>0&&asks>0){bidDepth+=bids;askDepth+=asks;bookSources.add(source);}
+  };
+  if(settled[4].status==="fulfilled")addBook(settled[4].value,"Wallex");
+  if(settled[5].status==="fulfilled")addBook(settled[5].value,"Nobitex");
+  if(settled[6].status==="fulfilled")addBook(settled[6].value,"Bitpin");
+  const buy=trades.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),sell=trades.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),total=buy+sell;
+  const spotScore=total>0?buy/total*100:null;
+  const sorted=trades.map(x=>x.usd).sort((a,b)=>a-b),p90=sorted.length?sorted[Math.floor((sorted.length-1)*.9)]:0,threshold=Math.max(10000,p90);
+  const large=trades.filter(x=>x.usd>=threshold),largeBuy=large.filter(x=>x.buy).reduce((a,x)=>a+x.usd,0),largeSell=large.filter(x=>!x.buy).reduce((a,x)=>a+x.usd,0),largeTotal=largeBuy+largeSell;
+  const whaleScore=large.length>=3&&largeTotal>0?largeBuy/largeTotal*100:null;
+  const depthTotal=bidDepth+askDepth,depthScore=depthTotal>0?bidDepth/depthTotal*100:null;
+  let smartScore=null;
+  if(spotScore!==null&&depthScore!==null)smartScore=whaleScore!==null?spotScore*.35+whaleScore*.4+depthScore*.25:(spotScore*.58+depthScore*.42);
+  const sources=[...tradeSources].join(" + ")||"منبع معاملات در دسترس نیست";
+  return {
+    spot:indicatorRow(spotScore,spotScore===null?null:spotScore.toFixed(0)+"/100",
+      total>0?"خرید "+formatFlowUsd(buy)+" · فروش "+formatFlowUsd(sell)+" · "+trades.length+" معامله نمونه":"داده معاملات اسپات کافی نیست",
+      sources,Math.max(0,...trades.map(x=>x.time))),
+    whales:indicatorRow(whaleScore,whaleScore===null?null:whaleScore.toFixed(0)+"/100",
+      large.length>=3?"خرید بزرگ "+formatFlowUsd(largeBuy)+" · فروش بزرگ "+formatFlowUsd(largeSell)+" · آستانه "+formatFlowUsd(threshold):"تعداد معاملات بزرگ برای سیگنال معتبر کافی نیست",
+      sources+" · معاملات درشت، نه شناسایی هویت کیف‌پول",Math.max(0,...large.map(x=>x.time))),
+    smart:indicatorRow(smartScore,smartScore===null?null:smartScore.toFixed(0)+"/100",
+      depthScore===null?"عمق سفارش معتبر در دسترس نیست":"ترکیب CVD اسپات، جریان معاملات درشت و نسبت عمق سفارش خرید به فروش؛ پروکسی انباشت هوشمند، نه شناسایی قطعی کیف‌پول",
+      [...tradeSources,...bookSources].join(" + ")||"منابع بازار",now()),
+    sourceCount:tradeSources.size+bookSources.size
+  };
+}
+async function getInstitutionalIndicators(symbol,env) {
+  const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
+  const cgHeaders={"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"};
+  let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","CoinGlass");
+  let lth=unavailable(symbol==="BTC"?"داده هولدر بلندمدت در دسترس نیست":"سری مستقیم LTH فقط برای بیت‌کوین منتشر می‌شود","CoinGlass");
+  if(env.COINGLASS_API_KEY){
+    const etfAsset={BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"xrp",HYPE:"hype"}[symbol];
+    if(etfAsset){
+      try{
+        const result=await fetchJson("https://open-api-v4.coinglass.com/api/etf/"+etfAsset+"/flow-history",{headers:cgHeaders});
+        const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
+        if(String(result.code)==="0"&&rows.length>=14){
+          const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
+          const sample=weekly.slice(-45),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
+          etf=indicatorRow(50+15*z,formatFlowUsd(last)+"/۷روز","خالص جریان ETF اسپات در ۷ روز اخیر؛ داده روزانه","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
+        }
+      }catch(error){etf=unavailable("داده ETF دریافت نشد؛ دسترسی API یا سطح پلن را بررسی کن","CoinGlass · "+String(error?.message||error).slice(0,80));}
+    }else etf=unavailable("برای این نماد ETF اسپاتِ قابل ردیابی تعریف نشده است","CoinGlass");
+    if(symbol==="BTC"){
+      try{
+        const result=await fetchJson("https://open-api-v4.coinglass.com/api/index/bitcoin-long-term-holder-supply",{headers:cgHeaders});
+        const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.long_term_holder_supply))).slice(-240);
+        if(String(result.code)==="0"&&rows.length>=40){
+          const changes=[];for(let i=30;i<rows.length;i++)changes.push(Number(rows[i].long_term_holder_supply)-Number(rows[i-30].long_term_holder_supply));
+          const sample=changes.slice(-90),last=sample[sample.length-1],mean=meanValue(sample),sd=stdValue(sample),z=sd>0?(last-mean)/sd:0;
+          const sign=last>0?"+":last<0?"−":"";
+          lth=indicatorRow(50+15*z,sign+Math.round(Math.abs(last)).toLocaleString("en-US")+" BTC/۳۰روز","تغییر عرضه BTC در اختیار هولدرهای بلندمدت طی ۳۰ روز؛ شاخص روزانه و ذاتاً با تأخیر","CoinGlass · LTH supply",Number(rows[rows.length-1].timestamp));
+        }
+      }catch(error){lth=unavailable("داده LTH دریافت نشد؛ این اندپوینت به سطح پلن Startup یا بالاتر نیاز دارد","CoinGlass · "+String(error?.message||error).slice(0,80));}
+    }
+  }else{
+    etf=unavailable("کلید CoinGlass روی Worker پیکربندی نشده است","CoinGlass");
+    if(symbol==="BTC")lth=unavailable("کلید CoinGlass پیکربندی نشده؛ داده مستقیم LTH در دسترس نیست","CoinGlass");
+  }
+  const flow=await getIranFlowSnapshot(symbol).catch(error=>({spot:unavailable("دریافت معاملات محلی ناموفق بود","Wallex · Nobitex · Bitpin"),whales:unavailable("دریافت معاملات بزرگ ناموفق بود","Wallex · Nobitex · Bitpin"),smart:unavailable("داده کافی برای پروکسی انباشت موجود نیست","منابع بازار"),sourceCount:0,error:String(error?.message||error)}));
+  return {etfFlow:etf,longTermHolders:lth,whales:flow.whales,spotDemand:flow.spot,smartAccumulation:flow.smart,fetchedAt:now(),sourcesUsed:flow.sourceCount||0};
+}
+
 function b64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
@@ -1236,6 +1359,21 @@ export default {
     }
 
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
+
+    if (url.pathname === "/api/market/indicators" && request.method === "GET") {
+      const indicatorLimit=await rateLimitGuard(env,request,"market-indicators",60,60); if(indicatorLimit)return indicatorLimit;
+      const symbol=cleanSymbol(url.searchParams.get("symbol"));
+      const interval=String(url.searchParams.get("interval")||"1h");
+      if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
+      const cacheKey="indicators:v1:"+symbol+":"+interval;
+      try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
+      try{
+        const indicators=await getInstitutionalIndicators(symbol,env);
+        const result={symbol,interval,indicators,updatedAt:now()};
+        try{await env.RADAR_KV.put(cacheKey,JSON.stringify(result),{expirationTtl:90});}catch(_){}
+        return response(result);
+      }catch(error){return response({error:"Market indicators unavailable",detail:String(error?.message||error).slice(0,160)},502);}
+    }
 
     if (url.pathname === "/api/market/candles" && request.method === "GET") {
       const candleLimit=await rateLimitGuard(env,request,"market-candles",240,60); if(candleLimit)return candleLimit;
