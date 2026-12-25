@@ -159,6 +159,17 @@ android {
         self.assertNotIn('sym.setTypeface(null,1);', service)
         self.assertIn('negative?"-":"+"', service)
 
+
+    def test_overlay_live_heartbeat_uses_freshness_and_distinct_live_offline_colors(self):
+        service = (Path(__file__).resolve().parents[1] / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
+        self.assertIn("class PulseLineView extends View", service)
+        self.assertIn("0xFF55DDF7", service)
+        self.assertIn("0xFFFF4B5D", service)
+        self.assertIn("lastLiveDataAt>0", service)
+        self.assertIn("lastLiveDataAt=System.currentTimeMillis()", service)
+        self.assertIn("postInvalidateDelayed(55L)", service)
+        self.assertIn("header.addView(pulseLine", service)
+
     def test_ai_analysis_prompt_obeys_selected_language(self):
         worker = Path(__file__).resolve().parents[1] / "cloudflare" / "worker.js"
         source = worker.read_text(encoding="utf-8")
