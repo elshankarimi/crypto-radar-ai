@@ -11,6 +11,7 @@ const research = read("../src/research.ts");
 const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
 const html = read("../index.html");
+const overlay = read("../android-native/TickerOverlayService.java");
 
 test("public market data uses Cloudflare proxy first and direct fallback second", () => {
   assert.match(network, /const proxy=async/);
@@ -91,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3\.24\.6"/);
+  assert.match(app, /const APP_VERSION="3\\.24\\.8"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -108,5 +109,35 @@ test("device registry Durable Objects remove per-minute KV list quota dependence
   assert.match(wrangler,/tag = "v2-device-registry"/);
 });
 
+
+
+test("institutional digital oscillators use direct ETF/LTH data and local spot-flow inputs", () => {
+  assert.match(app, /fetchMarketIndicators\(symbol,interval\)/);
+  assert.match(app, /جریان سرمایه ETFها/);
+  assert.match(app, /رفتار هولدرهای بلندمدت/);
+  assert.match(app, /رفتار نهنگ‌ها/);
+  assert.match(app, /تقاضای واقعی بازار اسپات/);
+  assert.match(app, /انباشت هوشمند/);
+  assert.match(marketData, /api\/market\/indicators/);
+  assert.match(worker, /api\/etf\/.*flow-history/);
+  assert.match(worker, /bitcoin-long-term-holder-supply/);
+  assert.match(worker, /async function getIranFlowSnapshot/);
+  assert.match(worker, /async function getInstitutionalIndicators/);
+  assert.match(worker, /api\.wallex\.ir/);
+  assert.match(worker, /apiv2\.nobitex\.ir/);
+  assert.match(worker, /api\.bitpin\.org/);
+  assert.match(worker, /getIranSpotKlines/);
+  assert.match(network, /api\.wallex\.ir/);
+  assert.match(network, /apiv2\.nobitex\.ir/);
+  assert.match(network, /api\.bitpin\.org/);
+});
+
+test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
+  assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
+  assert.match(overlay, /price\.setTextSize\(\(overlayWidth<150\?13:15\)\*overlayScale\)/);
+  assert.match(overlay, /pct\.setTextSize\(\(overlayWidth<150\?11:13\)\*overlayScale\)/);
+  assert.match(overlay, /price\.setGravity\(Gravity\.CENTER\)/);
+  assert.match(overlay, /top\.addView\(sym[\s\S]*top\.addView\(price[\s\S]*top\.addView\(pct/);
+});
 
 test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
