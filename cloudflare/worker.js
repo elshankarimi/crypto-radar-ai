@@ -476,8 +476,8 @@ async function proxyBinanceFallback(target) {
 }
 
 async function getCexQuote(symbol, env = {}, assetName = "") {
-  const requests = [
-    (async () => {
+  const localRequests = [
+(async () => {
       const x = await fetchJson("https://api.wallex.ir/v1/markets");
       const item = (x.result?.symbols || x.symbols || {})[symbol + "USDT"];
       const stats = item?.stats || {}, price = Number(stats.lastPrice);
@@ -505,6 +505,17 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
         volume24h:Number(item.volumeDst) || null, sourceTime:null, receivedAt:now() };
     })(),
     (async () => {
+      const x = await fetchJson("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol=" + encodeURIComponent(symbol + "_USDT"));
+      const book = x.data || x.result || x;
+      const bids = Array.isArray(book.bids) ? book.bids : [], asks = Array.isArray(book.asks) ? book.asks : [];
+      const bid = bids.length ? Number(Array.isArray(bids[0]) ? bids[0][0] : bids[0].price) : NaN;
+      const ask = asks.length ? Number(Array.isArray(asks[0]) ? asks[0][0] : asks[0].price) : NaN;
+      const price = (validPrice(bid) && validPrice(ask) && ask >= bid) ? (bid + ask) / 2 : NaN;
+      if (!validPrice(price)) throw new Error("Tabdeal order-book midpoint unavailable");
+      return { source:"Tabdeal", market:"CEX", price, change24h:0, volume24h:null, sourceTime:null, receivedAt:now(), quoteMethod:"best-bid/ask midpoint" };
+    })()
+  ];
+  const requests = [    (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
       return { source: "Binance", market: "CEX", price: Number(x.lastPrice), change24h: Number(x.priceChangePercent), volume24h: Number(x.quoteVolume), sourceTime: Number(x.closeTime) || null, receivedAt: now() };
     })(),
@@ -570,7 +581,7 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
     return { source: "CoinGlass", market: "CEX", price, change24h: Number(row.price_change_percent_24h), sourceTime: null, volume24h: Number(row.volume_usd_24h) || null, receivedAt: now() };
   })());
   const settled = await Promise.allSettled(requests);
-  const candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
+  let candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
   if (!candidates.length) {
     try {
       const search = await fetchJson("https://api.coinpaprika.com/v1/search?q=" + encodeURIComponent(symbol) + "&c=currencies&limit=20");
@@ -582,7 +593,14 @@ async function getCexQuote(symbol, env = {}, assetName = "") {
       }
     } catch (error) { console.warn("CoinPaprika fallback unavailable", String(error?.message||error).slice(0,100)); }
   }
-  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9 };
+  // Iranian exchanges are a true fallback: never query or select them while any international source is healthy.
+  const international = candidates.filter(x => !["Wallex","Nobitex","Bitpin","Tabdeal"].includes(x.source));
+  if (international.length) candidates = international;
+  else {
+    const localSettled = await Promise.allSettled(localRequests);
+    candidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
+  }
+  const order = { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, CoinPaprika: 6, Wallex: 7, Nobitex: 8, Bitpin: 9, Tabdeal: 10 };
   const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
     ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
   candidates.sort((a, b) => freshness(b) - freshness(a) || (order[a.source] ?? 99) - (order[b.source] ?? 99));
