@@ -92,6 +92,9 @@ PY
 if [ -f "$ROOT_GRADLE" ] && ! grep -q 'com.google.gms:google-services' "$ROOT_GRADLE"; then
   sed -i '/dependencies[[:space:]]*{/a\        classpath "com.google.gms:google-services:4.4.4"' "$ROOT_GRADLE"
 fi
+if [ -f "$APP_GRADLE" ] && ! grep -q 'com.squareup.okhttp3:okhttp' "$APP_GRADLE"; then
+  sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation "com.squareup.okhttp3:okhttp:4.12.0"' "$APP_GRADLE"
+fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
   printf '\napply plugin: "com.google.gms.google-services"\n' >> "$APP_GRADLE"
 fi
