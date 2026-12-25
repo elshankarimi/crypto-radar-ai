@@ -67,11 +67,16 @@ test("SQLite-backed device registry persists unique IDs and answers health check
 test("every app market-proxy host is accepted by the Worker proxy allowlist", () => {
   const network = readFileSync(new URL("../src/network.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
-  const appMatch = network.match(/const ALLOWED=new Set\\(\\[([^\\]]+)\\]\\)/);
-  const workerMatch = worker.match(/const allowedHosts = new Set\\(\\[([^\\]]+)\\]\\)/);
-  assert.ok(appMatch, "app market allowlist exists");
-  assert.ok(workerMatch, "Worker market allowlist exists");
-  const parse = value => [...value.matchAll(/"([^"]+)"/g)].map(match => match[1]);
-  const missing = parse(appMatch[1]).filter(host => !parse(workerMatch[1]).includes(host));
+  const extract = (source, marker) => {
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, marker + " exists");
+    const open = source.indexOf("[", start);
+    const end = source.indexOf("]);", open);
+    assert.ok(open >= 0 && end > open, marker + " is a valid list");
+    return source.slice(open + 1, end).split(",").map(value => value.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  };
+  const appHosts = extract(network, "const ALLOWED=new Set(");
+  const workerHosts = extract(worker, "const allowedHosts = new Set(");
+  const missing = appHosts.filter(host => !workerHosts.includes(host));
   assert.deepEqual(missing, []);
 });
