@@ -92,7 +92,7 @@ test("notification fan-out is queue-backed, bounded, and retryable", () => {
 });
 
 test("app and worker release version are aligned", () => {
-  assert.match(app, /const APP_VERSION="3[.]24[.]13"/);
+  assert.match(app, /const APP_VERSION="3[.]24[.]14"/);
   assert.match(worker, /version:\s*"3\.24\.0"/);
 });
 
@@ -148,7 +148,14 @@ test("floating radar centers a larger bold yellow price between symbol and perce
   assert.match(overlay, /top\.addView\(pct/);
   assert.match(overlay, /top\.setLayoutDirection\(View\.LAYOUT_DIRECTION_LTR\)/);
   assert.match(overlay, /price\.setMaxLines\(1\)/);
-  assert.match(overlay, /price\.setHorizontallyScrolling\(true\)/);
+  assert.match(overlay, /price\.setHorizontallyScrolling\(false\)/);
+  assert.match(overlay, /price\.setEllipsize\(null\)/);
+  assert.match(overlay, /price\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /sym\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /pct\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /dragTouchListener/);
+  assert.match(overlay, /panel\.setOnTouchListener\(dragTouchListener\)/);
+  assert.match(overlay, /rowsContainer\.setOnTouchListener\(dragTouchListener\)/);
   assert.match(overlay, /responsiveTextSize\(float base\)/);
 });
 
@@ -219,6 +226,22 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
   assert.match(worker,/indicators:v3:/);
   assert.match(marketData,/asset\.address/);
   assert.match(app,/address=\{chosen\.address\}/);
+});
+
+test("the capital flow panel contains eight distinct source-backed indicators",()=>{
+  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","smartAccumulation","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\\?\\."+key));
+  assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
+  assert.match(worker,/globalLongShortAccountRatio/);
+  assert.match(worker,/openInterestHist/);
+});
+
+test("RARE floating quote is pinned to the KCEX RARE/USDT spot market",()=>{
+  assert.match(app,/kcexRare\?"—"/);
+  assert.match(app,/exchange:kcexRare\?"KCEX"/);
+  assert.match(overlay,/source=KCEX/);
+  assert.ok(worker.includes("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare"));
+  assert.match(worker,/preferredSource===\\"KCEX\\"/);
+  assert.match(worker,/identifier===\\"kcex\\"/);
 });
 
 test("capital flow indicators remain visible with their source even when a metric is temporarily unavailable",()=>{

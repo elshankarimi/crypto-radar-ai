@@ -51,6 +51,14 @@ test("page swipe navigation follows the user-reordered page sequence",()=>{
   assert.doesNotMatch(app,/navigatePage\(APP_PAGES\[\(index/);
 });
 
+test("panel movement controls are available only after a two-second hold and width buttons are removed",()=>{
+  assert.match(app,/setTimeout\(\(\)=>setReorderPanel\(id\|\|null\),2000\)/);
+  assert.match(app,/transferPanel\(reorderPanel\)/);
+  assert.doesNotMatch(app,/title="انتقال بخش به بالا"/);
+  assert.doesNotMatch(app,/title="پهن‌تر کردن بخش"/);
+  assert.doesNotMatch(app,/title="باریک‌تر کردن بخش"/);
+});
+
 test("floating radar theme choices persist and sync to the native overlay",()=>{
   assert.match(app,/cra-overlay-color/);
   assert.match(app,/colorIndex:latest\.overlayColorIndex/);
