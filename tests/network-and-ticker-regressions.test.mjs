@@ -288,7 +288,7 @@ test("large-trade and smart-money labels never misrepresent order-flow proxies a
 
 
 test("floating radar polls more frequently, sorts by 24-hour gain, and keeps KCEX stale prices visible",()=>{
- assert.match(overlay,/REFRESH_MS=30_000L/);
+ assert.match(overlay,/REFRESH_MS=15_000L/);
  assert.match(overlay,/sortItemsByChange\(\)/);
  assert.match(overlay,/items\.sort\(\(a,b\)->Double\.compare\(b\.optDouble\("change",0\),a\.optDouble\("change",0\)\)\)/);
  assert.match(overlay,/Cache-Control.*no-cache, no-store/);
