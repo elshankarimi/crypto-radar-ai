@@ -334,7 +334,7 @@ test("floating radar handset fallback follows the ordered spot sources when Work
 });
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
- const start=worker.indexOf("async function getCexQuote("),end=worker.indexOf("function indicatorSignal",start),quote=worker.slice(start,end);
+ const start=worker.indexOf("async function getCexQuoteUncached("),end=worker.indexOf("const cexQuoteCache",start),quote=worker.slice(start,end);
  const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","CoinPaprika","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
