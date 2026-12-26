@@ -1171,7 +1171,7 @@ async function searchCexListings(query){
  const paprikaId=paprikaIds[base];
  if(paprikaId){
   try{
-   const markets=await fetchJson("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(paprikaId)+"/markets",{timeoutMs:5000,cf:{cacheTtl:0,cacheEverything:false}});
+   const markets=await fetchJson("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(paprikaId)+"/markets",{timeoutMs:12000,cf:{cacheTtl:0,cacheEverything:false}});
    const exchangeMap={binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget",kucoin:"KuCoin",bybit:"Bybit",okx:"OKX",kcex:"KCEX"};
    for(const market of Array.isArray(markets)?markets:[]){
     const pair=String(market.pair||"").toUpperCase(),parts=pair.split("/"),quote=parts[1]||"",updated=Date.parse(market.last_updated||"")||0,exchange=exchangeMap[String(market.exchange_id||"").toLowerCase()];
