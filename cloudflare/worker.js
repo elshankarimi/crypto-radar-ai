@@ -271,10 +271,13 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
   const attributes=token?.data?.attributes;
   const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==String(address).toLowerCase()||String(attributes.symbol||"").toUpperCase()!==String(symbol||"").toUpperCase()||norm(attributes.name)!==norm(assetName))return {status:"unknown",reason:"GeckoTerminal contract metadata did not match the requested asset"};
-  const listings=await searchCexListings(symbol);
-  if(listings.length)return {status:"listed",exchanges:listings[0].listings.map(item=>item.exchange),verifiedBy:"GeckoTerminal contract metadata + CEX spot catalogues"};
-  const coverage=Number(listings.coverage)||0;
-  if(coverage>=5)return {status:"not-listed",reason:"No CEX spot listing across "+coverage+" responding exchange catalogues"};
+  const byName=await searchCexListings(assetName);
+  const exact=byName.find(item=>String(item.symbol||"").toUpperCase()===String(symbol||"").toUpperCase()&&norm(item.name)===norm(assetName));
+  if(exact?.listings?.length)return {status:"listed",exchanges:exact.listings.map(item=>item.exchange),verifiedBy:"GeckoTerminal contract metadata + exact asset name + CEX spot catalogues"};
+  const bySymbol=await searchCexListings(symbol);
+  if(bySymbol.length)return {status:"unknown",reason:"CEX listing exists for this symbol but exact CEX asset identity could not be confirmed"};
+  const coverage=Math.max(Number(byName.coverage)||0,Number(bySymbol.coverage)||0);
+  if(coverage>=5)return {status:"not-listed",reason:"No matching CEX spot listing across "+coverage+" responding exchange catalogues"};
   return {status:"unknown",reason:"Insufficient live CEX catalogue coverage ("+coverage+")"};
  }catch(error){return {status:"unknown",reason:String(error?.message||error).slice(0,100)};}
 }
