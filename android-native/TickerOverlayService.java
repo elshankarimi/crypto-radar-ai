@@ -703,6 +703,9 @@ public class TickerOverlayService extends Service {
       JSONObject paprika=readPublicObject("https://api.coinpaprika.com/v1/search?q="+URLEncoder.encode(name,"UTF-8")+"&c=currencies&limit=10");
       JSONArray currencies=paprika==null?null:paprika.optJSONArray("currencies");boolean exactPaprika=false;
       for(int i=0;currencies!=null&&i<currencies.length();i++){JSONObject coin=currencies.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){exactPaprika=true;break;}}
+      JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",name);
+      JSONObject liveCex=fetchDirectCexQuote(asset,false,true);String liveSource=liveCex==null?"":liveCex.optString("source","");
+      if(liveCex!=null&&!liveSource.equalsIgnoreCase("CoinGecko")&&!liveSource.equalsIgnoreCase("CoinPaprika"))return 1;
       int cexStatus=directCexListingStatus(symbol);
       return !exactPaprika&&cexStatus==1?-1:cexStatus;
     }catch(Exception ignored){return -1;}
