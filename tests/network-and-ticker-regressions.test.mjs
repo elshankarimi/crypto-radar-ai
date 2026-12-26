@@ -468,9 +468,10 @@ test("chart history paginates older candles to a one-year boundary and exposes f
 });
  
 test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
- assert.match(network,/api\\.kkcex\\.com/);
+ assert.doesNotMatch(network,/api\\.kkcex\\.com/);
  assert.match(worker,/cacheTtl:0,cacheEverything:false/);
  assert.match(overlay,/fetchKcexRareRestQuote/);
  assert.match(overlay,/rareSocketLastUpdateAt/);
+ assert.match(app,/30000/);
  assert.match(overlay,/wss:\\/\\/ws\\.kkcex\\.com\\/websocket/);
 });
