@@ -83,15 +83,15 @@ test("native rate limiting fails closed when its binding is unavailable", () => 
   assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
 });
 
-test("notification fan-out is queue-backed, bounded, and retryable", () => {
+test("notification fan-out is shard-batched, bounded, and failure-isolated", () => {
   assert.match(worker, /async function processNotificationDevice/);
-  assert.match(worker, /env\.NOTIFICATION_QUEUE\.sendBatch\(messages\)/);
-  assert.match(worker, /const concurrency=Math\.min\(5,messages\.length\)/);
-  assert.match(worker, /message\.retry\(\{delaySeconds:30\}\)/);
-  assert.match(worker, /message\.ack\(\)/);
-  assert.match(wrangler, /binding = "NOTIFICATION_QUEUE"/);
-  assert.match(wrangler, /dead_letter_queue = "crypto-radar-notifications-dlq"/);
-  assert.match(wrangler, /max_concurrency = 10/);
+  assert.match(worker, /const concurrency=Math\.min\(5,active\.length\)/);
+  assert.match(worker, /async function upsertNotificationDevices/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS notification_registry/);
+  assert.match(worker, /NOTIFICATION_SHARD_COUNT=32/);
+  assert.match(worker, /processNotificationDevice\(this\.env,deviceId,cache,device\)/);
+  assert.match(wrangler, /name = "DEVICE_REGISTRY"/);
+  assert.match(wrangler, /new_sqlite_classes/);
 });
 
 test("oscillator panel contains the selected eight technical indicators", () => {
