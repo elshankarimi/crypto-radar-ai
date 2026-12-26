@@ -726,6 +726,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       if(!validPrice(price))throw new Error("CoinMarketCap quote unavailable");
       return {market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(q.last_updated||row.last_updated)||null};
     }],
+    ["Wallet",async()=>{throw new Error("Wallet quote source is not configured");}],
     ["CoinPaprika",async()=>{
       const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
       const search=await fetchJson("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||symbol)+"&c=currencies&limit=10",{timeoutMs:4000,cf:{cacheTtl:600}});
@@ -744,7 +745,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       return {market:"DEX",price,change24h:Number(p.priceChange?.h24)||0,volume24h:Number(p.volume?.h24)||null,sourceTime:null,pair:p.baseToken?.symbol+"/"+p.quoteToken?.symbol};
     }]
   ];
-  const sourcePriority=["Binance","CoinGecko","CoinGlass","CoinMarketCap","CoinPaprika","KCEX","Coinbase","Bybit","KuCoin","Nobitex","Tabdeal","Bitpin","DexScreener"];
+  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallet","Bitpin","CoinMarketCap","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
   for(const [name,loader] of providers.filter(([name])=>(allowLocalFallback||!["Nobitex","Tabdeal","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
