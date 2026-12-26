@@ -271,8 +271,7 @@ test("RARE floating quote uses the shared multi-source quote gateway instead of 
   assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
-  assert.match(worker,/preferredSource==="KCEX"&&symbol==="RARE"/);
-  assert.match(worker,/KCEX Spot":0,Binance:1,Coinbase:2,Bybit:3,KuCoin:4/);
+  assert.match(worker,/"KCEX Spot": 0, Binance: 1, Coinbase: 2, Bybit: 3, CoinGecko: 4, KuCoin: 5, CoinGlass: 6/);
   assert.match(worker,/source:"Bit24"/);
   assert.match(worker,/pro.bit24.cash\/api\/v3\/markets/);
   assert.match(worker,/market-quote",120,60,undefined,true/);
@@ -311,22 +310,22 @@ test("floating radar refreshes immediately and allows enough time for aggregated
   assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
   assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
 });
-test("RARE remains multi-source with KCEX used only as an aggregate fallback",()=>{
-  assert.ok(worker.includes('symbol==="RARE"?[(async()=>{'));
-  assert.ok(worker.includes('source:"KCEX Spot"'));
+test("KCEX is queried for every mapped coin and Iranian exchanges only as the last resort",()=>{
+  assert.ok(worker.includes('if (cgIds[symbol]) requests.push((async () => {'));
+  assert.ok(worker.includes('source: "KCEX Spot"'));
   assert.ok(worker.includes("const international = candidates.filter"));
+  assert.ok(worker.includes("localRequests.map(load => load())"));
 });
 
 
-test("RARE floating radar has a handset-side ordered spot fallback when Worker egress is blocked",()=>{
-  const start=overlay.indexOf("private JSONObject fetchRareDirectQuote");
-  const end=overlay.indexOf("private JSONObject rareQuote",start);
-  assert.ok(start>=0&&end>start,"direct RARE fallback must exist");
+test("floating radar follows the owner's price priority and skips Iranian feeds behind a VPN",()=>{
+  const start=overlay.indexOf("private JSONObject fetchDirectCexQuote");
+  const end=overlay.indexOf("private static String coinGeckoId",start);
+  assert.ok(start>=0&&end>start,"ordered direct fallback must exist");
   const fallback=overlay.slice(start,end);
-  const sources=["api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT","api.exchange.coinbase.com/products/RARE-USD/ticker","api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT","api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT","api.tabdeal.org","apiv2.nobitex.ir","pro.bit24.cash/api/v3/markets","api.wallex.ir"];
-  let previous=-1;
-  for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
+  assert.match(fallback,/"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin"/);
+  assert.match(fallback,/if\(!isVpnActive\(\)\)for\(String source:new String\[\]\{"Tabdeal","Nobitex","Wallex","Bitpin"\}\)/);
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
   assert.match(overlay,/hasRareSelected\(\)/);
-  assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
+  assert.doesNotMatch(overlay,/fapi|contract\/ticker/);
 });
