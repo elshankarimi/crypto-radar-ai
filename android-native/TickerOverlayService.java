@@ -228,6 +228,7 @@ public class TickerOverlayService extends Service {
   private void setItems(String raw){
     try{
       if(raw==null||raw.length()>16000)return;
+      closeRareSocket();
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();

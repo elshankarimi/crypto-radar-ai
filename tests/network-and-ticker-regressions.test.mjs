@@ -181,9 +181,10 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network, /api\.bitpin\.org/);
 });
 
-test("floating radar centers a larger bold yellow price between symbol and percentage", () => {
-  assert.match(overlay, /price\.setTextColor\(0xFFFFD54A\)/);
-  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(16f\)\)/);
+test("floating radar price color follows 24h movement and uses larger bold typography", () => {
+  assert.match(overlay, /price\.setTextColor\(overlayPriceColor\(d\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(22f\)\)/);
+  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF42D6A4.*0xFFFF7184.*0xFFFFD54A/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
@@ -307,7 +308,7 @@ test("floating radar renders all eight assets with a bold centered second price 
   assert.match(overlay,/Math\.min\(8,array\.length\(\)\)/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
-  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(18f\)\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(22f\)\)/);
 });
  
 test("oscillator and capital-flow cards show only their title and one of five signal verdicts",()=>{
