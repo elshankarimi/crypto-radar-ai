@@ -710,47 +710,6 @@ public class TickerOverlayService extends Service {
 
   // Last-mile RARE spot fallback: query public spot feeds from the handset when the Worker egress is region-blocked.
   // Never substitute a perpetual/futures ticker for a spot quote.
-  private JSONObject fetchRareDirectQuote(){
-    try{
-      JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT");
-      if(x!=null){JSONObject out=rareQuote(x.optDouble("lastPrice",Double.NaN),x.optDouble("priceChangePercent",0),"Binance");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.exchange.coinbase.com/products/RARE-USD/ticker");
-      if(x!=null){JSONObject out=rareQuote(x.optDouble("price",Double.NaN),0,"Coinbase");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT");
-      JSONArray rows=x==null?null:x.optJSONObject("result")==null?null:x.optJSONObject("result").optJSONArray("list");
-      if(rows!=null&&rows.length()>0){JSONObject row=rows.optJSONObject(0);JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("lastPrice",Double.NaN),row==null?0:row.optDouble("price24hPcnt",0)*100,"Bybit");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT");
-      JSONObject out=rareQuote(x==null||x.optJSONObject("data")==null?Double.NaN:x.optJSONObject("data").optDouble("last",Double.NaN),x==null||x.optJSONObject("data")==null?0:x.optJSONObject("data").optDouble("changeRate",0)*100,"KuCoin");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol=RARE_USDT");
-      JSONObject book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
-      double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
-      JSONObject out=rareQuote(bid>0&&ask>=bid?(bid+ask)/2:Double.NaN,0,"Tabdeal");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency=rare&dstCurrency=usdt");
-      JSONObject stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject("rare-usdt");
-      JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("latest",Double.NaN),row==null?0:row.optDouble("dayChange",0),"Nobitex");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://pro.bit24.cash/api/v3/markets?per_page=100&page=1");
-      JSONObject data=x==null?null:x.optJSONObject("data");JSONArray rows=data==null?null:data.optJSONArray("results");
-      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i),base=row==null?null:row.optJSONObject("base_coin"),quote=row==null?null:row.optJSONObject("quote_coin"),stats=row==null?null:row.optJSONObject("market_24h_information");if(base!=null&&quote!=null&&"RARE".equalsIgnoreCase(base.optString("symbol"))&&"USDT".equalsIgnoreCase(quote.optString("symbol"))){double price=stats==null?row.optDouble("each_price",Double.NaN):stats.optDouble("last_price",row.optDouble("each_price",Double.NaN));JSONObject out=rareQuote(price,stats==null?0:stats.optDouble("change_percent",0),"Bit24");if(out!=null)return out;}}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.wallex.ir/v1/markets");
-      JSONObject result=x==null?null:x.optJSONObject("result"),symbols=result==null?null:result.optJSONObject("symbols"),row=symbols==null?null:symbols.optJSONObject("RAREUSDT"),stats=row==null?null:row.optJSONObject("stats");
-      JSONObject out=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(out!=null)return out;
-    }catch(Exception ignored){}
-    return null;
-  }
 
   private JSONObject rareQuote(double price,double change,String source){
     if(!Double.isFinite(price)||price<=0)return null;
