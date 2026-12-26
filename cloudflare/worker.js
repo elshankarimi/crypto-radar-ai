@@ -577,10 +577,10 @@ async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true,
     try {
       const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit + (end?"&end="+end:""));
       if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
-      return data.result.list.slice().reverse().map(row => {
+      const mapped=data.result.list.slice().reverse().map(row => {
         const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
         return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
-      });
+      }),filtered=end?mapped.filter(row=>Number(row[0])<=end):mapped;if(filtered.length)return filtered;throw new Error("Bybit historical candles unavailable");
     } catch (bybitError) {
       try {
         const kucoinInterval = { "1m":"1min", "3m":"3min", "5m":"5min", "15m":"15min", "30m":"30min", "1h":"1hour", "2h":"2hour", "4h":"4hour", "6h":"6hour", "8h":"8hour", "12h":"12hour", "1d":"1day", "1w":"1week", "1M":"1month" }[interval];
@@ -589,14 +589,14 @@ async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true,
         const stepSeconds={"1min":60,"3min":180,"5min":300,"15min":900,"30min":1800,"1hour":3600,"2hour":7200,"4hour":14400,"6hour":21600,"8hour":28800,"12hour":43200,"1day":86400,"1week":604800,"1month":2592000}[kucoinInterval]||3600,endAt=end?Math.floor(end/1000):Math.floor(now()/1000),startAt=endAt-stepSeconds*limit;
         const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval + "&startAt="+startAt+"&endAt="+endAt);
         if (!Array.isArray(data.data) || !data.data.length) throw new Error("KuCoin candles unavailable");
-        return data.data.slice().filter(row=>!end||Number(row[0])*1000<=end).slice(0, limit).reverse().map(row => {
+        const filtered=data.data.slice().filter(row=>!end||Number(row[0])*1000<=end).slice(0, limit).reverse();if(!filtered.length)throw new Error("KuCoin historical candles unavailable");return filtered.map(row => {
           const start = Number(row[0]) * 1000, open = row[1], close = row[2], high = row[3], low = row[4], volume = row[5], turnover = row[6];
           return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
         });
       } catch (kucoinError) {
         console.warn("KuCoin candles unavailable; trying Coinbase", String(kucoinError?.message || kucoinError).slice(0, 100));
-        try { return await getCoinbaseKlines(symbol, interval, limit); }
-        catch (coinbaseError) { console.warn("Coinbase candles unavailable", String(coinbaseError?.message || coinbaseError).slice(0,100)); if(allowLocalFallback)return await getIranSpotKlines(symbol, interval, limit); throw coinbaseError; }
+        try { const candles=await getCoinbaseKlines(symbol, interval, limit),filtered=end?candles.filter(row=>Number(row[0])<=end):candles;if(filtered.length)return filtered;throw new Error("Coinbase historical candles unavailable"); }
+        catch (coinbaseError) { console.warn("Coinbase candles unavailable", String(coinbaseError?.message || coinbaseError).slice(0,100)); if(allowLocalFallback){const local=await getIranSpotKlines(symbol, interval, limit);const filtered=end?local.filter(row=>Number(row[0])<=end):local;if(filtered.length)return filtered;} throw coinbaseError; }
       }
     }
   }
