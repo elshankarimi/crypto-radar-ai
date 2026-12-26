@@ -488,11 +488,11 @@ public class TickerOverlayService extends Service {
       rareSocketClient.newWebSocket(request,new WebSocketListener(){
         @Override public void onOpen(WebSocket webSocket,Response response){
           rareSocket=webSocket;rareSocketConnecting=false;rareReconnectDelayMs=1000;
-          for(String market:getKcexSpotMarkets())webSocket.send(new JSONObject().put("channel","ex_single_market").put("market",market).put("event","addChannel").toString());
+          for(String market:getKcexSpotMarkets())webSocket.send("{\"channel\":\"ex_single_market\",\"market\":\""+market+"\",\"event\":\"addChannel\"}");
           synchronized(items){
             for(JSONObject item:items){
               if("RARE".equalsIgnoreCase(item.optString("symbol"))&&"KCEX".equalsIgnoreCase(item.optString("exchange"))){
-                webSocket.send(new JSONObject().put("channel","ex_last_trade").put("market","rare_usdt").put("since",0).put("event","addChannel").toString());
+                webSocket.send("{\"channel\":\"ex_last_trade\",\"market\":\"rare_usdt\",\"since\":0,\"event\":\"addChannel\"}");
               }
             }
           }
