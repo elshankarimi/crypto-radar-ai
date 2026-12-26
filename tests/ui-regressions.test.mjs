@@ -104,11 +104,11 @@ test("the main chart hint displays the fused verdict rather than technical-only 
 
 test("chart history swipes stay inside the chart and the selected candle countdown shares the stats row",()=>{
   assert.match(app,/className="chartStack" data-no-swipe onTouchStart=/);
-  assert.match(app,/setPanOffset\(v=>Math\.max\(0,Math\.min\(maxPan/);
+  assert.match(app,/setPanOffset\(next\)/);
   assert.match(app,/visibleStart=Math\.max/);
   assert.match(app,/candleCountdownText/);
   assert.match(app,/className="chartCandleCountdown"/);
-  assert.match(css,/\.chartStack\{touch-action:pan-y/);
+  assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
   assert.match(css,/\.countdownDigits\{direction:ltr/);
 });
 
@@ -121,7 +121,7 @@ test("TD9 and TD13 BUY/SELL evidence participates in the aggregate verdict",()=>
 
 
 test("chart pan follows the finger smoothly and two-finger pinch changes candle density without page swipes",()=>{
- assert.match(app,/visibleCount,setVisibleCount=useState\(150\)/);
+ assert.match(app,/visibleCount,setVisibleCount\]=useState\(150\)/);
  assert.match(app,/start\.fraction\+=dx\*\(visibleBars-1\)/);
  assert.match(app,/offset\+whole/);
  assert.match(app,/pinchStart\.current=\{distance,visibleCount:visibleBars/);
