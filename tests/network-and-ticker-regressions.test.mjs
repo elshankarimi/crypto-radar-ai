@@ -479,3 +479,13 @@ test("KCEX RARE floating price is pinned to direct websocket and uncached REST f
  assert.ok(overlay.includes("wss://ws.kkcex.com/websocket"));
  assert.ok(app.includes("setInterval(()=>void load(),30000)"));
 });
+
+test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallback and 24h color",()=>{
+  assert.match(overlay,/private java\.util\.Set<String> getKcexSpotMarkets\(\)/);
+  assert.match(overlay,/webSocket\.send\(new JSONObject\(\)\.put\("channel","ex_single_market"\)/);
+  assert.match(overlay,/applyRarePrice\(market,price,Double\.isFinite\(change\)\?change:null\)/);
+  assert.match(overlay,/hasFreshKcexLiveQuote\(liveKey\)/);
+  assert.match(overlay,/overlayPriceColor\(double change\)/);
+  assert.match(overlay,/responsiveTextSize\(22f\)/);
+  assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
+});
