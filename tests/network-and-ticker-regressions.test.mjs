@@ -410,3 +410,5 @@ test("CoinPaprika is the independent contract-verification fallback",()=>{
 test("CoinPaprika platform IDs include the Ethereum contract network",()=>{
  assert.match(worker,/ethereum:"eth-ethereum"/);
 });
+
+// DEX source-gating tests are run in CI before release.
