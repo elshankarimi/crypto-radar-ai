@@ -95,39 +95,91 @@ export class RateLimitDurableObject {
 }
 
 export class DeviceRegistryDurableObject {
-  constructor(ctx) { this.ctx = ctx; }
-  async fetch(request) {
-    const url = new URL(request.url);
-    if (url.pathname === "/health" && request.method === "GET") {
-      try {
-        const devices = await this.ctx.storage.get("devices") || [];
-        return new Response(JSON.stringify({ ok: true, count: Array.isArray(devices) ? devices.length : 0 }), { headers: { "content-type": "application/json" } });
-      } catch (error) {
-        console.error("Device registry storage health check failed", String(error?.message || error).slice(0, 100));
-        return new Response(JSON.stringify({ ok: false, error: String(error?.message || error).slice(0, 120) }), { status: 503, headers: { "content-type": "application/json" } });
+  constructor(ctx,env){this.ctx=ctx;this.env=env;}
+  async loadDevices(){
+    const sql=this.ctx.storage.sql;
+    if(sql&&typeof sql.exec==="function"){
+      sql.exec("CREATE TABLE IF NOT EXISTS notification_registry (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)");
+      const rows=sql.exec("SELECT payload FROM notification_registry WHERE id=1").toArray();
+      if(rows.length&&rows[0].payload){try{return JSON.parse(rows[0].payload)||{};}catch{}}
+      const legacy=await this.ctx.storage.get("devices");
+      const devices=Array.isArray(legacy)?Object.fromEntries(legacy.map(id=>[String(id),{deviceId:String(id),token:"",secretHash:"",config:null,state:{}}])):(legacy&&typeof legacy==="object"?legacy:{});
+      if(Object.keys(devices).length)await this.saveDevices(devices);
+      return devices;
+    }
+    const stored=await this.ctx.storage.get("devices");
+    return Array.isArray(stored)?Object.fromEntries(stored.map(id=>[String(id),{deviceId:String(id),token:"",secretHash:"",config:null,state:{}}])):(stored&&typeof stored==="object"?stored:{});
+  }
+  async saveDevices(devices){
+    const sql=this.ctx.storage.sql;
+    if(sql&&typeof sql.exec==="function"){
+      sql.exec("CREATE TABLE IF NOT EXISTS notification_registry (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL)");
+      sql.exec("INSERT INTO notification_registry (id,payload) VALUES (1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",JSON.stringify(devices));
+      return;
+    }
+    await this.ctx.storage.put("devices",devices);
+  }
+  async fetch(request){
+    const url=new URL(request.url);
+    if(url.pathname==="/health"&&request.method==="GET"){
+      try{const devices=await this.loadDevices();return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});}
+      catch(error){console.error("Device registry storage health check failed",String(error?.message||error).slice(0,100));return new Response(JSON.stringify({ok:false,error:String(error?.message||error).slice(0,120)}),{status:503,headers:{"content-type":"application/json"}});}
+    }
+    if(url.pathname==="/list"&&request.method==="GET"){
+      const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
+    }
+    if(url.pathname==="/register"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const ids=Array.isArray(payload?.deviceIds)?payload.deviceIds:[payload?.deviceId];
+      const valid=[...new Set(ids.map(String).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id)))].slice(0,1000);
+      if(!valid.length)return new Response("no valid device ids",{status:400});
+      const devices=await this.loadDevices();
+      for(const id of valid)if(!devices[id])devices[id]={deviceId:id,token:"",secretHash:"",config:null,state:{}};
+      await this.saveDevices(devices);
+      return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});
+    }
+    if(url.pathname==="/upsertBatch"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const items=Array.isArray(payload?.devices)?payload.devices:[payload];
+      if(!items.length||items.length>1000)return new Response("invalid device batch",{status:400});
+      const devices=await this.loadDevices();let updated=0;
+      for(const item of items){
+        const id=String(item?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))continue;
+        const previous=devices[id]||{deviceId:id,token:"",secretHash:"",config:null,state:{}};
+        if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
+        if(typeof item.secretHash==="string"&&/^[a-f0-9]{64}$/i.test(item.secretHash))previous.secretHash=item.secretHash;
+        if(item.config&&typeof item.config==="object")previous.config=item.config;
+        if(item.state&&typeof item.state==="object")previous.state=item.state;
+        previous.updatedAt=now();devices[id]=previous;updated++;
       }
+      if(!updated)return new Response("no valid device records",{status:400});
+      await this.saveDevices(devices);
+      return new Response(JSON.stringify({ok:true,updated,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});
     }
-    if (url.pathname === "/list" && request.method === "GET") {
-      const devices = await this.ctx.storage.get("devices") || [];
-      return new Response(JSON.stringify({ devices }), { headers: { "content-type": "application/json" } });
+    if(url.pathname==="/process"&&request.method==="POST"){
+      if(!this.env?.RADAR_KV)return new Response("notification environment unavailable",{status:503});
+      const devices=await this.loadDevices();
+      const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
+      const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
+      const allSymbols=[...new Set(active.flatMap(([,device])=>Array.isArray(device.config.symbols)?device.config.symbols:[]))];
+      let sharedTickers=Promise.resolve([]);
+      if(allSymbols.length)sharedTickers=getSpotTickers(allSymbols);
+      for(const [,device] of active){const key=[...(device.config.symbols||[])].sort().join(",");if(key)cache.spotTickers.set(key,sharedTickers);}
+      let next=0,processed=0,failed=0;
+      const concurrency=Math.min(5,active.length);
+      await Promise.all(Array.from({length:concurrency},async()=>{
+        while(next<active.length){
+          const [deviceId,device]=active[next++];
+          try{device.state=device.state&&typeof device.state==="object"?device.state:{};device.dirty=false;await processNotificationDevice(this.env,deviceId,cache,device);processed++;}
+          catch(error){failed++;console.warn("Sharded notification processing failed",String(deviceId).slice(0,60),String(error?.message||error).slice(0,120));}
+        }
+      }));
+      let dirty=false;
+      for(const device of Object.values(devices)){if(device?.dirty){delete device.dirty;dirty=true;}}
+      if(dirty)await this.saveDevices(devices);
+      return new Response(JSON.stringify({ok:true,activeDevices:active.length,processed,failed,shardStorage:"sqlite"}),{headers:{"content-type":"application/json"}});
     }
-    if (url.pathname === "/register" && request.method === "POST") {
-      let payload;
-      try { payload = await request.json(); } catch { return new Response("invalid payload", { status: 400 }); }
-      const ids = Array.isArray(payload?.deviceIds) ? payload.deviceIds : [payload?.deviceId];
-      const valid = [...new Set(ids.map(String).filter(id => /^[A-Za-z0-9_-]{20,80}$/.test(id)))].slice(0, 1000);
-      if (!valid.length) return new Response("no valid device ids", { status: 400 });
-      const count = await this.ctx.storage.transaction(async txn => {
-        const stored = await txn.get("devices");
-        const devices = new Set(Array.isArray(stored) ? stored : []);
-        for (const id of valid) devices.add(id);
-        const result = [...devices];
-        await txn.put("devices", result);
-        return result.length;
-      });
-      return new Response(JSON.stringify({ ok: true, count }), { headers: { "content-type": "application/json" } });
-    }
-    return new Response("not found", { status: 404 });
+    return new Response("not found",{status:404});
   }
 }
 
@@ -1394,6 +1446,21 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.29"},503);
 }
 
+const NOTIFICATION_SHARD_COUNT=48;
+function notificationShard(deviceId){
+ let hash=2166136261;for(const char of String(deviceId||"")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619)>>>0;}return hash%NOTIFICATION_SHARD_COUNT;
+}
+async function upsertNotificationDevices(env,entries){
+ if(!env.DEVICE_REGISTRY)throw new Error("DEVICE_REGISTRY binding is unavailable");
+ const groups=new Map();
+ for(const entry of entries||[]){const id=String(entry?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))continue;const shard=notificationShard(id);if(!groups.has(shard))groups.set(shard,[]);groups.get(shard).push(entry);}
+ await Promise.all([...groups.entries()].map(async([shard,devices])=>{
+  const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+  const result=await stub.fetch("https://registry.internal/upsertBatch",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({devices})});
+  if(!result.ok)throw new Error("notification shard "+shard+" rejected device sync: HTTP "+result.status);
+ }));
+}
+
 async function registerDeviceIds(env,deviceIds) {
   if(!env.RADAR_KV)throw new Error("RADAR_KV binding is unavailable");
   const groups=new Map();
@@ -1423,7 +1490,18 @@ async function backfillDeviceRegistry(env) {
     if(state.done===true)return true;
     const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(state.cursor?{cursor:state.cursor}:{})});
     const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
-    if(ids.length)await registerDeviceIds(env,ids);
+    if(ids.length){
+      await registerDeviceIds(env,ids);
+      const migrated=await Promise.all(ids.map(async id=>{
+        try{
+          const [recordRaw,configRaw]=await Promise.all([env.RADAR_KV.get("device:"+id+":record"),env.RADAR_KV.get("device:"+id+":config")]);
+          if(!recordRaw||!configRaw)return null;
+          const record=JSON.parse(recordRaw),config=JSON.parse(configRaw);
+          return record?.token&&record?.secretHash?{deviceId:id,token:record.token,secretHash:record.secretHash,config}:null;
+        }catch{return null;}
+      }));
+      await upsertNotificationDevices(env,migrated.filter(Boolean));
+    }
     const done=Boolean(page.list_complete);
     await env.RADAR_KV.put(stateKey,JSON.stringify({done,cursor:done?null:page.cursor,updatedAt:now()}));
     console.log("Device KV index backfill page complete",ids.length,"devices; finished:",done);
@@ -1439,14 +1517,20 @@ async function cachedNotificationValue(map,key,load) {
   return map.get(key);
 }
 
-async function processNotificationDevice(env, deviceId, cache) {
+async function processNotificationDevice(env, deviceId, cache, storedDevice = null) {
   if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
-  const deviceRecord = JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
+  const deviceRecord = storedDevice ? {token:storedDevice.token,secretHash:storedDevice.secretHash} : JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
   if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
   const prefix="device:"+deviceId+":";
   const scopedEnv=Object.create(env);
-  scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
-    const raw = await scopedEnv.RADAR_KV.get("config");
+  if(storedDevice){
+    storedDevice.state=storedDevice.state&&typeof storedDevice.state==="object"?storedDevice.state:{};
+    scopedEnv.RADAR_KV={
+      get:async(key)=>key==="config"?JSON.stringify(storedDevice.config||{}):(Object.prototype.hasOwnProperty.call(storedDevice.state,key)?storedDevice.state[key]:null),
+      put:async(key,value)=>{storedDevice.state[key]=String(value);storedDevice.dirty=true;}
+    };
+  }else scopedEnv.RADAR_KV={get:(key)=>env.RADAR_KV.get(prefix+key),put:(key,value,options)=>env.RADAR_KV.put(prefix+key,value,options)};
+    const raw = storedDevice ? JSON.stringify(storedDevice.config||{}) : await scopedEnv.RADAR_KV.get("config");
     const token = deviceRecord.token;
     if (!raw || !token) return;
     const config = JSON.parse(raw);
@@ -1828,6 +1912,8 @@ export default {
         if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
         else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
         await registerDeviceIds(env,[id]);
+        const savedConfig=await env.RADAR_KV.get("device:"+id+":config");
+        await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig?JSON.parse(savedConfig):null}]);
         return response({ok:true,deviceId:id,isolated:true});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
     }
@@ -1858,7 +1944,9 @@ export default {
         const summary = summaryInput.enabled === true && summaryAssets.length >= 1 && requestedTimeframes.length >= 2
           ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
-        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify({ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() }));
+        const syncConfig={ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() };
+        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify(syncConfig));
+        await upsertNotificationDevices(env,[{deviceId:device.id,token:device.record.token,secretHash:device.record.secretHash,config:syncConfig}]);
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
     }
@@ -1882,15 +1970,21 @@ export default {
   },
 
   async scheduled(_event, env) {
-    if(!env.RADAR_KV||!env.NOTIFICATION_QUEUE){console.error("KV or notification queue binding is unavailable; scheduled fan-out stopped.");return;}
-    await backfillDeviceRegistry(env);
-    let messages=[];
-    const flush=async()=>{if(messages.length){await env.NOTIFICATION_QUEUE.sendBatch(messages);messages=[];}};
-    const shards=await Promise.all(Array.from({length:8},(_,shard)=>env.RADAR_KV.get("device:index:v2:"+shard,{cacheTtl:30}).catch(error=>{console.warn("Device index shard unavailable",shard,String(error?.message||error).slice(0,100));return null;})));
-    const deviceIds=new Set();
-    for(const raw of shards){if(!raw)continue;try{const ids=JSON.parse(raw);if(Array.isArray(ids))for(const id of ids)if(/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))deviceIds.add(id);}catch{}}
-    for(const deviceId of deviceIds){messages.push({body:{deviceId}});if(messages.length===100)await flush();}
-    await flush();
+    if(!env.RADAR_KV||!env.DEVICE_REGISTRY){console.error("KV or sharded notification registry binding is unavailable; scheduled fan-out stopped.");return;}
+    const migrationDone=await backfillDeviceRegistry(env);
+    if(!migrationDone){console.log("Notification registry migration in progress; shard processing will begin when complete.");return;}
+    const shards=Array.from({length:NOTIFICATION_SHARD_COUNT},(_,shard)=>shard);
+    const results=await Promise.all(shards.map(async shard=>{
+      try{
+        const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+        const result=await stub.fetch("https://registry.internal/process",{method:"POST"});
+        if(!result.ok)throw new Error("HTTP "+result.status);
+        return await result.json();
+      }catch(error){console.warn("Notification shard processing deferred",shard,String(error?.message||error).slice(0,120));return {ok:false,failed:1};}
+    }));
+    const active=results.reduce((sum,result)=>sum+(Number(result.activeDevices)||0),0);
+    const failed=results.reduce((sum,result)=>sum+(Number(result.failed)||0),0);
+    console.log("Sharded notification scan complete",JSON.stringify({shards:shards.length,activeDevices:active,failed}));
   },
 
   async queue(batch, env) {
