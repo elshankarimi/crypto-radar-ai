@@ -700,7 +700,11 @@ public class TickerOverlayService extends Service {
       JSONObject token=readPublicObject("https://api.geckoterminal.com/api/v2/networks/"+network+"/tokens/"+URLEncoder.encode(address,"UTF-8"));
       JSONObject data=token==null?null:token.optJSONObject("data"),attributes=data==null?null:data.optJSONObject("attributes");
       if(attributes==null||!address.equalsIgnoreCase(attributes.optString("address"))||!symbol.equalsIgnoreCase(attributes.optString("symbol"))||!normalizeCoinName(name).equals(normalizeCoinName(attributes.optString("name"))))return -1;
-      return directCexListingStatus(symbol);
+      JSONObject paprika=readPublicObject("https://api.coinpaprika.com/v1/search?q="+URLEncoder.encode(name,"UTF-8")+"&c=currencies&limit=10");
+      JSONArray currencies=paprika==null?null:paprika.optJSONArray("currencies");boolean exactPaprika=false;
+      for(int i=0;currencies!=null&&i<currencies.length();i++){JSONObject coin=currencies.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){exactPaprika=true;break;}}
+      int cexStatus=directCexListingStatus(symbol);
+      return !exactPaprika&&cexStatus==1?-1:cexStatus;
     }catch(Exception ignored){return -1;}
   }
 
