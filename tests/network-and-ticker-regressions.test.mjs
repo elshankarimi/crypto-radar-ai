@@ -501,6 +501,11 @@ test("CEX ticker search is case-insensitive and preserves RARE spot listings",()
  assert.match(worker,/api\.mexc\.com\/api\/v3\/exchangeInfo\?symbol=/);
  assert.match(worker,/api\.exchange\.coinbase\.com\/products/);
  assert.match(worker,/api\.binance\.com\/api\/v3\/exchangeInfo/);
+ assert.match(worker,/data-api\.binance\.vision\/api\/v3\/exchangeInfo/);
+ assert.match(worker,/getMarketConfig/);
+ assert.match(marketData,/data-api\.binance\.vision\/api\/v3\/exchangeInfo/);
+ assert.match(marketData,/getMarketConfig/);
+ assert.match(marketData,/const directListings=await findCexListings\(nq\)/);
 });
 test("CEX search runs independently of DEX discovery and resolves exact DEX contract metadata",()=>{
  assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
