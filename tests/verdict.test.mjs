@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closedCandlesForTimeframe, calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts } from "../src/verdict.ts";
+import { closedCandlesForTimeframe, calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts, getTradeFlowWindowsForTimeframe, getRelatedTimeframes } from "../src/verdict.ts";
+import { calculateTDSequential } from "../src/tdSequential.ts";
 
 const now=Date.now();
 const makeCandles=(direction=1,count=260)=>Array.from({length:count},(_,i)=>{
@@ -86,4 +87,25 @@ test("unavailable neutral metrics are not counted as evidence",()=>{
  const metric=(signal,score)=>({signal,score,value:null,detail:"",source:"test",updatedAt:now});
  const empty={fetchedAt:now,etfFlow:metric("neutral",null),longTermHolders:metric("neutral",null),whales:metric("unavailable",null),spotDemand:metric("unavailable",null),smartAccumulation:metric("unavailable",null),orderBookImbalance:metric("unavailable",null),fundingRate:metric("unavailable",null),openInterest:metric("unavailable",null),longShortRatio:metric("unavailable",null),derivativesPositioning:metric("unavailable",null)};
  assert.equal(buildInstitutionalVerdict(empty),null);
+});
+
+test("trade-flow windows follow the selected chart timeframe and exclude distant horizons",()=>{
+ assert.deepEqual(getTradeFlowWindowsForTimeframe("15m"),[.25,.5,1,4]);
+ assert.deepEqual(getTradeFlowWindowsForTimeframe("1h"),[.25,1,4,8]);
+ assert.deepEqual(getTradeFlowWindowsForTimeframe("4h"),[1,4,8,24]);
+ assert.deepEqual(getTradeFlowWindowsForTimeframe("1d"),[4,8,24,168]);
+ assert.deepEqual(getRelatedTimeframes("15m"),["15m","1h","4h"]);
+ assert.deepEqual(getRelatedTimeframes("1h"),["15m","1h","4h"]);
+ assert.deepEqual(getRelatedTimeframes("4h"),["1h","4h","1d"]);
+ assert.deepEqual(getRelatedTimeframes("1d"),["4h","1d","1w"]);
+});
+
+test("TD Sequential emits TD9 BUY/SELL setup markers and TD13 countdown confirmations",()=>{
+ const down=Array.from({length:40},(_,i)=>{const close=200-i;return {time:now+i*60000,open:close+.2,high:close+.4,low:close-.4,close,volume:100};});
+ const up=Array.from({length:40},(_,i)=>{const close=100+i;return {time:now+i*60000,open:close-.2,high:close+.4,low:close-.4,close,volume:100};});
+ const buy=calculateTDSequential(down),sell=calculateTDSequential(up);
+ assert.ok(buy.some(x=>x.setup===9&&x.direction==="buy"));
+ assert.ok(buy.some(x=>x.countdown===13&&x.direction==="buy"));
+ assert.ok(sell.some(x=>x.setup===9&&x.direction==="sell"));
+ assert.ok(sell.some(x=>x.countdown===13&&x.direction==="sell"));
 });
