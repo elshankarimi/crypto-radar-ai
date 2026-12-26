@@ -521,7 +521,8 @@ async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback
       const x=await quoteJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(symbol.toLowerCase()+"_usdt"));
       const q=x?.data&&typeof x.data==="object"?x.data:x,price=Number(q?.price);
       if(!validPrice(price))throw new Error("KCEX spot ticker unavailable");
-      return {market:"CEX",price,change24h:Number(q.rate)||0,highPrice:Number(q.high)||price,lowPrice:Number(q.low)||price,volume24h:Number(q.moneyVol)||null,sourceTime:Number(q.timestamp)||null};
+      const rawTime=q.timestamp,parsedTime=Number(rawTime),sourceTime=parsedTime>1e12?parsedTime:parsedTime>1e9?parsedTime*1000:Date.parse(rawTime)||null;
+      return {market:"CEX",price,change24h:Number(q.rate)||0,highPrice:Number(q.high)||price,lowPrice:Number(q.low)||price,volume24h:Number(q.moneyVol)||null,sourceTime};
     }],
     ["Binance",async()=>{
       const x=await quoteJson("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(symbol+"USDT")),price=Number(x.lastPrice);
