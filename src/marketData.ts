@@ -102,8 +102,9 @@ export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinba
   return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
  }catch{return null;}
 }
-export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget";symbol:string;pair:string;};
+export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|"MEXC";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
+const cexListingCoverageCache=new Map<string,number>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
 async function getKucoinSymbols():Promise<any[]>{
  if(kucoinSymbolsCache&&Date.now()-kucoinSymbolsCache.at<10*60_000)return kucoinSymbolsCache.rows;
