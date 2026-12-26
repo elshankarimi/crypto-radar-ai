@@ -256,7 +256,9 @@ async function verifyDexCexListing(chain,address,symbol,assetName){
   const listing=assets.find(asset=>String(asset.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(asset.name)===norm(assetName)&&Array.isArray(asset.listings)&&asset.listings.length>0);
   const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
   const cexTicker=(tickerData?.tickers||[]).some(t=>cexIds.has(String(t.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(t.target||"").toUpperCase()));
-  const result=(listing||cexTicker)?{status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]}:tickerData?{status:"not-listed",reason:"no verified CEX spot listing"}:{status:"unknown",reason:"CEX listing catalogue unavailable"};
+  if(listing||cexTicker){const result={status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]};dexCexVerificationCache.set(key,{...result,at:now()});return result;}
+  const fallback=await verifyDexCexListingCoinPaprika(chain,address,symbol,assetName);
+  const result=fallback.status!=="unknown"?fallback:tickerData?{status:"not-listed",reason:"no verified CEX spot listing"}:fallback;
   dexCexVerificationCache.set(key,{...result,at:now()});
   if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
   return result;
