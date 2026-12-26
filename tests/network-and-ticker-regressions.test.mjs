@@ -313,7 +313,7 @@ test("floating radar refreshes immediately and allows enough time for aggregated
 });
 test("KCEX is first in the unified live quote source chain",()=>{
   assert.ok(worker.includes('["KCEX",async()=>{'));
-  assert.ok(worker.includes("for(const [name,loader] of providers)"));
+  assert.ok(worker.includes("for(const [name,loader] of providers.filter"));
 });
 
 
@@ -334,7 +334,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  const expected=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
- assert.match(quote,/for\s*\(const \[name,loader\] of providers\)/);
+ assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
  assert.match(quote,/if\(selected\)return/);
  const dex=worker.slice(worker.indexOf("async function getDexQuote"),worker.indexOf("async function getCexQuote"));
  assert.match(dex,/getCexQuote\(symbol,env,assetName,true,"",false\)/);
