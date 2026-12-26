@@ -115,7 +115,7 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: crypto-radar-ai-release-apk
           path: |
