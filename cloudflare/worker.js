@@ -1528,14 +1528,13 @@ async function registerDeviceIds(env,deviceIds) {
 }
 
 async function backfillDeviceRegistry(env) {
-  const stateKey="system:device-index-backfill:v2";
+  const stateKey="system:device-index-backfill:v3";
   try {
     const state=JSON.parse(await env.RADAR_KV.get(stateKey)||"{}");
     if(state.done===true)return true;
-    const page=await env.RADAR_KV.list({prefix:"device:",limit:400,...(state.cursor?{cursor:state.cursor}:{})});
+    const page=await env.RADAR_KV.list({prefix:"device:",limit:900,...(state.cursor?{cursor:state.cursor}:{})});
     const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
     if(ids.length){
-      await registerDeviceIds(env,ids);
       const migrated=await Promise.all(ids.map(async id=>{
         try{
           const [recordRaw,configRaw]=await Promise.all([env.RADAR_KV.get("device:"+id+":record"),env.RADAR_KV.get("device:"+id+":config")]);
@@ -1551,7 +1550,7 @@ async function backfillDeviceRegistry(env) {
     console.log("Device KV index backfill page complete",ids.length,"devices; finished:",done);
     return done;
   } catch(error) {
-    console.warn("Device KV index backfill deferred; notification processing continues from indexed devices.",String(error?.message||error).slice(0,180));
+    console.warn("Sharded notification registry migration deferred; the next scheduled pass will retry.",String(error?.message||error).slice(0,180));
     return false;
   }
 }
