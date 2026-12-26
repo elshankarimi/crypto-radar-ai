@@ -1490,7 +1490,7 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.29"},503);
 }
 
-const NOTIFICATION_SHARD_COUNT=64;
+const NOTIFICATION_SHARD_COUNT=32;
 function notificationShard(deviceId){
  let hash=2166136261;for(const char of String(deviceId||"")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619)>>>0;}return hash%NOTIFICATION_SHARD_COUNT;
 }
