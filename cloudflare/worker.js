@@ -219,11 +219,11 @@ async function geckoTerminalQuote(chain, address) {
   }).filter(x => validPrice(x.price));
 }
 
-async function getDexQuote(chain,address,env={},symbol="",assetName="") {
+async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true) {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
   const errors=[];
   if(/^[A-Z0-9]{2,15}$/.test(String(symbol||""))){
-    const ordered=await getCexQuote(symbol,env,assetName,true,"",false);
+    const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,"",false);
     if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,selected:{...ordered.selected,chainId:chain,address}};
     errors.push(...(ordered.errors||[]));
   }
@@ -498,7 +498,7 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback = true, _preferredSource = "", includeDexScreener = true) {
+async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = true) {
   const errors=[];
   const quoteJson=(url,options={})=>fetchJson(url,{...options,timeoutMs:1800});
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
@@ -539,6 +539,11 @@ async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback
       if(!validPrice(price))throw new Error("Bybit spot ticker unavailable");
       return {market:"CEX",price,change24h:Number(t.price24hPcnt)*100||0,highPrice:Number(t.highPrice24h)||price,lowPrice:Number(t.lowPrice24h)||price,volume24h:Number(t.turnover24h)||null,sourceTime:Number(x.time)||null};
     }],
+    ["KuCoin",async()=>{
+      const x=await quoteJson("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(symbol+"-USDT")),t=x.data,price=Number(t?.last);
+      if(!validPrice(price))throw new Error("KuCoin spot ticker unavailable");
+      return {market:"CEX",price,change24h:Number(t.changeRate)*100||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:Number(t.volValue)||null,sourceTime:Number(x.time)||null};
+    }],
     ["CoinGecko",async()=>{
       let id=cgIds[symbol];
       if(!id){const search=await quoteJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||symbol));const coins=(search.coins||[]).filter(x=>String(x.symbol||"").toUpperCase()===symbol);const exact=coins.find(x=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase());const chosen=exact||(coins.length===1?coins[0]:null);id=chosen?.id;}
@@ -546,11 +551,6 @@ async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback
       const x=await quoteJson("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),q=x[id],price=Number(q?.usd),sourceTime=Number(q?.last_updated_at)*1000||null;
       if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinGecko quote missing or stale");
       return {market:"aggregated",price,change24h:Number(q.usd_24h_change)||0,sourceTime,volume24h:null};
-    }],
-    ["KuCoin",async()=>{
-      const x=await quoteJson("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(symbol+"-USDT")),t=x.data,price=Number(t?.last);
-      if(!validPrice(price))throw new Error("KuCoin spot ticker unavailable");
-      return {market:"CEX",price,change24h:Number(t.changeRate)*100||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:Number(t.volValue)||null,sourceTime:Number(x.time)||null};
     }],
     ["CoinGlass",async()=>{
       if(!env.COINGLASS_API_KEY)throw new Error("CoinGlass API key not configured");
@@ -588,7 +588,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback
       return {market:"DEX",price,change24h:Number(p.priceChange?.h24)||0,volume24h:Number(p.volume?.h24)||null,sourceTime:null,pair:p.baseToken?.symbol+"/"+p.quoteToken?.symbol};
     }]
   ];
-  for(const [name,loader] of providers.filter(([name])=>includeDexScreener||name!=="DexScreener")){
+  for(const [name,loader] of providers.filter(([name])=>(allowLocalFallback||!["Nobitex","Tabdeal","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
@@ -1609,7 +1609,7 @@ export default {
         if (chainId || address || market === "DEX") {
           if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
           // DEX assets use the same eleven higher-priority exchange/aggregator sources first; contract-specific DexScreener lookup is last.
-          const result = await getDexQuote(chainId, address, env, symbol, assetName);
+          const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback);
           if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
           return response(result);
         }
