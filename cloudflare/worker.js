@@ -1910,3 +1910,5 @@ export default {
   }
 };
 // v3.24.30: contract-verified CEX routing; CoinPaprika fallback; no DexScreener for CEX assets.
+
+// v3.24.30 validation: CEX-first contract routing and CoinPaprika fallback.

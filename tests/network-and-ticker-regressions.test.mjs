@@ -404,3 +404,5 @@ test("CoinPaprika is the independent contract-verification fallback",()=>{
  assert.match(marketData,/verifyDexCexListingCoinPaprika/);
  assert.match(overlay,/directDexCexListingStateCoinPaprika/);
 });
+
+// Regression coverage: DexScreener is restricted to verified non-CEX contracts.
