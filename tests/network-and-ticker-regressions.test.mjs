@@ -407,6 +407,17 @@ test("GeckoTerminal contract metadata gates DEXScreener on independent CEX cover
 
 // Regression coverage: DexScreener is restricted to verified non-CEX contracts.
 
+test("DEXScreener requires exact contract metadata and positive CEX-absence evidence",()=>{
+ assert.match(worker,/coverage>=5/);
+ assert.match(worker,/cexQuote\.selected\.market==="CEX"/);
+ assert.match(worker,/searchCexListings\(assetName\)/);
+ assert.match(marketData,/cexListingCoverageCache/);
+ assert.match(overlay,/directCexListingStatus\(symbol\)/);
+ assert.doesNotMatch(worker,/api\.coinpaprika\.com\/v1\/contracts/);
+ assert.doesNotMatch(marketData,/api\.coinpaprika\.com\/v1\/contracts/);
+ assert.doesNotMatch(overlay,/api\.coinpaprika\.com\/v1\/contracts/);
+});
+
 test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
  assert.match(worker,/ethereum:"eth"/);
 });
