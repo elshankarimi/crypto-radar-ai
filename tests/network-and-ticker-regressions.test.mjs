@@ -321,20 +321,25 @@ test("floating radar handset fallback follows the ordered spot sources when Work
   const start=overlay.indexOf("private JSONObject fetchDirectCexQuote"),end=overlay.indexOf("private JSONObject fetchDirectDexQuote",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"];
+  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.kucoin.com","api.coingecko.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"];
   let previous=-1;
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
+  assert.match(overlay,/boolean allowLocalFallback=!isVpnActive\(\)/);
+  assert.match(fallback,/if\(allowLocalFallback\)\{/);
   assert.match(overlay,/hasRareSelected\(\)/);
   assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
 });
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
  const start=worker.indexOf("async function getCexQuote("),end=worker.indexOf("function indicatorSignal",start),quote=worker.slice(start,end);
- const expected=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","DexScreener"];
+ const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
+ assert.match(quote,/allowLocalFallback\|\|!\["Nobitex","Tabdeal","Bitpin"\]\.includes\(name\)/);
+ assert.match(quote,/async function getDexQuote\(chain,address,env=\{\},symbol="",assetName="",allowLocalFallback=true\)/);
+ assert.match(quote,/getCexQuote\(symbol,env,assetName,allowLocalFallback,"",false\)/);
  assert.match(quote,/if\(selected\)return/);
  assert.match(quote,/uniqueTokens=new Set/);
  assert.match(quote,/tokenName\.includes\(requestedName\)/);
