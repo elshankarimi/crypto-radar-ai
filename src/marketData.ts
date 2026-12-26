@@ -213,9 +213,11 @@ type DexCexListingStatus = "listed" | "not-listed" | "unknown";
 const COINPAPRIKA_CEX_IDS=new Set(["binance","coinbase-pro","coinbase-exchange","bybit","kucoin","kcex","okx","gate-io","bitget","kraken","bitfinex","bitstamp","mexc","htx","huobi","bitmart","crypto-com","whitebit","upbit","bithumb","poloniex","bitvavo","phemex","bingx","coinex","lbank","digifinex","gemini","bitso"]);
 async function verifyDexCexListingCoinPaprika(token:{chainId:string;address:string;symbol:string;name:string}):Promise<DexCexListingStatus>{
  const hints:Record<string,string[]>={ethereum:["eth","ethereum"],eth:["eth","ethereum"],bsc:["bsc","binance-smart"],"56":["bsc","binance-smart"],polygon:["polygon"],"polygon-pos":["polygon"],polygon_pos:["polygon"],arbitrum:["arbitrum"],"arbitrum-one":["arbitrum"],optimism:["optimism"],base:["base"],avalanche:["avax","avalanche"],avax:["avax","avalanche"],fantom:["fantom"],solana:["solana"],sol:["solana"],tron:["tron","trx"],sui:["sui"],ton:["ton"],aptos:["aptos"],linea:["linea"],sei:["sei"],mantle:["mantle"],cronos:["cronos"],osmosis:["osmosis"]};
- const wanted=hints[token.chainId.toLowerCase()];if(!wanted)return "unknown";
+ const normalized=token.chainId.toLowerCase();
+ const direct:Record<string,string>={ethereum:"eth-ethereum",eth:"eth-ethereum",bsc:"bsc-binance-smart-chain","56":"bsc-binance-smart-chain",polygon:"polygon-pos-polygon-pos","polygon-pos":"polygon-pos-polygon-pos",polygon_pos:"polygon-pos-polygon-pos",arbitrum:"arb-arbitrum","arbitrum-one":"arb-arbitrum",optimism:"op-optimism",base:"base-base",avalanche:"avax-avalanche",avax:"avax-avalanche",solana:"sol-solana",sol:"sol-solana",tron:"trx-tron",sui:"sui-sui",ton:"ton-ton",aptos:"apt-aptos",fantom:"ftm-fantom"};
+ const wanted=hints[normalized];if(!wanted&&!direct[normalized])return "unknown";
  try{
-  const platforms=await get("https://api.coinpaprika.com/v1/contracts",9000);
+  const platforms=direct[normalized]?[direct[normalized]]:await get("https://api.coinpaprika.com/v1/contracts",9000);
   const platform=(platforms as string[]).find(id=>wanted.every(h=>String(id).toLowerCase().includes(h)))||(platforms as string[]).find(id=>wanted.some(h=>String(id).toLowerCase().includes(h)));
   if(!platform)return "unknown";
   const coin=await get("https://api.coinpaprika.com/v1/contracts/"+encodeURIComponent(platform)+"/"+encodeURIComponent(token.address),9000);
