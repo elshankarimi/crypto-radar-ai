@@ -396,3 +396,10 @@ test("DexScreener is gated by exact contract identity and CEX listing status",()
   assert.match(overlay,/directDexCexListingState\(item\)/);
   assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
 });
+
+test("CoinPaprika is the independent contract-verification fallback",()=>{
+ assert.match(worker,/verifyDexCexListingCoinPaprika/);
+ assert.match(worker,/api\.coinpaprika\.com\/v1\/contracts/);
+ assert.match(marketData,/verifyDexCexListingCoinPaprika/);
+ assert.match(overlay,/directDexCexListingStateCoinPaprika/);
+});

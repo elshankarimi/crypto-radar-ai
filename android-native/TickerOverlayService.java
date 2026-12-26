@@ -676,6 +676,34 @@ public class TickerOverlayService extends Service {
         if(cex&&("USDT".equals(target)||"USDC".equals(target)||"USD".equals(target)))return 1;
       }
       return 0;
+    }catch(Exception ignored){return directDexCexListingStateCoinPaprika(chain,address,symbol,name);}
+  }
+
+  private int directDexCexListingStateCoinPaprika(String chain,String address,String symbol,String name){
+    String platform=null;
+    if("ethereum".equals(chain)||"eth".equals(chain))platform="eth-ethereum";
+    else if("bsc".equals(chain)||"56".equals(chain))platform="bsc-binance-smart-chain";
+    else if("polygon".equals(chain)||"polygon-pos".equals(chain))platform="polygon-pos-polygon-pos";
+    else if("arbitrum".equals(chain)||"arbitrum-one".equals(chain))platform="arb-arbitrum";
+    else if("optimism".equals(chain))platform="op-optimism";
+    else if("base".equals(chain))platform="base-base";
+    else if("avalanche".equals(chain)||"avax".equals(chain))platform="avax-avalanche";
+    else if("solana".equals(chain)||"sol".equals(chain))platform="sol-solana";
+    else if("tron".equals(chain))platform="trx-tron";
+    else if("sui".equals(chain))platform="sui-sui";
+    else if("ton".equals(chain))platform="ton-ton";
+    else if("aptos".equals(chain))platform="apt-aptos";
+    else if("fantom".equals(chain))platform="ftm-fantom";
+    if(platform==null)return -1;
+    try{
+      JSONObject coin=readPublicObject("https://api.coinpaprika.com/v1/contracts/"+platform+"/"+URLEncoder.encode(address,"UTF-8"));
+      if(coin==null)return -1;
+      if(!symbol.equalsIgnoreCase(coin.optString("symbol"))||!normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name"))))return 0;
+      JSONArray markets=readPublicArray("https://api.coinpaprika.com/v1/coins/"+URLEncoder.encode(coin.optString("id"),"UTF-8")+"/markets?quotes=USD");
+      if(markets==null)return -1;
+      String[] cex={"binance","coinbase-pro","coinbase-exchange","bybit","kucoin","kcex","okx","gate-io","bitget","kraken","bitfinex","bitstamp","mexc","htx","huobi","bitmart","crypto-com","whitebit","upbit","bithumb","poloniex","bitvavo","phemex","bingx","coinex","lbank","digifinex","gemini","bitso"};
+      for(int i=0;i<markets.length();i++){JSONObject market=markets.optJSONObject(i);String id=market==null?"":market.optString("exchange_id","").toLowerCase(Locale.ROOT);for(String known:cex)if(known.equals(id))return 1;}
+      return 0;
     }catch(Exception ignored){return -1;}
   }
 

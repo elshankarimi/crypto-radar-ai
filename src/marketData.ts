@@ -208,24 +208,47 @@ export async function verifyDexTokenCexListing(token:{chainId:string;address:str
 
 
 type DexCexListingStatus = "listed" | "not-listed" | "unknown";
-async function getDexCexListingStatus(token:{chainId:string;address:string;symbol:string;name:string}):Promise<DexCexListingStatus>{
- const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address||!token.symbol||!token.name)return "unknown";
+
+const COINPAPRIKA_CEX_IDS=new Set(["binance","coinbase-pro","coinbase-exchange","bybit","kucoin","kcex","okx","gate-io","bitget","kraken","bitfinex","bitstamp","mexc","htx","huobi","bitmart","crypto-com","whitebit","upbit","bithumb","poloniex","bitvavo","phemex","bingx","coinex","lbank","digifinex","gemini","bitso"]);
+async function verifyDexCexListingCoinPaprika(token:{chainId:string;address:string;symbol:string;name:string}):Promise<DexCexListingStatus>{
+ const hints:Record<string,string[]>={ethereum:["eth","ethereum"],eth:["eth","ethereum"],bsc:["bsc","binance-smart"],"56":["bsc","binance-smart"],polygon:["polygon"],"polygon-pos":["polygon"],polygon_pos:["polygon"],arbitrum:["arbitrum"],"arbitrum-one":["arbitrum"],optimism:["optimism"],base:["base"],avalanche:["avax","avalanche"],avax:["avax","avalanche"],fantom:["fantom"],solana:["solana"],sol:["solana"],tron:["tron","trx"],sui:["sui"],ton:["ton"],aptos:["aptos"],linea:["linea"],sei:["sei"],mantle:["mantle"],cronos:["cronos"],osmosis:["osmosis"]};
+ const wanted=hints[token.chainId.toLowerCase()];if(!wanted)return "unknown";
  try{
-  const search=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),9000);
+  const platforms=await get("https://api.coinpaprika.com/v1/contracts",9000);
+  const platform=(platforms as string[]).find(id=>wanted.every(h=>String(id).toLowerCase().includes(h)))||(platforms as string[]).find(id=>wanted.some(h=>String(id).toLowerCase().includes(h)));
+  if(!platform)return "unknown";
+  const coin=await get("https://api.coinpaprika.com/v1/contracts/"+encodeURIComponent(platform)+"/"+encodeURIComponent(token.address),9000);
   const norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const exact=(search.coins||[]).find((coin:any)=>String(coin.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(coin.name||""))===norm(token.name));
-  if(!exact)return "unknown";
-  const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",9000);
-  const contract=detail.platforms?.[platform];if(!contract)return "unknown";
-  if(String(contract).toLowerCase()!==token.address.toLowerCase())return "not-listed";
-  const [listings,tickerData]=await Promise.all([
-   findCexListings(token.symbol),
-   get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"/tickers?order=volume_desc&page=1&depth=true",9000).catch(()=>null)
-  ]);
-  const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
-  const cexTicker=(tickerData?.tickers||[]).some((ticker:any)=>cexIds.has(String(ticker.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(ticker.target||"").toUpperCase()));
-  return listings.length||cexTicker?"listed":tickerData?"not-listed":"unknown";
+  if(String(coin.symbol||"").toUpperCase()!==token.symbol.toUpperCase()||norm(String(coin.name||""))!==norm(token.name))return "not-listed";
+  const markets=await get("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(coin.id)+"/markets?quotes=USD",9000);
+  return Array.isArray(markets)&&markets.some((market:any)=>COINPAPRIKA_CEX_IDS.has(String(market.exchange_id||"").toLowerCase()))?"listed":"not-listed";
  }catch{return "unknown";}
+}
+
+async function getDexCexListingStatus(token:{chainId:string;address:string;symbol:string;name:string}):Promise<DexCexListingStatus>{
+ const platform=CG_PLATFORM[token.chainId.toLowerCase()];
+ if(platform&&token.address&&token.symbol&&token.name){
+  try{
+   const search=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),9000);
+   const norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
+   const exact=(search.coins||[]).find((coin:any)=>String(coin.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(coin.name||""))===norm(token.name));
+   if(exact){
+    const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",9000);
+    const contract=detail.platforms?.[platform];
+    if(contract&&String(contract).toLowerCase()===token.address.toLowerCase()){
+     const [listings,tickerData]=await Promise.all([
+      findCexListings(token.symbol),
+      get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"/tickers?order=volume_desc&page=1&depth=true",9000).catch(()=>null)
+     ]);
+     const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
+     const cexTicker=(tickerData?.tickers||[]).some((ticker:any)=>cexIds.has(String(ticker.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(ticker.target||"").toUpperCase()));
+     if(listings.length||cexTicker)return "listed";
+     if(tickerData)return "not-listed";
+    }
+   }
+  }catch{/* Fall through to CoinPaprika's contract index. */}
+ }
+ return verifyDexCexListingCoinPaprika(token);
 }
 
 export async function fetchDexQuote(chainId:string,address:string,symbol="",name=""):Promise<AggregatedQuote|null>{
