@@ -801,8 +801,9 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private JSONObject fetchKcexRareRestQuote(JSONObject item){
     try{
       JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market=rare_usdt");
-      JSONObject row=response==null?null:response.optJSONObject("data");if(row==null)row=response;
-      return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
+      JSONObject row=response==null?null:response.optJSONObject("data");if(row==null)row=response;double price=row==null?Double.NaN:row.optDouble("price",Double.NaN),change=row==null?0:row.optDouble("rate",0);
+      if(!Double.isFinite(price)||price<=0){JSONObject all=readPublicObject("https://api.kkcex.com/data/api/v1/getTickers");row=all==null?null:all.optJSONObject("rare_usdt");price=row==null?Double.NaN:row.optDouble("price",Double.NaN);change=row==null?0:row.optDouble("rate",0);}
+      return rareQuote(price,change,"KCEX");
     }catch(Exception ignored){return null;}
   }
 
