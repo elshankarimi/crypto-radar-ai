@@ -272,7 +272,7 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
   const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==String(address).toLowerCase()||String(attributes.symbol||"").toUpperCase()!==String(symbol||"").toUpperCase()||norm(attributes.name)!==norm(assetName))return {status:"unknown",reason:"GeckoTerminal contract metadata did not match the requested asset"};
   const cexQuote=await getCexQuote(symbol,env,assetName,false,"",false).catch(()=>null);
-  if(cexQuote?.selected&&cexQuote.selected.market!=="DEX")return {status:"listed",exchanges:[String(cexQuote.selected.source||"CEX quote provider")],verifiedBy:"live CEX quote"};
+  if(cexQuote?.selected&&cexQuote.selected.market==="CEX")return {status:"listed",exchanges:[String(cexQuote.selected.source||"CEX quote provider")],verifiedBy:"live CEX quote"};
   const byName=await searchCexListings(assetName);
   const exact=byName.find(item=>String(item.symbol||"").toUpperCase()===String(symbol||"").toUpperCase()&&norm(item.name)===norm(assetName));
   if(exact?.listings?.length)return {status:"listed",exchanges:exact.listings.map(item=>item.exchange),verifiedBy:"GeckoTerminal contract metadata + exact asset name + CEX spot catalogues"};
