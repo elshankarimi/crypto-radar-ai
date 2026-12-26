@@ -839,7 +839,11 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency="+symbol.toLowerCase(Locale.ROOT)+"&dstCurrency=usdt"),stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject(symbol.toLowerCase(Locale.ROOT)+"-usdt");
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("latest",Double.NaN),row==null?0:row.optDouble("dayChange",0),"Nobitex");if(quote!=null)return quote;
     }catch(Exception ignored){}
-    // Wallet has no quote adapter configured yet; do not fabricate wallet-derived market prices.
+    try{
+      JSONObject x=readPublicObject("https://api.wallex.ir/v1/markets"),result=x==null?null:x.optJSONObject("result"),symbols=result==null?null:result.optJSONObject("symbols"),market=symbols==null?null:symbols.optJSONObject(symbol+"USDT"),stats=market==null?null:market.optJSONObject("stats");
+      JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+
     try{
       JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject x=null;if(rows==null){x=readPublicObject("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject data=x==null?null:x.optJSONObject("data");rows=x==null?null:x.optJSONArray("results");if(rows==null&&data!=null)rows=data.optJSONArray("results");if(rows==null&&x!=null)rows=x.optJSONArray("data");}
       if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
