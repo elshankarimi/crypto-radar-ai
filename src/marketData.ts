@@ -94,7 +94,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
    const j=await get("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),12000),x=j.data?.[0],price=safeNum(x?.lastPr),open=safeNum(x?.open24h);
    if(price)return {price,change:open?(price/open-1)*100:0,high:safeNum(x?.high24h)||price,low:safeNum(x?.low24h)||price,volume:Number(x?.usdtVolume)||0,sourceTime:Date.now()};
   }else if(exchange==="KCEX"){
-   const market=pair.replace(/-/g,"_").replace(/(USDT|USDC|USD)$/,"_$1").toLowerCase(),j=await get("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(market),12000),x=j.data,price=safeNum(x?.close??x?.last??x?.price??x?.lastPrice),open=safeNum(x?.open??x?.openPrice);
+   const market=pair.replace(/[-_]/g,"").replace(/(USDT|USDC|USD)$/,"_$1").toLowerCase(),j=await get("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(market),12000),x=j.data,price=safeNum(x?.close??x?.last??x?.price??x?.lastPrice),open=safeNum(x?.open??x?.openPrice);
    if(price)return {price,change:Number(x?.changePercent??x?.changeRate??x?.change)||(open?(price/open-1)*100:0),high:safeNum(x?.high||x?.high24h)||price,low:safeNum(x?.low||x?.low24h)||price,volume:Number(x?.volume||x?.vol||x?.quoteVolume)||0,sourceTime:Number(x?.timestamp||x?.time)||Date.now()};
   }else if(exchange==="MEXC"){
    const j=await get("https://api.mexc.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),12000),price=safeNum(j?.lastPrice);
