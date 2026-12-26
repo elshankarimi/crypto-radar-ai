@@ -336,6 +336,12 @@ test("floating radar quote routing enforces the requested live-source priority",
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\)/);
  assert.match(quote,/if\(selected\)return/);
+ const dex=worker.slice(worker.indexOf("async function getDexQuote"),worker.indexOf("async function getCexQuote"));
+ assert.match(dex,/getCexQuote\(symbol,env,assetName,true,"",false\)/);
+ assert.match(dex,/dexScreenerQuote\(chain,address\)/);
+ assert.doesNotMatch(dex,/geckoTerminalQuote/);
+ assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
+ assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
  const quoteRouteStart=worker.indexOf('const assetName = String(url.searchParams.get("name")'),quoteRouteEnd=worker.indexOf('if (!result.selected) return response({ error: "Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
  assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
