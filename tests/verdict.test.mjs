@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { closedCandlesForTimeframe, calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts, getTradeFlowWindowsForTimeframe, getRelatedTimeframes } from "../src/verdict.ts";
+import { closedCandlesForTimeframe, calculateOscillatorVerdict, buildInstitutionalVerdict, buildTradeFlowVerdict, buildLitVerdict, fuseMarketVerdicts, getTradeFlowWindowsForTimeframe, getTradeFlowWindowWeightsForTimeframe, getRelatedTimeframes } from "../src/verdict.ts";
 import { calculateTDSequential } from "../src/tdSequential.ts";
 
 const now=Date.now();
@@ -94,6 +94,9 @@ test("trade-flow windows follow the selected chart timeframe and exclude distant
  assert.deepEqual(getTradeFlowWindowsForTimeframe("1h"),[.25,1,4,8]);
  assert.deepEqual(getTradeFlowWindowsForTimeframe("4h"),[1,4,8,24]);
  assert.deepEqual(getTradeFlowWindowsForTimeframe("1d"),[4,8,24,168]);
+ assert.deepEqual(getTradeFlowWindowWeightsForTimeframe("1h"),[.9,1.2,.9,.7]);
+ assert.deepEqual(getTradeFlowWindowWeightsForTimeframe("4h"),[.9,1.2,.9,.7]);
+ assert.deepEqual(getTradeFlowWindowWeightsForTimeframe("1d"),[.8,.9,1.2,.7]);
  assert.deepEqual(getRelatedTimeframes("15m"),["15m","1h","4h"]);
  assert.deepEqual(getRelatedTimeframes("1h"),["15m","1h","4h"]);
  assert.deepEqual(getRelatedTimeframes("4h"),["1h","4h","1d"]);
