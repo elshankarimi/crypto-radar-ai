@@ -254,10 +254,10 @@ async function getDexCexListingStatus(token:{chainId:string;address:string;symbo
      const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
      const cexTicker=(tickerData?.tickers||[]).some((ticker:any)=>cexIds.has(String(ticker.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(ticker.target||"").toUpperCase()));
      if(listings.length||cexTicker)return "listed";
-     if(tickerData){const paprika=await verifyDexCexListingViaGeckoTerminal(token);return paprika==="unknown"?"not-listed":paprika;}
+     if(tickerData)return verifyDexCexListingViaGeckoTerminal(token);
     }
    }
-  }catch{/* Fall through to CoinPaprika's contract index. */}
+  }catch{/* Fall through to GeckoTerminal contract metadata and CEX catalogue coverage. */}
  }
  return verifyDexCexListingViaGeckoTerminal(token);
 }
