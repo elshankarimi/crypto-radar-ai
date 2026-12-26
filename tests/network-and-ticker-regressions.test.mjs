@@ -326,6 +326,8 @@ test("floating radar handset fallback follows the ordered spot sources when Work
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
   assert.match(overlay,/boolean allowLocalFallback=!isVpnActive\(\)/);
+  assert.match(overlay,/if\(vpnActive\)\{JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;\}/);
+  assert.match(overlay,/return vpnActive\?null:fetchDirectQuote\(item\)/);
   assert.match(fallback,/if\(allowLocalFallback\)\{/);
   assert.match(overlay,/hasRareSelected\(\)/);
   assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
