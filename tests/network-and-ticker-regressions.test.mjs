@@ -504,7 +504,7 @@ test("CEX trade flow retains fresh executed-trade samples when Binance candles a
 });
 
 test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
- assert.match(worker,/coins\\/search\\?query=/);
+ assert.match(worker,/api\\.coingecko\\.com\\/api\\/v3\\/search\\?query=/);
  assert.match(worker,/coins\\/.*\\/tickers\\?order=volume_desc/);
  assert.match(worker,/marketMap=\\{.*"binance":"Binance"/);
 });
