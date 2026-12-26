@@ -487,6 +487,7 @@ test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallb
   assert.match(overlay,/applyRarePrice\(market,price,Double\.isFinite\(change\)\?change:null\)/);
   assert.match(overlay,/hasFreshKcexLiveQuote\(liveKey\)/);
   assert.match(overlay,/overlayPriceColor\(double change\)/);
+  assert.match(overlay,/item\.put\("change",Double\.toString\(change\)\)/);
   assert.match(overlay,/responsiveTextSize\(22f\)/);
   assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
 });

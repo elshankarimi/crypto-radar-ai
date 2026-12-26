@@ -571,7 +571,7 @@ public class TickerOverlayService extends Service {
         String key=stableItemKey(item);keys.add(key);
         try{
           item.put("price",java.math.BigDecimal.valueOf(price).stripTrailingZeros().toPlainString());
-          if(change!=null){item.put("change",String.format(Locale.US,"%.4f",change));item.put("changeNegative",change<0);}
+          if(change!=null){item.put("change",Double.toString(change));item.put("changeNegative",change<0);}
           item.put("updatedAt",now);
         }catch(Exception ignored){}
         synchronized(kcexLiveUpdatesAt){kcexLiveUpdatesAt.put(key,now);}
