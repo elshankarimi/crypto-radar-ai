@@ -473,7 +473,7 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
 });
 
 test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
- assert.ok(!network.includes("api.kkcex.com"));
+ assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kkcex\.com"/);\n assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
  assert.ok(worker.includes("cacheTtl:0,cacheEverything:false"));
  assert.ok(overlay.includes("fetchKcexRareRestQuote"));
  assert.ok(overlay.includes("rareSocketLastUpdateAt"));
@@ -539,4 +539,12 @@ test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPap
  assert.match(worker,/String\(market\.base_currency_id\|\|\"\"\)!==paprikaId/);
  assert.match(worker,/market\.trust_score===\"low\"/);
  assert.match(worker,/now\(\)-updated>300000/);
+});
+
+test("KCEX executed-trade requests are routed through the uncached Worker proxy",()=>{
+ assert.match(network,/api\.kkcex\.com/);
+ assert.match(network,/WORKER\+"\/api\/proxy\?url="/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kkcex\.com"/);
+ assert.match(worker,/isKcex\?\{cf:\{cacheTtl:0,cacheEverything:false\}\}/);
 });
