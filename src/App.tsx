@@ -493,3 +493,5 @@ export default function App(){
  </main>;
 }
 // v3.24.30: phone-side quote fallback follows verified CEX/DEX source routing.
+
+// v3.24.30 full CI validation marker.

@@ -975,3 +975,5 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 }
 
 // v3.24.30 regression validation marker.
+
+// v3.24.30 full CI validation marker.

@@ -372,3 +372,5 @@ export async function fetchFourYearComparisonCandles(input:{kind:"cex"|"dex";sym
 }
 
 // v3.24.30 regression validation marker.
+
+// v3.24.30 full CI validation marker.

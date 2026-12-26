@@ -128,3 +128,5 @@ jobs:
       - name: Test Coinbase candle endpoint directly
         run: |
           node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600")).then(async r=>{const body=await r.text();if(!r.ok)throw Error("Coinbase candles HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!Array.isArray(d)||!d.length)throw Error("Coinbase returned no candle rows");console.log("Coinbase hourly candles are reachable.");}).catch(e=>{console.error(e);process.exit(1);})'
+
+// v3.24.30 full CI validation marker.

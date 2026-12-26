@@ -427,3 +427,5 @@ test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
 // v3.24.30 source-routing assertions.
 
 // v3.24.30 regression validation marker.
+
+// v3.24.30 full CI validation marker.
