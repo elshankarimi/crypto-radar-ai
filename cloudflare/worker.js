@@ -202,7 +202,10 @@ const dexCexVerificationCache=new Map();
 let coinPaprikaPlatformsCache={at:0,platforms:[]};
 async function findCoinPaprikaPlatform(chain){
  const aliases={ethereum:["eth","ethereum"],eth:["eth","ethereum"],bsc:["bsc","binance-smart"],"56":["bsc","binance-smart"],polygon:["polygon"],"polygon-pos":["polygon"],polygon_pos:["polygon"],arbitrum:["arbitrum"],"arbitrum-one":["arbitrum"],optimism:["optimism"],base:["base"],avalanche:["avax","avalanche"],avax:["avax","avalanche"],fantom:["fantom","ftm"],solana:["solana"],sol:["solana"],tron:["tron","trx"],sui:["sui"],ton:["ton"],aptos:["aptos"],linea:["linea"],sei:["sei"],mantle:["mantle"],cronos:["cronos"],osmosis:["osmosis"]};
- const hints=aliases[String(chain||"").toLowerCase()];if(!hints)return null;
+ const normalized=String(chain||"").toLowerCase();
+ const direct={ethereum:"eth-ethereum",eth:"eth-ethereum",bsc:"bsc-binance-smart-chain","56":"bsc-binance-smart-chain",polygon:"polygon-pos-polygon-pos","polygon-pos":"polygon-pos-polygon-pos",polygon_pos:"polygon-pos-polygon-pos",arbitrum:"arb-arbitrum","arbitrum-one":"arb-arbitrum",optimism:"op-optimism",base:"base-base",avalanche:"avax-avalanche",avax:"avax-avalanche",solana:"sol-solana",sol:"sol-solana",tron:"trx-tron",sui:"sui-sui",ton:"ton-ton",aptos:"apt-aptos",fantom:"ftm-fantom"};
+ if(direct[normalized])return direct[normalized];
+ const hints=aliases[normalized];if(!hints)return null;
  try{
   if(!coinPaprikaPlatformsCache.platforms.length||now()-coinPaprikaPlatformsCache.at>3600000){
    const list=await fetchJson("https://api.coinpaprika.com/v1/contracts",{timeoutMs:4500,cf:{cacheTtl:3600}});
