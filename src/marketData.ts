@@ -239,7 +239,7 @@ async function verifyDexCexListingViaGeckoTerminal(token:{chainId:string;address
   const exact=currencies.some(item=>String(item.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(item.name||""))===norm(token.name));
   const listings=await findCexListings(token.symbol);
   const coverage=cexListingCoverageCache.get(normalizeCexSymbol(token.symbol))||0;
-  if(exact&&listings.length)return "listed";
+  if(exact&&(listings.length||liveCexQuote?.source==="CoinPaprika"))return "listed";
   if(!exact&&listings.length)return "unknown";
   return coverage>=5?"not-listed":"unknown";
  }catch{return "unknown";}
