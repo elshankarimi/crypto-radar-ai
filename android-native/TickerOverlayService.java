@@ -127,7 +127,7 @@ public class TickerOverlayService extends Service {
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
     applyOverlayBackground();
   }
-  private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
+  private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,hasRareSelected()?15_000L:REFRESH_MS);}};
 
   @Override public void onCreate(){
     super.onCreate();
