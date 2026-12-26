@@ -288,12 +288,12 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName){
  try{
   const search=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName),{timeoutMs:4500});
   const exact=(search.coins||[]).find(coin=>String(coin.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(coin.name)===norm(assetName));
-  if(!exact)return {status:"unknown",reason:"CoinGecko identity match unavailable"};
+  if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
   const detail=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",{timeoutMs:4500});
   const contract=detail.platforms?.[platform];
-  if(!contract)return {status:"unknown",reason:"verified contract mapping unavailable"};
+  if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
   if(String(contract).toLowerCase()!==String(address).toLowerCase()){
-   const result={status:"not-listed",reason:"contract does not match the CEX-indexed asset"};dexCexVerificationCache.set(key,{...result,at:now()});return result;
+   return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
   }
   const [assets,tickerData]=await Promise.all([
     searchCexListings(assetName),
@@ -304,7 +304,7 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName){
   const cexTicker=(tickerData?.tickers||[]).some(t=>cexIds.has(String(t.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(t.target||"").toUpperCase()));
   if(listing||cexTicker){const result={status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]};dexCexVerificationCache.set(key,{...result,at:now()});return result;}
   const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
-  const result=fallback.status!=="unknown"?fallback:tickerData?{status:"not-listed",reason:"no verified CEX spot listing"}:fallback;
+  const result=fallback;
   dexCexVerificationCache.set(key,{...result,at:now()});
   if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
   return result;
