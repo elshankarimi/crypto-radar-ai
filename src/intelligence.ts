@@ -1,6 +1,6 @@
 import {fetchMarket} from "./network";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:1|4|24|168;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
+export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
@@ -37,13 +37,13 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  recentCexTradeCache.set(base,{at:now,promise});
  return promise;
 }
-export async function fetchTradeFlow(symbol:string,windowHours:1|4|24|168):Promise<FlowSnapshot>{
+export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const tradeSamplePromise=fetchRecentCexTradeSamples(base);
- const spec:Record<1|4|24|168,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={1:{interval:"1m",limit:90,coinbase:60,kucoin:"1min",bybit:"1"},4:{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},24:{interval:"5m",limit:300,coinbase:900,kucoin:"5min",bybit:"5"},168:{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"}};
- const cfg=spec[windowHours],now=Date.now(),start=now-windowHours*3600_000;
+ const spec:Record<string,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={"0.08333333333333333":{interval:"1m",limit:12,coinbase:60,kucoin:"1min",bybit:"1"},"0.25":{interval:"1m",limit:20,coinbase:60,kucoin:"1min",bybit:"1"},"0.5":{interval:"1m",limit:35,coinbase:60,kucoin:"1min",bybit:"1"},"1":{interval:"1m",limit:75,coinbase:60,kucoin:"1min",bybit:"1"},"4":{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},"8":{interval:"5m",limit:110,coinbase:300,kucoin:"5min",bybit:"5"},"24":{interval:"15m",limit:110,coinbase:900,kucoin:"15min",bybit:"15"},"168":{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"},"720":{interval:"1d",limit:31,coinbase:86400,kucoin:"1day",bybit:"D"},"2160":{interval:"1d",limit:93,coinbase:86400,kucoin:"1day",bybit:"D"},"4320":{interval:"1d",limit:180,coinbase:86400,kucoin:"1day",bybit:"D"}};
+ const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");const now=Date.now(),start=now-windowHours*3600_000;
  const settled=await Promise.allSettled([
   (async()=>{const rows=await getJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,12000);if(!Array.isArray(rows))throw Error("Binance candles unavailable");const closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start);if(!closed.length)throw Error("Binance closed candles unavailable");let total=0,buy=0,count=0;for(const r of closed){const q=Number(r[7]),takerBuyQuote=Number(r[11]);if(Number.isFinite(q)&&q>=0){total+=q;if(Number.isFinite(takerBuyQuote)&&takerBuyQuote>=0)buy+=Math.min(q,takerBuyQuote);}count+=Math.max(0,Number(r[8])||0);}if(total<=0)throw Error("Binance quote volume unavailable");return {name:"Binance",volume:total,buy,sell:Math.max(0,total-buy),tradeCount:count};})(),
   (async()=>{const from=Math.floor(start/1000),to=Math.floor(now/1000);const rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/candles?granularity="+cfg.coinbase+"&start="+encodeURIComponent(new Date(start).toISOString())+"&end="+encodeURIComponent(new Date(now).toISOString()),12000);if(!Array.isArray(rows)||!rows.length)throw Error("Coinbase candles unavailable");const bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=from&&Number(r[0])<=to);const volume=bars.reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[4])||0)*Math.max(0,Number(r[5])||0),0);if(volume<=0)throw Error("Coinbase quote volume unavailable");return {name:"Coinbase",volume};})(),
@@ -144,16 +144,20 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
 
 
 /** DEX flow uses pool transaction counts; it never invents USD buy/sell volume. */
-export async function fetchDexTradeFlow(chain:string,address:string,windowHours:1|4|24):Promise<FlowSnapshot>{
- const aliases:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",polygon:"polygon",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
- const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase();
- const response=await getJson("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),10000);
- if(!Array.isArray(response)||!response.length)throw new Error("تراکنش‌های استخر بازار غیرمتمرکز در دسترس نیست");
- const key=windowHours===1?"h1":windowHours===4?"h6":"h24";
- const pairs=response.filter((p:any)=>p?.txns?.[key]).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
- const pair=pairs[0];if(!pair)throw new Error("تعداد معاملات بازار غیرمتمرکز در دسترس نیست");
- const bucket=pair.txns[key],buyCount=Math.max(0,Number(bucket.buys)||0),sellCount=Math.max(0,Number(bucket.sells)||0),tradeCount=buyCount+sellCount;
- if(!tradeCount)throw new Error("در بازه انتخاب‌شده معامله‌ای در بازار غیرمتمرکز ثبت نشده است");
- const volumeUsd=Math.max(0,Number(pair.volume?.[key])||0);
- return {symbol:String(pair.baseToken?.symbol||address.slice(0,8)),windowHours,buyUsd:0,sellUsd:0,netUsd:0,buyRatio:buyCount/tradeCount,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,tradeCount,coverage:"sampled",sampleNote:windowHours===4?"DexScreener برای این نما آمار ۶ ساعته دارد؛ این مقدار تقریب ۴ ساعت نیست و با برچسب ۶ ساعت نمایش داده می‌شود. تفکیک حجم خرید/فروش در دسترس نیست.":"DexScreener تعداد معاملات استخر را گزارش می‌کند؛ تفکیک حجم دلاری خرید و فروش در دسترس نیست.",updatedAt:Date.now(),marketKind:"DEX",buyCount,sellCount,volumeUsd};
+/** DEX trade flow is time-filtered from actual GeckoTerminal swaps; it never substitutes a broader bucket. */
+export async function fetchDexTradeFlow(chain:string,address:string,windowHours:number):Promise<FlowSnapshot>{
+ const aliases:Record<string,string>={ethereum:"eth",eth:"eth",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","42161":"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism","10":"optimism",polygon:"polygon_pos",polygon_pos:"polygon_pos","137":"polygon_pos",avalanche:"avax",avax:"avax","43114":"avax",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
+ const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase(),tokenAddress=String(address||"").trim();
+ if(!network||!tokenAddress||!Number.isFinite(windowHours)||windowHours<=0)throw new Error("شناسه DEX یا بازه زمانی نامعتبر است.");
+ const poolData=await getJson("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/tokens/"+encodeURIComponent(tokenAddress)+"/pools?page=1&include=base_token,quote_token",12000);
+ const pools=Array.isArray(poolData.data)?poolData.data:[],pool=pools.filter((p:any)=>String(p.attributes?.address||"").length>10).sort((a:any,b:any)=>(Number(b.attributes?.reserve_in_usd)||0)-(Number(a.attributes?.reserve_in_usd)||0))[0];
+ if(!pool)throw new Error("استخر معتبر GeckoTerminal برای این توکن پیدا نشد.");
+ const poolAddress=String(pool.attributes?.address||pool.id?.split("_").pop()||"");if(!poolAddress)throw new Error("آدرس استخر DEX نامعتبر است.");
+ const tradeData=await getJson("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(poolAddress)+"/trades?token="+encodeURIComponent(tokenAddress)+"&limit=100",12000);
+ const now=Date.now(),start=now-windowHours*3600_000,rows=Array.isArray(tradeData.data)?tradeData.data:[];
+ const trades=rows.map((x:any)=>x.attributes||{}).map((x:any)=>({kind:String(x.kind||"").toLowerCase(),usd:Number(x.volume_in_usd),time:Date.parse(x.block_timestamp||x.timestamp||"")})).filter((x:any)=>(x.kind==="buy"||x.kind==="sell")&&Number.isFinite(x.usd)&&x.usd>0&&Number.isFinite(x.time)&&x.time>=start&&x.time<=now);
+ if(!trades.length)throw new Error("در این بازه معامله واقعی قابل‌تأییدی از استخر دریافت نشد.");
+ const buyUsd=trades.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),sellUsd=trades.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0),total=buyUsd+sellUsd;
+ const amounts=trades.map((x:any)=>x.usd).sort((a:number,b:number)=>a-b),threshold=Math.max(500,amounts[Math.floor((amounts.length-1)*.9)]||0),large=trades.filter((x:any)=>x.usd>=threshold),largeBuyUsd=large.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),largeSellUsd=large.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0);
+ return {symbol:String(pool.attributes?.name||tokenAddress.slice(0,8)),windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total>0?buyUsd/total:0,largeBuyUsd,largeSellUsd,largeTradeCount:large.length,whaleBuyCount:large.filter((x:any)=>x.kind==="buy").length,whaleSellCount:large.filter((x:any)=>x.kind==="sell").length,tradeCount:trades.length,coverage:"sampled",sampleNote:"معاملات واقعی GeckoTerminal در بازه دقیق "+windowHours+" ساعت؛ فقط معاملات بازگشتی API عمومی، نه کل معاملات بازار.",updatedAt:Math.max(...trades.map((x:any)=>x.time)),marketKind:"DEX",source:"GeckoTerminal",sources:["GeckoTerminal"],sourceCount:1,directionalSource:"GeckoTerminal"};
 }
