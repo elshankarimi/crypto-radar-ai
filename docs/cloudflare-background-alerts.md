@@ -36,6 +36,7 @@ The Worker source is `cloudflare/worker.js`. Version **3.24.30** is an experimen
 - If identity or listing status cannot be verified because providers are blocked, rate-limited or unavailable, routing fails closed rather than accidentally using a same-symbol asset or a CEX-listed token's DEX pool.
 - The app and Android overlay use the same fail-closed contract-verification gate for handset-side fallback. CoinPaprika is a final CEX quote fallback and is accepted only when its update timestamp is within the freshness window.
 - CEX quotes are briefly cached and shared between requests; contract-verification and DEX-pool lookups have longer bounded caches to avoid repeated external calls for the same asset.
+- Live quote routing prioritizes Binance, CoinGecko, CoinGlass, CoinMarketCap and CoinPaprika before KCEX and other exchange fallbacks. If the Worker cannot return a fresh quote, Android performs direct handset requests beginning with Binance and CoinGecko; CoinGlass and CoinMarketCap remain server-side because they require private API credentials.
 
 ## Other background checks
 
