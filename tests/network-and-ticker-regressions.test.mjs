@@ -113,7 +113,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.26"/);
+  assert.match(worker, /version:\s*"3\.24\.27"/);
 });
 
 
@@ -329,4 +329,29 @@ test("RARE floating radar has a handset-side ordered spot fallback when Worker e
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
   assert.match(overlay,/hasRareSelected\(\)/);
   assert.doesNotMatch(fallback,/fapi|contract\/ticker/);
+});
+
+test("floating radar quote routing enforces the requested live-source priority",()=>{
+ const start=worker.indexOf("async function getCexQuote("),end=worker.indexOf("function indicatorSignal",start),quote=worker.slice(start,end);
+ const expected=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","DexScreener"];
+ let last=-1;
+ for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
+ assert.match(quote,/for\s*\(const \[name,loader\] of providers\)/);
+ assert.match(quote,/if\(selected\)return/);
+ const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
+ for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"])assert.ok(direct.includes(endpoint),"missing handset fallback: "+endpoint);
+ assert.match(marketData,/api\.kkcex\.com/);
+ assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/search/);
+});
+
+test("TD Sequential is drawn over the selected chart and all flow verdicts use selected timeframe",()=>{
+ assert.match(app,/calculateTDSequential\(rows\)/);
+ assert.match(app,/TD9/);
+ assert.match(app,/TD13/);
+ assert.match(app,/BUY/);
+ assert.match(app,/SELL/);
+ assert.match(app,/getTradeFlowWindowsForTimeframe\(interval\)/);
+ assert.match(app,/getRelatedTimeframes\(interval\)/);
+ assert.match(app,/flowSnapshots\[0\]\|\|null/);
+ assert.doesNotMatch(app,/buildTradeFlowVerdict\(\[flow1h,flow4h,flow1d,flow1w\]\)/);
 });
