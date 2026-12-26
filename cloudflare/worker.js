@@ -1175,7 +1175,7 @@ async function searchCexListings(query){
    const exchangeMap={binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget",kucoin:"KuCoin",bybit:"Bybit",okx:"OKX",kcex:"KCEX"};
    for(const market of Array.isArray(markets)?markets:[]){
     const pair=String(market.pair||"").toUpperCase(),parts=pair.split("/"),quote=parts[1]||"",updated=Date.parse(market.last_updated||"")||0,exchange=exchangeMap[String(market.exchange_id||"").toLowerCase()];
-    if(!exchange||String(market.category||"").toLowerCase()!=="spot"||String(market.base_currency_id||"")!==paprikaId||!["USDT","USDC","USD"].includes(quote)||market.trust_score==="low"||!validPrice(Number(market.quotes?.USD?.price))||!updated||now()-updated>300000)continue;
+    if(!exchange||String(market.category||"").toLowerCase()!=="spot"||String(market.base_currency_id||"")!==paprikaId||!["USDT","USDC","USD"].includes(quote)||market.trust_score==="low"||!validPrice(Number(market.quotes?.USD?.price))||!updated||now()-updated>24*60*60_000)continue;
     const normalizedPair=exchange==="Gate.io"?base+"_"+quote:["Coinbase","KuCoin","OKX"].includes(exchange)?base+"-"+quote:base+quote;
     add(exchange,normalizedPair);coverage.add(exchange);
    }
