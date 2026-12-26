@@ -106,8 +106,8 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.match(dex,/if\(status==="listed"\)/);
   assert.match(dex,/if\(status!=="not-listed"\)return null/);
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
-  assert.match(android,/directDexCexListingStateGeckoTerminal/);
-  assert.match(android,/return -1;/);
+  assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
+  assert.match(overlay,/return -1;/);
 });
 
 test("oscillator panel contains the selected eight technical indicators", () => {
