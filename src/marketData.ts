@@ -233,7 +233,7 @@ async function verifyDexCexListingViaGeckoTerminal(token:{chainId:string;address
   const attributes=result?.data?.attributes,norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==token.address.toLowerCase()||String(attributes.symbol||"").toUpperCase()!==token.symbol.toUpperCase()||norm(String(attributes.name||""))!==norm(token.name))return "unknown";
   const liveCexQuote=await fetchAggregatedQuote(token.symbol,token.name).catch(()=>null);
-  if(liveCexQuote)return "listed";
+  if(liveCexQuote?.market==="CEX")return "listed";
   const paprika=await get("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(token.name)+"&c=currencies&limit=10",9000).catch(()=>null);
   const currencies=Array.isArray(paprika?.currencies)?paprika.currencies:[];
   const exact=currencies.some(item=>String(item.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(item.name||""))===norm(token.name));
