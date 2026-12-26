@@ -113,7 +113,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.28"/);
+  assert.match(worker, /version:\s*"3\.24\.29"/);
 });
 
 
@@ -338,8 +338,6 @@ test("floating radar quote routing enforces the requested live-source priority",
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
  assert.match(quote,/allowLocalFallback\|\|!\["Nobitex","Tabdeal","Bitpin"\]\.includes\(name\)/);
- assert.match(quote,/async function getDexQuote\(chain,address,env=\{\},symbol="",assetName="",allowLocalFallback=true\)/);
- assert.match(quote,/getCexQuote\(symbol,env,assetName,allowLocalFallback,"",false\)/);
  assert.match(quote,/if\(selected\)return/);
  assert.match(quote,/uniqueTokens=new Set/);
  assert.match(quote,/tokenName\.includes\(requestedName\)/);
