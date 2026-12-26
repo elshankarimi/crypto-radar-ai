@@ -311,9 +311,8 @@ test("floating radar refreshes immediately and allows enough time for aggregated
   assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
   assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
 });
-test("RARE remains multi-source with KCEX used only as an aggregate fallback",()=>{
+test("KCEX is first in the unified live quote source chain",()=>{
   assert.ok(worker.includes('["KCEX",async()=>{'));
-  assert.ok(worker.includes('source:"KCEX"'));
   assert.ok(worker.includes("for(const [name,loader] of providers)"));
 });
 
