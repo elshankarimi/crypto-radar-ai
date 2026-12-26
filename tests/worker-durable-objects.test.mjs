@@ -125,3 +125,5 @@ test("sharded notification registry upserts records and processes an empty shard
   assert.equal(process.status, 200);
   assert.equal((await process.json()).activeDevices, 0);
 });
+
+// Multi-device free-tier request budget is covered by the 32-shard tests.

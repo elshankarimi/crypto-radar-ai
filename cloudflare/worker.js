@@ -2057,3 +2057,5 @@ export default {
 // v3.24.30: CoinPaprika fallback verified after CoinGecko access restrictions.
 
 // v3.24.30 deploy validation marker.
+
+// v3.24.30: sharded notification fan-out with shared quote caches.
