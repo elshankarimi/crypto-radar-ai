@@ -231,7 +231,7 @@ function networkAliases(chain) {
   return map[String(chain || "").toLowerCase()] || [String(chain || "").toLowerCase()];
 }
 
-async function dexScreenerQuote(chain, address) {
+async function dexScreenerQuoteUncached(chain, address) {
   const data = await fetchJson("https://api.dexscreener.com/latest/dex/tokens/" + encodeURIComponent(address));
   const aliases = networkAliases(chain);
   const pairs = (data.pairs || []).filter(p =>
@@ -247,6 +247,16 @@ async function dexScreenerQuote(chain, address) {
   }));
 }
 
+
+
+const dexScreenerQuoteCache=new Map(),dexScreenerQuotePending=new Map();
+async function dexScreenerQuote(chain,address){
+ const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexScreenerQuoteCache.get(key);
+ if(cached&&now()-cached.at<15000)return cached.value;
+ if(dexScreenerQuotePending.has(key))return dexScreenerQuotePending.get(key);
+ const pending=dexScreenerQuoteUncached(chain,address).then(value=>{dexScreenerQuoteCache.set(key,{at:now(),value});if(dexScreenerQuoteCache.size>2000)dexScreenerQuoteCache.delete(dexScreenerQuoteCache.keys().next().value);return value;}).finally(()=>dexScreenerQuotePending.delete(key));
+ dexScreenerQuotePending.set(key,pending);return pending;
+}
 
 const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"binance-smart-chain","56":"binance-smart-chain","binance-smart-chain":"binance-smart-chain",base:"base",arbitrum:"arbitrum-one","arbitrum-one":"arbitrum-one",optimism:"optimistic-ethereum","optimistic-ethereum":"optimistic-ethereum",polygon:"polygon-pos","polygon-pos":"polygon-pos",polygon_pos:"polygon-pos",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync","zksync-era":"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network","the-open-network":"the-open-network",near:"near-protocol","near-protocol":"near-protocol",sei:"sei-v2","sei-v2":"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
 const dexCexVerificationCache=new Map();
@@ -288,7 +298,7 @@ async function verifyDexCexListingCoinPaprika(chain,address,symbol,assetName){
  }catch(error){return {status:"unknown",reason:String(error?.message||error).slice(0,100)};}
 }
 
-async function verifyDexCexListing(chain,address,symbol,assetName){
+async function verifyDexCexListingUncached(chain,address,symbol,assetName){
  const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  const platform=DEX_CG_PLATFORM[String(chain||"").toLowerCase()];
@@ -323,6 +333,19 @@ async function verifyDexCexListing(chain,address,symbol,assetName){
  }
 }
 
+
+const dexCexVerificationPending=new Map();
+async function verifyDexCexListing(chain,address,symbol,assetName){
+ const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
+ if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
+ if(dexCexVerificationPending.has(key))return dexCexVerificationPending.get(key);
+ const pending=verifyDexCexListingUncached(chain,address,symbol,assetName).then(result=>{
+  if(result.status!=="unknown")dexCexVerificationCache.set(key,{...result,at:now()});
+  return result;
+ }).finally(()=>dexCexVerificationPending.delete(key));
+ dexCexVerificationPending.set(key,pending);return pending;
+}
+
 async function geckoTerminalQuote(chain, address) {
   const aliases = networkAliases(chain);
   const network = aliases.find(x => !/^\d+$/.test(x)) || aliases[0];
@@ -347,10 +370,17 @@ async function geckoTerminalQuote(chain, address) {
   }).filter(x => validPrice(x.price));
 }
 
-async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true) {
+async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null) {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
   const verification=await verifyDexCexListing(chain,address,symbol,assetName);
   if(verification.status==="listed"){
+    const verifiedExchanges=Array.isArray(verification.exchanges)?verification.exchanges:[];
+    const shared=verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
+    const sharedPrice=Number(shared?.lastPrice);
+    if(validPrice(sharedPrice)){
+      const selected={source:"Binance",market:"CEX",price:sharedPrice,change24h:Number(shared.priceChangePercent)||0,sourceTime:Number(shared.closeTime)||null,receivedAt:now(),chainId:chain,address};
+      return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[selected],selected,checkedAt:now(),errors:[]};
+    }
     const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,"",false);
     if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,cexListingStatus:"listed",selected:{...ordered.selected,chainId:chain,address}};
     return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[],selected:null,checkedAt:now(),errors:[...(ordered.errors||[]),{source:"CEX",error:"verified CEX listing has no fresh quote; DexScreener intentionally skipped"}]};
@@ -626,7 +656,7 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = false) {
+async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = false) {
   const errors=[];
   const quoteJson=(url,options={})=>fetchJson(url,{...options,timeoutMs:1800});
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
@@ -733,6 +763,19 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
   return {market:"CEX",symbol,candidates:[],selected:null,checkedAt:now(),errors};
+}
+
+
+const cexQuoteCache=new Map(),cexQuotePending=new Map();
+async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false){
+ const key=[String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener)].join("|");
+ const cached=cexQuoteCache.get(key);if(cached&&now()-cached.at<5000)return cached.value;
+ if(cexQuotePending.has(key))return cexQuotePending.get(key);
+ const pending=getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener).then(value=>{
+  if(value?.selected){cexQuoteCache.set(key,{at:now(),value});if(cexQuoteCache.size>2000)cexQuoteCache.delete(cexQuoteCache.keys().next().value);}
+  return value;
+ }).finally(()=>cexQuotePending.delete(key));
+ cexQuotePending.set(key,pending);return pending;
 }
 
 function indicatorSignal(score) { return score===null || !Number.isFinite(score) ? "unavailable" : score>=60 ? "bullish" : score<=40 ? "bearish" : "neutral"; }
@@ -1446,7 +1489,7 @@ async function handleAiAnalysis(request, env) {
   return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.29"},503);
 }
 
-const NOTIFICATION_SHARD_COUNT=48;
+const NOTIFICATION_SHARD_COUNT=64;
 function notificationShard(deviceId){
  let hash=2166136261;for(const char of String(deviceId||"")){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619)>>>0;}return hash%NOTIFICATION_SHARD_COUNT;
 }
@@ -1488,7 +1531,7 @@ async function backfillDeviceRegistry(env) {
   try {
     const state=JSON.parse(await env.RADAR_KV.get(stateKey)||"{}");
     if(state.done===true)return true;
-    const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(state.cursor?{cursor:state.cursor}:{})});
+    const page=await env.RADAR_KV.list({prefix:"device:",limit:400,...(state.cursor?{cursor:state.cursor}:{})});
     const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
     if(ids.length){
       await registerDeviceIds(env,ids);
@@ -1548,7 +1591,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
     const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
       const asset = dexAssets.get(id);
-      const quote = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>getDexQuote(asset.chain,asset.address,env,asset.symbol,asset.name,true));
+      const quote = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>getDexQuote(asset.chain,asset.address,env,asset.symbol,asset.name,true,tickers));
       const selected = quote?.selected;
       return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
     }));
@@ -1690,7 +1733,7 @@ export default {
       let kvReadable=false,kvError=null,deviceIndexReadable=false,deviceIndexError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");deviceIndexReadable=true;kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);deviceIndexError=kvError;}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.30",aiEngineVersion:"3.24.30",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.30",aiEngineVersion:"3.24.30",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
