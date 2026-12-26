@@ -36,7 +36,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  q=await attempt("Tabdeal",async()=>{const x=await get("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT")),b=x.data||x.result||x,bid=Number(Array.isArray(b.bids?.[0])?b.bids[0][0]:b.bids?.[0]?.price),ask=Number(Array.isArray(b.asks?.[0])?b.asks[0][0]:b.asks?.[0]?.price),p=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(p)?{price:p,market:"CEX"}:null;});if(q)return q;
  q=await attempt("Bitpin",async()=>{const x=await get("https://api.bitpin.org/api/v1/mkt/tickers/"),rows=Array.isArray(x)?x:x.results||x.data||[],r=rows.find((v:any)=>String(v.symbol||"").toUpperCase()===base+"_USDT"),p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.daily_change_price)||0,sourceTime:Number(r.timestamp)*1000||null,market:"CEX"}:null;});if(q)return q;
  // CoinMarketCap requires a server-side key; the Worker occupies this priority slot when configured.
- q=await attempt("DexScreener",async()=>{const x=await get("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(base)),raw=(x.pairs||[]).filter((p:any)=>String(p.baseToken?.symbol||"").toUpperCase()===base&&["USDT","USDC","USD"].includes(String(p.quoteToken?.symbol||"").toUpperCase())&&safeNum(p.priceUsd)&&Number(p.liquidity?.usd)>0),requestedName=String(assetName||"").toLowerCase().replace(/[^a-z0-9]/g,""),uniqueTokens=new Set(raw.map((p:any)=>String(p.baseToken?.address||"").toLowerCase()).filter(Boolean)),rows=(requestedName?raw.filter((p:any)=>{const tokenName=String(p.baseToken?.name||"").toLowerCase().replace(/[^a-z0-9]/g,"");return tokenName.includes(requestedName)||(tokenName.length>=6&&requestedName.includes(tokenName));}):uniqueTokens.size===1?raw:[]).sort((a:any,b:any)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0)),r=rows[0],p=Number(r?.priceUsd);return safeNum(p)?{price:p,change:Number(r.priceChange?.h24)||0,market:"DEX"}:null;});return q;
+ // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
 }
 
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
@@ -205,14 +205,48 @@ export async function verifyDexTokenCexListing(token:{chainId:string;address:str
  }catch{return null;}
 }
 
-export async function fetchDexQuote(chainId:string,address:string):Promise<AggregatedQuote|null>{
+
+type DexCexListingStatus = "listed" | "not-listed" | "unknown";
+async function getDexCexListingStatus(token:{chainId:string;address:string;symbol:string;name:string}):Promise<DexCexListingStatus>{
+ const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address||!token.symbol||!token.name)return "unknown";
+ try{
+  const search=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(token.name),9000);
+  const norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const exact=(search.coins||[]).find((coin:any)=>String(coin.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(coin.name||""))===norm(token.name));
+  if(!exact)return "unknown";
+  const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",9000);
+  const contract=detail.platforms?.[platform];if(!contract)return "unknown";
+  if(String(contract).toLowerCase()!==token.address.toLowerCase())return "not-listed";
+  const listings=await findCexListings(token.symbol);
+  return listings.length?"listed":"not-listed";
+ }catch{return "unknown";}
+}
+
+export async function fetchDexQuote(chainId:string,address:string,symbol="",name=""):Promise<AggregatedQuote|null>{
  if(!chainId||!address)return null;
  try{
-  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address);
-  const data=await get(url,12000);const x=data.selected;if(!x)return null;
-  const price=safeNum(x.price);if(!price)return null;
-  return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
+  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+  const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
+  if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
+ }catch{/* Handset-side fallback below, with the same CEX identity gate. */}
+ const status=await getDexCexListingStatus({chainId,address,symbol,name});
+ if(status==="listed"){
+  const quote=await fetchAggregatedQuote(symbol,name);
+  return quote?{...quote,symbol:chainId,market:"DEX"}:null;
+ }
+ if(status!=="not-listed")return null;
+ try{
+  const network=DEXSCREENER_CHAIN[chainId.toLowerCase()]||chainId.toLowerCase();
+  const data=await get("https://api.dexscreener.com/latest/dex/tokens/"+encodeURIComponent(address),9000);
+  const aliases=networkAliasesForDex(network);
+  const pairs=(data.pairs||[]).filter((pair:any)=>aliases.includes(String(pair.chainId||"").toLowerCase())&&String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&["USDT","USDC","USD"].includes(String(pair.quoteToken?.symbol||"").toUpperCase())&&safeNum(pair.priceUsd)&&Number(pair.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
+  const best=pairs[0],value=safeNum(best?.priceUsd);if(!value)return null;
+  return {symbol:chainId,price:value,source:"DexScreener",sourceTime:null,receivedAt:Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{return null;}
+}
+function networkAliasesForDex(network:string):string[]{
+ const map:Record<string,string[]>={ethereum:["ethereum","eth"],solana:["solana","sol"],bsc:["bsc","56"],base:["base"],arbitrum:["arbitrum","arbitrum-one"],optimism:["optimism"],polygon:["polygon","polygon_pos"],avalanche:["avalanche","avax"],fantom:["fantom"],linea:["linea"],tron:["tron"],sui:["sui"],ton:["ton"],aptos:["aptos"],near:["near"],sei:["sei"],mantle:["mantle"],cronos:["cronos"]};
+ return map[network]||[network];
 }
 
 /** 24h USD volume and liquidity from the token's most liquid DexScreener pair. */

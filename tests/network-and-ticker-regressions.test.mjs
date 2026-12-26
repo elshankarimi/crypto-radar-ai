@@ -381,3 +381,18 @@ test("floating radar price formatting caps decimals according to the token price
   assert.match(overlay,/formatOverlayPrice\(item\.optString\("price","—"\)\)/);
   assert.match(overlay,/formatOverlayPrice\(current\.optString\("price","—"\)\)/);
 });
+
+
+test("DexScreener is gated by exact contract identity and CEX listing status",()=>{
+  assert.match(worker,/includeDexScreener = false/);
+  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName\)/);
+  assert.match(worker,/verification\.status==="listed"/);
+  assert.match(worker,/verification\.status!=="not-listed"/);
+  assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true\)/);
+  assert.match(marketData,/getDexCexListingStatus\(\{chainId,address,symbol,name\}\)/);
+  assert.match(marketData,/status==="not-listed"/);
+  assert.match(marketData,/status==="listed"/);
+  assert.doesNotMatch(marketData,/q=await attempt\("DexScreener"/);
+  assert.match(overlay,/directDexCexListingState\(item\)/);
+  assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
+});

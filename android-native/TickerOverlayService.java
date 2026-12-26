@@ -618,9 +618,68 @@ public class TickerOverlayService extends Service {
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchDirectQuote(JSONObject item){
     boolean allowLocalFallback=!isVpnActive();
-    if("dex".equalsIgnoreCase(item.optString("kind"))){JSONObject exchangeQuote=fetchDirectCexQuote(item,false,allowLocalFallback);return exchangeQuote!=null?exchangeQuote:fetchDirectDexQuote(item);}
-    return fetchDirectCexQuote(item,true,allowLocalFallback);
+    if("dex".equalsIgnoreCase(item.optString("kind"))){
+      int listing=directDexCexListingState(item);
+      if(listing<0)return null;
+      if(listing==1)return fetchDirectCexQuote(item,false,allowLocalFallback);
+      return fetchDirectDexQuote(item);
+    }
+    return fetchDirectCexQuote(item,false,allowLocalFallback);
   }
+
+  // 1 = exact contract is CEX-listed, 0 = exact contract has no CEX spot listing, -1 = cannot verify.
+  private int directDexCexListingState(JSONObject item){
+    String chain=item.optString("chain","").toLowerCase(Locale.ROOT),address=item.optString("address","").trim();
+    String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]",""),name=item.optString("name","");
+    String platform=null;
+    if("ethereum".equals(chain)||"eth".equals(chain))platform="ethereum";
+    else if("bsc".equals(chain)||"56".equals(chain))platform="binance-smart-chain";
+    else if("polygon".equals(chain)||"polygon-pos".equals(chain))platform="polygon-pos";
+    else if("arbitrum".equals(chain)||"arbitrum-one".equals(chain))platform="arbitrum-one";
+    else if("base".equals(chain))platform="base";
+    else if("optimism".equals(chain))platform="optimistic-ethereum";
+    else if("avalanche".equals(chain)||"avax".equals(chain))platform="avalanche";
+    else if("fantom".equals(chain))platform="fantom";
+    else if("solana".equals(chain)||"sol".equals(chain))platform="solana";
+    else if("tron".equals(chain))platform="tron";
+    else if("sui".equals(chain))platform="sui";
+    else if("ton".equals(chain))platform="the-open-network";
+    else if("aptos".equals(chain))platform="aptos";
+    else if("near".equals(chain))platform="near-protocol";
+    else if("linea".equals(chain))platform="linea";
+    else if("sei".equals(chain))platform="sei-v2";
+    else if("mantle".equals(chain))platform="mantle";
+    else if("cronos".equals(chain))platform="cronos";
+    if(platform==null||address.isEmpty()||symbol.isEmpty()||name.isEmpty())return -1;
+    try{
+      JSONObject search=readPublicObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(name,"UTF-8"));
+      if(search==null)return -1;
+      JSONArray coins=search.optJSONArray("coins");String coinId=null;
+      for(int i=0;coins!=null&&i<coins.length();i++){
+        JSONObject coin=coins.optJSONObject(i);
+        if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){coinId=coin.optString("id");break;}
+      }
+      if(coinId==null||coinId.isEmpty())return -1;
+      JSONObject detail=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false");
+      if(detail==null)return -1;
+      JSONObject platforms=detail.optJSONObject("platforms");String contract=platforms==null?"":platforms.optString(platform,"");
+      if(contract.isEmpty())return -1;
+      if(!address.equalsIgnoreCase(contract))return 0;
+      JSONObject tickerData=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"/tickers?order=volume_desc&page=1&depth=true");
+      if(tickerData==null)return -1;
+      JSONArray tickers=tickerData.optJSONArray("tickers");
+      for(int i=0;tickers!=null&&i<tickers.length();i++){
+        JSONObject ticker=tickers.optJSONObject(i),market=ticker==null?null:ticker.optJSONObject("market");
+        String exchange=market==null?"":market.optString("identifier","").toLowerCase(Locale.ROOT);
+        String target=ticker==null?"":ticker.optString("target","").toUpperCase(Locale.ROOT);
+        boolean cex=exchange.equals("binance")||exchange.equals("coinbase-exchange")||exchange.equals("bybit_spot")||exchange.equals("kucoin")||exchange.equals("okx")||exchange.equals("gate")||exchange.equals("bitget")||exchange.equals("kcex")||exchange.equals("kraken")||exchange.equals("bitfinex")||exchange.equals("bitstamp")||exchange.equals("mexc")||exchange.equals("huobi");
+        if(cex&&("USDT".equals(target)||"USDC".equals(target)||"USD".equals(target)))return 1;
+      }
+      return 0;
+    }catch(Exception ignored){return -1;}
+  }
+
+  private String normalizeCoinName(String value){return value==null?"":value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");}
 
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
@@ -750,7 +809,7 @@ public class TickerOverlayService extends Service {
     HttpURLConnection c=null;
     try{
       c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);
-      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.27");
+      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.30");
       if(c.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       return body.toString();

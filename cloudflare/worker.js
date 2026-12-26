@@ -195,6 +195,34 @@ async function dexScreenerQuote(chain, address) {
   }));
 }
 
+
+const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"binance-smart-chain","56":"binance-smart-chain",base:"base",arbitrum:"arbitrum-one","arbitrum-one":"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos","polygon-pos":"polygon-pos",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network",near:"near-protocol",sei:"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
+const dexCexVerificationCache=new Map();
+async function verifyDexCexListing(chain,address,symbol,assetName){
+ const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
+ if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
+ const platform=DEX_CG_PLATFORM[String(chain||"").toLowerCase()];
+ if(!platform||!address||!symbol||!assetName)return {status:"unknown",reason:"contract identity cannot be verified"};
+ const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ try{
+  const search=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName),{timeoutMs:4500});
+  const exact=(search.coins||[]).find(coin=>String(coin.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(coin.name)===norm(assetName));
+  if(!exact)return {status:"unknown",reason:"CoinGecko identity match unavailable"};
+  const detail=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",{timeoutMs:4500});
+  const contract=detail.platforms?.[platform];
+  if(!contract)return {status:"unknown",reason:"verified contract mapping unavailable"};
+  if(String(contract).toLowerCase()!==String(address).toLowerCase()){
+   const result={status:"not-listed",reason:"contract does not match the CEX-indexed asset"};dexCexVerificationCache.set(key,{...result,at:now()});return result;
+  }
+  const assets=await searchCexListings(assetName);
+  const listing=assets.find(asset=>String(asset.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(asset.name)===norm(assetName)&&Array.isArray(asset.listings)&&asset.listings.length>0);
+  const result=listing?{status:"listed",exchanges:listing.listings.map(item=>item.exchange)}:{status:"not-listed",reason:"no verified CEX spot listing"};
+  dexCexVerificationCache.set(key,{...result,at:now()});
+  if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
+  return result;
+ }catch(error){return {status:"unknown",reason:String(error?.message||error).slice(0,100)};}
+}
+
 async function geckoTerminalQuote(chain, address) {
   const aliases = networkAliases(chain);
   const network = aliases.find(x => !/^\d+$/.test(x)) || aliases[0];
@@ -221,17 +249,17 @@ async function geckoTerminalQuote(chain, address) {
 
 async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true) {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
-  const errors=[];
-  if(/^[A-Z0-9]{2,15}$/.test(String(symbol||""))){
+  const verification=await verifyDexCexListing(chain,address,symbol,assetName);
+  if(verification.status==="listed"){
     const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,"",false);
-    if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,selected:{...ordered.selected,chainId:chain,address}};
-    errors.push(...(ordered.errors||[]));
+    if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,cexListingStatus:"listed",selected:{...ordered.selected,chainId:chain,address}};
+    return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[],selected:null,checkedAt:now(),errors:[...(ordered.errors||[]),{source:"CEX",error:"verified CEX listing has no fresh quote; DexScreener intentionally skipped"}]};
   }
+  if(verification.status!=="not-listed")return {market:"DEX",chainId:chain,address,cexListingStatus:"unknown",candidates:[],selected:null,checkedAt:now(),errors:[{source:"CEX listing verification",error:verification.reason||"unable to verify token identity"}]};
   try{
-    const candidates=await dexScreenerQuote(chain,address);
-    candidates.sort((a,b)=>(b.liquidityUsd||0)-(a.liquidityUsd||0));
-    return {market:"DEX",chainId:chain,address,candidates,selected:candidates[0]||null,checkedAt:now(),errors};
-  }catch(error){errors.push({source:"DexScreener",error:String(error?.message||error).slice(0,100)});return {market:"DEX",chainId:chain,address,candidates:[],selected:null,checkedAt:now(),errors};}
+    const candidates=await dexScreenerQuote(chain,address);candidates.sort((a,b)=>(b.liquidityUsd||0)-(a.liquidityUsd||0));
+    return {market:"DEX",chainId:chain,address,cexListingStatus:"not-listed",candidates,selected:candidates[0]||null,checkedAt:now(),errors:[]};
+  }catch(error){return {market:"DEX",chainId:chain,address,cexListingStatus:"not-listed",candidates:[],selected:null,checkedAt:now(),errors:[{source:"DexScreener",error:String(error?.message||error).slice(0,100)}]};}
 }
 
 const BYBIT_INTERVAL = { "1m":"1", "3m":"3", "5m":"5", "15m":"15", "30m":"30", "1h":"60", "2h":"120", "4h":"240", "6h":"360", "8h":"480", "12h":"720", "1d":"D", "1w":"W", "1M":"M" };
@@ -498,7 +526,7 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = true) {
+async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = false) {
   const errors=[];
   const quoteJson=(url,options={})=>fetchJson(url,{...options,timeoutMs:1800});
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
@@ -900,24 +928,25 @@ function b64url(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+let cachedFcmAccessToken="",cachedFcmTokenExpiresAt=0,cachedFcmProjectId="",pendingFcmTokenRequest=null;
 async function getAccessToken(sa) {
-  const issued = Math.floor(Date.now() / 1000);
-  const head = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-  const body = b64url(new TextEncoder().encode(JSON.stringify({
-    iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging",
-    aud: "https://oauth2.googleapis.com/token", iat: issued, exp: issued + 3600
-  })));
-  const unsigned = head + "." + body;
-  const pem = sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
-  const assertion = unsigned + "." + b64url(sig);
-  const tokenRes = await fetchJson("https://oauth2.googleapis.com/token", {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion })
-  });
-  return tokenRes.access_token;
+  if(cachedFcmAccessToken&&cachedFcmProjectId===sa.project_id&&Date.now()<cachedFcmTokenExpiresAt-60000)return cachedFcmAccessToken;
+  if(pendingFcmTokenRequest)return pendingFcmTokenRequest;
+  pendingFcmTokenRequest=(async()=>{
+    const issued=Math.floor(Date.now()/1000);
+    const head=b64url(new TextEncoder().encode(JSON.stringify({alg:"RS256",typ:"JWT"})));
+    const body=b64url(new TextEncoder().encode(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:issued,exp:issued+3600})));
+    const unsigned=head+"."+body,pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+    const keyBytes=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
+    const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+    const sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));
+    const assertion=unsigned+"."+b64url(sig);
+    const tokenRes=await fetchJson("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+    cachedFcmAccessToken=String(tokenRes.access_token||"");cachedFcmProjectId=sa.project_id;
+    cachedFcmTokenExpiresAt=Date.now()+Math.max(60,Number(tokenRes.expires_in)||3600)*1000;
+    return cachedFcmAccessToken;
+  })().finally(()=>{pendingFcmTokenRequest=null;});
+  return pendingFcmTokenRequest;
 }
 
 async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
@@ -1375,9 +1404,8 @@ async function processNotificationDevice(env, deviceId, cache) {
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
     const dexSettled = await Promise.allSettled(dexRuleIds.map(async id => {
       const asset = dexAssets.get(id);
-      const candidates = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>dexScreenerQuote(asset.chain, asset.address));
-      candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
-      const selected = candidates[0];
+      const quote = await cachedNotificationValue(cache.dexQuotes,String(asset.chain)+":"+String(asset.address).toLowerCase(),()=>getDexQuote(asset.chain,asset.address,env,asset.symbol,asset.name,true));
+      const selected = quote?.selected;
       return [id, selected ? { price: Number(selected.price), change: selected.change24h == null ? NaN : Number(selected.change24h) } : null];
     }));
     const dexQuotes = new Map(dexSettled.filter(x => x.status === "fulfilled" && x.value[1]).map(x => x.value));
@@ -1518,7 +1546,7 @@ export default {
       let kvReadable=false,kvError=null,deviceIndexReadable=false,deviceIndexError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");deviceIndexReadable=true;kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);deviceIndexError=kvError;}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.29",aiEngineVersion:"3.24.29",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.30",aiEngineVersion:"3.24.30",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
@@ -1758,7 +1786,7 @@ export default {
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
         const newsAssets = payload.watchlist.filter(x => typeof x.symbol === "string" && /^[A-Z0-9]{2,15}$/i.test(x.symbol)).map(x => ({ symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80), pair: x.kind === "cex" && typeof x.id === "string" ? x.id : String(x.id || x.symbol).slice(0, 80) })).slice(0, 70);
         const activeDexIds = new Set(rules.map(rule => String(rule.assetId)));
-        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol) })).slice(0, 20);
+        const dexAssets = payload.watchlist.filter(x => x?.kind === "dex" && activeDexIds.has(String(x.id)) && typeof x.chain === "string" && typeof x.address === "string").map(x => ({ id: String(x.id).slice(0, 120), chain: String(x.chain).slice(0, 40), address: String(x.address).slice(0, 128), symbol: cleanSymbol(x.symbol), name: String(x.name || "").slice(0, 80) })).slice(0, 20);
         const newsAlerts = payload.newsAlerts !== false;
         const notificationPreferences = payload.notificationPreferences && typeof payload.notificationPreferences === "object" ? payload.notificationPreferences : {};
         const notificationChannelId = "radar_s" + (notificationPreferences.sound === false ? "0" : "1") + "_v" + (notificationPreferences.vibration === false ? "0" : "1");
