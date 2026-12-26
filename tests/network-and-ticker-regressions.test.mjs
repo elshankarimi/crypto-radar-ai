@@ -113,21 +113,21 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.29"/);
+  assert.match(worker, /version:\s*"3\.24\.30"/);
 });
 
 
-test("KV device index avoids Durable Object quota exhaustion during notification fan-out", () => {
-  assert.match(worker, /async function registerDeviceIds/);
-  assert.match(worker, /device:index:v2:/);
+test("sharded SQLite notification registry avoids per-device Durable Object fan-out", () => {
+  assert.match(worker, /async function upsertNotificationDevices/);
   assert.match(worker, /async function backfillDeviceRegistry/);
-  assert.match(worker, /await registerDeviceIds\(env,\[id\]\)/);
+  assert.match(worker, /system:device-index-backfill:v3/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS notification_registry/);
+  assert.match(worker, /NOTIFICATION_SHARD_COUNT=32/);
   const scheduled=worker.slice(worker.indexOf("  async scheduled(_event, env)"),worker.indexOf("  async queue(batch, env)"));
   assert.match(scheduled,/await backfillDeviceRegistry\(env\)/);
-  assert.match(scheduled,/device:index:v2:/);
-  assert.doesNotMatch(scheduled,/DEVICE_REGISTRY\.get/);
-  assert.doesNotMatch(scheduled,/RADAR_KV\.list/);
-  assert.match(worker,/deviceIndexReadable/);
+  assert.match(scheduled,/env\.DEVICE_REGISTRY\.get/);
+  assert.match(scheduled,/\/process/);
+  assert.doesNotMatch(scheduled,/NOTIFICATION_QUEUE\.sendBatch/);
 });
 
 
