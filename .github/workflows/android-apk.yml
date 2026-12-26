@@ -183,7 +183,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Align version tag with the exact tested source commit
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch' || github.ref == 'refs/heads/feature/v3.24.30-dex-gating-scale-audit')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch' || github.ref == 'refs/heads/feature/v3.24.30-dex-gating-scale-audit' || github.ref == 'refs/heads/feature/v3.24.31-live-flow-chart-kcex')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -213,7 +213,7 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
           else
-            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Download and install from the in-app updater."
+            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for user testing. Stable baseline remains v3.24.30." --prerelease
           fi
       - uses: actions/upload-artifact@v6
         with:
