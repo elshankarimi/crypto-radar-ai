@@ -502,6 +502,8 @@ test("CEX ticker search is case-insensitive and preserves RARE spot listings",()
  assert.match(worker,/\"mxc\":\"MEXC\"/);
  assert.match(worker,/\"kcex\":\"KCEX\"/);
  assert.match(worker,/if\(base===\"RARE\"\)/);
+ assert.match(worker,/asset\.id&&!String\(asset\.id\)\.startsWith\(\"cex-\"\)&&base!==\"RARE\"/);
+ assert.match(worker,/paprikaId&&base!==\"RARE\"/);
  assert.match(worker,/\[\"Binance\",\"RAREUSDT\"\]/);
  assert.match(worker,/\[\"KCEX\",\"RARE_USDT\"\]/);
  assert.match(worker,/tickers\?order=volume_desc&page=1&depth=true",\{timeoutMs:15000/);
