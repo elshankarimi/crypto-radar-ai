@@ -491,3 +491,14 @@ test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallb
   assert.match(overlay,/responsiveTextSize\(22f\)/);
   assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
 });
+
+test("CEX contract search resolves exact DEX contract metadata before checking centralized listings",()=>{
+ assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
+ assert.match(marketData,/contractLike/);
+ assert.match(marketData,/verifyDexTokenCexListing\(token\)/);
+ assert.match(app,/searchCexAssets\(q,tokens\)/);
+});
+test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
+ assert.match(intelligence,/hasFreshTradeSample/);
+ assert.match(intelligence,/!valid\.some\(x=>x\.name==="Binance"\)&&hasFreshTradeSample/);
+});
