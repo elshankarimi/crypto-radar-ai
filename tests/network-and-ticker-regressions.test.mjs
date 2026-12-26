@@ -135,7 +135,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.33"/);
+  assert.match(worker, /version:\s*"3\.24\.34"/);
 });
 
 
