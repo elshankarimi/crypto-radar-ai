@@ -1476,10 +1476,10 @@ async function handleAiAnalysis(request, env) {
       if(!["bullish","bearish","neutral"].includes(a.bias)||!clean(a.summary)) throw new Error("invalid analysis schema");
       const timeframeOutlook=(Array.isArray(a.timeframeOutlook)?a.timeframeOutlook:[]).filter(x=>x&&multiTimeframeData.some(frame=>frame.timeframe===x.timeframe)&&["bullish","bearish","neutral"].includes(x.bias)).map(x=>{const history=context.learningProfile?.byTimeframe?.[x.timeframe],sampleCount=Number(history?.trades)||0;return {timeframe:x.timeframe,bias:x.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(x.confidence)||0))),reason:clean(x.reason,180),historicalWinRate:sampleCount>=30?Math.max(0,Math.min(100,Number(history.winRate)||0)):null,historicalSampleCount:sampleCount};});
       const analysis={bias:a.bias,confidence:Math.max(0,Math.min(100,Math.round(Number(a.confidence)||0))),summary:clean(a.summary,360),bullishFactors:list(a.bullishFactors).slice(0,2),bearishFactors:list(a.bearishFactors).slice(0,2),entryZone:clean(a.entryZone,180),invalidation:clean(a.invalidation,180),targets:list(a.targets).slice(0,2),scenarios:[],risks:list(a.risks).slice(0,2),timeHorizon:clean(a.timeHorizon,100),timeframeOutlook,disclaimer:clean(a.disclaimer,180)};
-      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.24.29",fallbackUsed:errors.length>0,fallbackCount:errors.length});
+      return response({analysis,model:p.model,provider:p.provider,generatedAt:now(),marketData:{fetchedAt:context.marketData.fetchedAt,candleTime:context.marketData.candleTime,quoteSource:context.marketData.quoteSource,candleSource:context.marketData.candleSource},aiEngineVersion:"3.24.30",fallbackUsed:errors.length>0,fallbackCount:errors.length});
     } catch(error) { const detail=String(error?.message||error).slice(0,220); errors.push({provider:p.provider,error:detail}); console.warn("AI fallback:",p.provider,detail); }
   }
-  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.29"},503);
+  return response({error:"تمام سرویس‌های هوش مصنوعی در دسترس نیستند یا به محدودیت مصرف رسیده‌اند. کمی بعد دوباره تلاش کن.",providersTried:errors,aiEngineVersion:"3.24.30"},503);
 }
 
 const NOTIFICATION_SHARD_COUNT=32;
