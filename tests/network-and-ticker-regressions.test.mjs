@@ -549,7 +549,7 @@ test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPap
  assert.match(worker,/String\(market\.category\|\|\"\"\)\.toLowerCase\(\)!==\"spot\"/);
  assert.match(worker,/String\(market\.base_currency_id\|\|\"\"\)!==paprikaId/);
  assert.match(worker,/market\.trust_score===\"low\"/);
- assert.match(worker,/now\(\)-updated>300000/);
+ assert.match(worker,/now\(\)-updated>24\*60\*60_000/);
 });
 
 test("KCEX executed-trade requests are routed through the uncached Worker proxy",()=>{
