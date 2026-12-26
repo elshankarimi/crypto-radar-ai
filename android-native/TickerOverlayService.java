@@ -374,7 +374,7 @@ public class TickerOverlayService extends Service {
         pct.setSingleLine(true);
         pct.setGravity(Gravity.END);
         TextView price=new TextView(this);
-        price.setText("$"+item.optString("price","—"));
+        price.setText("$"+formatOverlayPrice(item.optString("price","—")));
         priceViews.put(viewKey,price);changeViews.put(viewKey,pct);
         price.setTextColor(0xFFFFD54A);
         price.setTextSize(responsiveTextSize(16f));
@@ -550,12 +550,20 @@ public class TickerOverlayService extends Service {
     handler.post(()->{updateItemViews(updateKey);if(pulseLine!=null)pulseLine.invalidate();});
   }
 
+  private String formatOverlayPrice(String raw){
+    try{
+      java.math.BigDecimal value=new java.math.BigDecimal(raw);double numeric=value.doubleValue();
+      int precision=numeric>=0.01?3:numeric>=0.001?5:numeric>=0.0001?6:9;
+      return value.setScale(precision,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
+    }catch(Exception ignored){return raw==null||raw.isEmpty()?"—":raw;}
+  }
+
   private void updateItemViews(String key){
     JSONObject current=null;
     synchronized(items){for(JSONObject item:items)if(stableItemKey(item).equals(key)){current=item;break;}}
     if(current==null)return;
     TextView price=priceViews.get(key),change=changeViews.get(key);
-    if(price!=null)price.setText("$"+current.optString("price","—"));
+    if(price!=null)price.setText("$"+formatOverlayPrice(current.optString("price","—")));
     if(change!=null){
       String raw=current.optString("change","0");double value=0;try{value=Double.parseDouble(raw);}catch(Exception ignored){}
       boolean negative=current.optBoolean("changeNegative",value<0);
