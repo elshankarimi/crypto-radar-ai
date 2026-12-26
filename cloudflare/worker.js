@@ -1616,21 +1616,10 @@ export default {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
         const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
-        const preferredSource=String(url.searchParams.get("source")||"").toUpperCase();
-        const cacheKey = "quote:cex:" + symbol + ":" + preferredSource + ":" + networkMode;
-        try {
-          const cached = await env.RADAR_KV.get(cacheKey);
-          if (cached) return response(JSON.parse(cached));
-        } catch (_) {}
         const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
         const allowLocalFallback = networkMode !== "vpn";
-        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, preferredSource);
-        if (result.selected) {
-          try {
-            // Cloudflare KV requires expirationTtl >= 60 seconds.
-            await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 });
-          } catch (_) {}
-        }
+        // Re-run the ordered provider chain on every poll; a KV cache must never mask a newly live higher-priority source.
+        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, "");
         if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
         return response(result);
       } catch (error) {
