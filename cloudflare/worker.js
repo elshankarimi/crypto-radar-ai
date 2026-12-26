@@ -219,21 +219,19 @@ async function geckoTerminalQuote(chain, address) {
   }).filter(x => validPrice(x.price));
 }
 
-async function getDexQuote(chain, address) {
-  if (!chain || !address || String(address).length > 128) {
-    return { error: "chainId and contract address are required for DEX quotes" };
+async function getDexQuote(chain,address,env={},symbol="",assetName="") {
+  if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
+  const errors=[];
+  if(/^[A-Z0-9]{2,15}$/.test(String(symbol||""))){
+    const ordered=await getCexQuote(symbol,env,assetName,true,"",false);
+    if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,selected:{...ordered.selected,chainId:chain,address}};
+    errors.push(...(ordered.errors||[]));
   }
-  const results = await Promise.allSettled([
-    dexScreenerQuote(chain, address),
-    geckoTerminalQuote(chain, address)
-  ]);
-  const candidates = results.flatMap(x => x.status === "fulfilled" ? x.value : []);
-  candidates.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0));
-  return {
-    market: "DEX", chainId: chain, address,
-    candidates, selected: candidates[0] || null, checkedAt: now(),
-    errors: results.filter(x => x.status === "rejected").map(x => String(x.reason?.message || "source unavailable"))
-  };
+  try{
+    const candidates=await dexScreenerQuote(chain,address);
+    candidates.sort((a,b)=>(b.liquidityUsd||0)-(a.liquidityUsd||0));
+    return {market:"DEX",chainId:chain,address,candidates,selected:candidates[0]||null,checkedAt:now(),errors};
+  }catch(error){errors.push({source:"DexScreener",error:String(error?.message||error).slice(0,100)});return {market:"DEX",chainId:chain,address,candidates:[],selected:null,checkedAt:now(),errors};}
 }
 
 const BYBIT_INTERVAL = { "1m":"1", "3m":"3", "5m":"5", "15m":"15", "30m":"30", "1h":"60", "2h":"120", "4h":"240", "6h":"360", "8h":"480", "12h":"720", "1d":"D", "1w":"W", "1M":"M" };
@@ -500,7 +498,7 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback = true, _preferredSource = "") {
+async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback = true, _preferredSource = "", includeDexScreener = true) {
   const errors=[];
   const quoteJson=(url,options={})=>fetchJson(url,{...options,timeoutMs:1800});
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
@@ -590,7 +588,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", _allowLocalFallback
       return {market:"DEX",price,change24h:Number(p.priceChange?.h24)||0,volume24h:Number(p.volume?.h24)||null,sourceTime:null,pair:p.baseToken?.symbol+"/"+p.quoteToken?.symbol};
     }]
   ];
-  for(const [name,loader] of providers){
+  for(const [name,loader] of providers.filter(([name])=>includeDexScreener||name!=="DexScreener")){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
@@ -1604,23 +1602,18 @@ export default {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
         const market = (url.searchParams.get("market") || "").toUpperCase();
+        const symbol = cleanSymbol(url.searchParams.get("symbol"));
+        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
+        const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
+        const allowLocalFallback = networkMode !== "vpn";
         if (chainId || address || market === "DEX") {
           if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
-          const cacheKey = "quote:dex:" + chainId.toLowerCase() + ":" + address.toLowerCase();
-          try {
-            const cached = await env.RADAR_KV.get(cacheKey);
-            if (cached) return response(JSON.parse(cached));
-          } catch (_) {}
-          const result = await getDexQuote(chainId, address);
+          // DEX assets use the same eleven higher-priority exchange/aggregator sources first; contract-specific DexScreener lookup is last.
+          const result = await getDexQuote(chainId, address, env, symbol, assetName);
           if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
-          try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 60 }); } catch (_) {}
           return response(result);
         }
-        const symbol = cleanSymbol(url.searchParams.get("symbol"));
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
-        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-        const allowLocalFallback = networkMode !== "vpn";
         // Re-run the ordered provider chain on every poll; a KV cache must never mask a newly live higher-priority source.
         const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, "");
         if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
