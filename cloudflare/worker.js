@@ -653,6 +653,18 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
       if(!validPrice(price))throw new Error("CoinMarketCap quote unavailable");
       return {market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(q.last_updated||row.last_updated)||null};
     }],
+    ["CoinPaprika",async()=>{
+      const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+      const search=await fetchJson("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||symbol)+"&c=currencies&limit=10",{timeoutMs:4000,cf:{cacheTtl:600}});
+      const rows=Array.isArray(search.currencies)?search.currencies:[];
+      const exact=rows.find(row=>String(row.symbol||"").toUpperCase()===symbol&&assetName&&norm(row.name)===norm(assetName));
+      const match=exact||(rows.filter(row=>String(row.symbol||"").toUpperCase()===symbol).length===1?rows.find(row=>String(row.symbol||"").toUpperCase()===symbol):null);
+      if(!match?.id)throw new Error("CoinPaprika asset identity unresolved");
+      const ticker=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD",{timeoutMs:4000,cf:{cacheTtl:30}});
+      const quote=ticker.quotes?.USD,price=Number(quote?.price),sourceTime=Date.parse(ticker.last_updated||"")||null;
+      if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinPaprika quote missing or stale");
+      return {market:"aggregated",price,change24h:Number(quote.percent_change_24h)||0,volume24h:Number(quote.volume_24h)||null,sourceTime};
+    }],
     ["DexScreener",async()=>{
       const x=await quoteJson("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(symbol)),raw=(x.pairs||[]).filter(p=>String(p.baseToken?.symbol||"").toUpperCase()===symbol&&["USDT","USDC","USD"].includes(String(p.quoteToken?.symbol||"").toUpperCase())&&validPrice(Number(p.priceUsd))&&Number(p.liquidity?.usd)>0),requestedName=String(assetName||"").toLowerCase().replace(/[^a-z0-9]/g,""),uniqueTokens=new Set(raw.map(p=>String(p.baseToken?.address||"").toLowerCase()).filter(Boolean)),rows=(requestedName?raw.filter(p=>{const tokenName=String(p.baseToken?.name||"").toLowerCase().replace(/[^a-z0-9]/g,"");return tokenName.includes(requestedName)||(tokenName.length>=6&&requestedName.includes(tokenName));}):uniqueTokens.size===1?raw:[]).sort((a,b)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0)),p=rows[0],price=Number(p?.priceUsd);
       if(!validPrice(price))throw new Error("DexScreener live token pair unavailable");
