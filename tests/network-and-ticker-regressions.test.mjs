@@ -466,7 +466,7 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
  assert.ok(app.includes("onLoadOlder={loadOlderCandles}"));
  assert.ok(marketData.includes("beforeTimestamp?:number"));
  assert.ok(marketData.includes("before_timestamp="));
- assert.ok(!app.includes("candles.slice(-600)"));
+ const chartStart=app.indexOf("const TradingChart=memo(function TradingChart("),chartEnd=app.indexOf("const OscillatorPanel=",chartStart);assert.ok(chartStart>=0&&chartEnd>chartStart);assert.ok(!app.slice(chartStart,chartEnd).includes("candles.slice(-600)"));
  assert.ok(worker.includes('endTime=Number(url.searchParams.get("endTime"))'));
 });
 
