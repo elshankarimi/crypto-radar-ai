@@ -664,9 +664,9 @@ public class TickerOverlayService extends Service {
       if(detail==null)return -1;
       JSONObject platforms=detail.optJSONObject("platforms");String contract=platforms==null?"":platforms.optString(platform,"");
       if(contract.isEmpty())return -1;
-      if(!address.equalsIgnoreCase(contract))return 0;
+      if(!address.equalsIgnoreCase(contract))return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
       JSONObject tickerData=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"/tickers?order=volume_desc&page=1&depth=true");
-      if(tickerData==null)return -1;
+      if(tickerData==null)return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
       JSONArray tickers=tickerData.optJSONArray("tickers");
       for(int i=0;tickers!=null&&i<tickers.length();i++){
         JSONObject ticker=tickers.optJSONObject(i),market=ticker==null?null:ticker.optJSONObject("market");
@@ -675,7 +675,7 @@ public class TickerOverlayService extends Service {
         boolean cex=exchange.equals("binance")||exchange.equals("coinbase-exchange")||exchange.equals("bybit_spot")||exchange.equals("kucoin")||exchange.equals("okx")||exchange.equals("gate")||exchange.equals("bitget")||exchange.equals("kcex")||exchange.equals("kraken")||exchange.equals("bitfinex")||exchange.equals("bitstamp")||exchange.equals("mexc")||exchange.equals("huobi");
         if(cex&&("USDT".equals(target)||"USDC".equals(target)||"USD".equals(target)))return 1;
       }
-      return 0;
+      return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
     }catch(Exception ignored){return directDexCexListingStateCoinPaprika(chain,address,symbol,name);}
   }
 
