@@ -183,7 +183,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Align version tag with the exact tested source commit
-        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/v3.24.28-chart-pan-candle-td-overlay-format'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -200,7 +200,7 @@ jobs:
           fi
 
       - name: Publish signed APK release for in-app updates
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26' || github.ref == 'refs/heads/feature/v3.24.28-chart-pan-candle-td-overlay-format')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26' || github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
