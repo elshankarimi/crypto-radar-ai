@@ -618,7 +618,8 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   if (path === "/api/v3/klines") {
     const symbol = cleanSymbol(params.get("symbol")), interval = params.get("interval") || "1h", limit = Math.max(1, Math.min(1000, Number(params.get("limit")) || 200));
     if (!/^[A-Z0-9]{5,20}$/.test(symbol)) return null;
-    return await getSpotKlines(symbol, interval, limit,allowLocalFallback);
+    const endTime=Number(params.get("endTime"))||null;
+    return await getSpotKlines(symbol, interval, limit,allowLocalFallback,endTime);
   }
   if (path === "/api/v3/exchangeInfo") {
     try {
