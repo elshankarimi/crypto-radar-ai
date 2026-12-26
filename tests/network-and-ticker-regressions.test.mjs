@@ -212,7 +212,8 @@ test("live CEX flow splits actual taker buys and sells across four exchange trad
   assert.match(intelligence, /api\.bybit\.com\/v5\/market\/recent-trade/);
   assert.match(intelligence, /www\.okx\.com\/api\/v5\/market\/trades/);
   assert.match(intelligence, /api\.gateio\.ws\/api\/v4\/spot\/trades/);
-  assert.match(intelligence, /Number\(r\[11\]\)/);
+  assert.match(intelligence, /takerBuyQuote=Number\(r\[10\]\)/);
+  assert.doesNotMatch(intelligence, /takerBuyQuote=Number\(r\[11\]\)/);
   assert.match(intelligence, /directionalSource/);
   assert.match(app, /خالص معاملات:/);
 });
@@ -361,7 +362,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
- assert.match(quote,/allowLocalFallback\|\|!\["Nobitex","Tabdeal","Bitpin"\]\.includes\(name\)/);
+  assert.match(quote,/allowLocalFallback\|\|!\["Tabdeal","Nobitex","Wallex","Bitpin"\]\.includes\(name\)/);
  assert.match(quote,/if\(selected\)return/);
  assert.match(quote,/uniqueTokens=new Set/);
  assert.match(quote,/tokenName\.includes\(requestedName\)/);
@@ -463,7 +464,8 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
  assert.ok(app.includes("fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:number)"));
  assert.ok(app.includes("365*86400000"));
  assert.ok(app.includes("onLoadOlder={loadOlderCandles}"));
- assert.ok(app.includes("beforeTimestamp?:number"));
+ assert.ok(marketData.includes("beforeTimestamp?:number"));
+ assert.ok(marketData.includes("before_timestamp="));
  assert.ok(!app.includes("candles.slice(-600)"));
  assert.ok(worker.includes('endTime=Number(url.searchParams.get("endTime"))'));
 });
