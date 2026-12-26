@@ -335,7 +335,7 @@ test("floating radar handset fallback follows the ordered spot sources when Work
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
  const start=worker.indexOf("async function getCexQuote("),end=worker.indexOf("function indicatorSignal",start),quote=worker.slice(start,end);
- const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","DexScreener"];
+ const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","CoinPaprika","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
@@ -349,7 +349,8 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.doesNotMatch(dex,/geckoTerminalQuote/);
  assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
  assert.match(overlay,/tokenName\.contains\(requestedName\)/);
- assert.match(marketData,/uniqueTokens=new Set/);
+ assert.doesNotMatch(marketData,/uniqueTokens=new Set/);
+ assert.match(marketData,/api\\.dexscreener\\.com\\/latest\\/dex\\/tokens\\//);
  assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
  const quoteRouteStart=worker.indexOf('const assetName = String(url.searchParams.get("name")'),quoteRouteEnd=worker.indexOf('if (!result.selected) return response({ error: "Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
