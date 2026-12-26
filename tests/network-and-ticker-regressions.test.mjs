@@ -508,3 +508,14 @@ test("symbol CEX search supplements exchange instruments with exact CoinGecko ma
  assert.ok(worker.includes("/tickers?order=volume_desc"));
  assert.ok(worker.includes('"binance":"Binance"'));
 });
+
+test("RARE CEX quote fallback uses fresh CoinPaprika spot exchange markets when direct providers are region-blocked",()=>{
+ assert.ok(worker.includes('knownIds={RARE:"rare-superrare"}'));
+ assert.ok(worker.includes('/coins/"+encodeURIComponent(coinId)+"/markets'));
+ assert.ok(worker.includes('String(row.category||"").toLowerCase()==="spot"'));
+ assert.ok(worker.includes('String(row.base_currency_id||"")===coinId'));
+ assert.ok(worker.includes('["USDT","USDC","USD"].includes(quoteSymbol)'));
+ assert.ok(worker.includes('row.trust_score!=="low"'));
+ assert.ok(worker.includes('maxSourceAgeMs:300000'));
+ assert.ok(worker.includes('market:"CEX"'));
+});
