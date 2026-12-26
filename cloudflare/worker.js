@@ -161,10 +161,11 @@ export class DeviceRegistryDurableObject {
       const devices=await this.loadDevices();
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
       const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
-      const allSymbols=[...new Set(active.flatMap(([,device])=>Array.isArray(device.config.symbols)?device.config.symbols:[]))];
+      const symbolsForConfig=config=>[...new Set([...(config.symbols||[]),...(config.dexAssets||[]).map(asset=>cleanSymbol(asset.symbol)).filter(Boolean)])].sort();
+      const allSymbols=[...new Set(active.flatMap(([,device])=>symbolsForConfig(device.config)))];
       let sharedTickers=Promise.resolve([]);
       if(allSymbols.length)sharedTickers=getSpotTickers(allSymbols);
-      for(const [,device] of active){const key=[...(device.config.symbols||[])].sort().join(",");if(key)cache.spotTickers.set(key,sharedTickers);}
+      for(const [,device] of active){const key=symbolsForConfig(device.config).join(",");if(key)cache.spotTickers.set(key,sharedTickers);}
       let next=0,processed=0,failed=0;
       const concurrency=Math.min(5,active.length);
       await Promise.all(Array.from({length:concurrency},async()=>{
@@ -376,9 +377,9 @@ async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLoca
   if(verification.status==="listed"){
     const verifiedExchanges=Array.isArray(verification.exchanges)?verification.exchanges:[];
     const shared=verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
-    const sharedPrice=Number(shared?.lastPrice);
+    const sharedPrice=Number(shared?.price);
     if(validPrice(sharedPrice)){
-      const selected={source:"Binance",market:"CEX",price:sharedPrice,change24h:Number(shared.priceChangePercent)||0,sourceTime:Number(shared.closeTime)||null,receivedAt:now(),chainId:chain,address};
+      const selected={source:"Binance",market:"CEX",price:sharedPrice,change24h:Number(shared.change)||0,sourceTime:null,receivedAt:now(),chainId:chain,address};
       return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[selected],selected,checkedAt:now(),errors:[]};
     }
     const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,"",false);
@@ -1579,13 +1580,12 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
     const config = JSON.parse(raw);
     if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
-    if (config.rules?.length && config.symbols?.length) {
-      try {
-        const tickerKey=[...(config.symbols||[])].sort().join(","); const data = await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(config.symbols||[]));
-        if (Array.isArray(data)) tickers = new Map(data.map(row => [row.symbol, { price: Number(row.lastPrice), change: Number(row.priceChangePercent) }]));
-      } catch (error) {
-        console.warn("Spot ticker scan failed", String(error?.message || error).slice(0, 160));
-      }
+    const tickerSymbols=[...new Set([...(config.symbols||[]),...(config.dexAssets||[]).map(asset=>cleanSymbol(asset.symbol)).filter(Boolean)])].sort();
+    if(tickerSymbols.length){
+      try{
+        const tickerKey=tickerSymbols.join(","),data=await cachedNotificationValue(cache.spotTickers,tickerKey,()=>getSpotTickers(tickerSymbols));
+        if(Array.isArray(data))tickers=new Map(data.map(row=>[row.symbol,{price:Number(row.lastPrice),change:Number(row.priceChangePercent)}]));
+      }catch(error){console.warn("Spot ticker scan failed",String(error?.message||error).slice(0,160));}
     }
     const dexAssets = new Map((config.dexAssets || []).map(asset => [String(asset.id), asset]));
     const dexRuleIds = [...new Set((config.rules || []).filter(rule => dexAssets.has(String(rule.assetId))).map(rule => String(rule.assetId)))].slice(0, 20);
