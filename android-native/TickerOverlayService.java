@@ -576,6 +576,8 @@ public class TickerOverlayService extends Service {
 
   private JSONObject fetchQuote(JSONObject item){
     HttpURLConnection connection=null;
+    boolean vpnActive=isVpnActive();
+    if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
     try{
       String query;
       if("dex".equalsIgnoreCase(item.optString("kind"))){
@@ -589,7 +591,7 @@ public class TickerOverlayService extends Service {
         String name=item.optString("name","");
         query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"))+("KCEX".equalsIgnoreCase(item.optString("exchange"))?"&source=KCEX":"");
       }
-      String networkMode=isVpnActive()?"vpn":"fallback";
+      String networkMode=vpnActive?"vpn":"fallback";
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(10000);connection.setReadTimeout(20000);
       connection.setRequestProperty("Accept","application/json");
