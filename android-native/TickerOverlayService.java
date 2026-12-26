@@ -85,6 +85,7 @@ public class TickerOverlayService extends Service {
   private OkHttpClient rareSocketClient;
   private volatile WebSocket rareSocket;
   private volatile boolean rareSocketConnecting=false;
+  private volatile long rareSocketLastUpdateAt=0;
   private int rareReconnectDelayMs=1000;
   private final Runnable rareReconnectTask=()->connectRareSocket();
   private int overlayOpacity=86;
@@ -545,7 +546,7 @@ public class TickerOverlayService extends Service {
       }
     }
     if(key==null)return;
-    lastLiveDataAt=System.currentTimeMillis();persistItems();
+    rareSocketLastUpdateAt=System.currentTimeMillis();lastLiveDataAt=rareSocketLastUpdateAt;persistItems();
     final String updateKey=key;
     handler.post(()->{updateItemViews(updateKey);if(pulseLine!=null)pulseLine.invalidate();});
   }
@@ -575,6 +576,10 @@ public class TickerOverlayService extends Service {
 
 
   private JSONObject fetchQuote(JSONObject item){
+    if("RARE".equalsIgnoreCase(item.optString("symbol"))&&"KCEX".equalsIgnoreCase(item.optString("exchange"))){
+      if(rareSocket!=null&&System.currentTimeMillis()-rareSocketLastUpdateAt<30_000L)return null;
+      return fetchKcexRareRestQuote(item);
+    }
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
     if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
@@ -793,6 +798,14 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }catch(Exception ignored){return null;}
   }
 
+  private JSONObject fetchKcexRareRestQuote(JSONObject item){
+    try{
+      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market=rare_usdt");
+      JSONObject row=response==null?null:response.optJSONObject("data");if(row==null)row=response;
+      return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
+    }catch(Exception ignored){return null;}
+  }
+
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
@@ -928,7 +941,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     HttpURLConnection c=null;
     try{
       c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);
-      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.30");
+      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.31");
       if(c.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       return body.toString();
