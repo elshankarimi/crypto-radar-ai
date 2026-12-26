@@ -1841,7 +1841,7 @@ export default {
 
     if(url.pathname==="/api/market/search"&&request.method==="GET"){
       const cexSearchLimit=await rateLimitGuard(env,request,"market-search-cex",90,60); if(cexSearchLimit)return cexSearchLimit;
-      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit"],items:await searchCexListings(q),updatedAt:now()});}
+      try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit","CoinPaprika"],items:await searchCexListings(q),updatedAt:now()});}
       catch(e){return response({error:"CEX search unavailable",detail:String(e?.message||e).slice(0,120),items:[]},502);}
     }
 
