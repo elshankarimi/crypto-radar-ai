@@ -565,16 +565,17 @@ async function getIranSpotKlines(symbol, interval, limit) {
   throw lastError || new Error("Iranian exchange candles unavailable");
 }
 
-async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true) {
+async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true, endTime = null) {
+  const end=Number.isFinite(Number(endTime))&&Number(endTime)>0?Math.floor(Number(endTime)):null;
   try {
-    const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + encodeURIComponent(interval) + "&limit=" + limit);
-    if (Array.isArray(rows) && rows.length) return rows;
+    const rows = await fetchJson("https://api.binance.com/api/v3/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + encodeURIComponent(interval) + "&limit=" + limit + (end?"&endTime="+end:""));
+    if (Array.isArray(rows) && rows.length) { const filtered=end?rows.filter(row=>Number(row[0])<=end):rows; if(filtered.length)return filtered; }
     throw new Error("Binance returned no candles");
   } catch (error) {
     const bybitInterval = BYBIT_INTERVAL[interval];
     if (!bybitInterval) throw error;
     try {
-      const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit);
+      const data = await fetchJson("https://api.bybit.com/v5/market/kline?category=spot&symbol=" + encodeURIComponent(symbol) + "&interval=" + bybitInterval + "&limit=" + limit + (end?"&end="+end:""));
       if (Number(data.retCode) !== 0 || !Array.isArray(data.result?.list)) throw new Error("Bybit candles unavailable");
       return data.result.list.slice().reverse().map(row => {
         const start = Number(row[0]), open = row[1], high = row[2], low = row[3], close = row[4], volume = row[5], turnover = row[6];
@@ -585,9 +586,10 @@ async function getSpotKlines(symbol, interval, limit, allowLocalFallback = true)
         const kucoinInterval = { "1m":"1min", "3m":"3min", "5m":"5min", "15m":"15min", "30m":"30min", "1h":"1hour", "2h":"2hour", "4h":"4hour", "6h":"6hour", "8h":"8hour", "12h":"12hour", "1d":"1day", "1w":"1week", "1M":"1month" }[interval];
         if (!kucoinInterval) throw bybitError;
         const pair = symbol.replace(/(USDT|USDC|BTC|ETH)$/, "-$1");
-        const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval);
+        const stepSeconds={"1min":60,"3min":180,"5min":300,"15min":900,"30min":1800,"1hour":3600,"2hour":7200,"4hour":14400,"6hour":21600,"8hour":28800,"12hour":43200,"1day":86400,"1week":604800,"1month":2592000}[kucoinInterval]||3600,endAt=end?Math.floor(end/1000):Math.floor(now()/1000),startAt=endAt-stepSeconds*limit;
+        const data = await fetchJson("https://api.kucoin.com/api/v1/market/candles?symbol=" + encodeURIComponent(pair) + "&type=" + kucoinInterval + "&startAt="+startAt+"&endAt="+endAt);
         if (!Array.isArray(data.data) || !data.data.length) throw new Error("KuCoin candles unavailable");
-        return data.data.slice(0, limit).reverse().map(row => {
+        return data.data.slice().filter(row=>!end||Number(row[0])*1000<=end).slice(0, limit).reverse().map(row => {
           const start = Number(row[0]) * 1000, open = row[1], close = row[2], high = row[3], low = row[4], volume = row[5], turnover = row[6];
           return [start, open, high, low, close, volume, start, turnover, 0, 0, "NaN", 0];
         });
@@ -1796,10 +1798,10 @@ export default {
 
     if (url.pathname === "/api/market/candles" && request.method === "GET") {
       const candleLimit=await rateLimitGuard(env,request,"market-candles",240,60); if(candleLimit)return candleLimit;
-      try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(500,Number(url.searchParams.get("limit"))||200));
+      try { const symbol=cleanSymbol(url.searchParams.get("symbol")),interval=url.searchParams.get("interval")||"1h",limit=Math.max(20,Math.min(1000,Number(url.searchParams.get("limit"))||200));
         if(!/^[A-Z0-9]{2,15}$/.test(symbol)||!["5m","15m","1h","4h","1d","1w","1M"].includes(interval))return response({error:"invalid symbol or interval"},400);
         const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
-        const candles=await getSpotKlines(symbol+"USDT",interval,limit,allowLocalFallback);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
+        const endTime=Number(url.searchParams.get("endTime"))||null,candles=await getSpotKlines(symbol+"USDT",interval,limit,allowLocalFallback,endTime);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
       } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
     }
 
