@@ -40,6 +40,7 @@ export const flowWindowsByTimeframe:Record<ChartTimeframe,number[]>={"5m":[1/12,
 export function getTradeFlowWindowsForTimeframe(timeframe:string):number[]{return [...(flowWindowsByTimeframe[timeframe as ChartTimeframe]||flowWindowsByTimeframe["1h"])];}
 const relatedFramesByTimeframe:Record<ChartTimeframe,ChartTimeframe[]>={"5m":["5m","15m","1h"],"15m":["15m","1h","4h"],"1h":["15m","1h","4h"],"4h":["1h","4h","1d"],"1d":["4h","1d","1w"],"1w":["1d","1w","1M"],"1M":["1d","1w","1M"]};
 export function getRelatedTimeframes(timeframe:string):ChartTimeframe[]{return [...(relatedFramesByTimeframe[timeframe as ChartTimeframe]||relatedFramesByTimeframe["1h"])];}
+export function getTradeFlowWindowWeightsForTimeframe(timeframe:string):number[]{const weights:Record<ChartTimeframe,Record<string,number>>={"5m":{"0.08333333333333333":1.2,"0.25":1,"0.5":.8,"1":.6},"15m":{"0.25":1.2,"0.5":1,"1":.8,"4":.6},"1h":{"0.25":.9,"1":1.2,"4":.9,"8":.7},"4h":{"1":.9,"4":1.2,"8":.9,"24":.7},"1d":{"4":.8,"8":.9,"24":1.2,"168":.7},"1w":{"24":.9,"168":1.2,"720":.9,"2160":.7},"1M":{"168":.9,"720":1.2,"2160":.9,"4320":.7}};return getTradeFlowWindowsForTimeframe(timeframe).map(hours=>weights[timeframe as ChartTimeframe]?.[String(hours)]??.6);}
 export function formatFlowWindow(hours:number):string{const labels:Record<string,string>={"0.08333333333333333":"۵ دقیقه","0.25":"۱۵ دقیقه","0.5":"۳۰ دقیقه","1":"۱ ساعت","4":"۴ ساعت","8":"۸ ساعت","24":"۱ روز","168":"۷ روز","720":"۳۰ روز","2160":"۹۰ روز","4320":"۱۸۰ روز"};return labels[String(hours)]||String(hours)+"h";}
 
 
@@ -140,8 +141,8 @@ export function buildInstitutionalVerdict(bundle:MarketIndicatorsBundle|null):Si
  return {id:"capital-flow",label:"جریان سرمایه و بازیگران بزرگ",group:"flow",bias,score,confidence,updatedAt:Math.max(...usable.map(x=>x.updatedAt)),maxAgeMs:60*60*1000,weight:1.15,sampleCount:usable.length,note:usable.length+" شاخص معتبر؛ "+usable.map(x=>x.label+" ("+x.source+")").join("، ")+"؛ داده ناموجود به‌عنوان سیگنال خنثی شمرده نشده است."};
 }
 
-export function buildTradeFlowVerdict(flows:Array<FlowSnapshot|null>):SignalEvidence|null{
- const windowWeights=[1.2,1.0,.85,.65],valid:Array<{score:number;weight:number;updatedAt:number;trades:number;large:number;window:string;sourceCount:number}>=[];
+export function buildTradeFlowVerdict(flows:Array<FlowSnapshot|null>,timeframe="1h"):SignalEvidence|null{
+ const windowWeights=getTradeFlowWindowWeightsForTimeframe(timeframe),valid:Array<{score:number;weight:number;updatedAt:number;trades:number;large:number;window:string;sourceCount:number}>=[];
  flows.forEach((flow,index)=>{
   if(!flow||flow.coverage!=="sampled"||!flow.updatedAt||Date.now()-flow.updatedAt>30*60*1000||flow.updatedAt>Date.now()+60_000)return;
   let directionalScore:number|null=null;
