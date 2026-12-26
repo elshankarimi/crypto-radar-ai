@@ -829,6 +829,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }catch(Exception ignored){}
     // CoinGlass requires the configured server-side API key; never embed that secret in the APK.
         JSONObject paprikaQuote=fetchDirectCoinPaprikaQuote(symbol,name);if(paprikaQuote!=null)return paprikaQuote;
+    if(allowLocalFallback){
     try{
       JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT"),book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
       double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
@@ -843,6 +844,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject x=null;if(rows==null){x=readPublicObject("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject data=x==null?null:x.optJSONObject("data");rows=x==null?null:x.optJSONArray("results");if(rows==null&&data!=null)rows=data.optJSONArray("results");if(rows==null&&x!=null)rows=x.optJSONArray("data");}
       if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
     }catch(Exception ignored){}
+    }
     // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
     if(includeDexScreener){
     try{
