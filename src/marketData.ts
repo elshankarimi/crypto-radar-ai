@@ -102,7 +102,7 @@ export async function fetchCexTicker(exchange:"Binance"|"KuCoin"|"Bybit"|"Coinba
   return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
  }catch{return null;}
 }
-export type CexListing={exchange:"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|"MEXC";symbol:string;pair:string;};
+export type CexListing={exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|"MEXC";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
 const cexListingCoverageCache=new Map<string,number>();
 let kucoinSymbolsCache:{at:number;rows:any[]}|null=null;
@@ -139,7 +139,8 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
   get("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base),12000),
   get("https://www.okx.com/api/v5/public/instruments?instType=SPOT",12000),
   get("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT"),12000),
-  get("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT"),12000)
+  get("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT"),12000),
+  get("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),12000)
  ]);
  const kucoin=jobs[0];if(kucoin.status==="fulfilled"){checkedExchanges.add("KuCoin");for(const x of kucoin.value)if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);}
  if(jobs.slice(1,4).some(r=>r.status==="fulfilled"))checkedExchanges.add("Coinbase");
@@ -150,10 +151,11 @@ export async function findCexListings(rawSymbol:string):Promise<CexListing[]>{
  const okx=jobs[8];if(okx.status==="fulfilled"&&String(okx.value.code)==="0"){checkedExchanges.add("OKX");for(const x of okx.value.data||[])if(String(x.baseCcy||"").toUpperCase()===base&&quotes.includes(String(x.quoteCcy||"").toUpperCase())&&x.state==="live")add("OKX",x.instId);}
  const bitget=jobs[9];if(bitget.status==="fulfilled"&&String(bitget.value.code)==="00000"){checkedExchanges.add("Bitget");for(const x of bitget.value.data||[])if(String(x.baseCoin||"").toUpperCase()===base&&quotes.includes(String(x.quoteCoin||"").toUpperCase())&&String(x.status||"").toLowerCase()==="online")add("Bitget",x.symbol);}
  const mexc=jobs[10];if(mexc.status==="fulfilled"){checkedExchanges.add("MEXC");for(const x of mexc.value.symbols||[])if((x.status==="ENABLED"||x.status==="TRADING"||x.status==="1")&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("MEXC",x.symbol);}
+ const kcex=jobs[11];if(kcex.status==="fulfilled"&&kcex.value?.data){checkedExchanges.add("KCEX");const price=Number(kcex.value.data.close||kcex.value.data.last||kcex.value.data.price||kcex.value.data.lastPrice);if(safeNum(price))add("KCEX",base+"_USDT");}
  // Last-resort Binance catalogue lookup. Some proxies ignore the symbols query parameter.
  if(!rows.some(x=>x.exchange==="Binance")){try{const info=await get("https://api.binance.com/api/v3/exchangeInfo",12000);const symbols=Array.isArray(info?.symbols)?info.symbols:Array.isArray(info?.data?.symbols)?info.data.symbols:[];checkedExchanges.add("Binance");for(const x of symbols)if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}catch{}}
  if(!rows.some(x=>x.exchange==="Coinbase")){try{const products=await get("https://api.exchange.coinbase.com/products",12000);checkedExchanges.add("Coinbase");for(const x of products||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}catch{}}
- const exchangePriority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,MEXC:5,Bybit:6,KuCoin:7};
+ const exchangePriority:Record<CexListing["exchange"],number>={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,Bybit:7,KuCoin:8};
  const unique=rows.sort((x,y)=>exchangePriority[x.exchange]-exchangePriority[y.exchange]||x.pair.localeCompare(y.pair));
  cexListingCoverageCache.set(base,checkedExchanges.size);
  // Cache only successful lookups; empty results expire quickly so transient network failures recover.
