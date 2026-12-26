@@ -118,7 +118,7 @@ android {
         self.assertIn("cpuWakeLock.acquire(10*60_000L)", service)
         self.assertIn("stableItemKey(candidate).equals(itemKey)", service)
         self.assertIn("return fetchDirectQuote(item)", service)
-        self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item)", service)
+        self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener)", service)
         self.assertIn("private JSONObject fetchDirectDexQuote(JSONObject item)", service)
         self.assertIn("api.dexscreener.com/latest/dex/tokens/", service)
         self.assertIn("api.bybit.eu", service)
