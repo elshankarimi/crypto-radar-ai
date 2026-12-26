@@ -6,7 +6,7 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com"]);
+const ALLOWED=new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
