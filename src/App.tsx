@@ -492,3 +492,4 @@ export default function App(){
  <footer style={{order:999}}><span>Crypto Radar AI · نسخه {APP_VERSION}</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
  </main>;
 }
+// v3.24.30: phone-side quote fallback follows verified CEX/DEX source routing.
