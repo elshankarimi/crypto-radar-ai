@@ -135,7 +135,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.30"/);
+  assert.match(worker, /version:\s*"3\.24\.31"/);
 });
 
 
@@ -468,6 +468,7 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
  assert.ok(marketData.includes("before_timestamp="));
  const chartStart=app.indexOf("const TradingChart=memo(function TradingChart("),chartEnd=app.indexOf("const OscillatorPanel=",chartStart);assert.ok(chartStart>=0&&chartEnd>chartStart);assert.ok(!app.slice(chartStart,chartEnd).includes("candles.slice(-600)"));
  assert.ok(worker.includes('endTime=Number(url.searchParams.get("endTime"))'));
+ assert.ok(worker.includes("getSpotKlines(symbol, interval, limit,allowLocalFallback,endTime)"));
 });
 
 test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
