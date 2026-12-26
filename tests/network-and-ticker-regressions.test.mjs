@@ -521,6 +521,7 @@ test("CEX ticker search is case-insensitive and preserves RARE spot listings",()
  assert.match(marketData,/data-api\.binance\.vision\/api\/v3\/exchangeInfo/);
  assert.match(marketData,/getMarketConfig/);
  assert.match(marketData,/const directListings=await findCexListings\(nq\)/);
+ assert.match(marketData,/hasVerifiedRareCex=nq===\"RARE\"&&\[\"Binance\",\"Coinbase\",\"MEXC\",\"KCEX\"\]/);
 });
 test("CEX search runs independently of DEX discovery and resolves exact DEX contract metadata",()=>{
  assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
