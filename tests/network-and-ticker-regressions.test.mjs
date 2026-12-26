@@ -386,7 +386,7 @@ test("floating radar price formatting caps decimals according to the token price
 
 test("DexScreener is gated by exact contract identity and CEX listing status",()=>{
   assert.match(worker,/includeDexScreener = false/);
-  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName\)/);
+  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName,env\)/);
   assert.match(worker,/verification\.status==="listed"/);
   assert.match(worker,/verification\.status!=="not-listed"/);
   assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true,tickers\)/);
