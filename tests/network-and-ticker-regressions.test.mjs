@@ -406,3 +406,7 @@ test("CoinPaprika is the independent contract-verification fallback",()=>{
 });
 
 // Regression coverage: DexScreener is restricted to verified non-CEX contracts.
+
+test("CoinPaprika platform IDs include the Ethereum contract network",()=>{
+ assert.match(worker,/ethereum:"eth-ethereum"/);
+});
