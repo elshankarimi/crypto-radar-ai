@@ -726,7 +726,11 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       if(!validPrice(price))throw new Error("CoinMarketCap quote unavailable");
       return {market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(q.last_updated||row.last_updated)||null};
     }],
-    ["Wallet",async()=>{throw new Error("Wallet quote source is not configured");}],
+    ["Wallex",async()=>{
+      const x=await quoteJson("https://api.wallex.ir/v1/markets"),markets=x.result?.symbols||{},market=markets[symbol+"USDT"],stats=market?.stats,price=Number(stats?.lastPrice);
+      if(!validPrice(price))throw new Error("Wallex USDT spot market unavailable");
+      return {market:"CEX",price,change24h:Number(stats["24h_ch"])||0,highPrice:Number(stats["24h_highPrice"])||price,lowPrice:Number(stats["24h_lowPrice"])||price,volume24h:Number(stats["24h_quoteVolume"])||null,sourceTime:null};
+    }],
     ["CoinPaprika",async()=>{
       const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
       const search=await fetchJson("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||symbol)+"&c=currencies&limit=10",{timeoutMs:4000,cf:{cacheTtl:600}});
