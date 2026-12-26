@@ -275,7 +275,7 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
   if(cexQuote?.selected&&cexQuote.selected.market==="CEX")return {status:"listed",exchanges:[String(cexQuote.selected.source||"CEX quote provider")],verifiedBy:"live CEX quote"};
   const byName=await searchCexListings(assetName);
   const exact=byName.find(item=>String(item.symbol||"").toUpperCase()===String(symbol||"").toUpperCase()&&norm(item.name)===norm(assetName));
-  if(exact?.listings?.length)return {status:"listed",exchanges:exact.listings.map(item=>item.exchange),verifiedBy:"GeckoTerminal contract metadata + exact asset name + CEX spot catalogues"};
+  if(exact?.listings?.length||cexQuote?.selected?.source==="CoinPaprika"&&exact)return {status:"listed",exchanges:exact?.listings?.map(item=>item.exchange)||["CoinPaprika"],verifiedBy:"GeckoTerminal contract metadata + exact asset name + CEX market"};
   const bySymbol=await searchCexListings(symbol);
   if(bySymbol.length)return {status:"unknown",reason:"CEX listing exists for this symbol but exact CEX asset identity could not be confirmed"};
   const coverage=Math.max(Number(byName.coverage)||0,Number(bySymbol.coverage)||0);
