@@ -90,7 +90,7 @@ test("the primary verdict fuses independent technical, capital-flow, trade-flow 
 });
 
 test("LIT evidence remains available to the aggregate verdict without opening its panel",()=>{
-  assert.match(lit,/const frames:Frame\[\]=\["15m","1h","4h"\]/);
+  assert.match(lit,/const frames:Frame\[\]=getRelatedTimeframes\(props\.timeframe\)/);
   assert.doesNotMatch(lit,/if\(props\.hidden\)\{setRows\(\[\]\);return;\}/);
   assert.match(lit,/onVerdictChange\?\.\(buildLitVerdict/);
 });
