@@ -425,3 +425,5 @@ test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
 // DEX source-gating tests are run in CI before release.
 
 // v3.24.30 source-routing assertions.
+
+// v3.24.30 regression validation marker.

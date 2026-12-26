@@ -127,3 +127,5 @@ test("sharded notification registry upserts records and processes an empty shard
 });
 
 // Multi-device free-tier request budget is covered by the 32-shard tests.
+
+// v3.24.30 regression validation marker.

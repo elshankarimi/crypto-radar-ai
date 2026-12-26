@@ -370,3 +370,5 @@ export async function fetchFourYearComparisonCandles(input:{kind:"cex"|"dex";sym
  }
  throw new Error("تاریخچه OHLCV عمومی GeckoTerminal فقط حدود ۶ ماه را پوشش می‌دهد؛ مقایسه چهار‌ساله DEX بدون منبع تاریخی معتبر ممکن نیست. اگر دارایی در صرافی متمرکز با سابقه کافی فهرست شده باشد، آن را به‌عنوان CEX انتخاب کن.");
 }
+
+// v3.24.30 regression validation marker.

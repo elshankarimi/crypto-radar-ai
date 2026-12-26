@@ -973,3 +973,5 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
   @Override public IBinder onBind(Intent i){return null;}
 }
+
+// v3.24.30 regression validation marker.
