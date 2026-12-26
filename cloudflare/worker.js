@@ -744,6 +744,8 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       return {market:"DEX",price,change24h:Number(p.priceChange?.h24)||0,volume24h:Number(p.volume?.h24)||null,sourceTime:null,pair:p.baseToken?.symbol+"/"+p.quoteToken?.symbol};
     }]
   ];
+  const sourcePriority=["Binance","CoinGecko","CoinGlass","CoinMarketCap","CoinPaprika","KCEX","Coinbase","Bybit","KuCoin","Nobitex","Tabdeal","Bitpin","DexScreener"];
+  providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
   for(const [name,loader] of providers.filter(([name])=>(allowLocalFallback||!["Nobitex","Tabdeal","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
