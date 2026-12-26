@@ -649,7 +649,7 @@ public class TickerOverlayService extends Service {
       if(rows!=null)for(int i=0;i<rows.length();i++){
         JSONObject row=rows.optJSONObject(i);
         if(row==null||!symbol.equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||row.optBoolean("is_stale")||row.optBoolean("is_anomaly"))continue;
-        try{if(System.currentTimeMillis()-java.time.OffsetDateTime.parse(row.optString("last_traded_at")).toInstant().toEpochMilli()>120_000L)continue;}catch(Exception ignored){}
+        try{java.util.Date traded=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.US).parse(row.optString("last_traded_at"));if(traded!=null&&System.currentTimeMillis()-traded.getTime()>120_000L)continue;}catch(java.text.ParseException ignored){}
         return spotQuote(row.optDouble("last",Double.NaN),Double.NaN,"KCEX");
       }
     }else if("Binance".equalsIgnoreCase(source)){

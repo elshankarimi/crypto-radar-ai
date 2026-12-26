@@ -1,9 +1,9 @@
 name: Validate source
 on:
   push:
-    branches: [main, "feat/**", "audit/hardening-v3.24.26"]
+    branches: [main, "feat/**", "claude/**", "audit/hardening-v3.24.26"]
   pull_request:
-    branches: [main]
+    branches: [main, "audit/hardening-v3.24.26"]
 permissions:
   contents: read
 concurrency:

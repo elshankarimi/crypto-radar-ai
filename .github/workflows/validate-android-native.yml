@@ -1,7 +1,7 @@
 name: Validate Android native code
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "audit/hardening-v3.24.26"]
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
