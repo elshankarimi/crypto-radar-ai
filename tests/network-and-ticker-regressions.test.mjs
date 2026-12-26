@@ -501,7 +501,8 @@ test("CEX search runs independently of DEX discovery and resolves exact DEX cont
 });
 test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
  assert.match(intelligence,/hasFreshTradeSample/);
- assert.match(intelligence,/!valid\.some\(x=>x\.name==="Binance"\)&&hasFreshTradeSample/);
+ assert.match(intelligence,/hasFreshMexcTrades/);
+ assert.match(intelligence,/!valid\.some\(x=>x\.name==="Binance"\)/);
 });
 
 test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
