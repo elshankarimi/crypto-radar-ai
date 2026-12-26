@@ -88,20 +88,40 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   assert.deepEqual(missing, []);
 });
 
-test("production throttling and notification fan-out avoid exhausted Durable Objects", () => {
+test("production throttling stays native and notifications use bounded sharded Durable Objects", () => {
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const rateStart = worker.indexOf("async function allowRateLimit");
-  const rateEnd = worker.indexOf("\n}", rateStart);
+  const rateEnd = worker.indexOf("\\n}", rateStart);
   const rateBlock = worker.slice(rateStart, rateEnd);
   assert.ok(rateBlock.includes("env.REQUEST_LIMITER.limit("), "native rate limiter is used");
   assert.ok(!rateBlock.includes("env.RATE_LIMITER.get("), "request throttling does not invoke Durable Objects");
   const scheduledStart = worker.indexOf("async scheduled(");
-  const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
+  const scheduledEnd = worker.indexOf("\\n  },", scheduledStart);
   const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
-  assert.ok(scheduledBlock.includes('device:index:v2:'), "scheduled fan-out reads the KV device index");
-  assert.ok(!scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out does not invoke Durable Objects");
-  assert.ok(scheduledBlock.includes("length:8"), "scheduled fan-out reads only eight compact index shards");
+  assert.ok(scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out dispatches to sharded notification objects");
+  assert.ok(scheduledBlock.includes("/process"), "each shard processes a bounded device batch");
+  assert.ok(scheduledBlock.includes("NOTIFICATION_SHARD_COUNT"), "shard count is centralized");
+  assert.ok(!scheduledBlock.includes("NOTIFICATION_QUEUE.sendBatch"), "scheduled fan-out no longer spends queue operations per device");
+  assert.ok(worker.includes("NOTIFICATION_SHARD_COUNT=64"), "64 shards keep daily Durable Object requests below the free-tier 100k allowance");
+  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS notification_registry"), "each shard stores its registry in one SQLite row");
+  assert.ok(worker.includes("processNotificationDevice(this.env,deviceId,cache,device)"), "device state is processed without per-device KV reads");
+  assert.ok(worker.includes("async function upsertNotificationDevices"), "register and sync update the correct shard");
   assert.ok(wrangler.includes('name = "REQUEST_LIMITER"'), "native rate limit binding is configured");
+  assert.ok(wrangler.includes('name = "DEVICE_REGISTRY"'), "notification registry binding is configured");
+  assert.ok(wrangler.includes("new_sqlite_classes"), "registry uses SQLite-backed Durable Objects");
   assert.ok(wrangler.includes("period = 60"), "native rate limiter uses a supported 60-second period");
+});
+
+test("sharded notification registry upserts records and processes an empty shard", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext(), { RADAR_KV: {} });
+  const deviceId = "device_identifier_1234567890";
+  const upsert = await object.fetch(request("/upsertBatch", "POST", {
+    devices: [{ deviceId, token: "f".repeat(120), secretHash: "a".repeat(64), config: { rules: [], symbols: [] } }]
+  }));
+  assert.equal(upsert.status, 200);
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 1);
+  const process = await object.fetch(request("/process", "POST"));
+  assert.equal(process.status, 200);
+  assert.equal((await process.json()).activeDevices, 0);
 });
