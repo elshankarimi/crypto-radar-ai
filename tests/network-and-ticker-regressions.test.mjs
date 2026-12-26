@@ -347,7 +347,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.match(dex,/getCexQuote\(symbol,env,assetName,allowLocalFallback,"",false\)/);
  assert.match(dex,/dexScreenerQuote\(chain,address\)/);
  assert.doesNotMatch(dex,/geckoTerminalQuote/);
- assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
+ assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
  assert.match(overlay,/tokenName\.contains\(requestedName\)/);
  assert.match(marketData,/uniqueTokens=new Set/);
  assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
