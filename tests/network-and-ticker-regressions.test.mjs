@@ -94,6 +94,22 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
   assert.match(wrangler, /new_sqlite_classes/);
 });
 
+test("live quote priority and handset fallback preserve CEX-only routing", () => {
+  assert.match(worker, /sourcePriority=\["Binance","CoinGecko","CoinGlass","CoinMarketCap","CoinPaprika"/);
+  const binance=marketData.indexOf('attempt("Binance"');
+  const coingecko=marketData.indexOf('attempt("CoinGecko"');
+  const kcex=marketData.indexOf('attempt("KCEX"');
+  assert.ok(binance>=0&&coingecko>binance&&kcex>coingecko,"handset quote fallback follows Binance, CoinGecko, then KCEX");
+  const dexStart=marketData.indexOf("export async function fetchDexQuote");
+  const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
+  const dex=marketData.slice(dexStart,dexEnd);
+  assert.match(dex,/if\(status==="listed"\)/);
+  assert.match(dex,/if\(status!=="not-listed"\)return null/);
+  assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
+  assert.match(android,/directDexCexListingStateGeckoTerminal/);
+  assert.match(android,/return -1;/);
+});
+
 test("oscillator panel contains the selected eight technical indicators", () => {
   const start = app.indexOf("const OscillatorPanel=memo(function OscillatorPanel");
   const end = app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel", start);
