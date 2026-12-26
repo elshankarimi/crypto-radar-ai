@@ -597,21 +597,21 @@ public class TickerOverlayService extends Service {
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       connection.setUseCaches(false);
-      if(connection.getResponseCode()!=200)return fetchDirectQuote(item);
+      if(connection.getResponseCode()!=200)return vpnActive?null:fetchDirectQuote(item);
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
         String line;while((line=reader.readLine())!=null)body.append(line);
       }
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-      if(selected==null||!selected.has("price"))return fetchDirectQuote(item);
+      if(selected==null||!selected.has("price"))return vpnActive?null:fetchDirectQuote(item);
       long now=System.currentTimeMillis(),receivedAt=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
-      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return fetchDirectQuote(item);
+      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return vpnActive?null:fetchDirectQuote(item);
       double price=selected.optDouble("price",Double.NaN);
-      if(!Double.isFinite(price)||price<=0)return fetchDirectQuote(item);
+      if(!Double.isFinite(price)||price<=0)return vpnActive?null:fetchDirectQuote(item);
       JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
       if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
       return out;
-    }catch(Exception ignored){return fetchDirectQuote(item);}
+    }catch(Exception ignored){return vpnActive?null:fetchDirectQuote(item);}
     finally{if(connection!=null)connection.disconnect();}
   }
 
