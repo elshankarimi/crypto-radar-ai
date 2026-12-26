@@ -683,11 +683,6 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       if(!validPrice(price))throw new Error("Bybit spot ticker unavailable");
       return {market:"CEX",price,change24h:Number(t.price24hPcnt)*100||0,highPrice:Number(t.highPrice24h)||price,lowPrice:Number(t.lowPrice24h)||price,volume24h:Number(t.turnover24h)||null,sourceTime:Number(x.time)||null};
     }],
-    ["KuCoin",async()=>{
-      const x=await quoteJson("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(symbol+"-USDT")),t=x.data,price=Number(t?.last);
-      if(!validPrice(price))throw new Error("KuCoin spot ticker unavailable");
-      return {market:"CEX",price,change24h:Number(t.changeRate)*100||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:Number(t.volValue)||null,sourceTime:Number(x.time)||null};
-    }],
     ["CoinGecko",async()=>{
       let id=cgIds[symbol];
       if(!id){const search=await quoteJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||symbol));const coins=(search.coins||[]).filter(x=>String(x.symbol||"").toUpperCase()===symbol);const exact=coins.find(x=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase());const chosen=exact||(coins.length===1?coins[0]:null);id=chosen?.id;}
@@ -696,6 +691,11 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinGecko quote missing or stale");
       return {market:"aggregated",price,change24h:Number(q.usd_24h_change)||0,sourceTime,volume24h:null};
     }],
+    ["KuCoin",async()=>{
+      const x=await quoteJson("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(symbol+"-USDT")),t=x.data,price=Number(t?.last);
+      if(!validPrice(price))throw new Error("KuCoin spot ticker unavailable");
+      return {market:"CEX",price,change24h:Number(t.changeRate)*100||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:Number(t.volValue)||null,sourceTime:Number(x.time)||null};
+    }],
     ["CoinGlass",async()=>{
       if(!env.COINGLASS_API_KEY)throw new Error("CoinGlass API key not configured");
       const x=await quoteJson("https://open-api-v4.coinglass.com/api/spot/pairs-markets?symbol="+encodeURIComponent(symbol),{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"}});
@@ -703,33 +703,6 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       const rows=(x.data||[]).filter(v=>String(v.symbol||"").toUpperCase().startsWith(symbol+"/")&&/\/(USDT|USDC|USD)$/.test(String(v.symbol||"").toUpperCase())&&validPrice(Number(v.current_price))).sort((a,b)=>Number(b.volume_usd_24h||0)-Number(a.volume_usd_24h||0));
       const row=rows[0],price=Number(row?.current_price);if(!validPrice(price))throw new Error("CoinGlass spot quote unavailable");
       return {market:"CEX",price,change24h:Number(row.price_change_percent_24h)||0,volume24h:Number(row.volume_usd_24h)||null,sourceTime:null};
-    }],
-    ["Nobitex",async()=>{
-      const x=await quoteJson("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(symbol.toLowerCase())+"&dstCurrency=usdt"),t=x.stats?.[symbol.toLowerCase()+"-usdt"],price=Number(t?.latest);
-      if(!validPrice(price))throw new Error("Nobitex USDT market unavailable");
-      return {market:"CEX",price,change24h:Number(t.dayChange)||0,highPrice:Number(t.dayHigh)||price,lowPrice:Number(t.dayLow)||price,volume24h:Number(t.volumeDst)||null,sourceTime:null};
-    }],
-    ["Tabdeal",async()=>{
-      const x=await quoteJson("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(symbol+"_USDT")),book=x.data||x.result||x,bids=Array.isArray(book.bids)?book.bids:[],asks=Array.isArray(book.asks)?book.asks:[],bid=Number(Array.isArray(bids[0])?bids[0][0]:bids[0]?.price),ask=Number(Array.isArray(asks[0])?asks[0][0]:asks[0]?.price),price=validPrice(bid)&&validPrice(ask)&&ask>=bid?(bid+ask)/2:NaN;
-      if(!validPrice(price))throw new Error("Tabdeal live order book unavailable");
-      return {market:"CEX",price,change24h:0,volume24h:null,sourceTime:null,quoteMethod:"best-bid/ask midpoint"};
-    }],
-    ["Bitpin",async()=>{
-      const x=await quoteJson("https://api.bitpin.org/api/v1/mkt/tickers/"),rows=Array.isArray(x)?x:x.results||x.data||[],t=rows.find(v=>String(v.symbol||"").toUpperCase()===symbol+"_USDT"),price=Number(t?.price);
-      if(!validPrice(price))throw new Error("Bitpin USDT ticker unavailable");
-      return {market:"CEX",price,change24h:Number(t.daily_change_price)||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:null,sourceTime:Number(t.timestamp)*1000||null};
-    }],
-    ["CoinMarketCap",async()=>{
-      if(!env.CMC_API_KEY)throw new Error("CoinMarketCap API key not configured");
-      const x=await quoteJson("https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest?symbol="+encodeURIComponent(symbol)+"&convert=USD&skip_invalid=true",{headers:{"X-CMC_PRO_API_KEY":env.CMC_API_KEY,accept:"application/json"}});
-      const rows=Array.isArray(x.data)?x.data:Object.values(x.data||{}).flat(),row=rows.find(v=>String(v.symbol||"").toUpperCase()===symbol&&( !assetName||String(v.name||"").toLowerCase()===assetName.toLowerCase()))||rows.find(v=>String(v.symbol||"").toUpperCase()===symbol),q=row?.quote?.USD,price=Number(q?.price);
-      if(!validPrice(price))throw new Error("CoinMarketCap quote unavailable");
-      return {market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(q.last_updated||row.last_updated)||null};
-    }],
-    ["Wallex",async()=>{
-      const x=await quoteJson("https://api.wallex.ir/v1/markets"),markets=x.result?.symbols||{},market=markets[symbol+"USDT"],stats=market?.stats,price=Number(stats?.lastPrice);
-      if(!validPrice(price))throw new Error("Wallex USDT spot market unavailable");
-      return {market:"CEX",price,change24h:Number(stats["24h_ch"])||0,highPrice:Number(stats["24h_highPrice"])||price,lowPrice:Number(stats["24h_lowPrice"])||price,volume24h:Number(stats["24h_quoteVolume"])||null,sourceTime:null};
     }],
     ["CoinPaprika",async()=>{
       const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
@@ -743,11 +716,39 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
       if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinPaprika quote missing or stale");
       return {market:"aggregated",price,change24h:Number(quote.percent_change_24h)||0,volume24h:Number(quote.volume_24h)||null,sourceTime};
     }],
+    ["Tabdeal",async()=>{
+      const x=await quoteJson("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(symbol+"_USDT")),book=x.data||x.result||x,bids=Array.isArray(book.bids)?book.bids:[],asks=Array.isArray(book.asks)?book.asks:[],bid=Number(Array.isArray(bids[0])?bids[0][0]:bids[0]?.price),ask=Number(Array.isArray(asks[0])?asks[0][0]:asks[0]?.price),price=validPrice(bid)&&validPrice(ask)&&ask>=bid?(bid+ask)/2:NaN;
+      if(!validPrice(price))throw new Error("Tabdeal live order book unavailable");
+      return {market:"CEX",price,change24h:0,volume24h:null,sourceTime:null,quoteMethod:"best-bid/ask midpoint"};
+    }],
+    ["Nobitex",async()=>{
+      const x=await quoteJson("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(symbol.toLowerCase())+"&dstCurrency=usdt"),t=x.stats?.[symbol.toLowerCase()+"-usdt"],price=Number(t?.latest);
+      if(!validPrice(price))throw new Error("Nobitex USDT market unavailable");
+      return {market:"CEX",price,change24h:Number(t.dayChange)||0,highPrice:Number(t.dayHigh)||price,lowPrice:Number(t.dayLow)||price,volume24h:Number(t.volumeDst)||null,sourceTime:null};
+    }],
+    ["Wallex",async()=>{
+      const x=await quoteJson("https://api.wallex.ir/v1/markets"),markets=x.result?.symbols||{},market=markets[symbol+"USDT"],stats=market?.stats,price=Number(stats?.lastPrice);
+      if(!validPrice(price))throw new Error("Wallex USDT spot market unavailable");
+      return {market:"CEX",price,change24h:Number(stats["24h_ch"])||0,highPrice:Number(stats["24h_highPrice"])||price,lowPrice:Number(stats["24h_lowPrice"])||price,volume24h:Number(stats["24h_quoteVolume"])||null,sourceTime:null};
+    }],
+    ["Bitpin",async()=>{
+      const x=await quoteJson("https://api.bitpin.org/api/v1/mkt/tickers/"),rows=Array.isArray(x)?x:x.results||x.data||[],t=rows.find(v=>String(v.symbol||"").toUpperCase()===symbol+"_USDT"),price=Number(t?.price);
+      if(!validPrice(price))throw new Error("Bitpin USDT ticker unavailable");
+      return {market:"CEX",price,change24h:Number(t.daily_change_price)||0,highPrice:Number(t.high)||price,lowPrice:Number(t.low)||price,volume24h:null,sourceTime:Number(t.timestamp)*1000||null};
+    }],
+    ["CoinMarketCap",async()=>{
+      if(!env.CMC_API_KEY)throw new Error("CoinMarketCap API key not configured");
+      const x=await quoteJson("https://pro-api.coinmarketcap.com/v3/cryptocurrency/quotes/latest?symbol="+encodeURIComponent(symbol)+"&convert=USD&skip_invalid=true",{headers:{"X-CMC_PRO_API_KEY":env.CMC_API_KEY,accept:"application/json"}});
+      const rows=Array.isArray(x.data)?x.data:Object.values(x.data||{}).flat(),row=rows.find(v=>String(v.symbol||"").toUpperCase()===symbol&&( !assetName||String(v.name||"").toLowerCase()===assetName.toLowerCase()))||rows.find(v=>String(v.symbol||"").toUpperCase()===symbol),q=row?.quote?.USD,price=Number(q?.price);
+      if(!validPrice(price))throw new Error("CoinMarketCap quote unavailable");
+      return {market:"aggregated",price,change24h:Number(q.percent_change_24h)||0,volume24h:Number(q.volume_24h)||null,sourceTime:Date.parse(q.last_updated||row.last_updated)||null};
+    }],
     ["DexScreener",async()=>{
       const x=await quoteJson("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(symbol)),raw=(x.pairs||[]).filter(p=>String(p.baseToken?.symbol||"").toUpperCase()===symbol&&["USDT","USDC","USD"].includes(String(p.quoteToken?.symbol||"").toUpperCase())&&validPrice(Number(p.priceUsd))&&Number(p.liquidity?.usd)>0),requestedName=String(assetName||"").toLowerCase().replace(/[^a-z0-9]/g,""),uniqueTokens=new Set(raw.map(p=>String(p.baseToken?.address||"").toLowerCase()).filter(Boolean)),rows=(requestedName?raw.filter(p=>{const tokenName=String(p.baseToken?.name||"").toLowerCase().replace(/[^a-z0-9]/g,"");return tokenName.includes(requestedName)||(tokenName.length>=6&&requestedName.includes(tokenName));}):uniqueTokens.size===1?raw:[]).sort((a,b)=>Number(b.liquidity?.usd||0)-Number(a.liquidity?.usd||0)),p=rows[0],price=Number(p?.priceUsd);
       if(!validPrice(price))throw new Error("DexScreener live token pair unavailable");
       return {market:"DEX",price,change24h:Number(p.priceChange?.h24)||0,volume24h:Number(p.volume?.h24)||null,sourceTime:null,pair:p.baseToken?.symbol+"/"+p.quoteToken?.symbol};
     }]
+
   ];
   const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallet","Bitpin","CoinMarketCap","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
