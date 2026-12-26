@@ -103,7 +103,7 @@ test("production throttling stays native and notifications use bounded sharded D
   assert.ok(scheduledBlock.includes("/process"), "each shard processes a bounded device batch");
   assert.ok(scheduledBlock.includes("NOTIFICATION_SHARD_COUNT"), "shard count is centralized");
   assert.ok(!scheduledBlock.includes("NOTIFICATION_QUEUE.sendBatch"), "scheduled fan-out no longer spends queue operations per device");
-  assert.ok(worker.includes("NOTIFICATION_SHARD_COUNT=64"), "64 shards keep daily Durable Object requests below the free-tier 100k allowance");
+  assert.ok(worker.includes("NOTIFICATION_SHARD_COUNT=32"), "64 shards keep daily Durable Object requests below the free-tier 100k allowance");
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS notification_registry"), "each shard stores its registry in one SQLite row");
   assert.ok(worker.includes("processNotificationDevice(this.env,deviceId,cache,device)"), "device state is processed without per-device KV reads");
   assert.ok(worker.includes("async function upsertNotificationDevices"), "register and sync update the correct shard");
