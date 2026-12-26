@@ -34,6 +34,8 @@ jobs:
           test -s config/google-services.json
           mkdir -p android/app
           cp config/google-services.json android/app/google-services.json
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
