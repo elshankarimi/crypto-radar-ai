@@ -750,7 +750,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallet","Bitpin","CoinMarketCap","DexScreener"];
+  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallex","Bitpin","CoinMarketCap","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
   for(const [name,loader] of providers.filter(([name])=>(allowLocalFallback||!["Nobitex","Tabdeal","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
