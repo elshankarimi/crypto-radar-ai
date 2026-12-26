@@ -2,7 +2,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, feature/eight-indicators-v3.24.19, fix/overlay-live-signals-v3.24.20, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26]
+    branches: [fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, feature/eight-indicators-v3.24.19, fix/overlay-live-signals-v3.24.20, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26, feature/v3.24.27-td-timeframe-live-priority]
     paths:
       - "src/**"
       - "public/**"
@@ -183,7 +183,7 @@ jobs:
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
       - name: Publish signed APK release for in-app updates
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26' || github.ref == 'refs/heads/feature/v3.24.27-td-timeframe-live-priority')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
