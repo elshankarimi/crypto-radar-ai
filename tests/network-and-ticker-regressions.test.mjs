@@ -473,7 +473,8 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
 });
 
 test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
- assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kkcex\.com"/);\n assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
  assert.ok(worker.includes("cacheTtl:0,cacheEverything:false"));
  assert.ok(overlay.includes("fetchKcexRareRestQuote"));
  assert.ok(overlay.includes("rareSocketLastUpdateAt"));
