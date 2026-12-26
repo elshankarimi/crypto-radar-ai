@@ -182,6 +182,20 @@ jobs:
           cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
 
+      - name: Align version tag with the exact tested source commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feature/v3.24.27-td-timeframe-live-priority'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true
+            echo "Updated $TAG to $GITHUB_SHA"
+          else
+            echo "Tag $TAG will be created by the release step at $GITHUB_SHA"
+          fi
+
       - name: Publish signed APK release for in-app updates
         if: github.event_name == 'push' && (github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26' || github.ref == 'refs/heads/feature/v3.24.27-td-timeframe-live-priority')
         env:
