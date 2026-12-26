@@ -135,7 +135,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.31"/);
+  assert.match(worker, /version:\\s*"3\\.24\\.32"/);
 });
 
 
@@ -534,7 +534,7 @@ test("CEX trade flow falls back to fresh executed trades when every candle venue
 test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPaprika spot markets",()=>{
  assert.match(worker,/const paprikaIds=\{RARE:"rare-superrare"\}/);
  assert.match(worker,/api\.coinpaprika\.com\/v1\/coins\/\"\+encodeURIComponent\(paprikaId\)\+\"\/markets/);
- for(const exchange of ["binance","coinbase","gateio","mexc","bitget"])assert.ok(worker.includes(exchange+":"));
+ assert.match(worker,/exchangeMap=\{binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget"/);
  assert.match(worker,/String\(market\.category\|\|\"\"\)\.toLowerCase\(\)!==\"spot\"/);
  assert.match(worker,/String\(market\.base_currency_id\|\|\"\"\)!==paprikaId/);
  assert.match(worker,/market\.trust_score===\"low\"/);
