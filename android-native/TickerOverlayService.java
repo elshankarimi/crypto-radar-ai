@@ -606,11 +606,11 @@ public class TickerOverlayService extends Service {
 
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchDirectQuote(JSONObject item){
-    if("dex".equalsIgnoreCase(item.optString("kind")))return fetchDirectDexQuote(item);
-    return fetchDirectCexQuote(item);
+    if("dex".equalsIgnoreCase(item.optString("kind"))){JSONObject exchangeQuote=fetchDirectCexQuote(item,false);return exchangeQuote!=null?exchangeQuote:fetchDirectDexQuote(item);}
+    return fetchDirectCexQuote(item,true);
   }
 
-  private JSONObject fetchDirectCexQuote(JSONObject item){
+  private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     String name=item.optString("name","");
@@ -660,11 +660,13 @@ public class TickerOverlayService extends Service {
       if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
     }catch(Exception ignored){}
     // CoinMarketCap is skipped on-device; the Worker uses the configured secret and preserves this slot.
+    if(includeDexScreener){
     try{
       JSONObject x=readPublicObject("https://api.dexscreener.com/latest/dex/search?q="+URLEncoder.encode(symbol,"UTF-8"));JSONArray pairs=x==null?null:x.optJSONArray("pairs");JSONObject best=null;double bestLiquidity=-1;
       if(pairs!=null)for(int i=0;i<pairs.length();i++){JSONObject pair=pairs.optJSONObject(i),base=pair==null?null:pair.optJSONObject("baseToken"),quoteToken=pair==null?null:pair.optJSONObject("quoteToken"),liquidity=pair==null?null:pair.optJSONObject("liquidity");if(base==null||quoteToken==null||!symbol.equalsIgnoreCase(base.optString("symbol")))continue;String q=quoteToken.optString("symbol","").toUpperCase(Locale.ROOT);if(!"USDT".equals(q)&&!"USDC".equals(q)&&!"USD".equals(q))continue;double price=pair.optDouble("priceUsd",Double.NaN),depth=liquidity==null?0:liquidity.optDouble("usd",0);if(Double.isFinite(price)&&price>0&&depth>bestLiquidity){best=pair;bestLiquidity=depth;}}
       if(best!=null){JSONObject change=best.optJSONObject("priceChange");JSONObject quote=rareQuote(best.optDouble("priceUsd",Double.NaN),change==null?0:change.optDouble("h24",0),"DexScreener");if(quote!=null)return quote;}
     }catch(Exception ignored){}
+    }
     return null;
   }
 
