@@ -35,6 +35,14 @@ const mean=(values:number[])=>values.length?values.reduce((sum,value)=>sum+value
 const ema=(values:number[],period:number)=>{if(!values.length)return 0;const k=2/(period+1);let value=values[0];for(let i=1;i<values.length;i++)value=values[i]*k+value*(1-k);return value;};
 const labelFor=(bias:VerdictBias)=>bias==="bullish"?"صعودی":bias==="bearish"?"نزولی":"خنثی";
 
+export type ChartTimeframe="5m"|"15m"|"1h"|"4h"|"1d"|"1w"|"1M";
+export const flowWindowsByTimeframe:Record<ChartTimeframe,number[]>={"5m":[1/12,.25,.5,1],"15m":[.25,.5,1,4],"1h":[.25,1,4,8],"4h":[1,4,8,24],"1d":[4,8,24,168],"1w":[24,168,720,2160],"1M":[168,720,2160,4320]};
+export function getTradeFlowWindowsForTimeframe(timeframe:string):number[]{return [...(flowWindowsByTimeframe[timeframe as ChartTimeframe]||flowWindowsByTimeframe["1h"])];}
+const relatedFramesByTimeframe:Record<ChartTimeframe,ChartTimeframe[]>={"5m":["5m","15m","1h"],"15m":["15m","1h","4h"],"1h":["15m","1h","4h"],"4h":["1h","4h","1d"],"1d":["4h","1d","1w"],"1w":["1d","1w","1M"],"1M":["1d","1w","1M"]};
+export function getRelatedTimeframes(timeframe:string):ChartTimeframe[]{return [...(relatedFramesByTimeframe[timeframe as ChartTimeframe]||relatedFramesByTimeframe["1h"])];}
+export function formatFlowWindow(hours:number):string{const labels:Record<string,string>={"0.08333333333333333":"۵ دقیقه","0.25":"۱۵ دقیقه","0.5":"۳۰ دقیقه","1":"۱ ساعت","4":"۴ ساعت","8":"۸ ساعت","24":"۱ روز","168":"۷ روز","720":"۳۰ روز","2160":"۹۰ روز","4320":"۱۸۰ روز"};return labels[String(hours)]||String(hours)+"h";}
+
+
 export function closedCandlesForTimeframe(input:Candle[],timeframe:string,now=Date.now()):Candle[]{
  const duration:Record<string,number>={"5m":300_000,"15m":900_000,"1h":3_600_000,"4h":14_400_000,"1d":86_400_000,"1w":604_800_000};
  const byTime=new Map<number,Candle>();
@@ -149,7 +157,7 @@ export function buildTradeFlowVerdict(flows:Array<FlowSnapshot|null>):SignalEvid
    directionalScore=largeScore===null?net:clamp(net*.7+largeScore*.3);
   }
   const trades=Math.max(0,flow.tradeCount||0),large= Math.max(0,flow.largeTradeCount||0);
-  valid.push({score:directionalScore,weight:windowWeights[index]||.6,updatedAt:flow.updatedAt,trades,large,window:String(flow.windowHours)+"h",sourceCount:flow.sourceCount||1});
+  valid.push({score:directionalScore,weight:windowWeights[index]||.6,updatedAt:flow.updatedAt,trades,large,window:formatFlowWindow(flow.windowHours),sourceCount:flow.sourceCount||1});
  });
  if(!valid.length)return null;
  const totalWeight=valid.reduce((sum,x)=>sum+x.weight,0),score=clamp(valid.reduce((sum,x)=>sum+x.score*x.weight,0)/totalWeight);
