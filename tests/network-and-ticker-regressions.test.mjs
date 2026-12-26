@@ -549,3 +549,12 @@ test("KCEX executed-trade requests are routed through the uncached Worker proxy"
  assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kkcex\.com"/);
  assert.match(worker,/isKcex\?\{cf:\{cacheTtl:0,cacheEverything:false\}\}/);
 });
+
+test("MEXC public executed trades are included as a real buy/sell flow source",()=>{
+ assert.match(network,/api\.mexc\.com/);
+ assert.match(worker,/api\.mexc\.com/);
+ assert.match(intelligence,/api\.mexc\.com\/api\/v3\/trades\?symbol=/);
+ assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
+ assert.match(intelligence,/sell:t\.isBuyerMaker/);
+ assert.match(intelligence,/slice\(0,6\)/);
+});
