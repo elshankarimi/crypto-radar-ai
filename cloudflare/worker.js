@@ -1136,7 +1136,7 @@ async function searchCexListings(query){
   const checks=await Promise.allSettled(quotes.map(q=>fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q))));
   for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
  }
- const rank={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,KuCoin:5,Bybit:6};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
+ const rank={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,KuCoin:7,Bybit:8};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
  const checked=await Promise.all(assets.map(listingsFor));
  const results=checked.filter(x=>x.listings.length);
  if(!results.length){const aliases={BITCOIN:"BTC",ETHEREUM:"ETH",SOLANA:"SOL",BINANCECOIN:"BNB",RIPPLE:"XRP",DOGECOIN:"DOGE",CARDANO:"ADA",SUI:"SUI",ONDO:"ONDO",CHAINLINK:"LINK",POLKADOT:"DOT",AVALANCHE:"AVAX"};const symbol=aliases[clean(raw)];if(symbol){const item=await listingsFor({id:"alias-"+symbol,symbol,name:raw});if(item.listings.length)results.push(item);}}
