@@ -118,3 +118,15 @@ test("TD9 and TD13 BUY/SELL evidence participates in the aggregate verdict",()=>
   assert.match(app,/سیگنال TD Sequential/);
   assert.match(app,/latest\.direction\.toUpperCase\(\)/);
 });
+
+
+test("chart pan follows the finger smoothly and two-finger pinch changes candle density without page swipes",()=>{
+ assert.match(app,/visibleCount,setVisibleCount=useState\(150\)/);
+ assert.match(app,/start\.fraction\+=dx\*\(visibleBars-1\)/);
+ assert.match(app,/offset\+whole/);
+ assert.match(app,/pinchStart\.current=\{distance,visibleCount:visibleBars/);
+ assert.match(app,/pinch\.visibleCount\*pinch\.distance\/distance/);
+ assert.match(app,/bw=Math\.max\(1\.5,Math\.min\(26/);
+ assert.match(app,/onTouchStart=\{e=>\{e\.stopPropagation\(\)/);
+ assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
+});
