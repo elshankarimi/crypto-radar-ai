@@ -451,3 +451,26 @@ test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
 // v3.24.30 regression validation marker.
 
 // v3.24.30 full CI validation marker.
+
+ 
+test("CEX trade flow uses Binance taker-buy quote volume field 10 and includes KCEX public spot trades",()=>{
+ assert.match(intelligence,/api\\.kkcex\\.com\\/data\\/api\\/v1\\/getTrades/);
+ assert.match(intelligence,/takerBuyQuote=Number\\(r\\[10\\]\\)/);
+ assert.doesNotMatch(intelligence,/takerBuyQuote=Number\\(r\\[11\\]\\)/);
+});
+ 
+test("chart history paginates older candles to a one-year boundary and exposes future chart space",()=>{
+ assert.match(app,/fetchCexCandles\\(symbol:string,interval:string,limit=200,endTime\\?:number\\)/);
+ assert.match(app,/365\\*86400000/);
+ assert.match(app,/onLoadOlder=\\{loadOlderCandles\\}/);
+ assert.doesNotMatch(app,/candles\\.slice\\(-600\\)/);
+ assert.match(worker,/endTime=Number\\(url\\.searchParams\\.get\\("endTime"\\)\\)/);
+});
+ 
+test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
+ assert.match(network,/api\\.kkcex\\.com/);
+ assert.match(worker,/cacheTtl:0,cacheEverything:false/);
+ assert.match(overlay,/fetchKcexRareRestQuote/);
+ assert.match(overlay,/rareSocketLastUpdateAt/);
+ assert.match(overlay,/wss:\\/\\/ws\\.kkcex\\.com\\/websocket/);
+});
