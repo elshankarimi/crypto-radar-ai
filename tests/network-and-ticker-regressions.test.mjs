@@ -398,17 +398,17 @@ test("DexScreener is gated by exact contract identity and CEX listing status",()
   assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
 });
 
-test("CoinPaprika is the independent contract-verification fallback",()=>{
- assert.match(worker,/verifyDexCexListingCoinPaprika/);
- assert.match(worker,/api\.coinpaprika\.com\/v1\/contracts/);
- assert.match(marketData,/verifyDexCexListingCoinPaprika/);
- assert.match(overlay,/directDexCexListingStateCoinPaprika/);
+test("GeckoTerminal contract metadata gates DEXScreener on independent CEX coverage",()=>{
+ assert.match(worker,/verifyDexCexListingViaGeckoTerminal/);
+ assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/networks/);
+ assert.match(marketData,/verifyDexCexListingViaGeckoTerminal/);
+ assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
 });
 
 // Regression coverage: DexScreener is restricted to verified non-CEX contracts.
 
-test("CoinPaprika platform IDs include the Ethereum contract network",()=>{
- assert.match(worker,/ethereum:"eth-ethereum"/);
+test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
+ assert.match(worker,/ethereum:"eth"/);
 });
 
 // DEX source-gating tests are run in CI before release.
