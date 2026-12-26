@@ -390,7 +390,7 @@ test("DexScreener is gated by exact contract identity and CEX listing status",()
   assert.match(worker,/verification\.status!=="not-listed"/);
   assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true\)/);
   assert.match(marketData,/getDexCexListingStatus\(\{chainId,address,symbol,name\}\)/);
-  assert.match(marketData,/status==="not-listed"/);
+  assert.match(marketData,/status!=="not-listed"/);
   assert.match(marketData,/status==="listed"/);
   assert.doesNotMatch(marketData,/q=await attempt\("DexScreener"/);
   assert.match(overlay,/directDexCexListingState\(item\)/);

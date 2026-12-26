@@ -196,7 +196,7 @@ async function dexScreenerQuote(chain, address) {
 }
 
 
-const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"binance-smart-chain","56":"binance-smart-chain",base:"base",arbitrum:"arbitrum-one","arbitrum-one":"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos","polygon-pos":"polygon-pos",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network",near:"near-protocol",sei:"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
+const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"binance-smart-chain","56":"binance-smart-chain","binance-smart-chain":"binance-smart-chain",base:"base",arbitrum:"arbitrum-one","arbitrum-one":"arbitrum-one",optimism:"optimistic-ethereum","optimistic-ethereum":"optimistic-ethereum",polygon:"polygon-pos","polygon-pos":"polygon-pos",polygon_pos:"polygon-pos",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync","zksync-era":"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network","the-open-network":"the-open-network",near:"near-protocol","near-protocol":"near-protocol",sei:"sei-v2","sei-v2":"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
 const dexCexVerificationCache=new Map();
 async function verifyDexCexListing(chain,address,symbol,assetName){
  const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
@@ -214,9 +214,14 @@ async function verifyDexCexListing(chain,address,symbol,assetName){
   if(String(contract).toLowerCase()!==String(address).toLowerCase()){
    const result={status:"not-listed",reason:"contract does not match the CEX-indexed asset"};dexCexVerificationCache.set(key,{...result,at:now()});return result;
   }
-  const assets=await searchCexListings(assetName);
+  const [assets,tickerData]=await Promise.all([
+    searchCexListings(assetName),
+    fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"/tickers?order=volume_desc&page=1&depth=true",{timeoutMs:4500}).catch(()=>null)
+  ]);
   const listing=assets.find(asset=>String(asset.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(asset.name)===norm(assetName)&&Array.isArray(asset.listings)&&asset.listings.length>0);
-  const result=listing?{status:"listed",exchanges:listing.listings.map(item=>item.exchange)}:{status:"not-listed",reason:"no verified CEX spot listing"};
+  const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
+  const cexTicker=(tickerData?.tickers||[]).some(t=>cexIds.has(String(t.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(t.target||"").toUpperCase()));
+  const result=(listing||cexTicker)?{status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]}:tickerData?{status:"not-listed",reason:"no verified CEX spot listing"}:{status:"unknown",reason:"CEX listing catalogue unavailable"};
   dexCexVerificationCache.set(key,{...result,at:now()});
   if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
   return result;
@@ -936,7 +941,7 @@ async function getAccessToken(sa) {
     const issued=Math.floor(Date.now()/1000);
     const head=b64url(new TextEncoder().encode(JSON.stringify({alg:"RS256",typ:"JWT"})));
     const body=b64url(new TextEncoder().encode(JSON.stringify({iss:sa.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:issued,exp:issued+3600})));
-    const unsigned=head+"."+body,pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+    const unsigned=head+"."+body,pem=sa.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
     const keyBytes=Uint8Array.from(atob(pem),c=>c.charCodeAt(0));
     const key=await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
     const sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));

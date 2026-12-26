@@ -37,6 +37,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  q=await attempt("Bitpin",async()=>{const x=await get("https://api.bitpin.org/api/v1/mkt/tickers/"),rows=Array.isArray(x)?x:x.results||x.data||[],r=rows.find((v:any)=>String(v.symbol||"").toUpperCase()===base+"_USDT"),p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.daily_change_price)||0,sourceTime:Number(r.timestamp)*1000||null,market:"CEX"}:null;});if(q)return q;
  // CoinMarketCap requires a server-side key; the Worker occupies this priority slot when configured.
  // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
+ return null;
 }
 
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
@@ -190,7 +191,7 @@ export async function searchCexAssets(query:string):Promise<CexAssetSearch[]>{
  cexSearchCache.set(nq,{at:Date.now(),rows:final});return final;
 }
 
-const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",solana:"solana",bsc:"binance-smart-chain",base:"base",arbitrum:"arbitrum-one",optimism:"optimistic-ethereum",polygon:"polygon-pos",avalanche:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network",near:"near-protocol",sei:"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
+const CG_PLATFORM:Record<string,string>={ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:"solana",bsc:"binance-smart-chain","56":"binance-smart-chain","binance-smart-chain":"binance-smart-chain",base:"base",arbitrum:"arbitrum-one","arbitrum-one":"arbitrum-one",optimism:"optimistic-ethereum","optimistic-ethereum":"optimistic-ethereum",polygon:"polygon-pos","polygon-pos":"polygon-pos",polygon_pos:"polygon-pos",avalanche:"avalanche",avax:"avalanche",fantom:"fantom",linea:"linea",zksync:"zksync",tron:"tron",sui:"sui",aptos:"aptos",ton:"the-open-network","the-open-network":"the-open-network",near:"near-protocol","near-protocol":"near-protocol",sei:"sei-v2","sei-v2":"sei-v2",injective:"injective",mantle:"mantle",cronos:"cronos",osmosis:"osmosis"};
 export async function verifyDexTokenCexListing(token:{chainId:string;address:string;symbol:string;name:string}):Promise<CexAssetSearch|null>{
  const platform=CG_PLATFORM[token.chainId.toLowerCase()];if(!platform||!token.address)return null;
  try{
@@ -217,8 +218,13 @@ async function getDexCexListingStatus(token:{chainId:string;address:string;symbo
   const detail=await get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",9000);
   const contract=detail.platforms?.[platform];if(!contract)return "unknown";
   if(String(contract).toLowerCase()!==token.address.toLowerCase())return "not-listed";
-  const listings=await findCexListings(token.symbol);
-  return listings.length?"listed":"not-listed";
+  const [listings,tickerData]=await Promise.all([
+   findCexListings(token.symbol),
+   get("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"/tickers?order=volume_desc&page=1&depth=true",9000).catch(()=>null)
+  ]);
+  const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
+  const cexTicker=(tickerData?.tickers||[]).some((ticker:any)=>cexIds.has(String(ticker.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(ticker.target||"").toUpperCase()));
+  return listings.length||cexTicker?"listed":tickerData?"not-listed":"unknown";
  }catch{return "unknown";}
 }
 
