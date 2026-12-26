@@ -82,7 +82,7 @@ test("price alerts render in a persistent two-column grid",()=>{
 });
 
 test("the primary verdict fuses independent technical, capital-flow, trade-flow and LIT evidence",()=>{
-  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence\]\)/);
+  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,tdEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence\]\)/);
   assert.match(app,/حکم اصلی تجمیعی/);
   assert.match(app,/حکم جریان معاملات/);
   assert.match(app,/حکم جریان سرمایه و رفتار بازیگران بزرگ/);
@@ -99,4 +99,22 @@ test("the main chart hint displays the fused verdict rather than technical-only 
   assert.match(app,/className=\{"tradeHint aggregateTradeHint "\+finalVerdict\.bias\}/);
   assert.match(app,/حکم تجمیعی: "\+finalVerdict\.label/);
   assert.doesNotMatch(app,/تمایل به خرید · تأیید نشده/);
+});
+
+
+test("chart history swipes stay inside the chart and the selected candle countdown shares the stats row",()=>{
+  assert.match(app,/className="chartStack" data-no-swipe onTouchStart=/);
+  assert.match(app,/setPanOffset\(v=>Math\.max\(0,Math\.min\(maxPan/);
+  assert.match(app,/visibleStart= Math\.max/);
+  assert.match(app,/candleCountdownText/);
+  assert.match(app,/className="chartCandleCountdown"/);
+  assert.match(css,/\.chartStack\{touch-action:pan-y/);
+  assert.match(css,/\.countdownDigits\{direction:ltr/);
+});
+
+test("TD9 and TD13 BUY/SELL evidence participates in the aggregate verdict",()=>{
+  assert.match(app,/const tdEvidence=useMemo\(/);
+  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,tdEvidence/);
+  assert.match(app,/سیگنال TD Sequential/);
+  assert.match(app,/latest\.direction\.toUpperCase\(\)/);
 });
