@@ -33,13 +33,21 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  q=await attempt("CoinGecko",async()=>{let id=cgIds[base];if(!id){const search=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||base)),rows=(search.coins||[]).filter((x:any)=>String(x.symbol||"").toUpperCase()===base),exact=rows.find((x:any)=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase()),chosen=exact||(rows.length===1?rows[0]:null);id=chosen?.id;}if(!id)return null;const x=await get("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),r=x[id],p=Number(r?.usd),sourceTime=Number(r?.last_updated_at)*1000||null;return safeNum(p)&&sourceTime&&Date.now()-sourceTime<120000?{price:p,change:Number(r.usd_24h_change)||0,sourceTime,market:"aggregated"}:null;});if(q)return q;
 
  q=await attempt("KuCoin",async()=>{const x=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(base+"-USDT")),r=x.data,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r.changeRate)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;});if(q)return q;
- q=await attempt("CoinPaprika",async()=>{const norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,""),search=await get("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||base)+"&c=currencies&limit=10",9000),rows=Array.isArray(search.currencies)?search.currencies:[],exact=rows.find((x:any)=>String(x.symbol||"").toUpperCase()===base&&assetName&&norm(String(x.name||""))===norm(assetName)),match=exact||(rows.filter((x:any)=>String(x.symbol||"").toUpperCase()===base).length===1?rows.find((x:any)=>String(x.symbol||"").toUpperCase()===base):null);if(!match?.id)return null;const ticker=await get("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD",9000),quote=ticker.quotes?.USD,price=Number(quote?.price),sourceTime=Date.parse(ticker.last_updated||"")||null;return safeNum(price)&&sourceTime&&Date.now()-sourceTime<120000?{price,change:Number(quote.percent_change_24h)||0,sourceTime,market:"aggregated"}:null;});if(q)return q;
  // CoinGlass requires a server-side key; the Worker occupies this priority slot when configured.
-
-
-
-
+ q=await attempt("CoinPaprika",async()=>{const norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,""),search=await get("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||base)+"&c=currencies&limit=10",9000),rows=Array.isArray(search.currencies)?search.currencies:[],exact=rows.find((x:any)=>String(x.symbol||"").toUpperCase()===base&&assetName&&norm(String(x.name||""))===norm(assetName)),match=exact||(rows.filter((x:any)=>String(x.symbol||"").toUpperCase()===base).length===1?rows.find((x:any)=>String(x.symbol||"").toUpperCase()===base):null);if(!match?.id)return null;const ticker=await get("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD",9000),quote=ticker.quotes?.USD,price=Number(quote?.price),sourceTime=Date.parse(ticker.last_updated||"")||null;return safeNum(price)&&sourceTime&&Date.now()-sourceTime<120000?{price,change:Number(quote.percent_change_24h)||0,sourceTime,market:"aggregated"}:null;});if(q)return q;
+ q=await attempt("Tabdeal",async()=>{const x=await get("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT")),b=x.data||x.result||x,bid=Number(Array.isArray(b.bids?.[0])?b.bids[0][0]:b.bids?.[0]?.price),ask=Number(Array.isArray(b.asks?.[0])?b.asks[0][0]:b.asks?.[0]?.price),p=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(p)?{price:p,market:"CEX"}:null;});if(q)return q;
+ q=await attempt("Nobitex",async()=>{const x=await get("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(base.toLowerCase())+"&dstCurrency=usdt"),r=x.stats?.[base.toLowerCase()+"-usdt"],p=Number(r?.latest);return safeNum(p)?{price:p,change:Number(r.dayChange)||0,market:"CEX"}:null;});if(q)return q;
+ // Wallet has no configured quote adapter yet; keep its requested priority slot without fabricating a price source.
+ q=await attempt("Bitpin",async()=>{const x=await get("https://api.bitpin.org/api/v1/mkt/tickers/"),rows=Array.isArray(x)?x:x.results||x.data||[],r=rows.find((v:any)=>String(v.symbol||"").toUpperCase()===base+"_USDT"),p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.daily_change_price)||0,sourceTime:Number(r.timestamp)*1000||null,market:"CEX"}:null;});if(q)return q;
  // CoinMarketCap requires a server-side key; the Worker occupies this priority slot when configured.
+
+
+
+
+
+
+
+
  // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
  return null;
 }
