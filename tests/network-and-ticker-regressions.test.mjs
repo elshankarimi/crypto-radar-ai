@@ -493,11 +493,11 @@ test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallb
   assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
 });
 
-test("CEX contract search resolves exact DEX contract metadata before checking centralized listings",()=>{
+test("CEX search runs independently of DEX discovery and resolves exact DEX contract metadata",()=>{
  assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
  assert.match(marketData,/contractLike/);
  assert.match(marketData,/verifyDexTokenCexListing\(token\)/);
- assert.match(app,/searchCexAssets\(q,tokens\)/);
+ assert.match(app,/Promise\.allSettled\(\[searchCexAssets\(q\),searchDexTokens\(q\)\]\)/);
 });
 test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
  assert.match(intelligence,/hasFreshTradeSample/);
@@ -556,5 +556,7 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
  assert.match(intelligence,/api\.mexc\.com\/api\/v3\/trades\?symbol=/);
  assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
  assert.match(intelligence,/sell:t\.isBuyerMaker/);
- assert.match(intelligence,/slice\(0,6\)/);
+ assert.doesNotMatch(intelligence,/slice\(0,6\)/);
+ assert.match(intelligence,/hasFreshMexcTrades/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|hasFreshMexcTrades/);
 });
