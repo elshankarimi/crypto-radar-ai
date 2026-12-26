@@ -232,9 +232,14 @@ async function verifyDexCexListingViaGeckoTerminal(token:{chainId:string;address
   const result=await get("https://api.geckoterminal.com/api/v2/networks/"+network+"/tokens/"+encodeURIComponent(token.address),9000);
   const attributes=result?.data?.attributes,norm=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==token.address.toLowerCase()||String(attributes.symbol||"").toUpperCase()!==token.symbol.toUpperCase()||norm(String(attributes.name||""))!==norm(token.name))return "unknown";
+  const paprika=await get("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(token.name)+"&c=currencies&limit=10",9000).catch(()=>null);
+  const currencies=Array.isArray(paprika?.currencies)?paprika.currencies:[];
+  const exact=currencies.some(item=>String(item.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(item.name||""))===norm(token.name));
   const listings=await findCexListings(token.symbol);
-  if(listings.length)return "listed";
-  return (cexListingCoverageCache.get(normalizeCexSymbol(token.symbol))||0)>=5?"not-listed":"unknown";
+  const coverage=cexListingCoverageCache.get(normalizeCexSymbol(token.symbol))||0;
+  if(exact&&listings.length)return "listed";
+  if(!exact&&listings.length)return "unknown";
+  return coverage>=5?"not-listed":"unknown";
  }catch{return "unknown";}
 }
 
