@@ -660,7 +660,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
   };
   const providers=[
     ["KCEX",async()=>{
-      const x=await quoteJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(symbol.toLowerCase()+"_usdt"));
+      const x=await quoteJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(symbol.toLowerCase()+"_usdt"),{cf:{cacheTtl:0,cacheEverything:false}});
       const q=x?.data&&typeof x.data==="object"?x.data:x,price=Number(q?.price);
       if(!validPrice(price))throw new Error("KCEX spot ticker unavailable");
       const rawTime=q.timestamp,parsedTime=Number(rawTime),sourceTime=parsedTime>1e12?parsedTime:parsedTime>1e9?parsedTime*1000:Date.parse(rawTime)||null;
@@ -1751,10 +1751,11 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.kkcex.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
-        const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", cf: { cacheTtl: 10, cacheEverything: true } });
+        const isKcex=upstream.hostname.toLowerCase()==="api.kkcex.com";
+         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
         const contentType = upstreamResponse.headers.get("content-type") || "";
         if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
           const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
@@ -1765,7 +1766,7 @@ export default {
         if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
         const body = await upstreamResponse.text();
         if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
-        return new Response(body, { status: 200, headers: { ...CORS, "cache-control": "public, max-age=10" } });
+        return new Response(body, { status: 200, headers: { ...CORS, "cache-control": isKcex?"no-store, no-cache, must-revalidate":"public, max-age=10" } });
       } catch (error) {
         return response({ error: "market proxy unavailable", detail: String(error?.message || error).slice(0, 240) }, 502);
       }
