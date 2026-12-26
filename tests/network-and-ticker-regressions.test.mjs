@@ -336,6 +336,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\)/);
  assert.match(quote,/if\(selected\)return/);
+ assert.doesNotMatch(worker,/const cached = await env\.RADAR_KV\.get\(cacheKey\)/);
  const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
  for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"])assert.ok(direct.includes(endpoint),"missing handset fallback: "+endpoint);
  assert.match(marketData,/api\.kkcex\.com/);
@@ -349,6 +350,7 @@ test("TD Sequential is drawn over the selected chart and all flow verdicts use s
  assert.match(app,/BUY/);
  assert.match(app,/SELL/);
  assert.match(app,/getTradeFlowWindowsForTimeframe\(interval\)/);
+ assert.match(app,/buildTradeFlowVerdict\(flowSnapshots,interval\)/);
  assert.match(app,/getRelatedTimeframes\(interval\)/);
  assert.match(app,/flowSnapshots\.find\(Boolean\)\|\|null/);
  assert.doesNotMatch(app,/buildTradeFlowVerdict\(\[flow1h,flow4h,flow1d,flow1w\]\)/);
