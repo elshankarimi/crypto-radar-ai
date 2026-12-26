@@ -631,6 +631,7 @@ public class TickerOverlayService extends Service {
   private int directDexCexListingState(JSONObject item){
     String chain=item.optString("chain","").toLowerCase(Locale.ROOT),address=item.optString("address","").trim();
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]",""),name=item.optString("name","");
+    if(address.isEmpty()||symbol.isEmpty()||name.isEmpty())return -1;
     String platform=null;
     if("ethereum".equals(chain)||"eth".equals(chain))platform="ethereum";
     else if("bsc".equals(chain)||"56".equals(chain))platform="binance-smart-chain";
@@ -650,64 +651,93 @@ public class TickerOverlayService extends Service {
     else if("sei".equals(chain))platform="sei-v2";
     else if("mantle".equals(chain))platform="mantle";
     else if("cronos".equals(chain))platform="cronos";
-    if(platform==null||address.isEmpty()||symbol.isEmpty()||name.isEmpty())return -1;
-    try{
-      JSONObject search=readPublicObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(name,"UTF-8"));
-      if(search==null)return -1;
-      JSONArray coins=search.optJSONArray("coins");String coinId=null;
-      for(int i=0;coins!=null&&i<coins.length();i++){
-        JSONObject coin=coins.optJSONObject(i);
-        if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){coinId=coin.optString("id");break;}
-      }
-      if(coinId==null||coinId.isEmpty())return -1;
-      JSONObject detail=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false");
-      if(detail==null)return -1;
-      JSONObject platforms=detail.optJSONObject("platforms");String contract=platforms==null?"":platforms.optString(platform,"");
-      if(contract.isEmpty())return -1;
-      if(!address.equalsIgnoreCase(contract))return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
-      JSONObject tickerData=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"/tickers?order=volume_desc&page=1&depth=true");
-      if(tickerData==null)return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
-      JSONArray tickers=tickerData.optJSONArray("tickers");
-      for(int i=0;tickers!=null&&i<tickers.length();i++){
-        JSONObject ticker=tickers.optJSONObject(i),market=ticker==null?null:ticker.optJSONObject("market");
-        String exchange=market==null?"":market.optString("identifier","").toLowerCase(Locale.ROOT);
-        String target=ticker==null?"":ticker.optString("target","").toUpperCase(Locale.ROOT);
-        boolean cex=exchange.equals("binance")||exchange.equals("coinbase-exchange")||exchange.equals("bybit_spot")||exchange.equals("kucoin")||exchange.equals("okx")||exchange.equals("gate")||exchange.equals("bitget")||exchange.equals("kcex")||exchange.equals("kraken")||exchange.equals("bitfinex")||exchange.equals("bitstamp")||exchange.equals("mexc")||exchange.equals("huobi");
-        if(cex&&("USDT".equals(target)||"USDC".equals(target)||"USD".equals(target)))return 1;
-      }
-      return directDexCexListingStateCoinPaprika(chain,address,symbol,name);
-    }catch(Exception ignored){return directDexCexListingStateCoinPaprika(chain,address,symbol,name);}
+    if(platform!=null){
+      try{
+        JSONObject search=readPublicObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(name,"UTF-8"));
+        JSONArray coins=search==null?null:search.optJSONArray("coins");String coinId=null;
+        for(int i=0;coins!=null&&i<coins.length();i++){JSONObject coin=coins.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){coinId=coin.optString("id");break;}}
+        if(coinId!=null&&!coinId.isEmpty()){
+          JSONObject detail=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false");
+          JSONObject platforms=detail==null?null:detail.optJSONObject("platforms");String contract=platforms==null?"":platforms.optString(platform,"");
+          if(address.equalsIgnoreCase(contract)){
+            JSONObject tickerData=readPublicObject("https://api.coingecko.com/api/v3/coins/"+URLEncoder.encode(coinId,"UTF-8")+"/tickers?order=volume_desc&page=1&depth=true");
+            JSONArray tickers=tickerData==null?null:tickerData.optJSONArray("tickers");
+            for(int i=0;tickers!=null&&i<tickers.length();i++){
+              JSONObject ticker=tickers.optJSONObject(i),market=ticker==null?null:ticker.optJSONObject("market");
+              String exchange=market==null?"":market.optString("identifier","").toLowerCase(Locale.ROOT);
+              String target=ticker==null?"":ticker.optString("target","").toUpperCase(Locale.ROOT);
+              boolean cex=exchange.equals("binance")||exchange.equals("coinbase-exchange")||exchange.equals("bybit_spot")||exchange.equals("kucoin")||exchange.equals("okx")||exchange.equals("gate")||exchange.equals("bitget")||exchange.equals("kcex")||exchange.equals("kraken")||exchange.equals("bitfinex")||exchange.equals("bitstamp")||exchange.equals("mexc")||exchange.equals("huobi")||exchange.equals("htx");
+              if(cex&&("USDT".equals(target)||"USDC".equals(target)||"USD".equals(target)))return 1;
+            }
+          }
+        }
+      }catch(Exception ignored){}
+    }
+    return directDexCexListingStateGeckoTerminal(chain,address,symbol,name);
   }
 
-  private int directDexCexListingStateCoinPaprika(String chain,String address,String symbol,String name){
-    String platform=null;
-    if("ethereum".equals(chain)||"eth".equals(chain))platform="eth-ethereum";
-    else if("bsc".equals(chain)||"56".equals(chain))platform="bsc-binance-smart-chain";
-    else if("polygon".equals(chain)||"polygon-pos".equals(chain))platform="polygon-pos-polygon-pos";
-    else if("arbitrum".equals(chain)||"arbitrum-one".equals(chain))platform="arb-arbitrum";
-    else if("optimism".equals(chain))platform="op-optimism";
-    else if("base".equals(chain))platform="base-base";
-    else if("avalanche".equals(chain)||"avax".equals(chain))platform="avax-avalanche";
-    else if("solana".equals(chain)||"sol".equals(chain))platform="sol-solana";
-    else if("tron".equals(chain))platform="trx-tron";
-    else if("sui".equals(chain))platform="sui-sui";
-    else if("ton".equals(chain))platform="ton-ton";
-    else if("aptos".equals(chain))platform="apt-aptos";
-    else if("fantom".equals(chain))platform="ftm-fantom";
-    if(platform==null)return -1;
+  private int directDexCexListingStateGeckoTerminal(String chain,String address,String symbol,String name){
+    String network=null;
+    if("ethereum".equals(chain)||"eth".equals(chain))network="eth";
+    else if("bsc".equals(chain)||"56".equals(chain))network="bsc";
+    else if("polygon".equals(chain)||"polygon-pos".equals(chain))network="polygon_pos";
+    else if("arbitrum".equals(chain)||"arbitrum-one".equals(chain))network="arbitrum";
+    else if("optimism".equals(chain))network="optimism";
+    else if("base".equals(chain))network="base";
+    else if("avalanche".equals(chain)||"avax".equals(chain))network="avax";
+    else if("fantom".equals(chain))network="ftm";
+    else if("solana".equals(chain)||"sol".equals(chain))network="solana";
+    else if("tron".equals(chain))network="tron";
+    else if("sui".equals(chain))network="sui";
+    else if("ton".equals(chain))network="ton";
+    else if("aptos".equals(chain))network="aptos";
+    else if("linea".equals(chain))network="linea";
+    else if("sei".equals(chain))network="sei";
+    else if("mantle".equals(chain))network="mantle";
+    else if("cronos".equals(chain))network="cronos";
+    if(network==null)return -1;
     try{
-      JSONObject coin=readPublicObject("https://api.coinpaprika.com/v1/contracts/"+platform+"/"+URLEncoder.encode(address,"UTF-8"));
-      if(coin==null)return -1;
-      if(!symbol.equalsIgnoreCase(coin.optString("symbol"))||!normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name"))))return 0;
-      JSONArray markets=readPublicArray("https://api.coinpaprika.com/v1/coins/"+URLEncoder.encode(coin.optString("id"),"UTF-8")+"/markets?quotes=USD");
-      if(markets==null)return -1;
-      String[] cex={"binance","coinbase-pro","coinbase-exchange","bybit","kucoin","kcex","okx","gate-io","bitget","kraken","bitfinex","bitstamp","mexc","htx","huobi","bitmart","crypto-com","whitebit","upbit","bithumb","poloniex","bitvavo","phemex","bingx","coinex","lbank","digifinex","gemini","bitso"};
-      for(int i=0;i<markets.length();i++){JSONObject market=markets.optJSONObject(i);String id=market==null?"":market.optString("exchange_id","").toLowerCase(Locale.ROOT);for(String known:cex)if(known.equals(id))return 1;}
-      return 0;
+      JSONObject token=readPublicObject("https://api.geckoterminal.com/api/v2/networks/"+network+"/tokens/"+URLEncoder.encode(address,"UTF-8"));
+      JSONObject data=token==null?null:token.optJSONObject("data"),attributes=data==null?null:data.optJSONObject("attributes");
+      if(attributes==null||!address.equalsIgnoreCase(attributes.optString("address"))||!symbol.equalsIgnoreCase(attributes.optString("symbol"))||!normalizeCoinName(name).equals(normalizeCoinName(attributes.optString("name"))))return -1;
+      return directCexListingStatus(symbol);
     }catch(Exception ignored){return -1;}
   }
 
-  private String normalizeCoinName(String value){return value==null?"":value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");}
+  private int directCexListingStatus(String symbol){
+    int checked=0;String[] quotes={"USDT","USDC","USD"};
+    try{
+      String encoded=URLEncoder.encode("[\""+symbol+"USDT\",\""+symbol+"USDC\",\""+symbol+"USD\"]","UTF-8");
+      JSONObject info=readPublicObject("https://api.binance.com/api/v3/exchangeInfo?symbols="+encoded);JSONArray rows=info==null?null:info.optJSONArray("symbols");
+      if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&"TRADING".equals(row.optString("status"))&&symbol.equalsIgnoreCase(row.optString("baseAsset"))&&containsIgnoreCase(quotes,row.optString("quoteAsset")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject info=readPublicObject("https://api.kucoin.com/api/v2/symbols");JSONArray rows=info==null?null:info.optJSONArray("data");
+      if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&row.optBoolean("enableTrading")&&symbol.equalsIgnoreCase(row.optString("baseCurrency"))&&containsIgnoreCase(quotes,row.optString("quoteCurrency")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject info=readPublicObject("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+symbol+"USDT");
+      JSONObject result=info==null?null:info.optJSONObject("result");JSONArray rows=result==null?null:result.optJSONArray("list");
+      if(info!=null&&info.optInt("retCode",-1)==0&&rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&"Trading".equals(row.optString("status"))&&symbol.equalsIgnoreCase(row.optString("baseCoin"))&&containsIgnoreCase(quotes,row.optString("quoteCoin")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONArray rows=readPublicArray("https://api.exchange.coinbase.com/products");
+      if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&"online".equalsIgnoreCase(row.optString("status"))&&!row.optBoolean("trading_disabled")&&symbol.equalsIgnoreCase(row.optString("base_currency"))&&containsIgnoreCase(quotes,row.optString("quote_currency")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject info=readPublicObject("https://www.okx.com/api/v5/public/instruments?instType=SPOT");JSONArray rows=info==null?null:info.optJSONArray("data");
+      if(info!=null&&"0".equals(info.optString("code"))&&rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&"live".equals(row.optString("state"))&&symbol.equalsIgnoreCase(row.optString("baseCcy"))&&containsIgnoreCase(quotes,row.optString("quoteCcy")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject info=readPublicObject("https://api.mexc.com/api/v3/exchangeInfo?symbol="+symbol+"USDT");JSONArray rows=info==null?null:info.optJSONArray("symbols");
+      if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&("ENABLED".equalsIgnoreCase(row.optString("status"))||"TRADING".equalsIgnoreCase(row.optString("status"))||"1".equals(row.optString("status")))&&symbol.equalsIgnoreCase(row.optString("baseAsset"))&&containsIgnoreCase(quotes,row.optString("quoteAsset")))return 1;}}
+    }catch(Exception ignored){}
+    return checked>=3?0:-1;
+  }
+
+  private boolean containsIgnoreCase(String[] values,String value){for(String item:values)if(item.equalsIgnoreCase(value))return true;return false;}
+
+private String normalizeCoinName(String value){return value==null?"":value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");}
 
   private static final java.util.concurrent.ConcurrentHashMap<String,String> COINPAPRIKA_IDS=new java.util.concurrent.ConcurrentHashMap<>();
   private static final java.util.concurrent.ConcurrentHashMap<String,JSONObject> COINPAPRIKA_QUOTES=new java.util.concurrent.ConcurrentHashMap<>();
