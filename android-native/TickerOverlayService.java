@@ -607,52 +607,78 @@ public class TickerOverlayService extends Service {
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchDirectQuote(JSONObject item){
     if("dex".equalsIgnoreCase(item.optString("kind")))return fetchDirectDexQuote(item);
-    if("RARE".equalsIgnoreCase(item.optString("symbol")))return fetchRareDirectQuote();
     return fetchDirectCexQuote(item);
   }
 
   private JSONObject fetchDirectCexQuote(JSONObject item){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-    String preferred=item.optString("exchange","");
-    List<String> sources=new ArrayList<>();
-    if("Binance".equalsIgnoreCase(preferred)||"Bybit".equalsIgnoreCase(preferred)||"KuCoin".equalsIgnoreCase(preferred)||"Coinbase".equalsIgnoreCase(preferred)||"Gate.io".equalsIgnoreCase(preferred)||"OKX".equalsIgnoreCase(preferred)||"Bitget".equalsIgnoreCase(preferred))sources.add(preferred);
-    for(String source:new String[]{"Binance","Bybit","KuCoin","Coinbase"})if(!sources.contains(source))sources.add(source);
-    for(String source:sources){
-      try{
-        JSONObject data=null,row=null;
-        if("Binance".equals(source)){
-          data=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
-          if(data!=null){JSONObject quote=rareQuote(data.optDouble("lastPrice",Double.NaN),data.optDouble("priceChangePercent",0),"Binance");if(quote!=null)return quote;}
-        }else if("Bybit".equals(source)){
-          data=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol+"USDT");
-          JSONArray rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");
-          row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row==null){data=readPublicObject("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+symbol+"USDT");rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);}
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("lastPrice",Double.NaN),row.optDouble("price24hPcnt",0)*100,"Bybit");if(quote!=null)return quote;}
-        }else if("KuCoin".equals(source)){
-          data=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT");
-          row=data==null?null:data.optJSONObject("data");
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("last",Double.NaN),row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;}
-        }else if("Coinbase".equals(source)){
-          data=readPublicObject("https://api.exchange.coinbase.com/products/"+symbol+"-USD/ticker");
-          if(data!=null){JSONObject quote=rareQuote(data.optDouble("price",Double.NaN),0,"Coinbase");if(quote!=null)return quote;}
-        }else if("Gate.io".equals(source)){
-          JSONArray rows=readPublicArray("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+symbol+"_USDT");
-          row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("last",Double.NaN),row.optDouble("change_percentage",0),"Gate.io");if(quote!=null)return quote;}
-        }else if("OKX".equals(source)){
-          data=readPublicObject("https://www.okx.com/api/v5/market/ticker?instId="+symbol+"-USDT");
-          JSONArray rows=data==null?null:data.optJSONArray("data");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){double last=row.optDouble("last",Double.NaN),open=row.optDouble("open24h",Double.NaN),change=Double.isFinite(open)&&open>0?(last-open)/open*100:0;JSONObject quote=rareQuote(last,change,"OKX");if(quote!=null)return quote;}
-        }else if("Bitget".equals(source)){
-          data=readPublicObject("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+symbol+"USDT");
-          JSONArray rows=data==null?null:data.optJSONArray("data");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("lastPr",Double.NaN),row.optDouble("change24h",0)*100,"Bitget");if(quote!=null)return quote;}
-        }
-      }catch(Exception ignored){}
-    }
+    String name=item.optString("name","");
+    // Source order is intentionally identical to the Worker: KCEX, Binance, Coinbase,
+    // Bybit, CoinGecko, KuCoin, CoinGlass, Nobitex, Tabdeal, Bitpin, CMC, DexScreener.
+    try{
+      JSONObject x=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt");
+      JSONObject row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
+      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
+      JSONObject quote=rareQuote(x==null?Double.NaN:x.optDouble("lastPrice",Double.NaN),x==null?0:x.optDouble("priceChangePercent",0),"Binance");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.exchange.coinbase.com/products/"+symbol+"-USD/ticker");
+      if(x==null)x=readPublicObject("https://api.exchange.coinbase.com/products/"+symbol+"-USDT/ticker");
+      JSONObject quote=rareQuote(x==null?Double.NaN:x.optDouble("price",Double.NaN),0,"Coinbase");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol+"USDT");
+      JSONArray rows=x==null||x.optJSONObject("result")==null?null:x.optJSONObject("result").optJSONArray("list");
+      JSONObject row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
+      if(row==null){x=readPublicObject("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+symbol+"USDT");rows=x==null||x.optJSONObject("result")==null?null:x.optJSONObject("result").optJSONArray("list");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);}
+      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("lastPrice",Double.NaN),row==null?0:row.optDouble("price24hPcnt",0)*100,"Bybit");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      String id=directCoinGeckoId(symbol,name);
+      if(id!=null){JSONObject x=readPublicObject("https://api.coingecko.com/api/v3/simple/price?ids="+URLEncoder.encode(id,"UTF-8")+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),row=x==null?null:x.optJSONObject(id);long updated=row==null?0:row.optLong("last_updated_at",0)*1000L;if(updated>0&&System.currentTimeMillis()-updated<120000L){JSONObject quote=rareQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",0),"CoinGecko");if(quote!=null)return quote;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
+      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    // CoinGlass is skipped on-device because its public spot endpoint requires the server-side API key.
+    try{
+      JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency="+symbol.toLowerCase(Locale.ROOT)+"&dstCurrency=usdt"),stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject(symbol.toLowerCase(Locale.ROOT)+"-usdt");
+      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("latest",Double.NaN),row==null?0:row.optDouble("dayChange",0),"Nobitex");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT"),book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
+      double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
+      JSONObject quote=rareQuote(bid>0&&ask>=bid?(bid+ask)/2:Double.NaN,0,"Tabdeal");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
+      JSONObject x=readPublicObject("https://api.bitpin.org/api/v1/mkt/tickers/"),data=x==null?null:x.optJSONObject("data");JSONArray rows=x==null?null:x.optJSONArray("results");if(rows==null&&data!=null)rows=data.optJSONArray("results");if(rows==null&&x!=null)rows=x.optJSONArray("data");
+      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
+    }catch(Exception ignored){}
+    // CoinMarketCap is skipped on-device; the Worker uses the configured secret and preserves this slot.
+    try{
+      JSONObject x=readPublicObject("https://api.dexscreener.com/latest/dex/search?q="+URLEncoder.encode(symbol,"UTF-8"));JSONArray pairs=x==null?null:x.optJSONArray("pairs");JSONObject best=null;double bestLiquidity=-1;
+      if(pairs!=null)for(int i=0;i<pairs.length();i++){JSONObject pair=pairs.optJSONObject(i),base=pair==null?null:pair.optJSONObject("baseToken"),quoteToken=pair==null?null:pair.optJSONObject("quoteToken"),liquidity=pair==null?null:pair.optJSONObject("liquidity");if(base==null||quoteToken==null||!symbol.equalsIgnoreCase(base.optString("symbol")))continue;String q=quoteToken.optString("symbol","").toUpperCase(Locale.ROOT);if(!"USDT".equals(q)&&!"USDC".equals(q)&&!"USD".equals(q))continue;double price=pair.optDouble("priceUsd",Double.NaN),depth=liquidity==null?0:liquidity.optDouble("usd",0);if(Double.isFinite(price)&&price>0&&depth>bestLiquidity){best=pair;bestLiquidity=depth;}}
+      if(best!=null){JSONObject change=best.optJSONObject("priceChange");JSONObject quote=rareQuote(best.optDouble("priceUsd",Double.NaN),change==null?0:change.optDouble("h24",0),"DexScreener");if(quote!=null)return quote;}
+    }catch(Exception ignored){}
     return null;
+  }
+
+  private String directCoinGeckoId(String symbol,String name){
+    java.util.Map<String,String> known=new java.util.HashMap<>();
+    known.put("BTC","bitcoin");known.put("ETH","ethereum");known.put("BNB","binancecoin");known.put("SOL","solana");known.put("XRP","ripple");known.put("ADA","cardano");known.put("DOGE","dogecoin");known.put("TRX","tron");known.put("TON","the-open-network");known.put("GRAM","gram");known.put("SUI","sui");known.put("AVAX","avalanche-2");known.put("LINK","chainlink");known.put("DOT","polkadot");known.put("LTC","litecoin");known.put("BCH","bitcoin-cash");known.put("UNI","uniswap");known.put("NEAR","near");known.put("APT","aptos");known.put("ARB","arbitrum");known.put("OP","optimism");known.put("PEPE","pepe");known.put("SHIB","shiba-inu");known.put("WAL","walrus-2");known.put("RARE","superrare");
+    if(known.containsKey(symbol))return known.get(symbol);
+    try{
+      String query=name==null||name.trim().isEmpty()?symbol:name.trim();
+      JSONObject search=readPublicObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(query,"UTF-8"));
+      JSONArray coins=search==null?null:search.optJSONArray("coins");JSONObject chosen=null;int matches=0;
+      if(coins!=null)for(int i=0;i<coins.length();i++){JSONObject coin=coins.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))){matches++;if(name!=null&&!name.trim().isEmpty()&&name.equalsIgnoreCase(coin.optString("name")))return coin.optString("id",null);if(chosen==null)chosen=coin;}}
+      return matches==1&&chosen!=null?chosen.optString("id",null):null;
+    }catch(Exception ignored){return null;}
   }
 
   private JSONObject fetchDirectDexQuote(JSONObject item){
