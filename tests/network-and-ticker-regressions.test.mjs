@@ -412,3 +412,5 @@ test("CoinPaprika platform IDs include the Ethereum contract network",()=>{
 });
 
 // DEX source-gating tests are run in CI before release.
+
+// v3.24.30 source-routing assertions.
