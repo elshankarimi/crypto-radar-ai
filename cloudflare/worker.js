@@ -263,7 +263,7 @@ const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:
 const dexCexVerificationCache=new Map();
 
 const GECKOTERMINAL_NETWORKS={ethereum:"eth",eth:"eth",bsc:"bsc","56":"bsc",polygon:"polygon_pos","polygon-pos":"polygon_pos",polygon_pos:"polygon_pos",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",base:"base",avalanche:"avax",avax:"avax",fantom:"ftm",solana:"solana",sol:"solana",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",linea:"linea",sei:"sei",mantle:"mantle",cronos:"cronos"};
-async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName){
+async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env={}){
  const network=GECKOTERMINAL_NETWORKS[String(chain||"").toLowerCase()];
  if(!network)return {status:"unknown",reason:"GeckoTerminal network mapping unavailable"};
  try{
@@ -271,6 +271,8 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
   const attributes=token?.data?.attributes;
   const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==String(address).toLowerCase()||String(attributes.symbol||"").toUpperCase()!==String(symbol||"").toUpperCase()||norm(attributes.name)!==norm(assetName))return {status:"unknown",reason:"GeckoTerminal contract metadata did not match the requested asset"};
+  const cexQuote=await getCexQuote(symbol,env,assetName,false,"",false).catch(()=>null);
+  if(cexQuote?.selected&&cexQuote.selected.market!=="DEX")return {status:"listed",exchanges:[String(cexQuote.selected.source||"CEX quote provider")],verifiedBy:"live CEX quote"};
   const byName=await searchCexListings(assetName);
   const exact=byName.find(item=>String(item.symbol||"").toUpperCase()===String(symbol||"").toUpperCase()&&norm(item.name)===norm(assetName));
   if(exact?.listings?.length)return {status:"listed",exchanges:exact.listings.map(item=>item.exchange),verifiedBy:"GeckoTerminal contract metadata + exact asset name + CEX spot catalogues"};
@@ -282,7 +284,7 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
  }catch(error){return {status:"unknown",reason:String(error?.message||error).slice(0,100)};}
 }
 
-async function verifyDexCexListingUncached(chain,address,symbol,assetName){
+async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}){
  const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  const platform=DEX_CG_PLATFORM[String(chain||"").toLowerCase()];
@@ -291,7 +293,7 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName){
  try{
   const search=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName),{timeoutMs:4500});
   const exact=(search.coins||[]).find(coin=>String(coin.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(coin.name)===norm(assetName));
-  if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
+  if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
   const detail=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",{timeoutMs:4500});
   const contract=detail.platforms?.[platform];
   if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
@@ -319,11 +321,11 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName){
 
 
 const dexCexVerificationPending=new Map();
-async function verifyDexCexListing(chain,address,symbol,assetName){
+async function verifyDexCexListing(chain,address,symbol,assetName,env={}){
  const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  if(dexCexVerificationPending.has(key))return dexCexVerificationPending.get(key);
- const pending=verifyDexCexListingUncached(chain,address,symbol,assetName).then(result=>{
+ const pending=verifyDexCexListingUncached(chain,address,symbol,assetName,env).then(result=>{
   if(result.status!=="unknown")dexCexVerificationCache.set(key,{...result,at:now()});
   return result;
  }).finally(()=>dexCexVerificationPending.delete(key));
@@ -356,7 +358,7 @@ async function geckoTerminalQuote(chain, address) {
 
 async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null) {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
-  const verification=await verifyDexCexListing(chain,address,symbol,assetName);
+  const verification=await verifyDexCexListing(chain,address,symbol,assetName,env);
   if(verification.status==="listed"){
     const verifiedExchanges=Array.isArray(verification.exchanges)?verification.exchanges:[];
     const shared=verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
