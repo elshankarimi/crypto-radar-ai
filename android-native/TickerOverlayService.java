@@ -707,6 +707,11 @@ public class TickerOverlayService extends Service {
   private int directCexListingStatus(String symbol){
     int checked=0;String[] quotes={"USDT","USDC","USD"};
     try{
+      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+URLEncoder.encode(symbol.toLowerCase(Locale.ROOT)+"_usdt","UTF-8"));
+      JSONObject data=response==null?null:response.optJSONObject("data");
+      if(data!=null){checked++;double price=data.optDouble("close",data.optDouble("last",data.optDouble("price",data.optDouble("lastPrice",0))));if(price>0&&!Double.isNaN(price))return 1;}
+    }catch(Exception ignored){}
+    try{
       String encoded=URLEncoder.encode("[\""+symbol+"USDT\",\""+symbol+"USDC\",\""+symbol+"USD\"]","UTF-8");
       JSONObject info=readPublicObject("https://api.binance.com/api/v3/exchangeInfo?symbols="+encoded);JSONArray rows=info==null?null:info.optJSONArray("symbols");
       if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&"TRADING".equals(row.optString("status"))&&symbol.equalsIgnoreCase(row.optString("baseAsset"))&&containsIgnoreCase(quotes,row.optString("quoteAsset")))return 1;}}
