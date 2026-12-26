@@ -1165,6 +1165,22 @@ async function searchCexListings(query){
  const bitget=jobs[8];if(bitget.status==="fulfilled"&&String(bitget.value.code)==="00000"){coverage.add("Bitget");for(const x of bitget.value.data||[])if(String(x.baseCoin||"").toUpperCase()===base&&quotes.includes(String(x.quoteCoin||"").toUpperCase())&&String(x.status||"").toLowerCase()==="online")add("Bitget",x.symbol);}
  const mexc=jobs[9];if(mexc.status==="fulfilled"){coverage.add("MEXC");for(const x of mexc.value.symbols||[])if((x.status==="ENABLED"||x.status==="TRADING"||x.status==="1")&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("MEXC",x.symbol);}
  const kcex=jobs[10];if(kcex.status==="fulfilled"&&kcex.value?.data){coverage.add("KCEX");const price=Number(kcex.value.data.close||kcex.value.data.last||kcex.value.data.price||kcex.value.data.lastPrice);if(validPrice(price))add("KCEX",base+"_USDT");}
+ // CoinPaprika's live spot-market catalogue is an independent fallback when regional
+ // exchange catalogues or CoinGecko ticker listings are unavailable.
+ const paprikaIds={RARE:"rare-superrare"};
+ const paprikaId=paprikaIds[base];
+ if(paprikaId){
+  try{
+   const markets=await fetchJson("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(paprikaId)+"/markets",{timeoutMs:5000,cf:{cacheTtl:0,cacheEverything:false}});
+   const exchangeMap={binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget",kucoin:"KuCoin",bybit:"Bybit",okx:"OKX",kcex:"KCEX"};
+   for(const market of Array.isArray(markets)?markets:[]){
+    const pair=String(market.pair||"").toUpperCase(),parts=pair.split("/"),quote=parts[1]||"",updated=Date.parse(market.last_updated||"")||0,exchange=exchangeMap[String(market.exchange_id||"").toLowerCase()];
+    if(!exchange||String(market.category||"").toLowerCase()!=="spot"||String(market.base_currency_id||"")!==paprikaId||!["USDT","USDC","USD"].includes(quote)||market.trust_score==="low"||!validPrice(Number(market.quotes?.USD?.price))||!updated||now()-updated>300000)continue;
+    const normalizedPair=exchange==="Gate.io"?base+"_"+quote:["Coinbase","KuCoin","OKX"].includes(exchange)?base+"-"+quote:base+quote;
+    add(exchange,normalizedPair);coverage.add(exchange);
+   }
+  }catch(_){}
+ }
  if(!listings.some(x=>x.exchange==="Binance")){
   const checks=await Promise.allSettled(quotes.map(q=>fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q))));
   for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
