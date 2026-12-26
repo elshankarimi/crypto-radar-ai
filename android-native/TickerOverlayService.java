@@ -573,7 +573,8 @@ public class TickerOverlayService extends Service {
       if("dex".equalsIgnoreCase(item.optString("kind"))){
         String chain=item.optString("chain"),address=item.optString("address");
         if(chain.isEmpty()||address.isEmpty())return null;
-        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8");
+        String symbol=item.optString("symbol","").replaceAll("[^A-Za-z0-9]",""),name=item.optString("name","");
+        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8")+(symbol.isEmpty()?"":"&symbol="+URLEncoder.encode(symbol,"UTF-8"))+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
       }else{
         String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
         if(symbol.isEmpty())return null;
