@@ -105,7 +105,7 @@ test("the main chart hint displays the fused verdict rather than technical-only 
 test("chart history swipes stay inside the chart and the selected candle countdown shares the stats row",()=>{
   assert.match(app,/className="chartStack" data-no-swipe onTouchStart=/);
   assert.match(app,/setPanOffset\(v=>Math\.max\(0,Math\.min\(maxPan/);
-  assert.match(app,/visibleStart= Math\.max/);
+  assert.match(app,/visibleStart=Math\.max/);
   assert.match(app,/candleCountdownText/);
   assert.match(app,/className="chartCandleCountdown"/);
   assert.match(css,/\.chartStack\{touch-action:pan-y/);
