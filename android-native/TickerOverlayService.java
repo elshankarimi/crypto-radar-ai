@@ -709,6 +709,40 @@ public class TickerOverlayService extends Service {
 
   private String normalizeCoinName(String value){return value==null?"":value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");}
 
+  private static final java.util.concurrent.ConcurrentHashMap<String,String> COINPAPRIKA_IDS=new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.concurrent.ConcurrentHashMap<String,JSONObject> COINPAPRIKA_QUOTES=new java.util.concurrent.ConcurrentHashMap<>();
+  private static final java.util.concurrent.ConcurrentHashMap<String,Long> COINPAPRIKA_QUOTE_TIMES=new java.util.concurrent.ConcurrentHashMap<>();
+
+  private JSONObject fetchDirectCoinPaprikaQuote(String symbol,String name){
+    String key=symbol+":"+normalizeCoinName(name);
+    Long cachedAt=COINPAPRIKA_QUOTE_TIMES.get(key);JSONObject cached=COINPAPRIKA_QUOTES.get(key);
+    if(cached!=null&&cachedAt!=null&&System.currentTimeMillis()-cachedAt<30000L){try{return new JSONObject(cached.toString());}catch(Exception ignored){}}
+    try{
+      String id=COINPAPRIKA_IDS.get(key);
+      if(id==null||id.isEmpty()){
+        JSONObject search=readPublicObject("https://api.coinpaprika.com/v1/search/?q="+URLEncoder.encode(name==null||name.trim().isEmpty()?symbol:name.trim(),"UTF-8")+"&c=currencies&limit=10");
+        JSONArray rows=search==null?null:search.optJSONArray("currencies");JSONObject match=null;int symbolMatches=0;
+        for(int i=0;rows!=null&&i<rows.length();i++){
+          JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;
+          symbolMatches++;if(name!=null&&!name.trim().isEmpty()&&normalizeCoinName(name).equals(normalizeCoinName(row.optString("name")))){match=row;break;}
+          if(match==null)match=row;
+        }
+        if(match==null||symbolMatches>1&&(name==null||name.trim().isEmpty()))return null;
+        id=match.optString("id","");if(id.isEmpty())return null;COINPAPRIKA_IDS.put(key,id);
+      }
+      JSONObject ticker=readPublicObject("https://api.coinpaprika.com/v1/tickers/"+URLEncoder.encode(id,"UTF-8")+"?quotes=USD");
+      JSONObject quotes=ticker==null?null:ticker.optJSONObject("quotes"),usd=quotes==null?null:quotes.optJSONObject("USD");
+      long updated=0;String stamp=ticker==null?"":ticker.optString("last_updated","");
+      for(String pattern:new String[]{"yyyy-MM-dd'T'HH:mm:ss.SSS'Z'","yyyy-MM-dd'T'HH:mm:ss'Z'"}){
+        try{java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.US);format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));updated=format.parse(stamp).getTime();if(updated>0)break;}catch(Exception ignored){}
+      }
+      if(updated<=0||System.currentTimeMillis()-updated>120000L||usd==null)return null;
+      JSONObject quote=rareQuote(usd.optDouble("price",Double.NaN),usd.optDouble("percent_change_24h",0),"CoinPaprika");
+      if(quote!=null){quote.put("sourceTime",String.valueOf(updated));COINPAPRIKA_QUOTES.put(key,new JSONObject(quote.toString()));COINPAPRIKA_QUOTE_TIMES.put(key,System.currentTimeMillis());}
+      return quote;
+    }catch(Exception ignored){return null;}
+  }
+
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
@@ -759,6 +793,7 @@ public class TickerOverlayService extends Service {
       if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
     }catch(Exception ignored){}
     }
+    JSONObject paprikaQuote=fetchDirectCoinPaprikaQuote(symbol,name);if(paprikaQuote!=null)return paprikaQuote;
     // CoinMarketCap is skipped on-device; the Worker uses the configured secret and preserves this slot.
     if(includeDexScreener){
     try{
