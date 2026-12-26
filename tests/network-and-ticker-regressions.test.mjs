@@ -113,7 +113,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.27"/);
+  assert.match(worker, /version:\s*"3\.24\.28"/);
 });
 
 
@@ -366,4 +366,13 @@ test("TD Sequential is drawn over the selected chart and all flow verdicts use s
  assert.match(app,/getRelatedTimeframes\(interval\)/);
  assert.match(app,/flowSnapshots\.find\(Boolean\)\|\|null/);
  assert.doesNotMatch(app,/buildTradeFlowVerdict\(\[flow1h,flow4h,flow1d,flow1w\]\)/);
+});
+
+
+test("floating radar price formatting caps decimals according to the token price band",()=>{
+  assert.match(overlay,/private String formatOverlayPrice\(String raw\)/);
+  assert.match(overlay,/numeric>=0\.01\?3:numeric>=0\.001\?5:numeric>=0\.0001\?6:9/);
+  assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)\.stripTrailingZeros\(\)\.toPlainString\(\)/);
+  assert.match(overlay,/formatOverlayPrice\(item\.optString\("price","—"\)\)/);
+  assert.match(overlay,/formatOverlayPrice\(current\.optString\("price","—"\)\)/);
 });
