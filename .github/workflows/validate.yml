@@ -1,7 +1,7 @@
 name: Validate source
 on:
   push:
-    branches: [main, "feat/**", "audit/hardening-v3.24.26", "feature/v3.24.31-live-flow-chart-kcex", "fix/v3.24.32-trade-flow-rare-cex-search, fix/v3.24.33-root-cause-tradeflow-cex"]
+    branches: [main, "feat/**", "audit/hardening-v3.24.26", "feature/v3.24.31-live-flow-chart-kcex", "fix/v3.24.32-trade-flow-rare-cex-search", "fix/v3.24.33-root-cause-tradeflow-cex", "fix/v3.24.34-case-insensitive-rare-cex-search"]
   pull_request:
     branches: [main]
 permissions:
