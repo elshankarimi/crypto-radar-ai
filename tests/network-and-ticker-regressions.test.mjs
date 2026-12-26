@@ -497,6 +497,10 @@ test("CEX ticker search is case-insensitive and preserves RARE spot listings",()
  assert.match(worker,/symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(raw\)/);
  assert.match(marketData,/const symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(q\)/);
  assert.match(worker,/paprikaIds=\{RARE:"rare-superrare"\}/);
+ assert.match(worker,/canonicalCoinIds=\{RARE:"superrare"\}/);
+ assert.match(worker,/marketMap=\{\"binance\":\"Binance\",\"gdax\":\"Coinbase\"/);
+ assert.match(worker,/\"mxc\":\"MEXC\"/);
+ assert.match(worker,/\"kcex\":\"KCEX\"/);
  assert.match(worker,/now\(\)-updated>24\*60\*60_000/);
  assert.match(worker,/markets",\{timeoutMs:12000,cf:\{cacheTtl:0,cacheEverything:false\}\}/);
  assert.match(worker,/api\.mexc\.com\/api\/v3\/exchangeInfo\?symbol=/);
