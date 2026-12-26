@@ -274,7 +274,7 @@ test("RARE floating quote uses the shared multi-source quote gateway instead of 
   assert.match(worker,/\["KCEX",async\(\)=>/);
   assert.match(worker,/\["CoinGecko",async\(\)=>/);
   assert.match(worker,/api\.kkcex\.com\/data\/api\/v1\/getTicker/);
-  assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/search/);
+  assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/market-quote",120,60,undefined,true/);
   assert.match(worker,/market-indicators",60,60,undefined,true/);
 });
@@ -358,7 +358,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
  for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"])assert.ok(direct.includes(endpoint),"missing handset fallback: "+endpoint);
  assert.match(marketData,/api\.kkcex\.com/);
- assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/search/);
+ assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
 });
 
 test("TD Sequential is drawn over the selected chart and all flow verdicts use selected timeframe",()=>{
@@ -389,7 +389,7 @@ test("DexScreener is gated by exact contract identity and CEX listing status",()
   assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName\)/);
   assert.match(worker,/verification\.status==="listed"/);
   assert.match(worker,/verification\.status!=="not-listed"/);
-  assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true\)/);
+  assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true,tickers\)/);
   assert.match(marketData,/getDexCexListingStatus\(\{chainId,address,symbol,name\}\)/);
   assert.match(marketData,/status!=="not-listed"/);
   assert.match(marketData,/status==="listed"/);
