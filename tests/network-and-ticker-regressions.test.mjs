@@ -95,7 +95,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 });
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
-  assert.match(worker, /sourcePriority=\["Binance","CoinGecko","CoinGlass","CoinMarketCap","CoinPaprika"/);
+  assert.match(worker, /sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallet","Bitpin","CoinMarketCap","DexScreener"\]/);
   const binance=marketData.indexOf('attempt("Binance"');
   const coingecko=marketData.indexOf('attempt("CoinGecko"');
   const kcex=marketData.indexOf('attempt("KCEX"');
@@ -106,6 +106,9 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.match(dex,/if\(status==="listed"\)/);
   assert.match(dex,/if\(status!=="not-listed"\)return null/);
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
+  assert.match(marketData, /CoinGlass requires a server-side key/);
+  assert.match(marketData, /Wallet has no quote adapter configured yet/);
+  assert.match(marketData, /CoinMarketCap requires a server-side key/);
   assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
   assert.match(overlay,/return -1;/);
 });
