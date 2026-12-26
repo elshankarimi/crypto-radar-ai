@@ -499,47 +499,10 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true, preferredSource = "") {
-  // RARE: KCEX spot is first choice, but a missing/stale KCEX ticker must fall through to the ordered CEX chain.
-  if(preferredSource==="KCEX"&&symbol==="RARE"){
-    try{
-      const market=await fetchJson("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
-      const row=(market.tickers||[]).find(x=>String(x.base||"").toUpperCase()==="RARE"&&String(x.target||"").toUpperCase()==="USDT"&&x.market?.identifier==="kcex"&&validPrice(Number(x.last))&&x.is_stale!==true&&x.is_anomaly!==true&&(!x.last_traded_at||now()-Date.parse(x.last_traded_at)<120000));
-      if(row){
-        const quote={source:"KCEX Spot",market:"CEX",price:Number(row.last),change24h:null,volume24h:Number(row.converted_volume?.usd)||null,sourceTime:Date.parse(row.timestamp||row.last_traded_at||"")||null,receivedAt:now(),pair:"RARE/USDT"};
-        return {market:"CEX",symbol,candidates:[quote],selected:quote,checkedAt:now()};
-      }
-    }catch(error){console.warn("KCEX RARE spot quote unavailable; trying ordered fallbacks",String(error?.message||error).slice(0,100));}
-  }
+async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback = true) {
+  // Thunks: Iranian exchanges are contacted only after every international source has failed.
   const localRequests = [
-(async () => {
-      const x = await fetchJson("https://api.wallex.ir/v1/markets");
-      const item = (x.result?.symbols || x.symbols || {})[symbol + "USDT"];
-      const stats = item?.stats || {}, price = Number(stats.lastPrice);
-      if (!validPrice(price)) throw new Error("Wallex pair unavailable");
-      return { source:"Wallex", market:"CEX", price, change24h:Number(stats["24h_ch"]) || 0,
-        highPrice:Number(stats["24h_highPrice"]) || price, lowPrice:Number(stats["24h_lowPrice"]) || price,
-        volume24h:Number(stats["24h_quoteVolume"]) || null, sourceTime:null, receivedAt:now() };
-    })(),
-    (async () => {
-      const rows = await fetchJson("https://api.bitpin.org/api/v1/mkt/tickers/");
-      const list = Array.isArray(rows) ? rows : rows.results || rows.data || [];
-      const item = list.find(x => String(x.symbol || "").toUpperCase() === symbol + "_USDT");
-      const price = Number(item?.price);
-      if (!validPrice(price)) throw new Error("Bitpin pair unavailable");
-      return { source:"Bitpin", market:"CEX", price, change24h:Number(item.daily_change_price) || 0,
-        highPrice:Number(item.high) || price, lowPrice:Number(item.low) || price, volume24h:null,
-        sourceTime:Number(item.timestamp) * 1000 || null, receivedAt:now() };
-    })(),
-    (async () => {
-      const x = await fetchJson("https://apiv2.nobitex.ir/market/stats?srcCurrency=" + encodeURIComponent(symbol.toLowerCase()) + "&dstCurrency=usdt");
-      const item = x.stats?.[symbol.toLowerCase() + "-usdt"], price = Number(item?.latest);
-      if (!validPrice(price)) throw new Error("Nobitex pair unavailable");
-      return { source:"Nobitex", market:"CEX", price, change24h:Number(item.dayChange) || 0,
-        highPrice:Number(item.dayHigh) || price, lowPrice:Number(item.dayLow) || price,
-        volume24h:Number(item.volumeDst) || null, sourceTime:null, receivedAt:now() };
-    })(),
-    (async () => {
+    async () => {
       const x = await fetchJson("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol=" + encodeURIComponent(symbol + "_USDT"));
       const book = x.data || x.result || x;
       const bids = Array.isArray(book.bids) ? book.bids : [], asks = Array.isArray(book.asks) ? book.asks : [];
@@ -548,15 +511,42 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
       const price = (validPrice(bid) && validPrice(ask) && ask >= bid) ? (bid + ask) / 2 : NaN;
       if (!validPrice(price)) throw new Error("Tabdeal order-book midpoint unavailable");
       return { source:"Tabdeal", market:"CEX", price, change24h:0, volume24h:null, sourceTime:null, receivedAt:now(), quoteMethod:"best-bid/ask midpoint" };
-    })(),
-    (async () => {
+    },
+    async () => {
+      const x = await fetchJson("https://apiv2.nobitex.ir/market/stats?srcCurrency=" + encodeURIComponent(symbol.toLowerCase()) + "&dstCurrency=usdt");
+      const item = x.stats?.[symbol.toLowerCase() + "-usdt"], price = Number(item?.latest);
+      if (!validPrice(price)) throw new Error("Nobitex pair unavailable");
+      return { source:"Nobitex", market:"CEX", price, change24h:Number(item.dayChange) || 0,
+        highPrice:Number(item.dayHigh) || price, lowPrice:Number(item.dayLow) || price,
+        volume24h:Number(item.volumeDst) || null, sourceTime:null, receivedAt:now() };
+    },
+    async () => {
+      const x = await fetchJson("https://api.wallex.ir/v1/markets");
+      const item = (x.result?.symbols || x.symbols || {})[symbol + "USDT"];
+      const stats = item?.stats || {}, price = Number(stats.lastPrice);
+      if (!validPrice(price)) throw new Error("Wallex pair unavailable");
+      return { source:"Wallex", market:"CEX", price, change24h:Number(stats["24h_ch"]) || 0,
+        highPrice:Number(stats["24h_highPrice"]) || price, lowPrice:Number(stats["24h_lowPrice"]) || price,
+        volume24h:Number(stats["24h_quoteVolume"]) || null, sourceTime:null, receivedAt:now() };
+    },
+    async () => {
+      const rows = await fetchJson("https://api.bitpin.org/api/v1/mkt/tickers/");
+      const list = Array.isArray(rows) ? rows : rows.results || rows.data || [];
+      const item = list.find(x => String(x.symbol || "").toUpperCase() === symbol + "_USDT");
+      const price = Number(item?.price);
+      if (!validPrice(price)) throw new Error("Bitpin pair unavailable");
+      return { source:"Bitpin", market:"CEX", price, change24h:Number(item.daily_change_price) || 0,
+        highPrice:Number(item.high) || price, lowPrice:Number(item.low) || price, volume24h:null,
+        sourceTime:Number(item.timestamp) * 1000 || null, receivedAt:now() };
+    },
+    async () => {
       const page=await fetchJson("https://pro.bit24.cash/api/v3/markets?per_page=100&page=1");
       const rows=page.data?.results||page.results||[];
       const market=rows.find(x=>String(x.base_coin?.symbol||"").toUpperCase()===symbol&&String(x.quote_coin?.symbol||"").toUpperCase()==="USDT");
       const info=market?.market_24h_information||{},price=Number(info.last_price)||Number(market?.each_price);
       if(!validPrice(price))throw new Error("Bit24 USDT spot market unavailable");
       return {source:"Bit24",market:"CEX",price,change24h:Number(info.change_percent)||0,highPrice:Number(info.max_price)||price,lowPrice:Number(info.min_price)||price,volume24h:Number(info.quote_volume)||null,sourceTime:null,receivedAt:now()};
-    })()
+    }
   ];
   const requests = [    (async () => {
       const x = await fetchJson("https://api.binance.com/api/v3/ticker/24hr?symbol=" + symbol + "USDT");
@@ -587,16 +577,16 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
       const price=Number(stats.last),open=Number(stats.open),volume=Number(stats.volume);
       if(!validPrice(price))throw new Error("Coinbase quote unavailable");
       return {source:"Coinbase",market:"CEX",price,change24h:open>0?(price/open-1)*100:0,volume24h:Number.isFinite(volume)?volume*price:null,receivedAt:now()};
-    })(),
-    ...(symbol==="RARE"?[(async()=>{
-      const market=await fetchJson("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=superrare&order=volume_desc&page=1");
-      const row=(market.tickers||[]).find(x=>String(x.base||"").toUpperCase()==="RARE"&&String(x.target||"").toUpperCase()==="USDT"&&x.market?.identifier==="kcex"&&validPrice(Number(x.last))&&x.is_stale!==true&&x.is_anomaly!==true);
-      if(!row)throw new Error("KCEX RARE fallback unavailable");
-      return {source:"KCEX Spot",market:"CEX",price:Number(row.last),change24h:null,volume24h:Number(row.converted_volume?.usd)||null,sourceTime:Date.parse(row.timestamp||row.last_traded_at||"")||null,receivedAt:now(),pair:"RARE/USDT"};
-    })()]:[])
-
+    })()
   ];
-  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2" };
+  const cgIds = { BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare" };
+  // KCEX has no public REST API; its spot market is read from CoinGecko's exchange feed.
+  if (cgIds[symbol]) requests.push((async () => {
+    const market = await fetchJson("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids=" + cgIds[symbol] + "&order=volume_desc&page=1");
+    const row = (market.tickers || []).find(x => String(x.base || "").toUpperCase() === symbol && String(x.target || "").toUpperCase() === "USDT" && validPrice(Number(x.last)) && x.is_stale !== true && x.is_anomaly !== true);
+    if (!row) throw new Error("KCEX spot quote unavailable");
+    return { source: "KCEX Spot", market: "CEX", price: Number(row.last), change24h: null, volume24h: Number(row.converted_volume?.usd) || null, sourceTime: Date.parse(row.last_traded_at || row.timestamp || "") || null, receivedAt: now(), pair: symbol + "/USDT" };
+  })());
   if (env.CG_API_KEY && cgIds[symbol]) requests.push((async () => {
     const id = cgIds[symbol];
     const x = await fetchJson("https://pro-api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true", { headers: { "x-cg-pro-api-key": env.CG_API_KEY } });
@@ -604,11 +594,11 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     if (!validPrice(price)) throw new Error("CoinGecko Pro quote unavailable");
     return { source: "CoinGecko", market: "CEX", price, change24h: Number(row.usd_24h_change), sourceTime: Number(row.last_updated_at) * 1000 || null, volume24h: null, receivedAt: now() };
   })());
-  else if (cgIds[symbol] === "gram") requests.push((async () => {
+  else if (cgIds[symbol]) requests.push((async () => {
     const id = cgIds[symbol];
     const x = await fetchJson("https://api.coingecko.com/api/v3/simple/price?ids=" + id + "&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true");
     const row = x[id], price = Number(row?.usd);
-    if (!validPrice(price)) throw new Error("CoinGecko public Gram quote unavailable");
+    if (!validPrice(price)) throw new Error("CoinGecko public quote unavailable");
     return { source: "CoinGecko", market: "aggregated", price, change24h: Number(row.usd_24h_change), sourceTime: Number(row.last_updated_at) * 1000 || null, volume24h: null, receivedAt: now() };
   })());
   if (env.CMC_API_KEY) requests.push((async () => {
@@ -630,7 +620,7 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
     return { source: "CoinGlass", market: "CEX", price, change24h: Number(row.price_change_percent_24h), sourceTime: null, volume24h: Number(row.volume_usd_24h) || null, receivedAt: now() };
   })());
   const settled = await Promise.allSettled(requests);
-  const sourceErrors=settled.map((x,i)=>x.status==="rejected"?{source:["Binance","KuCoin","Bybit","Gate.io","Coinbase","KCEX Spot"][i]||"market source "+i,error:String(x.reason?.message||x.reason).slice(0,100)}:null).filter(Boolean);
+  const sourceErrors=settled.map((x,i)=>x.status==="rejected"?{source:["Binance","KuCoin","Bybit","Gate.io","Coinbase"][i]||"market source "+i,error:String(x.reason?.message||x.reason).slice(0,100)}:null).filter(Boolean);
   let candidates = settled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
   if (!candidates.length) {
     try {
@@ -648,20 +638,14 @@ async function getCexQuote(symbol, env = {}, assetName = "", allowLocalFallback 
   const international = candidates.filter(x => !["Wallex","Nobitex","Bitpin","Tabdeal","Bit24","CoinPaprika"].includes(x.source));
   if (international.length) candidates = international;
   else if (allowLocalFallback) {
-    const localSettled = await Promise.allSettled(localRequests);
+    const localSettled = await Promise.allSettled(localRequests.map(load => load()));
     const localCandidates = localSettled.filter(x => x.status === "fulfilled").map(x => x.value).filter(x => validPrice(x.price));
     candidates = localCandidates.length ? localCandidates : aggregatorFallback;
   } else candidates = aggregatorFallback;
-  const order = symbol==="RARE"
-    ? {"KCEX Spot":0,Binance:1,Coinbase:2,Bybit:3,KuCoin:4,Tabdeal:5,Nobitex:6,Bit24:7,Wallex:8}
-    : { Binance: 0, CoinGecko: 1, CoinGlass: 2, CoinMarketCap: 3, KuCoin: 4, Bybit: 5, "KCEX Spot": 6, CoinPaprika: 7, Wallex: 8, Nobitex: 9, Bitpin: 10, Tabdeal: 11, Bit24:12 };
-  const freshness = item => Number.isFinite(Number(item.sourceTime)) && Number(item.sourceTime) > 0
-    ? Number(item.sourceTime) : Number(item.receivedAt) || 0;
-  if(symbol==="RARE"){
-    const allowedRareSources=new Set(["KCEX Spot","Binance","Coinbase","Bybit","KuCoin","Tabdeal","Nobitex","Bit24","Wallex"]);
-    candidates=candidates.filter(x=>allowedRareSources.has(x.source)&&(!x.sourceTime||now()-Number(x.sourceTime)<120000));
-    candidates.sort((a,b)=>(order[a.source]??99)-(order[b.source]??99));
-  }else candidates.sort((a,b)=>freshness(b)-freshness(a)||(order[a.source]??99)-(order[b.source]??99));
+  // Owner-defined priority (kept identical to src/priceSources.ts). Stale quotes never win.
+  const order = { "KCEX Spot": 0, Binance: 1, Coinbase: 2, Bybit: 3, CoinGecko: 4, KuCoin: 5, CoinGlass: 6, CoinMarketCap: 7, "Gate.io": 8, CoinPaprika: 11, Tabdeal: 20, Nobitex: 21, Wallex: 22, Bitpin: 23, Bit24: 24 };
+  candidates = candidates.filter(x => !x.sourceTime || now() - Number(x.sourceTime) < 120000);
+  candidates.sort((a, b) => (order[a.source] ?? 99) - (order[b.source] ?? 99));
   return { market: "CEX", symbol, candidates, selected: candidates[0] || null, checkedAt: now(), errors:sourceErrors };
 }
 
@@ -1688,15 +1672,14 @@ export default {
         const symbol = cleanSymbol(url.searchParams.get("symbol"));
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
         const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
-        const preferredSource=String(url.searchParams.get("source")||"").toUpperCase();
-        const cacheKey = "quote:cex:" + symbol + ":" + preferredSource + ":" + networkMode;
+        const cacheKey = "quote:cex:" + symbol + ":" + networkMode;
         try {
           const cached = await env.RADAR_KV.get(cacheKey);
           if (cached) return response(JSON.parse(cached));
         } catch (_) {}
         const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
         const allowLocalFallback = networkMode !== "vpn";
-        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, preferredSource);
+        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback);
         if (result.selected) {
           try {
             // Cloudflare KV requires expirationTtl >= 60 seconds.

@@ -578,7 +578,7 @@ public class TickerOverlayService extends Service {
         String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
         if(symbol.isEmpty())return null;
         String name=item.optString("name","");
-        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"))+("KCEX".equalsIgnoreCase(item.optString("exchange"))?"&source=KCEX":"");
+        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
       }
       String networkMode=isVpnActive()?"vpn":"fallback";
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
@@ -607,50 +607,104 @@ public class TickerOverlayService extends Service {
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchDirectQuote(JSONObject item){
     if("dex".equalsIgnoreCase(item.optString("kind")))return fetchDirectDexQuote(item);
-    if("RARE".equalsIgnoreCase(item.optString("symbol")))return fetchRareDirectQuote();
     return fetchDirectCexQuote(item);
   }
 
+  // Price priority chosen by the owner: KCEX, Binance, Coinbase, Bybit, CoinGecko, KuCoin.
+  // (CoinGlass needs an API key, so only the Worker can use it.) Iranian exchanges are used only without a VPN.
   private JSONObject fetchDirectCexQuote(JSONObject item){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-    String preferred=item.optString("exchange","");
     List<String> sources=new ArrayList<>();
-    if("Binance".equalsIgnoreCase(preferred)||"Bybit".equalsIgnoreCase(preferred)||"KuCoin".equalsIgnoreCase(preferred)||"Coinbase".equalsIgnoreCase(preferred)||"Gate.io".equalsIgnoreCase(preferred)||"OKX".equalsIgnoreCase(preferred)||"Bitget".equalsIgnoreCase(preferred))sources.add(preferred);
-    for(String source:new String[]{"Binance","Bybit","KuCoin","Coinbase"})if(!sources.contains(source))sources.add(source);
+    for(String source:new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin"})sources.add(source);
+    String preferred=item.optString("exchange","");
+    if("Gate.io".equalsIgnoreCase(preferred)||"OKX".equalsIgnoreCase(preferred)||"Bitget".equalsIgnoreCase(preferred))sources.add(preferred);
+    if(!isVpnActive())for(String source:new String[]{"Tabdeal","Nobitex","Wallex","Bitpin"})sources.add(source);
     for(String source:sources){
       try{
-        JSONObject data=null,row=null;
-        if("Binance".equals(source)){
-          data=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
-          if(data!=null){JSONObject quote=rareQuote(data.optDouble("lastPrice",Double.NaN),data.optDouble("priceChangePercent",0),"Binance");if(quote!=null)return quote;}
-        }else if("Bybit".equals(source)){
-          data=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol+"USDT");
-          JSONArray rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");
-          row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row==null){data=readPublicObject("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+symbol+"USDT");rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);}
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("lastPrice",Double.NaN),row.optDouble("price24hPcnt",0)*100,"Bybit");if(quote!=null)return quote;}
-        }else if("KuCoin".equals(source)){
-          data=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT");
-          row=data==null?null:data.optJSONObject("data");
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("last",Double.NaN),row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;}
-        }else if("Coinbase".equals(source)){
-          data=readPublicObject("https://api.exchange.coinbase.com/products/"+symbol+"-USD/ticker");
-          if(data!=null){JSONObject quote=rareQuote(data.optDouble("price",Double.NaN),0,"Coinbase");if(quote!=null)return quote;}
-        }else if("Gate.io".equals(source)){
-          JSONArray rows=readPublicArray("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+symbol+"_USDT");
-          row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("last",Double.NaN),row.optDouble("change_percentage",0),"Gate.io");if(quote!=null)return quote;}
-        }else if("OKX".equals(source)){
-          data=readPublicObject("https://www.okx.com/api/v5/market/ticker?instId="+symbol+"-USDT");
-          JSONArray rows=data==null?null:data.optJSONArray("data");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){double last=row.optDouble("last",Double.NaN),open=row.optDouble("open24h",Double.NaN),change=Double.isFinite(open)&&open>0?(last-open)/open*100:0;JSONObject quote=rareQuote(last,change,"OKX");if(quote!=null)return quote;}
-        }else if("Bitget".equals(source)){
-          data=readPublicObject("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+symbol+"USDT");
-          JSONArray rows=data==null?null:data.optJSONArray("data");row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
-          if(row!=null){JSONObject quote=rareQuote(row.optDouble("lastPr",Double.NaN),row.optDouble("change24h",0)*100,"Bitget");if(quote!=null)return quote;}
-        }
+        JSONObject quote=fetchFromSource(source,symbol);
+        if(quote!=null)return quote;
       }catch(Exception ignored){}
+    }
+    return null;
+  }
+
+  private static String coinGeckoId(String symbol){
+    switch(symbol){
+      case "BTC":return "bitcoin";case "ETH":return "ethereum";case "BNB":return "binancecoin";case "SOL":return "solana";
+      case "XRP":return "ripple";case "ADA":return "cardano";case "DOGE":return "dogecoin";case "TRX":return "tron";
+      case "TON":case "GRAM":return "gram";case "SUI":return "sui";case "AVAX":return "avalanche-2";case "LINK":return "chainlink";
+      case "DOT":return "polkadot";case "LTC":return "litecoin";case "BCH":return "bitcoin-cash";case "UNI":return "uniswap";
+      case "NEAR":return "near";case "APT":return "aptos";case "ARB":return "arbitrum";case "OP":return "optimism";
+      case "PEPE":return "pepe";case "SHIB":return "shiba-inu";case "WAL":return "walrus-2";case "RARE":return "superrare";
+      default:return null;
+    }
+  }
+
+  private JSONObject fetchFromSource(String source,String symbol) throws Exception {
+    if("KCEX".equalsIgnoreCase(source)){
+      String id=coinGeckoId(symbol);if(id==null)return null;
+      JSONObject data=readPublicObject("https://api.coingecko.com/api/v3/exchanges/kcex/tickers?coin_ids="+id+"&order=volume_desc&page=1");
+      JSONArray rows=data==null?null:data.optJSONArray("tickers");
+      if(rows!=null)for(int i=0;i<rows.length();i++){
+        JSONObject row=rows.optJSONObject(i);
+        if(row==null||!symbol.equalsIgnoreCase(row.optString("base"))||!"USDT".equalsIgnoreCase(row.optString("target"))||row.optBoolean("is_stale")||row.optBoolean("is_anomaly"))continue;
+        try{java.util.Date traded=new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX",Locale.US).parse(row.optString("last_traded_at"));if(traded!=null&&System.currentTimeMillis()-traded.getTime()>120_000L)continue;}catch(java.text.ParseException ignored){}
+        return spotQuote(row.optDouble("last",Double.NaN),Double.NaN,"KCEX");
+      }
+    }else if("Binance".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
+      if(data!=null)return spotQuote(data.optDouble("lastPrice",Double.NaN),data.optDouble("priceChangePercent",0),"Binance");
+    }else if("Coinbase".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://api.exchange.coinbase.com/products/"+symbol+"-USD/ticker");
+      if(data!=null)return spotQuote(data.optDouble("price",Double.NaN),Double.NaN,"Coinbase");
+    }else if("Bybit".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+symbol+"USDT");
+      JSONArray rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");
+      if(rows==null||rows.length()==0){data=readPublicObject("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+symbol+"USDT");rows=data==null||data.optJSONObject("result")==null?null:data.optJSONObject("result").optJSONArray("list");}
+      JSONObject row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
+      if(row!=null)return spotQuote(row.optDouble("lastPrice",Double.NaN),row.optDouble("price24hPcnt",0)*100,"Bybit");
+    }else if("CoinGecko".equalsIgnoreCase(source)){
+      String id=coinGeckoId(symbol);if(id==null)return null;
+      JSONObject data=readPublicObject("https://api.coingecko.com/api/v3/simple/price?ids="+id+"&vs_currencies=usd&include_24hr_change=true");
+      JSONObject row=data==null?null:data.optJSONObject(id);
+      if(row!=null)return spotQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",Double.NaN),"CoinGecko");
+    }else if("KuCoin".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT");
+      JSONObject row=data==null?null:data.optJSONObject("data");
+      if(row!=null)return spotQuote(row.optDouble("last",Double.NaN),row.optDouble("changeRate",0)*100,"KuCoin");
+    }else if("Gate.io".equalsIgnoreCase(source)){
+      JSONArray rows=readPublicArray("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+symbol+"_USDT");
+      JSONObject row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
+      if(row!=null)return spotQuote(row.optDouble("last",Double.NaN),row.optDouble("change_percentage",0),"Gate.io");
+    }else if("OKX".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://www.okx.com/api/v5/market/ticker?instId="+symbol+"-USDT");
+      JSONArray rows=data==null?null:data.optJSONArray("data");JSONObject row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
+      if(row!=null){double last=row.optDouble("last",Double.NaN),open=row.optDouble("open24h",Double.NaN);return spotQuote(last,open>0?(last-open)/open*100:Double.NaN,"OKX");}
+    }else if("Bitget".equalsIgnoreCase(source)){
+      JSONObject data=readPublicObject("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+symbol+"USDT");
+      JSONArray rows=data==null?null:data.optJSONArray("data");JSONObject row=rows==null||rows.length()==0?null:rows.optJSONObject(0);
+      if(row!=null)return spotQuote(row.optDouble("lastPr",Double.NaN),row.optDouble("change24h",0)*100,"Bitget");
+    }else if("Tabdeal".equalsIgnoreCase(source)){
+      JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT");
+      JSONObject book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
+      double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
+      return spotQuote(bid>0&&ask>=bid?(bid+ask)/2:Double.NaN,Double.NaN,"Tabdeal");
+    }else if("Nobitex".equalsIgnoreCase(source)){
+      String lower=symbol.toLowerCase(Locale.ROOT);
+      JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency="+lower+"&dstCurrency=usdt");
+      JSONObject stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject(lower+"-usdt");
+      if(row!=null)return spotQuote(row.optDouble("latest",Double.NaN),row.optDouble("dayChange",0),"Nobitex");
+    }else if("Wallex".equalsIgnoreCase(source)){
+      JSONObject x=readPublicObject("https://api.wallex.ir/v1/markets");
+      JSONObject result=x==null?null:x.optJSONObject("result"),symbols=result==null?null:result.optJSONObject("symbols"),row=symbols==null?null:symbols.optJSONObject(symbol+"USDT"),stats=row==null?null:row.optJSONObject("stats");
+      if(stats!=null)return spotQuote(stats.optDouble("lastPrice",Double.NaN),stats.optDouble("24h_ch",0),"Wallex");
+    }else if("Bitpin".equalsIgnoreCase(source)){
+      JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");
+      if(rows!=null)for(int i=0;i<rows.length();i++){
+        JSONObject row=rows.optJSONObject(i);
+        if(row!=null&&(symbol+"_USDT").equalsIgnoreCase(row.optString("symbol")))return spotQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");
+      }
     }
     return null;
   }
@@ -673,7 +727,7 @@ public class TickerOverlayService extends Service {
         double price=pair.optDouble("priceUsd",Double.NaN),liquidity=pair.optJSONObject("liquidity")==null?0:pair.optJSONObject("liquidity").optDouble("usd",0);
         if(Double.isFinite(price)&&price>0&&liquidity>=bestLiquidity){best=pair;bestLiquidity=liquidity;}
       }
-      if(best!=null){JSONObject change=best.optJSONObject("priceChange");return rareQuote(best.optDouble("priceUsd",Double.NaN),change==null?0:change.optDouble("h24",0),"DexScreener");}
+      if(best!=null){JSONObject change=best.optJSONObject("priceChange");return spotQuote(best.optDouble("priceUsd",Double.NaN),change==null?0:change.optDouble("h24",0),"DexScreener");}
     }catch(Exception ignored){}
     return null;
   }
@@ -682,51 +736,7 @@ public class TickerOverlayService extends Service {
     try{String raw=requestPublicText(url,1800,2500);return raw==null?null:new JSONArray(raw);}catch(Exception ignored){return null;}
   }
 
-  // Last-mile RARE spot fallback: query public spot feeds from the handset when the Worker egress is region-blocked.
-  // Never substitute a perpetual/futures ticker for a spot quote.
-  private JSONObject fetchRareDirectQuote(){
-    try{
-      JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol=RAREUSDT");
-      if(x!=null){JSONObject out=rareQuote(x.optDouble("lastPrice",Double.NaN),x.optDouble("priceChangePercent",0),"Binance");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.exchange.coinbase.com/products/RARE-USD/ticker");
-      if(x!=null){JSONObject out=rareQuote(x.optDouble("price",Double.NaN),0,"Coinbase");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.bybit.com/v5/market/tickers?category=spot&symbol=RAREUSDT");
-      JSONArray rows=x==null?null:x.optJSONObject("result")==null?null:x.optJSONObject("result").optJSONArray("list");
-      if(rows!=null&&rows.length()>0){JSONObject row=rows.optJSONObject(0);JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("lastPrice",Double.NaN),row==null?0:row.optDouble("price24hPcnt",0)*100,"Bybit");if(out!=null)return out;}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol=RARE-USDT");
-      JSONObject out=rareQuote(x==null||x.optJSONObject("data")==null?Double.NaN:x.optJSONObject("data").optDouble("last",Double.NaN),x==null||x.optJSONObject("data")==null?0:x.optJSONObject("data").optDouble("changeRate",0)*100,"KuCoin");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol=RARE_USDT");
-      JSONObject book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
-      double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
-      JSONObject out=rareQuote(bid>0&&ask>=bid?(bid+ask)/2:Double.NaN,0,"Tabdeal");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://apiv2.nobitex.ir/market/stats?srcCurrency=rare&dstCurrency=usdt");
-      JSONObject stats=x==null?null:x.optJSONObject("stats"),row=stats==null?null:stats.optJSONObject("rare-usdt");
-      JSONObject out=rareQuote(row==null?Double.NaN:row.optDouble("latest",Double.NaN),row==null?0:row.optDouble("dayChange",0),"Nobitex");if(out!=null)return out;
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://pro.bit24.cash/api/v3/markets?per_page=100&page=1");
-      JSONObject data=x==null?null:x.optJSONObject("data");JSONArray rows=data==null?null:data.optJSONArray("results");
-      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i),base=row==null?null:row.optJSONObject("base_coin"),quote=row==null?null:row.optJSONObject("quote_coin"),stats=row==null?null:row.optJSONObject("market_24h_information");if(base!=null&&quote!=null&&"RARE".equalsIgnoreCase(base.optString("symbol"))&&"USDT".equalsIgnoreCase(quote.optString("symbol"))){double price=stats==null?row.optDouble("each_price",Double.NaN):stats.optDouble("last_price",row.optDouble("each_price",Double.NaN));JSONObject out=rareQuote(price,stats==null?0:stats.optDouble("change_percent",0),"Bit24");if(out!=null)return out;}}
-    }catch(Exception ignored){}
-    try{
-      JSONObject x=readPublicObject("https://api.wallex.ir/v1/markets");
-      JSONObject result=x==null?null:x.optJSONObject("result"),symbols=result==null?null:result.optJSONObject("symbols"),row=symbols==null?null:symbols.optJSONObject("RAREUSDT"),stats=row==null?null:row.optJSONObject("stats");
-      JSONObject out=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(out!=null)return out;
-    }catch(Exception ignored){}
-    return null;
-  }
-
-  private JSONObject rareQuote(double price,double change,String source){
+  private JSONObject spotQuote(double price,double change,String source){
     if(!Double.isFinite(price)||price<=0)return null;
     try{JSONObject out=new JSONObject();out.put("price",String.valueOf(price));if(Double.isFinite(change))out.put("change",String.valueOf(change));out.put("source",source);return out;}catch(Exception ignored){return null;}
   }
