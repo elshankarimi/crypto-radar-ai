@@ -737,6 +737,14 @@ public class TickerOverlayService extends Service {
       JSONObject info=readPublicObject("https://api.mexc.com/api/v3/exchangeInfo?symbol="+symbol+"USDT");JSONArray rows=info==null?null:info.optJSONArray("symbols");
       if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&("ENABLED".equalsIgnoreCase(row.optString("status"))||"TRADING".equalsIgnoreCase(row.optString("status"))||"1".equals(row.optString("status")))&&symbol.equalsIgnoreCase(row.optString("baseAsset"))&&containsIgnoreCase(quotes,row.optString("quoteAsset")))return 1;}}
     }catch(Exception ignored){}
+    try{
+      JSONArray rows=readPublicArray("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+symbol);
+      if(rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&symbol.equalsIgnoreCase(row.optString("base"))&&containsIgnoreCase(quotes,row.optString("quote"))&&"tradable".equalsIgnoreCase(row.optString("trade_status","tradable")))return 1;}}
+    }catch(Exception ignored){}
+    try{
+      JSONObject info=readPublicObject("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+symbol+"USDT");JSONArray rows=info==null?null:info.optJSONArray("data");
+      if(info!=null&&"00000".equals(info.optString("code"))&&rows!=null){checked++;for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&symbol.equalsIgnoreCase(row.optString("baseCoin"))&&containsIgnoreCase(quotes,row.optString("quoteCoin"))&&"online".equalsIgnoreCase(row.optString("status")))return 1;}}
+    }catch(Exception ignored){}
     return checked>=3?0:-1;
   }
 
