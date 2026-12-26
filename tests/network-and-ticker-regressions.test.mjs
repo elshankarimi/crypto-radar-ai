@@ -507,6 +507,8 @@ test("CEX ticker search is case-insensitive and preserves RARE spot listings",()
  assert.match(worker,/if\(clean\(raw\)!==\"RARE\"\)\{try\{const j=await fetchJson\(\"https:\/\/api\.coingecko\.com\/api\/v3\/search\?query=/);
  assert.match(worker,/\[\"Binance\",\"RAREUSDT\"\]/);
  assert.match(worker,/\[\"KCEX\",\"RARE_USDT\"\]/);
+ assert.match(worker,/base===\"RARE\"\?Promise\.resolve\(\{symbols:\[\]\}\)/);
+ assert.match(worker,/base!==\"RARE\"&&!listings\.some\(x=>x\.exchange===\"Binance\"\)/);
  assert.match(worker,/tickers\?order=volume_desc&page=1&depth=true",\{timeoutMs:15000/);
  assert.match(worker,/coverage\.add\(exchange\)/);
  assert.match(worker,/now\(\)-updated>24\*60\*60_000/);
