@@ -670,7 +670,7 @@ public class TickerOverlayService extends Service {
 
   private String directCoinGeckoId(String symbol,String name){
     java.util.Map<String,String> known=new java.util.HashMap<>();
-    known.put("BTC","bitcoin");known.put("ETH","ethereum");known.put("BNB","binancecoin");known.put("SOL","solana");known.put("XRP","ripple");known.put("ADA","cardano");known.put("DOGE","dogecoin");known.put("TRX","tron");known.put("TON","the-open-network");known.put("GRAM","gram");known.put("SUI","sui");known.put("AVAX","avalanche-2");known.put("LINK","chainlink");known.put("DOT","polkadot");known.put("LTC","litecoin");known.put("BCH","bitcoin-cash");known.put("UNI","uniswap");known.put("NEAR","near");known.put("APT","aptos");known.put("ARB","arbitrum");known.put("OP","optimism");known.put("PEPE","pepe");known.put("SHIB","shiba-inu");known.put("WAL","walrus-2");known.put("RARE","superrare");
+    known.put("BTC","bitcoin");known.put("ETH","ethereum");known.put("BNB","binancecoin");known.put("SOL","solana");known.put("XRP","ripple");known.put("ADA","cardano");known.put("DOGE","dogecoin");known.put("TRX","tron");known.put("TON","gram");known.put("GRAM","gram");known.put("SUI","sui");known.put("AVAX","avalanche-2");known.put("LINK","chainlink");known.put("DOT","polkadot");known.put("LTC","litecoin");known.put("BCH","bitcoin-cash");known.put("UNI","uniswap");known.put("NEAR","near");known.put("APT","aptos");known.put("ARB","arbitrum");known.put("OP","optimism");known.put("PEPE","pepe");known.put("SHIB","shiba-inu");known.put("WAL","walrus-2");known.put("RARE","superrare");
     if(known.containsKey(symbol))return known.get(symbol);
     try{
       String query=name==null||name.trim().isEmpty()?symbol:name.trim();
