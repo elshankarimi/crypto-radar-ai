@@ -181,7 +181,7 @@ async function quickFindCexListings(rawSymbol:string):Promise<CexListing[]>{
  for(let i=0;i<quotes.length;i++){const r=jobs[quotes.length+i];if(r.status!=="fulfilled")continue;const x=r.value;if(x?.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}
  for(let i=0;i<quotes.length;i++){const r=jobs[quotes.length*2+i];if(r.status!=="fulfilled"||Number(r.value?.retCode)!==0)continue;for(const x of r.value.result?.list||[])if(x.status==="Trading"&&x.baseCoin===base&&quotes.includes(x.quoteCoin))add("Bybit",x.symbol);}
  const kucoin=jobs[quotes.length*3];if(kucoin.status==="fulfilled")for(const x of kucoin.value||[])if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);
- const priority:Record<CexListing["exchange"],number>={Binance:0,Coinbase:1,OKX:2,"Gate.io":3,Bitget:4,Bybit:5,KuCoin:6};
+ const priority:Record<CexListing["exchange"],number>={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,Bybit:7,KuCoin:8};
  const unique=rows.sort((a,b)=>priority[a.exchange]-priority[b.exchange]||a.pair.localeCompare(b.pair));
  if(unique.length)cexListingCache.set(base,{at:Date.now(),rows:unique});
  return unique;
@@ -236,7 +236,7 @@ async function verifyDexCexListingViaGeckoTerminal(token:{chainId:string;address
   if(liveCexQuote?.market==="CEX")return "listed";
   const paprika=await get("https://api.coinpaprika.com/v1/search?q="+encodeURIComponent(token.name)+"&c=currencies&limit=10",9000).catch(()=>null);
   const currencies=Array.isArray(paprika?.currencies)?paprika.currencies:[];
-  const exact=currencies.some(item=>String(item.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(item.name||""))===norm(token.name));
+  const exact=currencies.some((item:any)=>String(item.symbol||"").toUpperCase()===token.symbol.toUpperCase()&&norm(String(item.name||""))===norm(token.name));
   const listings=await findCexListings(token.symbol);
   const coverage=cexListingCoverageCache.get(normalizeCexSymbol(token.symbol))||0;
   if(exact&&(listings.length||liveCexQuote?.source==="CoinPaprika"))return "listed";
