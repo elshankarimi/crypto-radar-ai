@@ -296,9 +296,9 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}
   if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
   const detail=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",{timeoutMs:4500});
   const contract=detail.platforms?.[platform];
-  if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
+  if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
   if(String(contract).toLowerCase()!==String(address).toLowerCase()){
-   return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
+   return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
   }
   const [assets,tickerData]=await Promise.all([
     searchCexListings(assetName),
@@ -308,14 +308,14 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}
   const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
   const cexTicker=(tickerData?.tickers||[]).some(t=>cexIds.has(String(t.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(t.target||"").toUpperCase()));
   if(listing||cexTicker){const result={status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]};dexCexVerificationCache.set(key,{...result,at:now()});return result;}
-  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
+  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
   const result=fallback;
   dexCexVerificationCache.set(key,{...result,at:now()});
   if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
   return result;
  }catch(error){
-  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName);
-  return fallback.status==="unknown"?{status:"unknown",reason:"CoinGecko: "+String(error?.message||error).slice(0,70)+"; CoinPaprika: "+(fallback.reason||"unavailable")}:fallback;
+  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+  return fallback.status==="unknown"?{status:"unknown",reason:"CoinGecko: "+String(error?.message||error).slice(0,70)+"; GeckoTerminal: "+(fallback.reason||"unavailable")}:fallback;
  }
 }
 
