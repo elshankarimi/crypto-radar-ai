@@ -52,13 +52,14 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   (async()=>{const rows=await getJson("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+cfg.bybit+"&start="+Math.floor(start)+"&end="+now+"&limit=1000",12000);const bars=rows.result?.list||[];const volume=bars.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=start&&Number(r[0])<=now).reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[6])||0),0);if(volume<=0)throw Error("Bybit quote volume unavailable");return {name:"Bybit",volume};})()
  ]);
  const valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
- if(!valid.length)throw new Error("هیچ‌یک از چهار صرافی داده حجم معتبر برای این بازه ارائه نکرد.");
- const volumeUsd=valid.reduce((sum,x)=>sum+x.volume,0);
  const tradeSources=await tradeSamplePromise;
  const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
  const useTradeSample=useSampled||(!valid.some(x=>x.name==="Binance")&&hasFreshTradeSample);
+ if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
+ const sampleVolumeUsd=sampled.reduce((sum,t)=>sum+t.price*t.quantity,0);
+ const volumeUsd=valid.length?valid.reduce((sum,x)=>sum+x.volume,0):sampleVolumeUsd;
  let directional:any;
  if(useTradeSample){
   directional=summarizeExchangeTrades(sampled,base,tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name).join(" + "));
@@ -69,12 +70,15 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  }
  const directionalNames=useTradeSample?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):["Binance candles"];
  const directionalSource=directionalNames.join(" + ");
+ if(!valid.length&&!useTradeSample)throw new Error("حجم کندلی در دسترس نیست و نمونه معاملات واقعی برای تفکیک خرید و فروش کافی نیست.");
+ const volumeSources=valid.length?valid.map(x=>x.name):directionalNames;
  const totalDirectional=directional.buyUsd+directional.sellUsd;
  const tradeCount=directional.tradeCount;
  const coverageNote=useTradeSample
-  ?"تفکیک خرید/فروش از معاملات اجراشده اخیر صرافی‌های "+directionalSource+" محاسبه شده است؛ این نمونه به سقف تاریخچه عمومی هر API محدود است و معادل کل معاملات بازه نیست."
+  ?"تفکیک خرید/فروش از معاملات اجراشده اخیر صرافی‌های "+directionalSource+" محاسبه شده است؛ نمونه محدود به تاریخچه عمومی API و فقط پوشش‌دهنده معاملات دریافت‌شده در همین بازه است، نه کل حجم بازه."
   :"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است.";
- return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:directional.largeBuyUsd??0,largeSellUsd:directional.largeSellUsd??0,largeTradeCount:(directional.whaleBuyCount??0)+(directional.whaleSellCount??0),whaleBuyCount:directional.whaleBuyCount??0,whaleSellCount:directional.whaleSellCount??0,tradeCount,coverage:"sampled",sampleNote:"حجم کل تجمیعی از "+valid.map(x=>x.name).join(" + ")+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:valid.map(x=>x.name).join(" + "),sources:valid.map(x=>x.name),sourceCount:valid.length,volumeUsd,directionalSource};
+ const volumeNote=valid.length?"حجم کل کندلی تجمیعی از "+volumeSources.join(" + "):"حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده "+volumeSources.join(" + ")+" محاسبه شده است";
+ return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:directional.largeBuyUsd??0,largeSellUsd:directional.largeSellUsd??0,largeTradeCount:(directional.whaleBuyCount??0)+(directional.whaleSellCount??0),whaleBuyCount:directional.whaleBuyCount??0,whaleSellCount:directional.whaleSellCount??0,tradeCount,coverage:"sampled",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource};
 }
 
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
