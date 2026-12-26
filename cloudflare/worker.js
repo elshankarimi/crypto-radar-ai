@@ -651,8 +651,8 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
   const live=quote=>{
     if(!quote||!validPrice(quote.price))return false;
-    const received=Number(quote.receivedAt)||now(),sourceTime=Number(quote.sourceTime)||0;
-    return now()-received<15000&&(!sourceTime||(sourceTime<=now()+30000&&now()-sourceTime<120000));
+    const received=Number(quote.receivedAt)||now(),sourceTime=Number(quote.sourceTime)||0,maxSourceAge=Number(quote.maxSourceAgeMs)||120000;
+    return now()-received<15000&&(!sourceTime||(sourceTime<=now()+30000&&now()-sourceTime<maxSourceAge));
   };
   const attempt=async(name,loader)=>{
     try{
@@ -709,14 +709,30 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }],
     ["CoinPaprika",async()=>{
       const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
-      const search=await fetchJson("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||symbol)+"&c=currencies&limit=10",{timeoutMs:4000,cf:{cacheTtl:600}});
-      const rows=Array.isArray(search.currencies)?search.currencies:[];
-      const exact=rows.find(row=>String(row.symbol||"").toUpperCase()===symbol&&assetName&&norm(row.name)===norm(assetName));
-      const match=exact||(rows.filter(row=>String(row.symbol||"").toUpperCase()===symbol).length===1?rows.find(row=>String(row.symbol||"").toUpperCase()===symbol):null);
-      if(!match?.id)throw new Error("CoinPaprika asset identity unresolved");
-      const ticker=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(match.id)+"?quotes=USD",{timeoutMs:4000,cf:{cacheTtl:30}});
+      const knownIds={RARE:"rare-superrare"};
+      let coinId=knownIds[symbol];
+      if(!coinId){
+        const search=await fetchJson("https://api.coinpaprika.com/v1/search/?q="+encodeURIComponent(assetName||symbol)+"&c=currencies&limit=10",{timeoutMs:4000,cf:{cacheTtl:60}});
+        const rows=Array.isArray(search.currencies)?search.currencies:[];
+        const exact=rows.find(row=>String(row.symbol||"").toUpperCase()===symbol&&assetName&&norm(row.name)===norm(assetName));
+        const match=exact||(rows.filter(row=>String(row.symbol||"").toUpperCase()===symbol).length===1?rows.find(row=>String(row.symbol||"").toUpperCase()===symbol):null);
+        coinId=match?.id;
+      }
+      if(!coinId)throw new Error("CoinPaprika asset identity unresolved");
+      const markets=await fetchJson("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(coinId)+"/markets",{timeoutMs:4500,cf:{cacheTtl:0,cacheEverything:false}});
+      const eligible=(Array.isArray(markets)?markets:[]).filter(row=>{
+        const pair=String(row.pair||"").toUpperCase(),quoteSymbol=pair.split("/")[1]||"";
+        const updated=Date.parse(row.last_updated||"")||0;
+        return String(row.category||"").toLowerCase()==="spot"&&String(row.base_currency_id||"")===coinId&&["USDT","USDC","USD"].includes(quoteSymbol)&&row.trust_score!=="low"&&validPrice(Number(row.quotes?.USD?.price))&&updated>0&&now()-updated<300000;
+      }).sort((a,b)=>(a.trust_score==="high"?0:1)-(b.trust_score==="high"?0:1)||Number(b.adjusted_volume_24h_share||0)-Number(a.adjusted_volume_24h_share||0));
+      const market=eligible[0];
+      if(market){
+        const sourceTime=Date.parse(market.last_updated)||null,price=Number(market.quotes.USD.price);
+        return {market:"CEX",price,change24h:0,volume24h:Number(market.quotes.USD.volume_24h)||null,sourceTime,maxSourceAgeMs:300000,pair:market.pair,quoteMethod:"CoinPaprika fresh spot CEX market",exchange:market.exchange_name};
+      }
+      const ticker=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(coinId)+"?quotes=USD",{timeoutMs:4000,cf:{cacheTtl:0,cacheEverything:false}});
       const quote=ticker.quotes?.USD,price=Number(quote?.price),sourceTime=Date.parse(ticker.last_updated||"")||null;
-      if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinPaprika quote missing or stale");
+      if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinPaprika quote missing or stale; no fresh spot CEX market");
       return {market:"aggregated",price,change24h:Number(quote.percent_change_24h)||0,volume24h:Number(quote.volume_24h)||null,sourceTime};
     }],
     ["Tabdeal",async()=>{
