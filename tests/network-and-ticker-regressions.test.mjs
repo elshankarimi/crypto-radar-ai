@@ -340,7 +340,7 @@ test("floating radar handset fallback follows the ordered spot sources when Work
   const start=overlay.indexOf("private JSONObject fetchDirectCexQuote"),end=overlay.indexOf("private JSONObject fetchDirectDexQuote",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.kucoin.com","api.coingecko.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"];
+  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.coinpaprika.com","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.dexscreener.com"];
   let previous=-1;
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
@@ -354,7 +354,7 @@ test("floating radar handset fallback follows the ordered spot sources when Work
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
  const start=worker.indexOf("async function getCexQuoteUncached("),end=worker.indexOf("const cexQuoteCache",start),quote=worker.slice(start,end);
- const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","CoinPaprika","DexScreener"];
+ const expected=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Bitpin","CoinMarketCap","Wallet","CoinPaprika","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
  assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
@@ -375,7 +375,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
  assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
  const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
- for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","apiv2.nobitex.ir","api.tabdeal.org","api.bitpin.org","api.dexscreener.com"])assert.ok(direct.includes(endpoint),"missing handset fallback: "+endpoint);
+ for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.coinpaprika.com","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.dexscreener.com"])assert.ok(direct.includes(endpoint),"missing handset fallback: "+endpoint);
  assert.match(marketData,/api\.kkcex\.com/);
  assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
 });
