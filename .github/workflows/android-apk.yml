@@ -190,8 +190,11 @@ jobs:
           set -euo pipefail
           TAG="v$(node -p "require('./package.json').version")"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
-            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true
-            echo "Updated $TAG to $GITHUB_SHA"
+            if gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true; then
+              echo "Updated $TAG to $GITHUB_SHA"
+            else
+              echo "::warning::Could not move $TAG; APK release will still publish, verify tag pointer separately."
+            fi
           else
             echo "Tag $TAG will be created by the release step at $GITHUB_SHA"
           fi
