@@ -493,6 +493,14 @@ test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallb
   assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
 });
 
+test("CEX ticker search is case-insensitive and preserves RARE spot listings",()=>{
+ assert.match(worker,/symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(raw\)/);
+ assert.match(marketData,/const symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(q\)/);
+ assert.match(worker,/paprikaIds=\{RARE:"rare-superrare"\}/);
+ assert.match(worker,/api\.mexc\.com\/api\/v3\/exchangeInfo\?symbol=/);
+ assert.match(worker,/api\.exchange\.coinbase\.com\/products/);
+ assert.match(worker,/api\.binance\.com\/api\/v3\/exchangeInfo/);
+});
 test("CEX search runs independently of DEX discovery and resolves exact DEX contract metadata",()=>{
  assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
  assert.match(marketData,/contractLike/);
