@@ -34,7 +34,7 @@ The Worker source is `cloudflare/worker.js`. Version **3.24.30** is an experimen
 - DexScreener is not a general CEX fallback. Before a DEX asset can use it, the Worker verifies the exact chain, contract address, symbol and asset identity against CoinGecko, with GeckoTerminal's exact chain-and-contract token metadata, CoinPaprika's public name/symbol search (not its paid contract endpoint), live CEX quotes, and CEX catalogue coverage (KCEX, Binance, Coinbase, KuCoin, Bybit, Gate.io, OKX, Bitget and MEXC) as the independent fallback.
 - If the exact asset has a verified CEX spot listing, the quote path uses the CEX source chain and skips DexScreener. If the exact contract is verified and no CEX spot market is found, the quote path may use DexScreener for that chain and contract.
 - If identity or listing status cannot be verified because providers are blocked, rate-limited or unavailable, routing fails closed rather than accidentally using a same-symbol asset or a CEX-listed token's DEX pool.
-- The app and Android overlay use the same contract-verification gate for handset-side fallback. CoinPaprika is a final CEX quote fallback and is accepted only when its update timestamp is within the freshness window.
+- The app and Android overlay use the same fail-closed contract-verification gate for handset-side fallback. CoinPaprika is a final CEX quote fallback and is accepted only when its update timestamp is within the freshness window.
 - CEX quotes are briefly cached and shared between requests; contract-verification and DEX-pool lookups have longer bounded caches to avoid repeated external calls for the same asset.
 
 ## Other background checks
