@@ -519,3 +519,24 @@ test("RARE CEX quote fallback uses fresh CoinPaprika spot exchange markets when 
  assert.ok(worker.includes('maxSourceAgeMs:300000'));
  assert.ok(worker.includes('market:"CEX"'));
 });
+
+test("CEX trade flow falls back to fresh executed trades when every candle venue is unavailable",()=>{
+ const start=intelligence.indexOf("export async function fetchTradeFlow("),end=intelligence.indexOf("export type AbnormalVolumeSnapshot",start),flow=intelligence.slice(start,end);
+ assert.ok(start>=0&&end>start);
+ assert.match(flow,/const tradeSources=await tradeSamplePromise/);
+ assert.match(flow,/const sampleVolumeUsd=sampled\.reduce/);
+ assert.match(flow,/if\(!valid\.length&&!hasFreshTradeSample\)/);
+ assert.match(flow,/valid\.length\?valid\.reduce\(\(sum,x\)=>sum\+x\.volume,0\):sampleVolumeUsd/);
+ assert.match(flow,/if\(!valid\.length&&!useTradeSample\)/);
+ assert.match(flow,/حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده/);
+});
+
+test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPaprika spot markets",()=>{
+ assert.match(worker,/const paprikaIds=\{RARE:"rare-superrare"\}/);
+ assert.match(worker,/api\.coinpaprika\.com\/v1\/coins\/\"\+encodeURIComponent\(paprikaId\)\+\"\/markets/);
+ for(const exchange of ["binance","coinbase","gateio","mexc","bitget"])assert.ok(worker.includes(exchange+":"));
+ assert.match(worker,/String\(market\.category\|\|\"\"\)\.toLowerCase\(\)!==\"spot\"/);
+ assert.match(worker,/String\(market\.base_currency_id\|\|\"\"\)!==paprikaId/);
+ assert.match(worker,/market\.trust_score===\"low\"/);
+ assert.match(worker,/now\(\)-updated>300000/);
+});
