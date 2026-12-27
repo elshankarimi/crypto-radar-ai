@@ -194,10 +194,12 @@ export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators
  return {bias:snapshot.bias,confidence:snapshot.confidence,summary,bullishFactors:bullish,bearishFactors:bearish,entryZone:entry,invalidation,targets,scenarios:[leadConflict?"سناریوی اول: واگرایی سیگنال پیش‌نگر و روند؛ سناریوی پایه انتظار تا رفع تعارض.":snapshot.leadingBias==="bullish"?"سناریوی صعودی: عبور از سقف کوتاه‌مدت با حجم تأییدکننده می‌تواند حرکت را ادامه دهد.":snapshot.leadingBias==="bearish"?"سناریوی نزولی: شکست حمایت نزدیک با افزایش فشار فروش می‌تواند افت را تشدید کند.":"سناریوی پایه: نوسان خنثی تا شکل‌گیری شکست معتبر.","سناریوی جایگزین: برگشت قیمت از EMA20 یا سطح ساختاری نزدیک، حکم روند را تضعیف می‌کند."],risks:["این خروجی موتور کمی محلی است و مدل زبانی ابری در تولید آن دخالت ندارد.","داده دفتر سفارش، فاندینگ، Open Interest و اخبار لحظه‌ای ممکن است برای این دارایی موجود نباشد.","کارمزد، لغزش قیمت و ریسک نقدشوندگی می‌تواند نسبت ریسک به بازده را تغییر دهد."],timeHorizon:"افق کوتاه‌مدت · "+timeframe+" · ۱ تا ۳ کندل بعدی",disclaimer:"قدرت شواهد احتمال برد نیست؛ سیگنال پیش‌نگر قطعی نیست و سود تضمین نمی‌شود."};
 }
 export type AIStatus={configured:boolean;providers:string[]};
+let aiStatusCache:{at:number;value:AIStatus}|null=null;
 export async function fetchAIStatus():Promise<AIStatus>{
+ if(aiStatusCache&&Date.now()-aiStatusCache.at<6*60*60*1000)return aiStatusCache.value;
  const data=await timeoutWorkerFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
- const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
- return {configured:Boolean(data?.aiConfigured),providers};
+ const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label),value={configured:Boolean(data?.aiConfigured),providers};
+ aiStatusCache={at:Date.now(),value};return value;
 }
 export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
