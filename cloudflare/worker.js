@@ -2081,33 +2081,19 @@ export default {
         const requestedSource=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
         const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
         if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
-        const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback",allowLocalFallback=networkMode!=="vpn";
+        if(!requestedSource&&assets.length>2)return response({error:"AUTO batches are limited to two assets to stay within the free Worker subrequest budget"},400);
+        const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
         const normalized=assets.map(asset=>({symbol:cleanSymbol(asset?.symbol),name:String(asset?.name||"").slice(0,80)}));
         if(normalized.some(asset=>!/^[A-Z0-9]{2,15}$/.test(asset.symbol)))return response({error:"invalid CEX symbol in batch"},400);
-        const unique=[...new Map(normalized.map(asset=>[asset.symbol,asset])).values()];
-        let cacheHits=0,cacheMisses=0;
-        const quotes=await Promise.all(unique.map(async asset=>{
-          const quoteUrl=new URL("/api/market/quote",url.origin);
-          quoteUrl.searchParams.set("symbol",asset.symbol);
-          if(asset.name)quoteUrl.searchParams.set("name",asset.name);
-          if(requestedSource)quoteUrl.searchParams.set("source",requestedSource);
-          quoteUrl.searchParams.set("networkMode",networkMode);
-          const quoteRequest=new Request(quoteUrl.toString(),{method:"GET"});
-          const quoteResponse=await withSharedEdgeQuoteCache(quoteRequest,async()=>{
-            try{
-              const result=await getCexQuote(asset.symbol,env,asset.name,allowLocalFallback,requestedSource);
-              if(!result.selected)return response({error:"Market data unavailable",symbol:asset.symbol,candidates:result.candidates||[],errors:result.errors||[]},502);
-              return response(result);
-            }catch(error){return response({error:"Market data unavailable",symbol:asset.symbol,detail:String(error?.message||error).slice(0,100)},502);}
-          });
-          const status=String(quoteResponse.headers.get("x-price-cache")||"");
-          if(status==="HIT")cacheHits++;else if(status==="MISS")cacheMisses++;
-          let data={};try{data=await quoteResponse.json();}catch{}
-          return {symbol:asset.symbol,selected:data?.selected||null,error:data?.error||null,cacheStatus:status||"BYPASS"};
-        }));
-        const output=response({quotes,cacheHits,cacheMisses,updatedAt:now(),source:requestedSource||"AUTO"});
-        output.headers.set("X-Price-Cache","BATCH");
-        return output;
+        const unique=[...new Map(normalized.map(asset=>[asset.symbol+":"+normalizeCoinName(asset.name),asset])).values()];
+        const cacheUrl=new URL("/api/market/quotes",url.origin);
+        cacheUrl.searchParams.set("symbols",unique.map(asset=>asset.symbol+":"+normalizeCoinName(asset.name)).sort().join(","));
+        cacheUrl.searchParams.set("source",requestedSource||"AUTO");
+        cacheUrl.searchParams.set("networkMode",networkMode);
+        return await withSharedEdgeQuoteCache(new Request(cacheUrl.toString(),{method:"GET"}),async()=>{
+          const result=await fetchMarketQuoteBatch(env,{assets:unique,source:requestedSource,networkMode});
+          return response(result);
+        });
       }catch(error){return response({error:"Market batch unavailable",detail:String(error?.message||error).slice(0,140)},502);}
     }
 
