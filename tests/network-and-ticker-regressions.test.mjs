@@ -30,6 +30,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetchWorkerFallback|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(intelligence,/getJsonViaWorker|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(ai,/fetchMarketEmergencyFallback/);
+  assert.doesNotMatch(research,/workers\.dev\/api\/research\/(?:news|unlocks)/,"news and unlock feeds must never fall back to Worker");
   assert.match(app,/connectTimeout=window\.setTimeout/);
   assert.match(app,/Date\.now\(\)-lastMessageAt>25000/);
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
