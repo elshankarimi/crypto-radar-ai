@@ -28,6 +28,7 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.kucoin\.com\/api\/v1\/market\/candles/);
+  assert.match(app,/fetchCoinbaseCandles\(base\+"-USD",interval,cap,endTime,false\)/);
   assert.doesNotMatch(app,/fetchMarket\(/,"multi-provider global metrics must not proxy individual failed feeds");
   assert.match(network,/proxyBackoffUntil/);
   assert.match(network,/AbortSignal\.timeout\(11000\)/);
@@ -38,6 +39,8 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(intelligence,/async function getJsonViaWorker/);
   assert.match(intelligence,/if\(!direct\.length\)/);
   assert.match(intelligence,/if\(!valid\.length\)/);
+  assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
+  assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
   assert.match(intelligence,/dex\.status==="rejected"&&gecko\.status==="rejected"/);
   assert.match(overlay,/JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;/);
   assert.match(overlay,/JSONObject directQuote=fetchDirectQuoteForSource\(item,source\);if\(directQuote!=null\)return directQuote;/);
