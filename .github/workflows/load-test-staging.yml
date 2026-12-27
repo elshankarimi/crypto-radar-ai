@@ -61,8 +61,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
-          curl --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
+          sleep 5
+          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
+          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
           node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed; Coinbase BTC spot quote is live.")'
       - name: Test 1,000 concurrent simulated users across eight spot symbols
         env:
