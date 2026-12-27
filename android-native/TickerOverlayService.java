@@ -800,7 +800,7 @@ public class TickerOverlayService extends Service {
       if(listing==1)return fetchDirectCexQuote(item,false);
       return fetchDirectDexQuote(item);
     }
-    return fetchDirectCexQuote(item,false,allowLocalFallback);
+    return fetchDirectCexQuote(item,false);
   }
 
   // 1 = exact contract is CEX-listed, 0 = exact contract has no CEX spot listing, -1 = cannot verify.
