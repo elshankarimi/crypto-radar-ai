@@ -12,6 +12,7 @@ const research = read("../src/research.ts");
 const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
 const ai = read("../src/AIAnalystPanel.tsx");
+const nativePlugin = read("../android-native/RadarNativePlugin.java");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
@@ -23,6 +24,10 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/return fetchMarketDirect\(url,init\)/);
   assert.match(network,/hasSecretHeader/);
   assert.match(network,/sensitive\?undefined:inFlight/);
+  assert.match(network,/RadarNetwork\.fetchPublicGet/);
+  assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
+  assert.match(nativePlugin,/isAllowedDirectHost/);
+  assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
   assert.match(research,/fetchPublicTextDirect/);
   assert.match(research,/timeoutWorkerFetch/);
   assert.match(research,/timeoutWorkerFetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/health"/);
