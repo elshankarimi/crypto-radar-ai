@@ -98,7 +98,7 @@ public class TickerOverlayService extends Service {
   private volatile long lastSourceScanAt=0;
   private volatile boolean sourceScanCompleted=false;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"};
+  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinMarketCap","CoinGlass","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -658,83 +658,17 @@ public class TickerOverlayService extends Service {
     String liveKey=stableItemKey(item);
     String manualSource=getSelectedSource();
     if("cex".equalsIgnoreCase(item.optString("kind"))&&hasFreshKcexLiveQuote(liveKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource)))return null;
-    if(!"AUTO".equals(manualSource)&&("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))))return fetchQuoteFromSource(item,manualSource);
-    HttpURLConnection connection=null;
-    boolean vpnActive=isVpnActive();
-    JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;
-    try{
-      String query;
-      if("dex".equalsIgnoreCase(item.optString("kind"))){
-        String chain=item.optString("chain"),address=item.optString("address");
-        if(chain.isEmpty()||address.isEmpty())return null;
-        String symbol=item.optString("symbol","").replaceAll("[^A-Za-z0-9]",""),name=item.optString("name","");
-        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8")+(symbol.isEmpty()?"":"&symbol="+URLEncoder.encode(symbol,"UTF-8"))+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"));
-      }else{
-        String symbol=item.optString("symbol").replaceAll("[^A-Za-z0-9]","");
-        if(symbol.isEmpty())return null;
-        String name=item.optString("name","");
-        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+(name.isEmpty()?"":"&name="+URLEncoder.encode(name,"UTF-8"))+("KCEX".equalsIgnoreCase(item.optString("exchange"))?"&source=KCEX":"");
-      }
-      String networkMode=vpnActive?"vpn":"fallback";
-      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query+"&networkMode="+networkMode).openConnection();
-      connection.setRequestMethod("GET");connection.setConnectTimeout(10000);connection.setReadTimeout(20000);
-      connection.setRequestProperty("Accept","application/json");
-      connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      connection.setUseCaches(false);
-      if(connection.getResponseCode()!=200)return null;
-      StringBuilder body=new StringBuilder();
-      try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
-        String line;while((line=reader.readLine())!=null)body.append(line);
-      }
-      JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-      if(selected==null||!selected.has("price"))return null;
-      long now=System.currentTimeMillis(),receivedAt=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
-      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return null;
-      double price=selected.optDouble("price",Double.NaN);
-      if(!Double.isFinite(price)||price<=0)return null;
-      JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
-      if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
-      return out;
-    }catch(Exception ignored){return null;}
-    finally{if(connection!=null)connection.disconnect();}
+    if(!"AUTO".equals(manualSource))return fetchQuoteFromSource(item,manualSource);
+    // All quote paths stay on the handset. Market-data acquisition never calls the Worker.
+    return fetchDirectQuote(item);
   }
 
-  // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
+  // Manual source selection is handset-direct only; unavailable sources stay unavailable.
   private JSONObject fetchQuoteFromSource(JSONObject item,String source){
     if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source))return null;
-    JSONObject directQuote=fetchDirectQuoteForSource(item,source);if(directQuote!=null)return directQuote;
-    JSONObject workerQuote=null;HttpURLConnection connection=null;
-    try{
-      String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-      if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-      String query;
-      if("dex".equalsIgnoreCase(item.optString("kind"))){
-        String chain=item.optString("chain",""),address=item.optString("address","");
-        if(chain.isEmpty()||address.isEmpty())return null;
-        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8")+"&symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
-      }else if("cex".equalsIgnoreCase(item.optString("kind"))){
-        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
-      }else return null;
-      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
-      connection.setRequestMethod("GET");connection.setConnectTimeout(5000);connection.setReadTimeout(7000);
-      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache");connection.setUseCaches(false);
-      if(connection.getResponseCode()==200){
-        StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
-        JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-        if(selected!=null&&source.equals(selected.optString("source"))&&selected.has("price")){
-          String market=selected.optString("market","");boolean aggregated=("CoinGecko".equals(source)||"CoinMarketCap".equals(source))&&"aggregated".equalsIgnoreCase(market);
-          double price=selected.optDouble("price",Double.NaN);long now=System.currentTimeMillis(),received=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
-          if(("CEX".equalsIgnoreCase(market)||aggregated)&&Double.isFinite(price)&&price>0&&(received<=0||now-received<=30000L)&&(sourceTime<=0||(sourceTime<=now+30000L&&now-sourceTime<=120000L))){
-            workerQuote=new JSONObject();workerQuote.put("price",java.math.BigDecimal.valueOf(price).stripTrailingZeros().toPlainString());
-            if(selected.has("change24h")&&!selected.isNull("change24h"))workerQuote.put("change",String.valueOf(selected.optDouble("change24h")));
-            workerQuote.put("source",source);
-          }
-        }
-      }
-    }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
-    if(workerQuote!=null)return workerQuote;
-    return null;
+    return fetchDirectQuoteForSource(item,source);
   }
+
 
   private JSONObject fetchDirectQuoteForSource(JSONObject item,String source){
     if(!"cex".equalsIgnoreCase(item.optString("kind")))return null;
@@ -766,6 +700,14 @@ public class TickerOverlayService extends Service {
         long updated=row==null?0:row.optLong("last_updated_at",0)*1000L;
         if(updated<=0||System.currentTimeMillis()-updated>120000L)return null;
         return rareQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",0),source);
+      }
+      if("CoinMarketCap".equals(source)){
+        JSONObject response=readPublicObject("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/quotes/latest?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&convert=USD"),data=response==null?null:response.optJSONObject("data");JSONArray rows=new JSONArray();
+        if(data!=null){java.util.Iterator<String> keys=data.keys();while(keys.hasNext()){Object value=data.opt(keys.next());if(value instanceof JSONObject)rows.put(value);else if(value instanceof JSONArray){JSONArray group=(JSONArray)value;for(int i=0;i<group.length();i++)if(group.opt(i) instanceof JSONObject)rows.put(group.opt(i));}}}
+        String requestedName=item.optString("name","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");JSONObject chosen=null;int matches=0;
+        for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;matches++;if(!requestedName.isEmpty()&&requestedName.equals(row.optString("name","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]",""))){chosen=row;break;}if(requestedName.isEmpty())chosen=row;}
+        if(chosen==null&&matches==1)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&symbol.equalsIgnoreCase(row.optString("symbol"))){chosen=row;break;}}
+        JSONObject quote=chosen==null?null:chosen.optJSONObject("quote"),usd=quote==null?null:quote.optJSONObject("USD");return rareQuote(usd==null?Double.NaN:usd.optDouble("price",Double.NaN),usd==null?0:usd.optDouble("percent_change_24h",0),source);
       }
       if("KuCoin".equals(source)){
         JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
@@ -1015,12 +957,21 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("lastPrice",Double.NaN),row==null?0:row.optDouble("price24hPcnt",0)*100,"Bybit");if(quote!=null)return quote;
     }catch(Exception ignored){}
     try{
+      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
+      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
+    }catch(Exception ignored){}
+    try{
       String id=directCoinGeckoId(symbol,name);
       if(id!=null){JSONObject x=readPublicObject("https://api.coingecko.com/api/v3/simple/price?ids="+URLEncoder.encode(id,"UTF-8")+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),row=x==null?null:x.optJSONObject(id);long updated=row==null?0:row.optLong("last_updated_at",0)*1000L;if(updated>0&&System.currentTimeMillis()-updated<120000L){JSONObject quote=rareQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",0),"CoinGecko");if(quote!=null)return quote;}}
     }catch(Exception ignored){}
+
     try{
-      JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
-      JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
+      JSONObject response=readPublicObject("https://pro-api.coinmarketcap.com/public-api/v3/cryptocurrency/quotes/latest?symbol="+URLEncoder.encode(symbol,"UTF-8")+"&convert=USD"),data=response==null?null:response.optJSONObject("data");JSONArray rows=new JSONArray();
+      if(data!=null){java.util.Iterator<String> keys=data.keys();while(keys.hasNext()){Object value=data.opt(keys.next());if(value instanceof JSONObject)rows.put(value);else if(value instanceof JSONArray){JSONArray group=(JSONArray)value;for(int i=0;i<group.length();i++)if(group.opt(i) instanceof JSONObject)rows.put(group.opt(i));}}}
+      JSONObject chosen=null;int matches=0;String requestedName=name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");
+      for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;matches++;String candidate=row.optString("name","").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");if(!requestedName.isEmpty()&&requestedName.equals(candidate)){chosen=row;break;}if(requestedName.isEmpty())chosen=row;}
+      if(chosen==null&&matches==1)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&symbol.equalsIgnoreCase(row.optString("symbol"))){chosen=row;break;}}
+      JSONObject quote=chosen==null?null:chosen.optJSONObject("quote"),usd=quote==null?null:quote.optJSONObject("USD");JSONObject result=rareQuote(usd==null?Double.NaN:usd.optDouble("price",Double.NaN),usd==null?0:usd.optDouble("percent_change_24h",0),"CoinMarketCap");if(result!=null)return result;
     }catch(Exception ignored){}
     // Query public Iranian exchange endpoints directly from the handset.
     try{
@@ -1117,7 +1068,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     HttpURLConnection c=null;
     try{
       c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);
-      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.36");
+      c.setRequestProperty("Accept","application/json");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.43");
       if(c.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       return body.toString();
