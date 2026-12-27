@@ -167,7 +167,7 @@ public class RadarNativePlugin extends Plugin {
           connection.setReadTimeout(8000);
           connection.setUseCaches(false);
           // Match the known-good Android overlay transport: several public exchanges reject generic clients.
-          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.44");
+          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.45");
           connection.setRequestProperty("Accept", "application/json, application/rss+xml, application/xml, text/xml, */*");
           if (suppliedHeaders != null) {
             java.util.Iterator<String> keys = suppliedHeaders.keys();
