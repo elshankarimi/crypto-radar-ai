@@ -86,20 +86,23 @@ const NEWS_FEEDS=[
  {source:"CoinJournal",url:"https://coinjournal.net/news/feed"}
 ];
 let directNewsCache:{at:number;items:Array<{title:string;description:string;url:string;publishedAt:string;source:string}>}|null=null;
+let directNewsFailureUntil=0;
 let directNewsPending:Promise<Array<{title:string;description:string;url:string;publishedAt:string;source:string}>>|null=null;
 function decodeNewsXml(value:string){return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,code)=>{const n=code[0].toLowerCase()==="x"?parseInt(code.slice(1),16):parseInt(code,10);try{return String.fromCodePoint(n);}catch{return "";}}).replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();}
 function newsXmlField(block:string,key:string){const match=block.match(new RegExp("<"+key+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+key+">","i"));return match?decodeNewsXml(match[1]):"";}
 async function loadDirectNewsFeeds(){
  if(directNewsCache&&Date.now()-directNewsCache.at<60_000)return directNewsCache.items;
+ if(Date.now()<directNewsFailureUntil)throw new Error("Direct RSS providers are in a short retry backoff");
  if(directNewsPending)return directNewsPending;
  directNewsPending=Promise.allSettled(NEWS_FEEDS.map(async feed=>{
   const xml=await fetchPublicTextDirect(feed.url,{cache:"no-store",headers:{accept:"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
   const blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
   return blocks.flatMap(block=>{const title=newsXmlField(block,"title"),description=newsXmlField(block,"description"),url=newsXmlField(block,"link"),publishedAt=newsXmlField(block,"pubDate");try{const parsed=new URL(url);if(parsed.protocol!=="https:"||!title)return [];return [{title,description,url:parsed.toString(),publishedAt,source:feed.source}];}catch{return [];}});
  })).then(results=>{
-  const items=results.flatMap(result=>result.status==="fulfilled"?result.value:[]);
+  const successfulFeeds=results.filter(result=>result.status==="fulfilled").length,items=results.flatMap(result=>result.status==="fulfilled"?result.value:[]);
+  if(!successfulFeeds){directNewsFailureUntil=Date.now()+15_000;throw new Error("All handset RSS feeds failed");}
+  directNewsFailureUntil=0;
   directNewsCache={at:Date.now(),items:[...new Map(items.map(item=>[item.url,item])).values()].sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,800)};
-  if(!items.length)throw new Error("All handset RSS feeds failed");
   return directNewsCache.items;
  }).finally(()=>{directNewsPending=null;});
  return directNewsPending;
