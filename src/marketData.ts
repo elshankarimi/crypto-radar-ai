@@ -7,6 +7,7 @@ type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
 const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
+let quoteWorkerBackoffUntil=0;
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
@@ -48,11 +49,17 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
 
  // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
  // Prefer direct exchange and aggregator APIs to avoid spending a Worker request for every client refresh.
- const mode=await getNetworkMode();
- try{
-  const x=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000),q=x.selected,selected=fresh(Number(q?.price),String(q?.source||"") as QuoteSource,Number(q?.sourceTime)||null,q?.market==="DEX"?"DEX":q?.market==="CEX"?"CEX":"aggregated",Number(q?.change24h)||0);
-  if(selected)return selected;
- }catch{/* Direct providers unavailable; keep the quote unavailable rather than inventing a value. */}
+ if(Date.now()>=quoteWorkerBackoffUntil){
+  const mode=await getNetworkMode();
+  try{
+   const x=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000),q=x.selected,selected=fresh(Number(q?.price),String(q?.source||"") as QuoteSource,Number(q?.sourceTime)||null,q?.market==="DEX"?"DEX":q?.market==="CEX"?"CEX":"aggregated",Number(q?.change24h)||0);
+   if(selected)return selected;
+   quoteWorkerBackoffUntil=Date.now()+30000;
+  }catch(error){
+   const message=String((error as any)?.message||error);
+   quoteWorkerBackoffUntil=Date.now()+(message.includes("429")?5*60_000:/5\\d\\d/.test(message)?60_000:30000);
+  }
+ }
 
  return null;
 }
