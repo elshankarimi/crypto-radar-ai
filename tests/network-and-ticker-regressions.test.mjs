@@ -34,6 +34,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/hasSecretHeader/);
   assert.match(network,/sensitive\?undefined:inFlight/);
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
+  assert.match(network,/async function nativeDirectRequest/,"Android native HTTP transport must be available as a direct handset route");
+  assert.match(network,/if\(state\.wifi&&!state\.vpn\)/,"un-VPN Wi-Fi must prefer the Android native direct transport");
+  assert.match(network,/if\(native\.ok\)return native/,"native direct transport must recover before any Worker fallback");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
   assert.match(nativePlugin,/rawUrl\.length\(\) > 4096/);
