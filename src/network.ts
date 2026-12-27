@@ -17,7 +17,7 @@ function markWorkerServiceBackoff(status:number,body:string){
  else if(status===429)workerServiceBackoffUntil=Date.now()+5*60_000;
  else if(status>=500)workerServiceBackoffUntil=Date.now()+60_000;
 }
-const WORKER_METHODS:Record<string,string[]>={"/health":["GET"],"/api/proxy":["GET"],"/api/market/quote":["GET"],"/api/market/quotes":["GET","POST"],"/api/market/indicators":["GET"],"/api/market/search":["GET"],"/api/market/candles":["GET"],"/api/market/trade-flow":["GET"],"/api/market/dex-flow":["GET"],"/api/research/news":["GET"],"/api/research/news/batch":["POST"],"/api/research/unlocks":["GET"],"/api/ai/analyze":["POST"]};
+const WORKER_METHODS:Record<string,string[]>={"/health":["GET"],"/api/proxy":["GET"],"/api/app/latest-release":["GET"],"/api/register":["POST"],"/api/sync":["POST"],"/api/test-push":["POST"],"/api/news/translate":["POST"],"/api/market/quote":["GET"],"/api/market/quotes":["GET","POST"],"/api/market/indicators":["GET"],"/api/market/search":["GET"],"/api/market/candles":["GET"],"/api/market/trade-flow":["GET"],"/api/market/dex-flow":["GET"],"/api/research/news":["GET"],"/api/research/news/batch":["POST"],"/api/research/unlocks":["GET"],"/api/ai/analyze":["POST"]};
 /** Allowlisted Worker fallback/service request with account-quota backoff. */
 export async function fetchWorkerFallback(path:string,init:RequestInit={},timeoutMs=15000):Promise<Response>{
  if(!path.startsWith("/")||path.startsWith("//"))throw new Error("Worker path must be relative to the configured service");
