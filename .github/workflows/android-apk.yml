@@ -44,7 +44,7 @@ jobs:
       - name: Install launcher image tooling
         run: python3 -m pip install --user Pillow==12.3.0
       - name: Audit dependencies
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Build web application
         run: npm run build
       - name: Run LIT walk-forward tests
