@@ -711,7 +711,10 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteStart=marketData.indexOf("export async function fetchAggregatedQuote");
   const quoteEnd=marketData.indexOf("\nexport type InstitutionalIndicator",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
-  assert.ok(quoteCode.includes("for(const source of priority)"));
+  assert.ok(quoteCode.includes("for(const source of ordered"));
+  assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
+  assert.ok(quoteCode.includes("writeStickySpotSource(lockKey,source)"));
+  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?3500:1500"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(quoteCode.includes("fetchWorkerFallback(url"),"CoinGlass must be accessed only through the server-side secret boundary");
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
