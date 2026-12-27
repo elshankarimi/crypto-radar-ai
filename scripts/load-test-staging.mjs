@@ -12,7 +12,7 @@ if(!rawBase)throw new Error("BASE_URL is required");
 const base=new URL(rawBase);
 if(base.protocol!=="https:")throw new Error("Staging load tests require HTTPS");
 if(process.env.CONFIRM_STAGING!=="yes")throw new Error("Set CONFIRM_STAGING=yes only after confirming this is an isolated staging deployment");
-if(base.hostname==="crypto-radar-alerts.love-elshan.workers.dev"||base.hostname.endsWith(".workers.dev"))throw new Error("Refusing to load-test a production/default Workers hostname; use a dedicated staging hostname");
+if(base.hostname==="crypto-radar-alerts.love-elshan.workers.dev"||base.hostname.startsWith("crypto-radar-alerts.")||(base.hostname.endsWith(".workers.dev")&&!base.hostname.startsWith("crypto-radar-loadtest-staging.")))throw new Error("Refusing to load-test a production/default Workers hostname; use the isolated crypto-radar-loadtest-staging host");
 const path=process.env.LOAD_PATH||"/health";
 const target=new URL(path,base);
 const quotePath=target.pathname==="/api/market/quote";
