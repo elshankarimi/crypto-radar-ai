@@ -26,10 +26,10 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
 }
 /** Phone-only transport. It never contacts Cloudflare, even when the source fails. */
 export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
- const parsed=validatePublicGet(url,init),key=parsed.toString(),existing=inFlight.get("direct:"+key);
+ const parsed=validatePublicGet(url,init),key=parsed.toString(),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),sensitive=entries.some(([name])=>/authorization|api.?key|token|secret|cookie/i.test(String(name))),accept=entries.find(([name])=>String(name).toLowerCase()==="accept")?.[1]||"",cacheKey="direct:"+key+":"+String(accept),existing=sensitive?undefined:inFlight.get(cacheKey);
  if(existing)return (await existing).clone();
  const request=(async()=>{const r=await directRequest(key,init);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
- inFlight.set("direct:"+key,request);try{return (await request).clone();}finally{inFlight.delete("direct:"+key);}
+ if(!sensitive)inFlight.set(cacheKey,request);try{return (await request).clone();}finally{if(!sensitive)inFlight.delete(cacheKey);}
 }
 /** Backward-compatible name; ordinary requests are handset-direct only. */
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
