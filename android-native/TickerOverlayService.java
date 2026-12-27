@@ -988,8 +988,11 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
     }catch(Exception ignored){}
 
-    // Return null to let fetchQuote invoke the Worker only after every handset CEX source has failed.
-    // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
+    try{
+      JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");
+      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&(symbol+"_USDT").equalsIgnoreCase(row.optString("symbol"))){JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}}
+    }catch(Exception ignored){}
+    // No Worker fallback: return null after handset-direct CEX sources fail.
     if(includeDexScreener){
     try{
       JSONObject x=readPublicObject("https://api.dexscreener.com/latest/dex/search?q="+URLEncoder.encode(symbol,"UTF-8"));JSONArray pairs=x==null?null:x.optJSONArray("pairs");JSONObject best=null;double bestLiquidity=-1;String requestedName=name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");java.util.Set<String> tokenAddresses=new java.util.HashSet<>();
