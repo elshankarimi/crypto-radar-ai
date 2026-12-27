@@ -377,8 +377,8 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
   const data=await get("https://api.dexscreener.com/latest/dex/tokens/"+encodeURIComponent(address),9000);
   const aliases=networkAliasesForDex(network);
   const pairs=(data.pairs||[]).filter((pair:any)=>aliases.includes(String(pair.chainId||"").toLowerCase())&&String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&["USDT","USDC","USD"].includes(String(pair.quoteToken?.symbol||"").toUpperCase())&&safeNum(pair.priceUsd)&&Number(pair.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
-  const best=pairs[0],value=safeNum(best?.priceUsd);if(!value)return null;
-  return {symbol:chainId,price:value,source:"DexScreener",sourceTime:null,receivedAt:Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
+  const best=pairs[0],value=safeNum(best?.priceUsd);
+  if(value)return {symbol:chainId,price:value,source:"DexScreener",sourceTime:null,receivedAt:Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{/* Direct DEX providers unavailable; Worker fallback follows below. */}
  try{
   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
