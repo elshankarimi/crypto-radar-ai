@@ -794,11 +794,10 @@ public class TickerOverlayService extends Service {
   }
 
   private JSONObject fetchDirectQuote(JSONObject item){
-    boolean allowLocalFallback=!isVpnActive();
     if("dex".equalsIgnoreCase(item.optString("kind"))){
       int listing=directDexCexListingState(item);
       if(listing<0)return null;
-      if(listing==1)return fetchDirectCexQuote(item,false,allowLocalFallback);
+      if(listing==1)return fetchDirectCexQuote(item,false);
       return fetchDirectDexQuote(item);
     }
     return fetchDirectCexQuote(item,false,allowLocalFallback);
@@ -989,7 +988,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }catch(Exception ignored){return null;}
   }
 
-  private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback){
+  private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     String name=item.optString("name","");
