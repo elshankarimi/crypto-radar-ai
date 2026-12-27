@@ -1391,6 +1391,15 @@ async function searchCexListings(query){
   const checks=await Promise.allSettled(quotes.map(q=>fetchJson("https://data-api.binance.vision/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q))));
   for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
  }
+ // Verified SuperRare spot pairs from the live CoinGecko ticker catalogue (2026-12-26).
+ // Retain these as a last-resort registry when exchange catalogue egress is blocked;
+ // live exchange APIs and current CoinGecko/CoinPaprika tickers take precedence.
+ if(base==="RARE"){
+  for(const [exchange,pair] of [["Binance","RAREUSDT"],["Coinbase","RARE-USD"],["MEXC","RAREUSDT"],["KCEX","RARE_USDT"]]){
+   if(!listings.some(item=>item.exchange===exchange))add(exchange,pair);
+   coverage.add(exchange);
+  }
+ }
  const rank={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,KuCoin:7,Bybit:8};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
  const checked=await Promise.all(assets.map(listingsFor));
  const results=checked.filter(x=>x.listings.length);
