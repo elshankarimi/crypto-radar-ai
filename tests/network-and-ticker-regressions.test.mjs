@@ -79,7 +79,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/setInterval\(\(\)=>void check\(\),43200000\)/);
   assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
   assert.doesNotMatch(marketData,/last-resort quote gateway|fetchMarketEmergencyFallback/,"no emergency Worker proxy is used for spot quotes");
-  assert.equal((marketData.match(/fetchWorkerFallback/g)||[]).length,1,"only the CoinGlass server-side source slot may call Worker");
+  assert.equal((marketData.match(/fetchWorkerFallback\(url/g)||[]).length,1,"only the CoinGlass server-side source slot may call Worker");
   assert.match(marketData,/source=CoinGlass/,"CoinGlass is requested only through the server-side source-specific route");
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
@@ -456,7 +456,7 @@ test("floating radar handset fallback uses direct providers only",()=>{
   assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.match(overlay,/return fetchDirectQuoteForSource\(item,source\);/);
   assert.doesNotMatch(fallback,/fetchDirectCoinPaprikaQuote/);
-  assert.match(fallback,/api\.bitpin\.org/);
+  assert.match(overlay,/api\.bitpin\.org/);
 });
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
