@@ -2182,8 +2182,8 @@ export default {
   },
 
   async scheduled(_event, env) {
-    if(!env.RADAR_KV||!env.DEVICE_REGISTRY){console.error("KV or sharded notification registry binding is unavailable; scheduled fan-out stopped.");return;}
-    const migrationDone=await backfillDeviceRegistry(env);
+    if(!env.DEVICE_REGISTRY){console.error("Sharded notification registry binding is unavailable; scheduled fan-out stopped.");return;}
+    const migrationDone=env.RADAR_KV?await backfillDeviceRegistry(env):true;
     if(!migrationDone){console.log("Notification registry migration in progress; shard processing will begin when complete.");return;}
     const shards=Array.from({length:NOTIFICATION_SHARD_COUNT},(_,shard)=>shard);
     const results=await Promise.all(shards.map(async shard=>{
