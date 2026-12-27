@@ -96,17 +96,21 @@ jobs:
           REQUESTS_PER_LEVEL: "6000"
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
           npx --yes wrangler@4 tail "$WORKER_NAME" --format json > /tmp/loadtest-worker-tail.log 2>&1 &
           TAIL_PID=$!
           trap 'kill "$TAIL_PID" 2>/dev/null || true' EXIT
           sleep 2
           node scripts/load-test-users.mjs | tee user-load-test-results.jsonl
+          USER_STATUS=$?
           npm run test:load:staging | tee load-test-results.jsonl
+          QUOTE_STATUS=$?
           sleep 1
           kill "$TAIL_PID" 2>/dev/null || true
-          echo "Worker exceptions and upstream failures (if any):"
-          grep -Ei 'exception|error|failed|throttl|429|1101' /tmp/loadtest-worker-tail.log | tail -n 40 || true
+          echo "Worker tail diagnostics (if available):"
+          tail -n 120 /tmp/loadtest-worker-tail.log || true
+          if [ "$USER_STATUS" -ne 0 ]; then exit "$USER_STATUS"; fi
+          exit "$QUOTE_STATUS"
       - name: Upload load-test measurements
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
