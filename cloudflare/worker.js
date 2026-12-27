@@ -120,6 +120,15 @@ export class DeviceRegistryDurableObject {
       try{const devices=await this.loadDevices();return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});}
       catch(error){console.error("Device registry storage health check failed",String(error?.message||error).slice(0,100));return new Response(JSON.stringify({ok:false,error:String(error?.message||error).slice(0,120)}),{status:503,headers:{"content-type":"application/json"}});}
     }
+    if(url.pathname==="/auth"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response(JSON.stringify({found:false}),{status:400,headers:{"content-type":"application/json"}});}
+      const id=String(payload?.deviceId||""),secretHash=String(payload?.secretHash||"");
+      if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[a-f0-9]{64}$/.test(secretHash))return new Response(JSON.stringify({found:false}),{status:400,headers:{"content-type":"application/json"}});
+      const devices=await this.loadDevices(),device=devices[id];
+      if(!device)return new Response(JSON.stringify({found:false}),{headers:{"content-type":"application/json"}});
+      const authorized=constantTimeEqual(secretHash,device.secretHash);
+      return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
+    }
     if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
     if(url.pathname==="/list"&&request.method==="GET"){
       const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
