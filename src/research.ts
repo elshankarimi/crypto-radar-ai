@@ -131,13 +131,13 @@ function digestFromDirectFeeds(symbol:string,name:string,feedItems:Array<{title:
  return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:now,source:"Handset direct RSS · CoinDesk, Cointelegraph, Decrypt, The Block, Blockworks, CryptoSlate, Bitcoin Magazine, CoinJournal"};
 }
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
- try{return digestFromDirectFeeds(symbol, name, await loadDirectNewsFeeds());}
- catch{const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);return buildNewsDigest(symbol,await timeoutWorkerFetch(url,12000));}
+ try{return digestFromDirectFeeds(symbol,name,await loadDirectNewsFeeds());}
+ catch{return buildNewsDigest(symbol,[]);}
 }
 export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:string}>):Promise<NewsDigest[]>{
  const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));if(!normalized.length)return [];
  try{const feeds=await loadDirectNewsFeeds();return normalized.map(asset=>digestFromDirectFeeds(asset.symbol,asset.name,feeds));}
- catch{const data=await timeoutWorkerFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news/batch",25000,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({assets:normalized})});return (Array.isArray(data?.results)?data.results:[]).filter((row:any)=>row?.digest&&typeof row.symbol==="string").map((row:any)=>buildNewsDigest(row.symbol,row.digest));}
+ catch{return normalized.map(asset=>buildNewsDigest(asset.symbol,[]));}
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
@@ -153,10 +153,7 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
  ]);
  const publicAvailable=(eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events))||(patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data));
  if(!publicAvailable){
-  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(normalized)+"&name="+encodeURIComponent(name);
-  const data=await timeoutWorkerFetch(url,18000);
-  if(data&&typeof data==="object"&&("available" in data))return data as UnlockDigest;
-  throw new Error("تمام منابع مستقیم و مسیر اضطراری آزادسازی توکن ناموفق بودند.");
+  return {available:false,tokenFound:false,events:[],reason:"منابع عمومی مستقیم آزادسازی توکن در دسترس نیستند.",source:"",sources:[],configuredSources:[],updatedAt:Date.now()};
  }
  const publicRows=eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?eventResult.value.events:[];
  const tokenRows=tokenResult.status==="fulfilled"?(Array.isArray(tokenResult.value?.tokens)?tokenResult.value.tokens:Array.isArray(tokenResult.value?.data)?tokenResult.value.data:Array.isArray(tokenResult.value)?tokenResult.value:[]):[];
