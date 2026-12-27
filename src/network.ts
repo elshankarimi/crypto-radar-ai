@@ -6,7 +6,7 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com"]);
+const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","tokenunlocks.org","pattern.plus"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
@@ -34,6 +34,14 @@ export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<
 /** Backward-compatible name; ordinary requests are handset-direct only. */
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  return fetchMarketDirect(url,init);
+}
+const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net"]);
+/** Direct handset-only RSS text request; no Worker fallback is performed here. */
+export async function fetchPublicTextDirect(url:string,init:RequestInit={}):Promise<string>{
+ let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid public feed URL");}
+ if(parsed.protocol!=="https:"||!RSS_HOSTS.has(parsed.hostname.toLowerCase())||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Public feed host or method is not allowed");
+ const response=await directRequest(parsed.toString(),init);if(!response.ok)throw new Error("Direct public feed HTTP "+response.status);
+ return response.text();
 }
 /**
  * Explicit emergency path. Call only after the caller has exhausted every applicable
