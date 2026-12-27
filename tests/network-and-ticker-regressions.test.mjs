@@ -107,6 +107,11 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(overlay,/return fetchDirectQuoteForSource\(item,source\);/);
   const androidQuoteStart=overlay.indexOf("private JSONObject fetchQuote(JSONObject item)"),androidQuoteEnd=overlay.indexOf("private JSONObject fetchQuoteFromSource",androidQuoteStart),androidQuote=overlay.slice(androidQuoteStart,androidQuoteEnd);
   assert.doesNotMatch(androidQuote,/new URL\(WORKER\+\"\/api\/market\/quote/,"Android floating radar must never send market quote requests to Worker");
+  assert.match(overlay,/private ExecutorService sourceScanIo;/);
+  assert.match(overlay,/sourceScanIo=Executors\.newFixedThreadPool\(2\)/);
+  const scanStart=overlay.indexOf("private void refreshAvailableSources"),scanEnd=overlay.indexOf("private int dp",scanStart),scanCode=overlay.slice(scanStart,scanEnd);
+  assert.match(scanCode,/sourceScanIo\.execute/);
+  assert.doesNotMatch(scanCode,/\bio\.execute/,"source scans must not starve live quote refreshes");
 });
 
 test("CoinGecko keyed requests have a safe public no-key proxy fallback", () => {
