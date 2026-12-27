@@ -1,7 +1,7 @@
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-id,x-device-secret,x-load-test-token",
+  "access-control-allow-headers": "content-type,x-device-id,x-device-secret,x-load-test-token,x-load-test-ip",
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -31,7 +31,8 @@ function rateLimitShard(value) {
 async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
   try {
     if (!env.REQUEST_LIMITER) return null;
-    const ip = String(request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
+    const testIp=env.LOAD_TEST_MODE==="true"&&request.headers.get("x-load-test-token")===String(env.LOAD_TEST_TOKEN||"")?request.headers.get("x-load-test-ip"):"";
+    const ip = String(testIp || request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
     const identity = await hashDeviceSecret(ip);
     const requestedLimit = Math.max(1, Math.min(10000, Number(limit) || 1));
     const windowSeconds = Math.max(1, Math.min(86400, Number(ttlSeconds) || 60));
