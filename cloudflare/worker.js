@@ -1633,11 +1633,23 @@ async function upsertNotificationDevices(env,entries){
  }));
 }
 
-async function backfillDeviceRegistry(env) {
-  const stateKey="system:device-index-backfill:v3";
-  try {
-    const state=JSON.parse(await env.RADAR_KV.get(stateKey)||"{}");
+async function backfillDeviceRegistry(env){
+  if(!env.DEVICE_REGISTRY)return false;
+  if(!env.RADAR_KV){console.warn("Legacy KV is unavailable; continuing with the authoritative sharded registry.");return true;}
+  const stateStub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:0"));
+  try{
+    const stateResponse=await stateStub.fetch("https://registry.internal/migration-state");
+    if(!stateResponse.ok)throw new Error("migration state lookup failed: HTTP "+stateResponse.status);
+    let state=(await stateResponse.json()).state||{};
     if(state.done===true)return true;
+    // Import the previous KV migration marker once, then keep progress in Durable Object storage.
+    if(!state.started){
+      const legacyState=JSON.parse(await env.RADAR_KV.get("system:device-index-backfill:v3")||"{}");
+      if(legacyState.done===true){
+        await stateStub.fetch("https://registry.internal/migration-state",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({done:true,started:true,updatedAt:now(),migratedFromLegacyMarker:true})});
+        return true;
+      }
+    }
     const page=await env.RADAR_KV.list({prefix:"device:",limit:900,...(state.cursor?{cursor:state.cursor}:{})});
     const ids=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).map(entry=>entry.name.slice("device:".length,-":record".length)).filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(id));
     if(ids.length){
@@ -1652,10 +1664,10 @@ async function backfillDeviceRegistry(env) {
       await upsertNotificationDevices(env,migrated.filter(Boolean));
     }
     const done=Boolean(page.list_complete);
-    await env.RADAR_KV.put(stateKey,JSON.stringify({done,cursor:done?null:page.cursor,updatedAt:now()}));
-    console.log("Device KV index backfill page complete",ids.length,"devices; finished:",done);
+    await stateStub.fetch("https://registry.internal/migration-state",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({done,started:true,cursor:done?null:page.cursor,updatedAt:now()})});
+    console.log("Legacy device KV migration page complete",ids.length,"devices; finished:",done);
     return done;
-  } catch(error) {
+  }catch(error){
     console.warn("Sharded notification registry migration deferred; the next scheduled pass will retry.",String(error?.message||error).slice(0,180));
     return false;
   }
