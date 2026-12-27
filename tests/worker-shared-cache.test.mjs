@@ -1,0 +1,60 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
+
+function mockCache(){
+  const entries=new Map();
+  return {
+    entries,
+    async match(request){const value=entries.get(request.url);return value?value.clone():undefined;},
+    async put(request,response){entries.set(request.url,response.clone());},
+    async delete(request){return entries.delete(request.url);}
+  };
+}
+
+test("shared edge quote cache coalesces concurrent requests and serves fresh hits",async()=>{
+  const previous=globalThis.caches;
+  const cache=mockCache();
+  globalThis.caches={default:cache};
+  try{
+    const request=new Request("https://worker.test/api/market/quote?symbol=BTC&source=Binance");
+    let calls=0;
+    const produce=async()=>{
+      calls++;
+      await new Promise(resolve=>setTimeout(resolve,15));
+      return new Response(JSON.stringify({selected:{source:"Binance",market:"CEX",price:90000,receivedAt:Date.now()}}),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
+    };
+    const responses=await Promise.all(Array.from({length:32},()=>withSharedEdgeQuoteCache(request,produce)));
+    assert.equal(calls,1,"same-edge concurrent requests share one upstream quote fetch");
+    assert.ok(responses.every(response=>response.status===200));
+    const hit=await withSharedEdgeQuoteCache(request,produce);
+    assert.equal(calls,1,"fresh shared cache hit does not refetch upstream");
+    assert.equal(hit.headers.get("x-price-cache"),"HIT");
+    assert.equal(hit.headers.get("cache-control"),"no-store","clients must not retain live quotes beyond Worker cache policy");
+    assert.equal((await hit.json()).selected.source,"Binance");
+  }finally{
+    if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;
+  }
+});
+
+test("shared edge quote cache isolates sources and never caches failures or invalid prices",async()=>{
+  const previous=globalThis.caches;
+  const cache=mockCache();
+  globalThis.caches={default:cache};
+  try{
+    let calls=0;
+    const request=(source)=>new Request("https://worker.test/api/market/quote?symbol=BTC&source="+source);
+    const valid=async()=>{calls++;return new Response(JSON.stringify({selected:{source:"Coinbase",price:90001,receivedAt:Date.now()}}),{status:200});};
+    await withSharedEdgeQuoteCache(request("Coinbase"),valid);
+    await withSharedEdgeQuoteCache(request("Binance"),valid);
+    assert.equal(calls,2,"different manually selected sources use different cache keys");
+    const failed=async()=>new Response(JSON.stringify({error:"upstream unavailable"}),{status:502});
+    await withSharedEdgeQuoteCache(request("Bybit"),failed);
+    assert.equal(cache.entries.size,2,"failed responses are not stored");
+    const invalid=async()=>new Response(JSON.stringify({selected:{source:"Binance",price:0,receivedAt:Date.now()}}),{status:200});
+    await withSharedEdgeQuoteCache(request("KuCoin"),invalid);
+    assert.equal(cache.entries.size,2,"invalid or empty quote payloads are not stored");
+  }finally{
+    if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;
+  }
+});
