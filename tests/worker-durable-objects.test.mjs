@@ -94,14 +94,12 @@ test("production throttling stays native and notifications use bounded sharded D
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const rateStart = worker.indexOf("async function allowRateLimit");
-  const rateEnd = worker.indexOf("
-}", rateStart);
+  const rateEnd = worker.indexOf("\n}", rateStart);
   const rateBlock = worker.slice(rateStart, rateEnd);
   assert.ok(rateBlock.includes("env.REQUEST_LIMITER.limit("), "native rate limiter is used");
   assert.ok(!rateBlock.includes("env.RATE_LIMITER.get("), "request throttling does not invoke Durable Objects");
   const scheduledStart = worker.indexOf("async scheduled(");
-  const scheduledEnd = worker.indexOf("
-  },", scheduledStart);
+  const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
   const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
   assert.ok(scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out dispatches to sharded notification objects");
   assert.ok(scheduledBlock.includes("/process"), "each shard processes a bounded device batch");
