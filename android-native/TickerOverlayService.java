@@ -464,7 +464,7 @@ public class TickerOverlayService extends Service {
       if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
       else if(!freshKcex)individualItems.add(item);
     }
-    // Always try the full direct handset provider chain first; Worker fallback is inside fetchQuote and runs only after direct sources fail.
+    // Refresh all quotes through handset-direct providers only; never queue market data on Worker.
     for(JSONObject item:batchItems){
       io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
     }
@@ -731,7 +731,7 @@ public class TickerOverlayService extends Service {
         if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&(symbol+"_USDT").equalsIgnoreCase(row.optString("symbol")))return rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),source);}
       }
     }catch(Exception ignored){}
-    // CoinGlass, CoinMarketCap and CoinPaprika are served only through the Worker: no private API keys are embedded in the APK.
+    // CoinGlass requires a private API key and is intentionally not called from the APK.
     return null;
   }
 
@@ -934,7 +934,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     String name=item.optString("name","");
-    // Exact user-defined priority. Keyed sources stay on Worker; the handset skips them safely.
+    // Exact user-defined priority. Only public, handset-direct providers are used.
     try{
       JSONObject x=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt");
       JSONObject row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
