@@ -464,8 +464,9 @@ public class TickerOverlayService extends Service {
       if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
       else if(!freshKcex)individualItems.add(item);
     }
-    for(int start=0;start<batchItems.size();start+=6){
-      final List<JSONObject> chunk=new ArrayList<>(batchItems.subList(start,Math.min(batchItems.size(),start+6)));
+    final int batchSize="AUTO".equals(manualSource)?2:6;
+    for(int start=0;start<batchItems.size();start+=batchSize){
+      final List<JSONObject> chunk=new ArrayList<>(batchItems.subList(start,Math.min(batchItems.size(),start+batchSize)));
       io.execute(()->{
         Map<String,JSONObject> quotes=fetchBatchQuotes(chunk,manualSource,isVpnActive());
         for(JSONObject item:chunk){
