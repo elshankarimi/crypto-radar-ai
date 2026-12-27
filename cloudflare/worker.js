@@ -147,6 +147,14 @@ export class DeviceRegistryDurableObject {
       try{const devices=await this.loadDevices();return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});}
       catch(error){console.error("Device registry storage health check failed",String(error?.message||error).slice(0,100));return new Response(JSON.stringify({ok:false,error:String(error?.message||error).slice(0,120)}),{status:503,headers:{"content-type":"application/json"}});}
     }
+    if(url.pathname==="/migration-state"&&request.method==="GET"){
+      const state=await this.ctx.storage.get("migration-state");return new Response(JSON.stringify({state:state||null}),{headers:{"content-type":"application/json"}});
+    }
+    if(url.pathname==="/migration-state"&&request.method==="POST"){
+      let state;try{state=await request.json();}catch{return new Response("invalid migration state",{status:400});}
+      await this.ctx.storage.put("migration-state",state&&typeof state==="object"?state:{});
+      return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});
+    }
     if(url.pathname==="/get"&&request.method==="GET"){
       const id=String(url.searchParams.get("deviceId")||"");
       if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))return new Response(JSON.stringify({found:false}),{status:400,headers:{"content-type":"application/json"}});
@@ -162,7 +170,7 @@ export class DeviceRegistryDurableObject {
       const authorized=constantTimeEqual(secretHash,device.secretHash);
       return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
     }
-    if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
+    if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});await this.ctx.storage.delete("migration-state");return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
     if(url.pathname==="/list"&&request.method==="GET"){
       const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
     }
@@ -195,7 +203,6 @@ export class DeviceRegistryDurableObject {
       return new Response(JSON.stringify({ok:true,updated,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});
     }
     if(url.pathname==="/process"&&request.method==="POST"){
-      if(!this.env?.RADAR_KV)return new Response("notification environment unavailable",{status:503});
       const devices=await this.loadDevices();
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
       const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
