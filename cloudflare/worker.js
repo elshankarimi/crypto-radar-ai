@@ -116,6 +116,54 @@ export class RateLimitDurableObject {
   }
 }
 
+export class MarketQuoteCacheDurableObject {
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.quoteCache=new Map();this.pending=new Map();}
+  async fetch(request){
+    const url=new URL(request.url);
+    if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){
+      this.quoteCache.clear();this.pending.clear();return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});
+    }
+    if(url.pathname!=="/quotes"||request.method!=="POST")return new Response("not found",{status:404});
+    try{
+      const raw=await request.text();if(raw.length>12000)return new Response("batch request too large",{status:413});
+      const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
+      if(!assets.length||assets.length>6)return new Response("between one and six CEX assets required",{status:400});
+      const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
+      const supported=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+      if(source&&!supported.includes(source))return new Response("unsupported spot source",{status:400});
+      if(!source&&assets.length>2)return new Response("AUTO batches are limited to two assets",{status:400});
+      const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
+      const normalized=assets.map(asset=>({symbol:cleanSymbol(asset?.symbol),name:String(asset?.name||"").slice(0,80)}));
+      if(normalized.some(asset=>!/^[A-Z0-9]{2,15}$/.test(asset.symbol)))return new Response("invalid CEX symbol",{status:400});
+      const unique=[...new Map(normalized.map(asset=>[asset.symbol+":"+normalizeCoinName(asset.name),asset])).values()];
+      const quotes=await Promise.all(unique.map(asset=>this.getQuote(asset,source,networkMode)));
+      return new Response(JSON.stringify({quotes,cacheHits:quotes.filter(row=>row.cacheStatus==="HIT").length,cacheMisses:quotes.filter(row=>row.cacheStatus==="MISS").length,cacheCoalesced:quotes.filter(row=>row.cacheStatus==="COALESCED").length,updatedAt:now(),source:source||"AUTO"}),{headers:{"content-type":"application/json","cache-control":"no-store"}});
+    }catch(error){return new Response(JSON.stringify({error:"global market cache failed",detail:String(error?.message||error).slice(0,160)}),{status:502,headers:{"content-type":"application/json"}});}
+  }
+  async getQuote(asset,source,networkMode){
+    const key=[asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
+    const cached=this.quoteCache.get(key);
+    if(cached&&at-cached.at<=10000)return {...cached.row,cacheStatus:"HIT"};
+    const existing=this.pending.get(key);
+    if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
+    const pending=(async()=>{
+      let result;
+      try{result=await getCexQuote(asset.symbol,this.env,asset.name,networkMode!=="vpn",source);}
+      catch(error){result={selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}]};}
+      const row={symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[]};
+      const receivedAt=Number(row.selected?.receivedAt)||0;
+      if(validPrice(row.selected?.price)&&receivedAt>0&&Date.now()-receivedAt<=15000){
+        this.quoteCache.set(key,{at:Date.now(),row});
+        if(this.quoteCache.size>5000){let remove=this.quoteCache.size-4000;for(const oldKey of this.quoteCache.keys()){this.quoteCache.delete(oldKey);if(--remove<=0)break;}}
+      }
+      return row;
+    })();
+    this.pending.set(key,pending);
+    try{const row=await pending;return {...row,cacheStatus:row.selected?"MISS":"BYPASS"};}
+    finally{this.pending.delete(key);}
+  }
+}
+
 export class DeviceRegistryDurableObject {
   constructor(ctx,env){this.ctx=ctx;this.env=env;}
   async loadDevices(){
@@ -894,7 +942,9 @@ export async function withSharedEdgeQuoteCache(request,produce){
   if(cache&&result?.ok){
    try{
     const payload=await result.clone().json(),selected=payload?.selected,receivedAt=Number(selected?.receivedAt)||0;
-    if(validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000){
+    const batchRows=Array.isArray(payload?.quotes)?payload.quotes:[];
+    const batchFresh=batchRows.length>0&&batchRows.every(row=>{const quote=row?.selected,stamp=Number(quote?.receivedAt)||0;return validPrice(quote?.price)&&stamp>0&&now()-stamp<=15000;});
+    if((validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000)||batchFresh){
      const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=10");headers.set("x-price-cache-stored-at",String(now()));
      await cache.put(cacheKey,new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers}));
     }
