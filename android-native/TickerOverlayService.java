@@ -456,7 +456,14 @@ public class TickerOverlayService extends Service {
       if(io==null||io.isShutdown())return;
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
-        if(quote==null||hasFreshKcexLiveQuote(itemKey))return;
+        if(quote==null){
+          if(!"AUTO".equals(getSelectedSource())&&"cex".equalsIgnoreCase(item.optString("kind"))){
+            synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
+            persistItems();handler.post(()->updateItemViews(itemKey));
+          }
+          return;
+        }
+        if(hasFreshKcexLiveQuote(itemKey))return;
         synchronized(items){
           JSONObject current=null;
           for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
