@@ -1924,12 +1924,12 @@ export default {
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
       const cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
-      try{const cached=await env.RADAR_KV.get(cacheKey);if(cached)return response(JSON.parse(cached));}catch(_){}
+      const cached=await readEdgeJsonCache(env,cacheKey);if(cached!==null)return response(cached);
       try{
         const allowLocalFallback=networkMode!=="vpn";
         const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext);
         const result={symbol,interval,indicators,updatedAt:now()};
-        try{await env.RADAR_KV.put(cacheKey,JSON.stringify(result),{expirationTtl:90});}catch(_){}
+        await writeEdgeJsonCache(env,cacheKey,result,90);
         return response(result);
       }catch(error){return response({error:"Market indicators unavailable",detail:String(error?.message||error).slice(0,160)},502);}
     }
