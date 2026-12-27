@@ -183,7 +183,11 @@ public class RadarNativePlugin extends Plugin {
             connection.disconnect(); connection = null;
             if (location == null || redirect == 3) throw new java.io.IOException("Direct API redirect limit exceeded");
             URL next = validateDirectUrl(new URL(current, location).toString());
-            if (!next.getHost().equalsIgnoreCase(current.getHost())) originalHost = "";
+            if (!next.getHost().equalsIgnoreCase(current.getHost())) {
+              String query = current.getQuery();
+              if (query != null && query.matches("(?i).*(api.?key|token|secret|access.?token).*")) throw new SecurityException("Refusing to forward credential-bearing query across hosts");
+              originalHost = "";
+            }
             current = next;
             continue;
           }
