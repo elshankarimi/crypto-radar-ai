@@ -21,6 +21,10 @@ test("public market data prefers direct APIs and uses the Worker only as a rate-
   assert.match(network, /5\*60_000/);
   assert.match(network, /AbortSignal\.timeout\(11000\)/);
   assert.match(marketData, /Prefer direct exchange and aggregator APIs/);
+  assert.match(marketData, /quoteWorkerBackoffUntil/);
+  assert.ok(marketData.indexOf('attempt("KCEX"') < marketData.indexOf('Prefer direct exchange and aggregator APIs'), "direct CEX providers must be attempted before the Worker quote endpoint");
+  assert.match(app, /document\.visibilityState!=="visible"/);
+  assert.match(app, /window\.setInterval\(\(\)=>void load\(\),30000\)/);
   assert.match(network, /api\.blockchaincenter\.net/);
   assert.match(network, /api\.alternative\.me/);
   assert.match(worker, /api\.coinmarketcap\.com/);
