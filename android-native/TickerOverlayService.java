@@ -457,13 +457,13 @@ public class TickerOverlayService extends Service {
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
         if(quote==null){
-          if(!"AUTO".equals(getSelectedSource())&&!hasFreshKcexLiveQuote(itemKey)){
+          if(!"AUTO".equals(getSelectedSource())&&!("KCEX".equals(getSelectedSource())&&hasFreshKcexLiveQuote(itemKey))){
             synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
             persistItems();handler.post(()->updateItemViews(itemKey));
           }
           return;
         }
-        if(hasFreshKcexLiveQuote(itemKey))return;
+        if(hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(getSelectedSource())||"KCEX".equals(getSelectedSource())))return;
         synchronized(items){
           JSONObject current=null;
           for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
@@ -586,6 +586,7 @@ public class TickerOverlayService extends Service {
   }
 
   private void applyRarePrice(String market,double price,Double change){
+    if(!("AUTO".equals(getSelectedSource())||"KCEX".equals(getSelectedSource())))return;
     String normalized=market==null?"":market.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     String symbol=normalized.replaceFirst("(USDT|USDC|USD)$","");
     if(symbol.isEmpty())return;
