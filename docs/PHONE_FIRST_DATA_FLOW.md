@@ -8,6 +8,7 @@
 4. Never proxy authorization, API-key, token, secret or cookie headers/parameters. The optional CoinGecko demo key is stripped before a proxy retry; native cross-host redirects refuse to forward credential-bearing query strings.
 5. Probe direct providers again on subsequent feature refreshes. The app must recover to direct handset acquisition without requiring restart.
 6. If neither direct nor emergency sources return valid, fresh data, show unavailable/stale status; do not fabricate or silently reuse old values as current.
+7. All allowlisted Worker fallback/service routes share a client-side backoff after HTTP 429/5xx; Cloudflare Error 1027 pauses Worker calls until the next UTC daily quota reset while direct handset feeds continue.
 
 ## Feature/source inventory
 
