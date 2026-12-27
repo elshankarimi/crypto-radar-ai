@@ -1,4 +1,4 @@
-import {fetchMarket,getNetworkMode} from "./network";
+import {fetchMarket} from "./network";
 import {translateDom,type AppLanguage} from "./i18n";
 // v3.24.26: per-install Android Keystore identity, device-scoped Worker sync and resilient live market routing.
 import {memo,useCallback,useEffect,useMemo,useRef,useState} from "react";
@@ -407,12 +407,20 @@ export default function App(){
  const togglePulseAsset=(id:string)=>{if(pulseIds.includes(id)){if(pulseIds.length<=MIN_PULSE_ASSETS){setError("حداقل ۱۰ نماد باید در نبض بازار باقی بماند.");return;}setPulseIds(v=>v.filter(x=>x!==id));if(!watch.some(w=>w.id===id)&&!PULSE_DEFAULT.some(w=>w.id===id))setPulseCustomAssets(v=>v.filter(w=>w.id!==id));}else{if(pulseIds.length>=MAX_PULSE_ASSETS){setError("حداکثر ۳۰ نماد برای نبض بازار قابل انتخاب است.");return;}const asset=pulseAssets.find(w=>w.id===id);if(asset&&!watch.some(w=>w.id===id)&&!PULSE_DEFAULT.some(w=>w.id===id))setPulseCustomAssets(v=>v.some(w=>w.id===id)?v:[...v,asset]);setPulseIds(v=>[...v,id]);setError("");}};
  const moveWatch=(id:string,delta:number)=>setWatch(v=>{const i=v.findIndex(x=>x.id===id),j=i+delta;if(i<0||j<0||j>=v.length)return v;const n=[...v];[n[i],n[j]]=[n[j],n[i]];return n;});
  const openPriceAlert=(w:WatchItem)=>{setSelected(w.id);setAlertKind("price");setAlertDirection("above");setAlertValue("");setAlertModal(true);}; const refreshAll=async()=>{if(refreshing)return;setRefreshing(true);try{
- const assets=watch.filter(w=>w.kind==="cex"),binance=assets.filter(w=>!w.exchange||w.exchange==="Binance"),received=new Set<string>();
- if(binance.length){try{const r=await fetchMarket("https://api.binance.com/api/v3/ticker/24hr?symbols="+encodeURIComponent(JSON.stringify(binance.map(w=>w.id))),{cache:"no-store"});if(!r.ok)throw Error("Binance HTTP "+r.status);const rows=await r.json();setTickers(prev=>{const next={...prev};for(const x of rows as any[])if(x?.symbol&&Number(x.lastPrice)>0){received.add(x.symbol);next[x.symbol]={symbol:x.symbol,price:+x.lastPrice,change:+x.priceChangePercent,high:+x.highPrice,low:+x.lowPrice,volume:+x.quoteVolume};}return next;});}catch{}}
- const missing=assets.filter(w=>!received.has(w.id));
- const fallbacks=await Promise.allSettled(missing.map(async w=>{if(w.exchange&&w.exchange!=="Binance"){const quote=w.pair||w.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(w.id.endsWith("USDT")?"USDT":w.id.endsWith("USDC")?"USDC":"USD"),q=await fetchCexTicker(w.exchange,quote,w.name);if(q)return {symbol:w.id,...q};}
- const base=w.symbol||w.id.replace(/(USDT|USDC|USD)$/,""),mode=await getNetworkMode(),r=await fetch(workerUrl+"/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(w.name)+"&networkMode="+mode,{cache:"no-store",signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Fallback quote HTTP "+r.status);const q=(await r.json()).selected,price=Number(q?.price);if(!Number.isFinite(price)||price<=0)throw Error("No valid fallback quote");return {symbol:w.id,price,change:Number(q.change24h)||0,high:Number(q.highPrice)||price,low:Number(q.lowPrice)||price,volume:Number(q.volume24h)||0};}));
- const fallbackRows=fallbacks.flatMap(result=>result.status==="fulfilled"?[result.value]:[]),updated=received.size+fallbackRows.length;setTickers(prev=>{const next={...prev};for(const q of fallbackRows)next[q.symbol]={symbol:q.symbol,price:q.price,change:q.change,high:q.high,low:q.low,volume:q.volume};return updated?next:prev;});
+ const assets=watch.filter(w=>w.kind==="cex");
+ const fallbackRows:Array<{symbol:string;price:number;change:number;high:number;low:number;volume:number;sourceTime?:number|null}>=[];
+ for(let offset=0;offset<assets.length;offset+=5){
+  const batch=assets.slice(offset,offset+5);
+  const results=await Promise.allSettled(batch.map(async w=>{
+   if(w.exchange){const quote=w.pair||w.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(w.id.endsWith("USDT")?"USDT":w.id.endsWith("USDC")?"USDC":"USD"),selected=await fetchCexTicker(w.exchange,quote,w.name);if(selected)return {symbol:w.id,price:selected.price,change:selected.change,high:selected.high,low:selected.low,volume:selected.volume,sourceTime:selected.sourceTime};}
+   const quote=await fetchAggregatedQuote(w.symbol||w.id.replace(/(USDT|USDC|USD)$/,""),w.name);
+   if(!quote)throw Error("No valid handset quote");
+   return {symbol:w.id,price:quote.price,change:quote.change||0,high:quote.price,low:quote.price,volume:0,sourceTime:quote.sourceTime};
+  }));
+  for(const result of results)if(result.status==="fulfilled")fallbackRows.push(result.value);
+ }
+ const updated=fallbackRows.length;
+ setTickers(prev=>{const next={...prev};for(const q of fallbackRows)next[q.symbol]={symbol:q.symbol,price:q.price,change:q.change,high:q.high,low:q.low,volume:q.volume,receivedAt:Date.now()};return updated?next:prev;});
  if(chosen.kind==="cex"){const raw=chosen.exchange==="Coinbase"?await fetchCoinbaseCandles(chosen.pair||chosen.symbol+"-USD",interval,300):await fetchCexCandles(pair,interval,600);const rows=parseCandles(raw);if(!rows.length)throw Error("کندل معتبر دریافت نشد.");setCandles(rows);}else if(chosen.chain&&chosen.address){const rows=await fetchDexCandles(chosen.chain,chosen.pair,chosen.address,interval);if(!rows.length)throw Error("کندل معتبر DEX دریافت نشد.");setCandles(rows);}
  if(assets.length&&!updated)throw Error("هیچ منبع قیمت معتبری پاسخ نداد؛ اتصال اینترنت یا منابع بازار را بررسی کن.");setStatus("live");setError("");
  }catch(e:any){setError(e.message||"به‌روزرسانی ناموفق بود");}finally{setRefreshing(false);}};
