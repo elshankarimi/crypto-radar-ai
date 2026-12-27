@@ -902,10 +902,10 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallex","Bitpin","CoinMarketCap","DexScreener"];
+  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
-  const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers;
-  for(const [name,loader] of selectedProviders.filter(([name])=>(allowLocalFallback||name===_preferredSource||!["Tabdeal","Nobitex","Wallex","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
+  const selectedProviders=(_preferredSource?providers.filter(([name])=>name===_preferredSource):providers).filter(([name])=>sourcePriority.includes(name));
+  for(const [name,loader] of selectedProviders.filter(([name])=>(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
@@ -981,7 +981,7 @@ async function fetchMarketQuoteBatch(env,payload){
   const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
   const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
   const quotes=await Promise.all((payload.assets||[]).map(async asset=>{
-    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",networkMode!=="vpn",source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
+    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",true,source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
     catch(error){return {symbol:asset.symbol,selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}],cacheStatus:"BYPASS"};}
   }));
   return {quotes,cacheHits:0,cacheMisses:0,cacheCoalesced:0,updatedAt:now(),source:source||"AUTO"};
