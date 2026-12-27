@@ -95,6 +95,7 @@ public class TickerOverlayService extends Service {
   private TextView sourceButton;
   private PopupWindow sourcePopup;
   private volatile String selectedSource="AUTO";
+  private volatile long lastSourceScanAt=0;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
   private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"};
   private final class PulseLineView extends View {
@@ -1105,6 +1106,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
   private void refreshAvailableSources(){
+    long now=System.currentTimeMillis();if(now-lastSourceScanAt<20_000L)return;lastSourceScanAt=now;
     final JSONObject probe;
     synchronized(items){
       JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
