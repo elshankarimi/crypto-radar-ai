@@ -12,7 +12,7 @@ const prep = read("../scripts/prepare-android-native.sh");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
-  assert.match(app, /fetchMarket\("https:\/\/api\.blockchaincenter\.net/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.blockchaincenter\.net/);
 });
 
 test("market tickers use normalized continuous loop offsets and recover from pointer cancellation", () => {
