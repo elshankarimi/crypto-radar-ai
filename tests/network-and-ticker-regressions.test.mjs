@@ -378,7 +378,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.doesNotMatch(marketData,/uniqueTokens=new Set/);
  assert.ok(marketData.includes("api.dexscreener.com/latest/dex/tokens/"));
  assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
- const quoteRouteStart=worker.indexOf('const assetName = String(url.searchParams.get("name")'),quoteRouteEnd=worker.indexOf('if (!result.selected) return response({ error: "Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
+ const quoteRouteStart=worker.indexOf('const assetName = String(url.searchParams.get("name")'),quoteRouteEnd=worker.indexOf('if(!result.selected)return response({error:"Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
  assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
  const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
