@@ -47,6 +47,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/sensitive\?undefined:inFlight/);
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
   assert.match(network,/async function nativeDirectRequest/,"Android native HTTP transport must be available as a direct handset route");
+  assert.match(network,/timeoutMs:number/,"native direct HTTP must receive a bounded provider timeout");
+  assert.match(nativePlugin,/call\.getInt\("timeoutMs", 4500\)/,"Android native requests must honor provider timeouts");
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeResponse=await nativeDirectRequest"),"WebView must preserve the v3.20 transport order, with native HTTP as fallback");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
@@ -718,6 +720,8 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
   assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
+  assert.ok(overlay.includes("autoSpotSourceLocks.get(lockKey)"),"floating radar must retain its first live provider");
+  assert.ok(overlay.includes("readSpotObject(url)"),"floating radar no-VPN providers must use bounded direct timeouts");
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
