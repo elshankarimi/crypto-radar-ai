@@ -203,7 +203,31 @@ async function withKvRetry(operation, attempts = 3) {
   throw lastError || new Error("KV operation failed");
 }
 async function hashDeviceSecret(secret) { const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(secret))); return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""); }
-async function authenticateDevice(env,request) { if(!env.RADAR_KV)return null;const id=String(request.headers.get("x-device-id")||"");const secret=String(request.headers.get("x-device-secret")||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return null;const raw=await env.RADAR_KV.get("device:"+id+":record");if(!raw)return null;let record;try{record=JSON.parse(raw);}catch{return null;}const hash=await hashDeviceSecret(secret);return record&&constantTimeEqual(hash,record.secretHash)?{id,record}:null;}
+async function getNotificationDevice(env,deviceId,secretHash){
+ if(!env.DEVICE_REGISTRY)return {found:false};
+ const shard=notificationShard(deviceId),stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+ const result=await stub.fetch("https://registry.internal/auth",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
+ if(!result.ok)throw new Error("device registry authentication lookup failed: HTTP "+result.status);
+ return result.json();
+}
+
+async function authenticateDevice(env,request) {
+ const id=String(request.headers.get("x-device-id")||""),secret=String(request.headers.get("x-device-secret")||"");
+ if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return null;
+ const hash=await hashDeviceSecret(secret);
+ if(env.DEVICE_REGISTRY){
+  const registered=await getNotificationDevice(env,id,hash);
+  if(registered.found)return registered.authorized?{id,record:{token:registered.token,secretHash:hash},config:registered.config||null}:null;
+ }
+ // Backward-compatible one-time migration path for devices enrolled before the sharded registry became authoritative.
+ if(!env.RADAR_KV)return null;
+ const raw=await env.RADAR_KV.get("device:"+id+":record");if(!raw)return null;
+ let record;try{record=JSON.parse(raw);}catch{return null;}
+ if(!record||!constantTimeEqual(hash,record.secretHash)||!record.token)return null;
+ let config=null;try{const configRaw=await env.RADAR_KV.get("device:"+id+":config");config=configRaw?JSON.parse(configRaw):null;}catch{}
+ if(env.DEVICE_REGISTRY)await upsertNotificationDevices(env,[{deviceId:id,token:record.token,secretHash:record.secretHash,config}]);
+ return {id,record,config};
+}
 
 async function fetchJson(url, options = {}) {
   const timeoutMs=Math.max(500,Math.min(30000,Number(options.timeoutMs)||10000)),requestOptions={...options};delete requestOptions.timeoutMs;
