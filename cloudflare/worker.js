@@ -1815,6 +1815,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
 
 export default {
   async fetch(request, env, _ctx) {
+    try {
     if (env.LOAD_TEST_MODE === "true") {
       const expected=String(env.LOAD_TEST_TOKEN||"");
       if(!expected||request.headers.get("x-load-test-token")!==expected)return new Response("not found",{status:404,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -2106,6 +2107,11 @@ export default {
     }
 
     return response({ error: "not found" }, 404);
+    } catch (error) {
+      const detail=String(error?.message||error).slice(0,160);
+      console.error("Unhandled Worker fetch exception",detail);
+      return response({error:"internal server error"},500);
+    }
   },
 
   async scheduled(_event, env) {
