@@ -356,22 +356,23 @@ async function geckoTerminalQuote(chain, address) {
   }).filter(x => validPrice(x.price));
 }
 
-async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null) {
+async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null,preferredSource="") {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
   const verification=await verifyDexCexListing(chain,address,symbol,assetName,env);
   if(verification.status==="listed"){
     const verifiedExchanges=Array.isArray(verification.exchanges)?verification.exchanges:[];
-    const shared=verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
+    const shared=(!preferredSource||preferredSource==="Binance")&&verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
     const sharedPrice=Number(shared?.price);
     if(validPrice(sharedPrice)){
       const selected={source:"Binance",market:"CEX",price:sharedPrice,change24h:Number(shared.change)||0,sourceTime:null,receivedAt:now(),chainId:chain,address};
       return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[selected],selected,checkedAt:now(),errors:[]};
     }
-    const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,"",false);
+    const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,preferredSource,false);
     if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,cexListingStatus:"listed",selected:{...ordered.selected,chainId:chain,address}};
-    return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[],selected:null,checkedAt:now(),errors:[...(ordered.errors||[]),{source:"CEX",error:"verified CEX listing has no fresh quote; DexScreener intentionally skipped"}]};
+    return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[],selected:null,checkedAt:now(),errors:[...(ordered.errors||[]),{source:preferredSource||"CEX",error:preferredSource?"selected spot source has no fresh quote for this verified contract":"verified CEX listing has no fresh quote; DexScreener intentionally skipped"}]};
   }
   if(verification.status!=="not-listed")return {market:"DEX",chainId:chain,address,cexListingStatus:"unknown",candidates:[],selected:null,checkedAt:now(),errors:[{source:"CEX listing verification",error:verification.reason||"unable to verify token identity"}]};
+  if(preferredSource)return {market:"DEX",chainId:chain,address,cexListingStatus:"not-listed",candidates:[],selected:null,checkedAt:now(),errors:[{source:preferredSource,error:"token has no verified CEX spot listing; manual source selection will not fall back to a DEX price"}]};
   try{
     const candidates=await dexScreenerQuote(chain,address);candidates.sort((a,b)=>(b.liquidityUsd||0)-(a.liquidityUsd||0));
     return {market:"DEX",chainId:chain,address,cexListingStatus:"not-listed",candidates,selected:candidates[0]||null,checkedAt:now(),errors:[]};
@@ -1871,7 +1872,7 @@ export default {
         if (chainId || address || market === "DEX") {
           if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
           // DEX assets use the same eleven higher-priority exchange/aggregator sources first; contract-specific DexScreener lookup is last.
-          const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback);
+          const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource);
           if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
           return response(result);
         }
