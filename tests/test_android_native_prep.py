@@ -127,7 +127,7 @@ android {
         self.assertIn("private JSONObject fetchDirectDexQuote(JSONObject item)", service)
         self.assertIn("api.dexscreener.com/latest/dex/tokens/", service)
         self.assertIn("api.bybit.eu", service)
-        self.assertIn('connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
+        self.assertIn('c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
 
     def test_android_display_name_has_no_stale_version_suffix(self):
         config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
@@ -183,7 +183,7 @@ android {
         self.assertIn('sym.setMaxWidth', service)
         self.assertIn('price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL)', service)
         self.assertIn('private boolean isVpnActive()', service)
-        self.assertIn('&networkMode=', service)
+        self.assertNotIn('WORKER+\"/api/market/quote?', service)
         self.assertIn('top.addView(pct,new LinearLayout.LayoutParams(-2,-2));', service)
         self.assertIn('pct.setTypeface(null,1);', service)
         self.assertIn('price.setTypeface(null,1);', service)
