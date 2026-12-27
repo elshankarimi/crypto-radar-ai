@@ -1467,7 +1467,7 @@ function baseAssetSymbol(pair) {
 
 // v3.24.25: versioned short-lived unlock caches prevent stale 180-day schedules from persisting.
 async function getTokenUnlocks(symbol, name, env) {
-  const cacheKey = "token-unlocks:multi:v4:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+  const cacheKey = "token-unlocks:multi:v5:" + symbol + ":" + normalizeCoinName(name).slice(0, 40);
   const cachedResult=await readEdgeJsonCache(env,cacheKey);if(cachedResult!==null)return cachedResult;
   const providers = [];
   let tokenUnlocksPublicAvailable=false;
@@ -1481,9 +1481,12 @@ async function getTokenUnlocks(symbol, name, env) {
       tokenList=Array.isArray(tokenData?.tokens)?tokenData.tokens:Array.isArray(tokenData?.data)?tokenData.data:Array.isArray(tokenData)?tokenData:[];
     } catch (_) {}
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
-    const hasRealName=Boolean(name)&&String(name).toLowerCase()!==symbol.toLowerCase();
-    const token=tokenMatches.find(x=>hasRealName&&String(x.name||"").toLowerCase()===String(name).toLowerCase())||(tokenMatches.length?tokenMatches.slice().sort((a,b)=>(Number(a.rank)||999999)-(Number(b.rank)||999999))[0]:null);
-    const symbolRows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol); const idRows=token?.id?symbolRows.filter(x=>!x.id||String(x.id)===String(token.id)):symbolRows; const nameRows=token?.name?symbolRows.filter(x=>String(x.name||"").toLowerCase()===String(token.name).toLowerCase()):[]; const rows=idRows.length?idRows:nameRows.length?nameRows:tokenMatches.length<=1?symbolRows:[];
+    const wantedName=normalizeCoinName(name);
+    const token=tokenMatches.find(x=>wantedName&&normalizeCoinName(x.name)===wantedName)||(tokenMatches.length===1?tokenMatches[0]:null);
+    const symbolRows=publicRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
+    const idRows=token?.id?symbolRows.filter(x=>!x.id||String(x.id)===String(token.id)):[];
+    const nameRows=token?.name?symbolRows.filter(x=>normalizeCoinName(x.name)===normalizeCoinName(token.name)):[];
+    const rows=idRows.length?idRows:nameRows.length?nameRows:tokenMatches.length===1?symbolRows:[];
     const events=rows.map(x=>({date:String(x.date||""),tokenAmount:Number(x.amount||0),usdValue:Number(x.usd||0),pctCirc:Number(x.pctCirc||0),allocations:x.streams?[String(x.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter(x=>x.date&&Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
     if(token||rows.length)providers.push({provider:"TokenUnlocks.org",events,token:token?{id:String(token.id||token.slug||""),name:token.name||name,symbol:token.symbol||symbol}:rows[0]?{id:String(rows[0].id||""),name:rows[0].name||name,symbol}:undefined});
   } catch (error) { console.warn("TokenUnlocks.org source failed",String(error?.message||error).slice(0,140)); }
@@ -1493,7 +1496,7 @@ async function getTokenUnlocks(symbol, name, env) {
     const rows=Array.isArray(patternData?.data)?patternData.data:[];
     patternPlusAvailable=true;
     const symbolRows=rows.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
-    const exact=symbolRows.filter(x=>!name||String(x.name||"").toLowerCase()===String(name).toLowerCase());
+    const exact=symbolRows.filter(x=>!name||normalizeCoinName(x.name)===normalizeCoinName(name));
     const matches=exact.length?exact:symbolRows.length===1?symbolRows:[];
     if(matches.length){
       const events=matches.map(x=>({date:String(x.date||""),tokenAmount:Number(x.amount||0),usdValue:Number(x.value_usd||0),pctCirc:Number(x.pct_circulating||0)/100,allocations:[...(Array.isArray(x.categories)?x.categories:[]),...(Array.isArray(x.basis)?x.basis:[])].map(String).slice(0,8),precision:"PatternPlus · "+(Array.isArray(x.types)?x.types.join(", "):"schedule")})).filter(x=>x.date&&Number.isFinite(Date.parse(x.date))&&Date.parse(x.date)>=Date.now()&&Date.parse(x.date)<=Date.now()+180*86400000);
