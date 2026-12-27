@@ -98,6 +98,7 @@ public class TickerOverlayService extends Service {
   private volatile String selectedSource="AUTO";
   private volatile long lastSourceScanAt=0;
   private volatile boolean sourceScanCompleted=false;
+  private volatile boolean sourceScanRunning=false;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
   private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinMarketCap","CoinGlass","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"};
   private final class PulseLineView extends View {
@@ -1144,14 +1145,14 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
   private void refreshAvailableSources(){
-    long now=System.currentTimeMillis();if(now-lastSourceScanAt<20_000L)return;lastSourceScanAt=now;
+    long now=System.currentTimeMillis();if(sourceScanRunning||now-lastSourceScanAt<20_000L)return;lastSourceScanAt=now;sourceScanRunning=true;
     final JSONObject probe;
     synchronized(items){
       JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
-      if(found==null){sourceScanCompleted=true;synchronized(availableSources){availableSources.clear();}return;}
-      try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
+      if(found==null){sourceScanCompleted=true;sourceScanRunning=false;synchronized(availableSources){availableSources.clear();}return;}
+      try{probe=new JSONObject(found.toString());}catch(Exception error){sourceScanRunning=false;return;}
     }
-    if(sourceScanIo==null||sourceScanIo.isShutdown())return;
+    if(sourceScanIo==null||sourceScanIo.isShutdown()){sourceScanRunning=false;return;}
     java.util.Set<String> live=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
     java.util.concurrent.CountDownLatch completed=new java.util.concurrent.CountDownLatch(SPOT_SOURCES.length);
     for(String source:SPOT_SOURCES)sourceScanIo.execute(()->{
@@ -1161,7 +1162,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     sourceScanIo.execute(()->{
       try{completed.await(25,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
       synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
-      sourceScanCompleted=true;
+      sourceScanCompleted=true;sourceScanRunning=false;
       handler.post(()->{if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
     });
   }
