@@ -84,7 +84,9 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   };
   const appHosts = extract(network, "const ALLOWED=new Set(");
   const workerHosts = extract(worker, "const allowedHosts = new Set(");
-  const missing = appHosts.filter(host => !workerHosts.includes(host));
+  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org"]);
+  for (const host of handsetOnlyHosts) assert.ok(appHosts.includes(host), host + " remains enabled for direct handset requests");
+  const missing = appHosts.filter(host => !handsetOnlyHosts.has(host) && !workerHosts.includes(host));
   assert.deepEqual(missing, []);
 });
 
@@ -92,12 +94,12 @@ test("production throttling stays native and notifications use bounded sharded D
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   const rateStart = worker.indexOf("async function allowRateLimit");
-  const rateEnd = worker.indexOf("\\n}", rateStart);
+  const rateEnd = worker.indexOf("\n}", rateStart);
   const rateBlock = worker.slice(rateStart, rateEnd);
   assert.ok(rateBlock.includes("env.REQUEST_LIMITER.limit("), "native rate limiter is used");
   assert.ok(!rateBlock.includes("env.RATE_LIMITER.get("), "request throttling does not invoke Durable Objects");
   const scheduledStart = worker.indexOf("async scheduled(");
-  const scheduledEnd = worker.indexOf("\\n  },", scheduledStart);
+  const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
   const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
   assert.ok(scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out dispatches to sharded notification objects");
   assert.ok(scheduledBlock.includes("/process"), "each shard processes a bounded device batch");

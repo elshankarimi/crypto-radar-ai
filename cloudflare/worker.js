@@ -131,7 +131,7 @@ export class MarketQuoteCacheDurableObject {
       const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
       if(!assets.length||assets.length>6)return new Response("between one and six CEX assets required",{status:400});
       const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
-      const supported=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+      const supported=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"];
       if(source&&!supported.includes(source))return new Response("unsupported spot source",{status:400});
       if(!source&&assets.length>2)return new Response("AUTO batches are limited to two assets",{status:400});
       const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
@@ -150,7 +150,7 @@ export class MarketQuoteCacheDurableObject {
     if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
     const pending=(async()=>{
       let result;
-      try{result=await getCexQuote(asset.symbol,this.env,asset.name,networkMode!=="vpn",source);}
+      try{result=await getCexQuote(asset.symbol,this.env,asset.name,true,source);}
       catch(error){result={selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}]};}
       const row={symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[]};
       const receivedAt=Number(row.selected?.receivedAt)||0;
@@ -902,10 +902,10 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallex","Bitpin","CoinMarketCap","DexScreener"];
+  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
-  const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers;
-  for(const [name,loader] of selectedProviders.filter(([name])=>(allowLocalFallback||name===_preferredSource||!["Tabdeal","Nobitex","Wallex","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
+  const selectedProviders=(_preferredSource?providers.filter(([name])=>name===_preferredSource):providers).filter(([name])=>sourcePriority.includes(name));
+  for(const [name,loader] of selectedProviders.filter(([name])=>(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
@@ -981,7 +981,7 @@ async function fetchMarketQuoteBatch(env,payload){
   const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
   const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
   const quotes=await Promise.all((payload.assets||[]).map(async asset=>{
-    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",networkMode!=="vpn",source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
+    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",true,source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
     catch(error){return {symbol:asset.symbol,selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}],cacheStatus:"BYPASS"};}
   }));
   return {quotes,cacheHits:0,cacheMisses:0,cacheCoalesced:0,updatedAt:now(),source:source||"AUTO"};
@@ -1948,7 +1948,7 @@ export default {
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.37",aiEngineVersion:"3.24.37",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.38",aiEngineVersion:"3.24.38",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -2067,9 +2067,9 @@ export default {
         try{
           const chainId=url.searchParams.get("chainId"),address=url.searchParams.get("address"),market=(url.searchParams.get("market")||"").toUpperCase();
           const symbol=cleanSymbol(url.searchParams.get("symbol")),assetName=String(url.searchParams.get("name")||"").slice(0,80);
-          const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=networkMode!=="vpn";
+          const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=true;
           const requestedSource=String(url.searchParams.get("source")||"").trim();
-          const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+          const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"];
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
           if(chainId||address||market==="DEX"){
             if(!chainId||!address||!/^[A-Za-z0-9_-]{1,40}$/.test(chainId)||!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"valid DEX chain and contract address required"},400);

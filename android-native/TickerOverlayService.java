@@ -98,7 +98,7 @@ public class TickerOverlayService extends Service {
   private volatile long lastSourceScanAt=0;
   private volatile boolean sourceScanCompleted=false;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"};
+  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -464,55 +464,15 @@ public class TickerOverlayService extends Service {
       if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
       else if(!freshKcex)individualItems.add(item);
     }
-    final int batchSize="AUTO".equals(manualSource)?2:6;
-    for(int start=0;start<batchItems.size();start+=batchSize){
-      final List<JSONObject> chunk=new ArrayList<>(batchItems.subList(start,Math.min(batchItems.size(),start+batchSize)));
-      io.execute(()->{
-        Map<String,JSONObject> quotes=fetchBatchQuotes(chunk,manualSource,isVpnActive());
-        for(JSONObject item:chunk){
-          String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-          JSONObject quote=quotes.get(symbol);
-          if(quote==null)quote=fetchQuote(item); // same selected provider direct fallback; AUTO retains normal provider priority.
-          applyQuoteResult(item,stableItemKey(item),quote,manualSource);
-        }
-      });
+    // Always try the full direct handset provider chain first; Worker fallback is inside fetchQuote and runs only after direct sources fail.
+    for(JSONObject item:batchItems){
+      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
     }
     for(JSONObject item:individualItems){
       io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
     }
   }
 
-  private Map<String,JSONObject> fetchBatchQuotes(List<JSONObject> batchItems,String source,boolean vpnActive){
-    Map<String,JSONObject> quotes=new HashMap<>();
-    HttpURLConnection connection=null;
-    try{
-      JSONArray assets=new JSONArray();
-      for(JSONObject item:batchItems){
-        String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-        if(!symbol.matches("[A-Z0-9]{2,15}"))continue;
-        JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",item.optString("name",""));assets.put(asset);
-      }
-      if(assets.length()==0)return quotes;
-      JSONObject payload=new JSONObject();payload.put("assets",assets);if(!"AUTO".equals(source))payload.put("source",source);payload.put("networkMode",vpnActive?"vpn":"fallback");
-      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quotes").openConnection();
-      connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setConnectTimeout(6000);connection.setReadTimeout(9000);connection.setUseCaches(false);
-      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Content-Type","application/json");
-      try(java.io.OutputStream output=connection.getOutputStream()){output.write(payload.toString().getBytes("UTF-8"));}
-      if(connection.getResponseCode()!=200)return quotes;
-      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
-      JSONArray rows=new JSONObject(body.toString()).optJSONArray("quotes");
-      for(int i=0;rows!=null&&i<rows.length();i++){
-        JSONObject row=rows.optJSONObject(i),selected=row==null?null:row.optJSONObject("selected");
-        if(selected==null||!selected.has("price"))continue;
-        String symbol=row.optString("symbol","").toUpperCase(Locale.ROOT),actualSource=selected.optString("source","");
-        if(!"AUTO".equals(source)&&!source.equals(actualSource))continue;
-        double price=selected.optDouble("price",Double.NaN),change=selected.optDouble("change24h",0);
-        JSONObject quote=rareQuote(price,change,actualSource);
-        if(quote!=null)quotes.put(symbol,quote);
-      }
-    }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
-    return quotes;
-  }
 
   private void applyQuoteResult(JSONObject item,String itemKey,JSONObject quote,String manualSource){
     if(!manualSource.equals(getSelectedSource()))return;
@@ -701,7 +661,7 @@ public class TickerOverlayService extends Service {
     if(!"AUTO".equals(manualSource)&&("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))))return fetchQuoteFromSource(item,manualSource);
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
-    if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
+    JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;
     try{
       String query;
       if("dex".equalsIgnoreCase(item.optString("kind"))){
@@ -721,27 +681,28 @@ public class TickerOverlayService extends Service {
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       connection.setUseCaches(false);
-      if(connection.getResponseCode()!=200)return vpnActive?null:fetchDirectQuote(item);
+      if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
         String line;while((line=reader.readLine())!=null)body.append(line);
       }
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-      if(selected==null||!selected.has("price"))return vpnActive?null:fetchDirectQuote(item);
+      if(selected==null||!selected.has("price"))return null;
       long now=System.currentTimeMillis(),receivedAt=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
-      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return vpnActive?null:fetchDirectQuote(item);
+      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return null;
       double price=selected.optDouble("price",Double.NaN);
-      if(!Double.isFinite(price)||price<=0)return vpnActive?null:fetchDirectQuote(item);
+      if(!Double.isFinite(price)||price<=0)return null;
       JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
       if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
       return out;
-    }catch(Exception ignored){return vpnActive?null:fetchDirectQuote(item);}
+    }catch(Exception ignored){return null;}
     finally{if(connection!=null)connection.disconnect();}
   }
 
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchQuoteFromSource(JSONObject item,String source){
     if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source))return null;
+    JSONObject directQuote=fetchDirectQuoteForSource(item,source);if(directQuote!=null)return directQuote;
     JSONObject workerQuote=null;HttpURLConnection connection=null;
     try{
       String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
@@ -772,8 +733,7 @@ public class TickerOverlayService extends Service {
       }
     }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
     if(workerQuote!=null)return workerQuote;
-    // Some exchanges block Cloudflare egress in certain regions. Probe the same provider directly from the handset; never silently switch providers.
-    return fetchDirectQuoteForSource(item,source);
+    return null;
   }
 
   private JSONObject fetchDirectQuoteForSource(JSONObject item,String source){
@@ -834,14 +794,13 @@ public class TickerOverlayService extends Service {
   }
 
   private JSONObject fetchDirectQuote(JSONObject item){
-    boolean allowLocalFallback=!isVpnActive();
     if("dex".equalsIgnoreCase(item.optString("kind"))){
       int listing=directDexCexListingState(item);
       if(listing<0)return null;
-      if(listing==1)return fetchDirectCexQuote(item,false,allowLocalFallback);
+      if(listing==1)return fetchDirectCexQuote(item,false);
       return fetchDirectDexQuote(item);
     }
-    return fetchDirectCexQuote(item,false,allowLocalFallback);
+    return fetchDirectCexQuote(item,false);
   }
 
   // 1 = exact contract is CEX-listed, 0 = exact contract has no CEX spot listing, -1 = cannot verify.
@@ -921,7 +880,7 @@ public class TickerOverlayService extends Service {
       JSONArray currencies=paprika==null?null:paprika.optJSONArray("currencies");boolean exactPaprika=false;
       for(int i=0;currencies!=null&&i<currencies.length();i++){JSONObject coin=currencies.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){exactPaprika=true;break;}}
       JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",name);
-      JSONObject liveCex=fetchDirectCexQuote(asset,false,true);String liveSource=liveCex==null?"":liveCex.optString("source","");
+      JSONObject liveCex=fetchDirectCexQuote(asset,false);String liveSource=liveCex==null?"":liveCex.optString("source","");
       if(liveCex!=null&&!liveSource.equalsIgnoreCase("CoinGecko")&&(!liveSource.equalsIgnoreCase("CoinPaprika")||exactPaprika))return 1;
       int cexStatus=directCexListingStatus(symbol);
       return !exactPaprika&&cexStatus==1?-1:cexStatus;
@@ -1029,7 +988,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }catch(Exception ignored){return null;}
   }
 
-  private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback){
+  private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     String name=item.optString("name","");
@@ -1063,9 +1022,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
     }catch(Exception ignored){}
-    // CoinGlass requires the configured server-side API key; never embed that secret in the APK.
-        JSONObject paprikaQuote=fetchDirectCoinPaprikaQuote(symbol,name);if(paprikaQuote!=null)return paprikaQuote;
-    if(allowLocalFallback){
+    // Query public Iranian exchange endpoints directly from the handset.
     try{
       JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT"),book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
       double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
@@ -1080,11 +1037,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
     }catch(Exception ignored){}
 
-    try{
-      JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject x=null;if(rows==null){x=readPublicObject("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject data=x==null?null:x.optJSONObject("data");rows=x==null?null:x.optJSONArray("results");if(rows==null&&data!=null)rows=data.optJSONArray("results");if(rows==null&&x!=null)rows=x.optJSONArray("data");}
-      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
-    }catch(Exception ignored){}
-    }
+    // Return null to let fetchQuote invoke the Worker only after every handset CEX source has failed.
     // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
     if(includeDexScreener){
     try{
