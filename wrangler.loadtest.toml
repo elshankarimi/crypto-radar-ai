@@ -26,3 +26,11 @@ class_name = "DeviceRegistryDurableObject"
 [[migrations]]
 tag = "loadtest-v1"
 new_sqlite_classes = ["DeviceRegistryDurableObject"]
+
+[[durable_objects.bindings]]
+name = "MARKET_CACHE"
+class_name = "MarketQuoteCacheDurableObject"
+
+[[migrations]]
+tag = "loadtest-v2-market-cache"
+new_sqlite_classes = ["MarketQuoteCacheDurableObject"]
