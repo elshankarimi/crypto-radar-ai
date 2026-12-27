@@ -944,15 +944,25 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
         if(match==null||symbolMatches>1&&(name==null||name.trim().isEmpty()))return null;
         id=match.optString("id","");if(id.isEmpty())return null;COINPAPRIKA_IDS.put(key,id);
       }
-      JSONObject ticker=readPublicObject("https://api.coinpaprika.com/v1/tickers/"+URLEncoder.encode(id,"UTF-8")+"?quotes=USD");
-      JSONObject quotes=ticker==null?null:ticker.optJSONObject("quotes"),usd=quotes==null?null:quotes.optJSONObject("USD");
-      long updated=0;String stamp=ticker==null?"":ticker.optString("last_updated","");
-      for(String pattern:new String[]{"yyyy-MM-dd'T'HH:mm:ss.SSS'Z'","yyyy-MM-dd'T'HH:mm:ss'Z'"}){
-        try{java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.US);format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));updated=format.parse(stamp).getTime();if(updated>0)break;}catch(Exception ignored){}
+      JSONArray markets=readPublicArray("https://api.coinpaprika.com/v1/coins/"+URLEncoder.encode(id,"UTF-8")+"/markets");
+      JSONObject best=null;long bestUpdated=0;double bestShare=-1;boolean bestHigh=false;
+      for(int i=0;markets!=null&&i<markets.length();i++){
+        JSONObject row=markets.optJSONObject(i);if(row==null||!"spot".equalsIgnoreCase(row.optString("category"))||!id.equals(row.optString("base_currency_id"))||"low".equalsIgnoreCase(row.optString("trust_score")))continue;
+        String pair=row.optString("pair","").toUpperCase(Locale.ROOT);String quoteSymbol=pair.contains("/")?pair.substring(pair.indexOf('/')+1):"";
+        if(!"USDT".equals(quoteSymbol)&&!"USDC".equals(quoteSymbol)&&!"USD".equals(quoteSymbol))continue;
+        JSONObject quotes=row.optJSONObject("quotes"),usd=quotes==null?null:quotes.optJSONObject("USD");double price=usd==null?Double.NaN:usd.optDouble("price",Double.NaN);
+        long updated=0;String stamp=row.optString("last_updated","");
+        for(String pattern:new String[]{"yyyy-MM-dd'T'HH:mm:ss.SSS'Z'","yyyy-MM-dd'T'HH:mm:ss'Z'"}){
+          try{java.text.SimpleDateFormat format=new java.text.SimpleDateFormat(pattern,Locale.US);format.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));updated=format.parse(stamp).getTime();if(updated>0)break;}catch(Exception ignored){}
+        }
+        if(!Double.isFinite(price)||price<=0||updated<=0||System.currentTimeMillis()-updated>300000L)continue;
+        boolean high="high".equalsIgnoreCase(row.optString("trust_score"));double share=row.optDouble("adjusted_volume_24h_share",0);
+        if(best==null||(high&&!bestHigh)||(high==bestHigh&&share>bestShare)){best=row;bestUpdated=updated;bestShare=share;bestHigh=high;}
       }
-      if(updated<=0||System.currentTimeMillis()-updated>120000L||usd==null)return null;
-      JSONObject quote=rareQuote(usd.optDouble("price",Double.NaN),usd.optDouble("percent_change_24h",0),"CoinPaprika");
-      if(quote!=null){quote.put("sourceTime",String.valueOf(updated));COINPAPRIKA_QUOTES.put(key,new JSONObject(quote.toString()));COINPAPRIKA_QUOTE_TIMES.put(key,System.currentTimeMillis());}
+      if(best==null)return null;
+      JSONObject quotes=best.optJSONObject("quotes"),usd=quotes==null?null:quotes.optJSONObject("USD");
+      JSONObject quote=rareQuote(usd==null?Double.NaN:usd.optDouble("price",Double.NaN),0,"CoinPaprika");
+      if(quote!=null){quote.put("sourceTime",String.valueOf(bestUpdated));COINPAPRIKA_QUOTES.put(key,new JSONObject(quote.toString()));COINPAPRIKA_QUOTE_TIMES.put(key,System.currentTimeMillis());}
       return quote;
     }catch(Exception ignored){return null;}
   }
