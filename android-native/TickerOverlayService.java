@@ -457,7 +457,7 @@ public class TickerOverlayService extends Service {
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
         if(quote==null){
-          if(!"AUTO".equals(getSelectedSource())&&!hasFreshKcexLiveQuote(itemKey)&&"cex".equalsIgnoreCase(item.optString("kind"))){
+          if(!"AUTO".equals(getSelectedSource())&&!hasFreshKcexLiveQuote(itemKey)){
             synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
             persistItems();handler.post(()->updateItemViews(itemKey));
           }
@@ -640,7 +640,7 @@ public class TickerOverlayService extends Service {
     String liveKey=stableItemKey(item);
     String manualSource=getSelectedSource();
     if("cex".equalsIgnoreCase(item.optString("kind"))&&hasFreshKcexLiveQuote(liveKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource)))return null;
-    if("cex".equalsIgnoreCase(item.optString("kind"))&&!"AUTO".equals(manualSource))return fetchQuoteFromSource(item,manualSource);
+    if(!"AUTO".equals(manualSource)&&("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))))return fetchQuoteFromSource(item,manualSource);
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
     if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
@@ -683,12 +683,19 @@ public class TickerOverlayService extends Service {
 
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchQuoteFromSource(JSONObject item,String source){
-    if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source)||!"cex".equalsIgnoreCase(item.optString("kind")))return null;
+    if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source))return null;
     HttpURLConnection connection=null;
     try{
       String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
       if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-      String query="symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
+      String query;
+      if("dex".equalsIgnoreCase(item.optString("kind"))){
+        String chain=item.optString("chain",""),address=item.optString("address","");
+        if(chain.isEmpty()||address.isEmpty())return null;
+        query="chainId="+URLEncoder.encode(chain,"UTF-8")+"&address="+URLEncoder.encode(address,"UTF-8")+"&symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
+      }else if("cex".equalsIgnoreCase(item.optString("kind"))){
+        query="symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
+      }else return null;
       connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
       connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(10000);
       connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache");connection.setUseCaches(false);
@@ -1099,7 +1106,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private void refreshAvailableSources(){
     final JSONObject probe;
     synchronized(items){
-      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
+      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
       if(found==null)return;
       try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
     }
