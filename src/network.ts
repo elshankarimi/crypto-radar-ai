@@ -11,6 +11,28 @@ const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com",
 const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
+let workerServiceBackoffUntil=0;
+function markWorkerServiceBackoff(status:number,body:string){
+ if(body.includes("1027")){const now=new Date();workerServiceBackoffUntil=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)+15_000;}
+ else if(status===429)workerServiceBackoffUntil=Date.now()+5*60_000;
+ else if(status>=500)workerServiceBackoffUntil=Date.now()+60_000;
+}
+const WORKER_METHODS:Record<string,string[]>={"/health":["GET"],"/api/proxy":["GET"],"/api/market/quote":["GET"],"/api/market/quotes":["GET","POST"],"/api/market/indicators":["GET"],"/api/market/search":["GET"],"/api/market/candles":["GET"],"/api/market/trade-flow":["GET"],"/api/market/dex-flow":["GET"],"/api/research/news":["GET"],"/api/research/news/batch":["POST"],"/api/research/unlocks":["GET"],"/api/ai/analyze":["POST"]};
+/** Allowlisted Worker fallback/service request with account-quota backoff. */
+export async function fetchWorkerFallback(path:string,init:RequestInit={},timeoutMs=15000):Promise<Response>{
+ if(!path.startsWith("/")||path.startsWith("//"))throw new Error("Worker path must be relative to the configured service");
+ const target=new URL(path,WORKER),method=String(init.method||"GET").toUpperCase(),methods=WORKER_METHODS[target.pathname];
+ if(target.origin!==WORKER||!methods||!methods.includes(method))throw new Error("Worker route or method is not allowlisted");
+ if(Date.now()<workerServiceBackoffUntil)throw new Error("Worker fallback paused after quota/availability failure; handset-direct data remains active");
+ const timeout=AbortSignal.timeout(timeoutMs),signal=init.signal?AbortSignal.any([init.signal,timeout]):timeout;
+ let response:Response;
+ try{response=await fetch(target.toString(),{...init,method,signal,cache:"no-store"});}
+ catch(error){workerServiceBackoffUntil=Date.now()+60_000;throw error;}
+ if(!response.ok){const body=await response.clone().text().catch(()=>"");markWorkerServiceBackoff(response.status,body);throw new Error("Worker HTTP "+response.status+": "+body.slice(0,180));}
+ workerServiceBackoffUntil=0;
+ return response;
+}
+
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
 function validatePublicGet(url:string,init:RequestInit){
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
@@ -24,7 +46,7 @@ async function directRequest(url:string,init:RequestInit):Promise<Response>{
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
- return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
+ return fetchWorkerFallback("/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",signal:combined,headers:{accept:"application/json"}},11000);
 }
 /** Phone-only transport. It never contacts Cloudflare, even when the source fails. */
 export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
