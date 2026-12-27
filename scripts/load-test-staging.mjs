@@ -57,7 +57,20 @@ async function runLevel(concurrency){
  samples.sort((a,b)=>a-b);
  return {concurrency,requests:requestsPerLevel,completed,durationSeconds:Number(duration.toFixed(2)),rps:Number((completed/duration).toFixed(2)),p50Ms:Number(percentile(samples,.50).toFixed(1)),p95Ms:Number(percentile(samples,.95).toFixed(1)),p99Ms:Number(percentile(samples,.99).toFixed(1)),statuses,cacheStatuses,errors};
 }
+async function prewarmQuoteCache(){
+ if(!quotePath||!symbols.length)return;
+ const source=target.searchParams.get("source")||"";
+ for(const symbol of symbols){
+  const requestUrl=new URL(url);requestUrl.searchParams.set("symbol",symbol);
+  const headers={accept:"application/json"};if(loadToken)headers["x-load-test-token"]=loadToken;
+  const response=await fetch(requestUrl,{headers,signal:AbortSignal.timeout(15000)});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok||!(Number(body.selected?.price)>0)||(source&&body.selected?.source!==source))throw new Error("Quote-cache prewarm failed for "+symbol+": HTTP "+response.status+" "+JSON.stringify(body).slice(0,200));
+  console.log("CACHE PREWARM",JSON.stringify({symbol,source:body.selected.source,priceAvailable:true,cacheStatus:response.headers.get("x-price-cache")||"not-reported"}));
+ }
+}
 console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel,simulatedSymbols:symbols.length?symbols:undefined,quotePath,authenticated:!quotePath||Boolean(loadToken)}));
+await prewarmQuoteCache();
 for(const level of levels){
  const result=await runLevel(level);
  console.log(JSON.stringify(result));
