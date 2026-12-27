@@ -286,9 +286,9 @@ export default function App(){
     const response=await RadarNative.getPersistentSettings();
     storedSettings=response?.settings||{};
     for(const key of ["cra-panel-order","cra-panel-pages","cra-panel-dimensions","cra-active-page","cra-market-pulse-v1","cra-market-pulse-assets-v1"]){const value=storedSettings[key];if(typeof value==="string"&&value.length<1000000&&localStorage.getItem(key)===null)localStorage.setItem(key,value);}
-    try{const savedOrder=JSON.parse(storedSettings["cra-panel-order"]||"[]");if(Array.isArray(savedOrder)&&savedOrder.length<=PANEL_IDS.length&&savedOrder.every((id:string)=>PANEL_IDS.includes(id)))setPanelOrder([...savedOrder,...PANEL_IDS.filter(id=>!savedOrder.includes(id))]);}catch{}
-    try{const savedPages=JSON.parse(storedSettings["cra-panel-pages"]||"{}");if(savedPages&&typeof savedPages==="object"&&!Array.isArray(savedPages)){const restored:Record<string,AppPage>={};for(const id of PANEL_IDS){const page=savedPages[id];restored[id]=id==="watch"?"market":id==="intelligence"?"flow":(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}setPanelPages(restored);}}catch{}
-    const savedActive=storedSettings["cra-active-page"];if(APP_PAGES.includes(savedActive as AppPage))setActivePage(savedActive as AppPage);
+    try{const savedOrder=JSON.parse(localStorage.getItem("cra-panel-order")||storedSettings["cra-panel-order"]||"[]");if(Array.isArray(savedOrder)&&savedOrder.length<=PANEL_IDS.length&&savedOrder.every((id:string)=>PANEL_IDS.includes(id)))setPanelOrder([...savedOrder,...PANEL_IDS.filter(id=>!savedOrder.includes(id))]);}catch{}
+    try{const savedPages=JSON.parse(localStorage.getItem("cra-panel-pages")||storedSettings["cra-panel-pages"]||"{}");if(savedPages&&typeof savedPages==="object"&&!Array.isArray(savedPages)){const restored:Record<string,AppPage>={};for(const id of PANEL_IDS){const page=savedPages[id];restored[id]=id==="watch"?"market":id==="intelligence"?"flow":(APP_PAGES as string[]).includes(page)?page as AppPage:defaultPanelPage(id);}setPanelPages(restored);}}catch{}
+    const savedActive=localStorage.getItem("cra-active-page")||storedSettings["cra-active-page"];if(APP_PAGES.includes(savedActive as AppPage))setActivePage(savedActive as AppPage);
     setNativeLayoutRevision(v=>v+1);
     const raw=storedSettings["cra-watch-v2"];
     const localRaw=localStorage.getItem("cra-watch-v2");
