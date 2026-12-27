@@ -26,3 +26,5 @@ jobs:
         run: npm run test:lit
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
+      - name: Validate isolated load-test script syntax
+        run: node --check scripts/load-test-users.mjs && node --check scripts/load-test-staging.mjs
