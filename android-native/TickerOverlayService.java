@@ -680,7 +680,7 @@ public class TickerOverlayService extends Service {
     try{
       if("KCEX".equals(source)){
         JSONObject x=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
-        return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),source);
+        return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
       }
       if("Binance".equals(source)){
         JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
@@ -948,7 +948,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }catch(Exception ignored){return null;}
   }
 
-  private JSONObject   private String[] autoSpotPriority(){
+  private String[] autoSpotPriority(){
     if(isVpnActive())return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
     return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"};
   }
