@@ -2125,7 +2125,7 @@ export default {
     }
 
     if (url.pathname === "/api/research/news/batch" && request.method === "POST") {
-      const newsBatchLimit=await rateLimitGuard(env,request,"news-research-batch",30,60); if(newsBatchLimit)return newsBatchLimit;
+      const newsBatchLimit=await rateLimitGuard(env,request,"news-research-batch",1200,60); if(newsBatchLimit)return newsBatchLimit;
       try {
         const raw=await request.text();if(raw.length>16000)return response({error:"news batch request too large"},413);
         const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
