@@ -2,7 +2,7 @@ name: Isolated 1000-user market and sync load test
 on:
   workflow_dispatch:
   push:
-    branches: [audit/v3.24.36-shared-cache-security-hardening]
+    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/worker-health-version-gate-v3.24.39]
     paths:
       - "cloudflare/worker.js"
       - "scripts/load-test-staging.mjs"
@@ -94,7 +94,7 @@ jobs:
           LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
           CONCURRENCY_LEVELS: "100,250,500,1000"
           REQUESTS_PER_LEVEL: "1000"
-          IP_POOL_SIZE: "1"
+          IP_POOL_SIZE: "1000"
         shell: bash
         run: |
           set -uo pipefail
