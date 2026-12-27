@@ -47,7 +47,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
   assert.match(network,/async function nativeDirectRequest/,"Android native HTTP transport must be available as a direct handset route");
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
-  assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use the proven native HTTP transport before WebView");
+  assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeResponse=await nativeDirectRequest"),"WebView must preserve the v3.20 transport order, with native HTTP as fallback");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView is retained as a fallback only when its response is usable");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
