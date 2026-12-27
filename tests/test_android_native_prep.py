@@ -120,7 +120,7 @@ android {
         self.assertIn("JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;", service)
         self.assertIn("return fetchDirectCexQuote(item,false)", service)
         self.assertNotIn("allowLocalFallback", service)
-        self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener,boolean allowLocalFallback)", service)
+        self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener)", service)
         self.assertIn("boolean allowLocalFallback=!isVpnActive()", service)
         self.assertIn("directDexCexListingState(item)", service)
         self.assertIn("normalizeCoinName(name)", service)
