@@ -86,7 +86,8 @@ test("Market Pulse supports the TON-to-GRAM rename and refreshes missing live CE
   assert.match(app, /const pulseCexKey=/);
   assert.match(app, /tickersRef\.current\[w\.id\]/);
   assert.match(app, /if\(!old\?\.receivedAt\|\|Date\.now\(\)-old\.receivedAt>45000\)/);
-  assert.match(app, /api\/market\/quote\?symbol=/);
+  assert.match(app,/fetchAggregatedQuote\\(w\\.symbol\\|\\|w\\.id/);
+  assert.doesNotMatch(app,/api\\/market\\/quote\\?symbol=/,"Market Pulse must not call the Worker quote endpoint directly");
 });
 test("automatic summary notification controls are rendered only once", () => {
   assert.equal((app.match(/اعلان خودکار/g) || []).length, 1);
