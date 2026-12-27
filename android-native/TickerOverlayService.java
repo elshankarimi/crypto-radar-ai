@@ -1097,9 +1097,14 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
     }
     if(io==null||io.isShutdown())return;
+    java.util.Set<String> live=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+    java.util.concurrent.CountDownLatch completed=new java.util.concurrent.CountDownLatch(SPOT_SOURCES.length);
+    for(String source:SPOT_SOURCES)io.execute(()->{
+      try{if(fetchQuoteFromSource(probe,source)!=null)live.add(source);}
+      finally{completed.countDown();}
+    });
     io.execute(()->{
-      java.util.Set<String> live=new java.util.LinkedHashSet<>();
-      for(String source:SPOT_SOURCES){JSONObject quote=fetchQuoteFromSource(probe,source);if(quote!=null)live.add(source);}
+      try{completed.await(25,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
       synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
       handler.post(()->{if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
     });
