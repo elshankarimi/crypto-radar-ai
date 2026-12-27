@@ -164,6 +164,6 @@ test("global market quote Durable Object coalesces users onto one fresh provider
 
 test("global market quote Durable Object is bound and migrated in production config", async () => {
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-  assert.match(wrangler, /name = "MARKET_CACHE"\\s+class_name = "MarketQuoteCacheDurableObject"/);
-  assert.match(wrangler, /tag = "v3-market-quote-cache"\\s+new_classes = \\["MarketQuoteCacheDurableObject"\\]/);
+  assert.match(wrangler, /name = "MARKET_CACHE"\s+class_name = "MarketQuoteCacheDurableObject"/);
+  assert.match(wrangler, /tag = "v3-market-quote-cache"\s+new_classes = \["MarketQuoteCacheDurableObject"\]/);
 });
