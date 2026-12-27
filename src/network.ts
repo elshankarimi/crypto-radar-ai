@@ -39,10 +39,37 @@ function validatePublicGet(url:string,init:RequestInit){
  if(parsed.protocol!=="https:"||(!ALLOWED.has(parsed.hostname.toLowerCase())&&!DIRECT_ONLY.has(parsed.hostname.toLowerCase()))||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Market-data host or method is not allowed");
  return parsed;
 }
+function nativeHeaders(init:RequestInit):Record<string,string>{
+ const entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),headers:Record<string,string>={};
+ for(const [key,value] of entries){const name=String(key).toLowerCase();if(["accept","x-cg-demo-api-key"].includes(name))headers[name]=String(value);}
+ return headers;
+}
+async function nativeDirectRequest(url:string,init:RequestInit):Promise<Response>{
+ const native=await RadarNetwork.fetchPublicGet({url,headers:nativeHeaders(init)});
+ return new Response(native.body,{status:native.status,headers:{"content-type":native.contentType||"application/json"}});
+}
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
+ const isNative=Capacitor.isNativePlatform();
+ // On Wi-Fi without VPN, use Android's native HTTP stack first. This bypasses
+ // WebView CORS/preflight quirks while keeping every request handset-to-provider.
+ if(isNative&&!init.signal?.aborted){
+  try{const state=await RadarNetwork.networkState();if(state.wifi&&!state.vpn){const native=await nativeDirectRequest(url,init);if(native.ok)return native;}}
+  catch(error){if(init.signal?.aborted)throw error;}
+ }
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
- try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;try{return await fetch(url,{...init,signal});}catch(error){if(!Capacitor.isNativePlatform()||init.signal?.aborted)throw error;const entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),headers:Record<string,string>={};for(const [key,value] of entries){if(["accept","x-cg-demo-api-key"].includes(String(key).toLowerCase()))headers[String(key).toLowerCase()]=String(value);}const native=await RadarNetwork.fetchPublicGet({url,headers});return new Response(native.body,{status:native.status,headers:{"content-type":native.contentType||"application/json"}});}}
- finally{window.clearTimeout(timeout);}
+ let webResponse:Response|undefined,webError:unknown;
+ try{
+  const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
+  try{webResponse=await fetch(url,{...init,signal});if(webResponse.ok)return webResponse;}
+  catch(error){webError=error;}
+ }finally{window.clearTimeout(timeout);}
+ if(init.signal?.aborted)throw webError||new DOMException("The operation was aborted","AbortError");
+ if(isNative){
+  try{const native=await nativeDirectRequest(url,init);if(native.ok||!webResponse)return native;}
+  catch(nativeError){if(!webResponse)throw nativeError;}
+ }
+ if(webResponse)return webResponse;
+ throw webError||new Error("Direct handset request failed");
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
