@@ -108,7 +108,7 @@ test("six-asset spot batch endpoint shares per-symbol cache across users",async(
     const env={EDGE_CACHE_ORIGIN:"https://worker.test",RATE_LIMITER:{limit:async()=>({success:true})}};
     const request=()=>new Request("https://worker.test/api/market/quotes",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.1"},body:JSON.stringify({assets:[{symbol:"BTC"},{symbol:"ETH"}],source:"Binance",networkMode:"fallback"})});
     const first=await worker.fetch(request(),env);
-    assert.equal(first.status,200);
+    assert.equal(first.status,200,await first.clone().text());
     const firstBody=await first.json();
     assert.equal(firstBody.quotes.length,2);
     assert.ok(firstBody.quotes.every(row=>row.selected?.source==="Binance"&&Number(row.selected.price)>0));
