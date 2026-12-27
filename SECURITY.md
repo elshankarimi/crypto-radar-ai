@@ -26,6 +26,7 @@
 - The app has no user account or sign-in identity. Isolation is per installation/device, not per human account. Different installations receive independent device IDs, secrets, FCM tokens and cloud configuration; there is no account-level cross-device sync.
 - Initial device enrollment is intentionally self-service and does not require a shared secret embedded in the public APK. Rate limits reduce automated abuse but cannot prove that a new registration belongs to a particular person. Do not treat this as an authenticated public multi-tenant account system.
 - Public market-data endpoints are intentionally accessible without device authentication. Device configuration sync and test-push operations require the per-device secret.
+- The floating overlay batches up to six manually selected CEX spot assets into one Worker request; AUTO mode is limited to two assets per batch to stay within the Workers Free subrequest budget. Batch quotes are rate-limited per client IP and use a ten-second public edge cache. The Android overlay refreshes on a 60-second cadence while the RARE WebSocket remains live; this reduces backend request volume but does not remove Cloudflare's plan-level daily/monthly request quotas.
 - The app's Content Security Policy restricts script sources and limits outbound connections to the app and known API hosts. Android cleartext traffic is disabled and app backup is disabled in the generated manifest.
 
 ## Operational checklist
