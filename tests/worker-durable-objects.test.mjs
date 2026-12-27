@@ -151,12 +151,12 @@ test("global market quote Durable Object coalesces users onto one fresh provider
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode: "fallback" })
     });
-    const concurrent = await Promise.all(Array.from({ length: 32 }, () => object.fetch(request())));
+    const concurrent = await Promise.all(Array.from({ length: 1000 }, () => object.fetch(request())));
     const bodies = await Promise.all(concurrent.map(response => response.json()));
     assert.ok(concurrent.every(response => response.status === 200));
     assert.equal(upstreamCalls, 1, "concurrent users must share one in-flight provider request");
     assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheMisses || 0), 0), 1);
-    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheCoalesced || 0), 0), 31);
+    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheCoalesced || 0), 0), 999);
     const second = await object.fetch(request());
     assert.equal(second.status, 200);
     assert.equal((await second.json()).cacheHits, 1);
