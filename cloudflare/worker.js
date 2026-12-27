@@ -2124,6 +2124,24 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/research/news/batch" && request.method === "POST") {
+      const newsBatchLimit=await rateLimitGuard(env,request,"news-research-batch",30,60); if(newsBatchLimit)return newsBatchLimit;
+      try {
+        const raw=await request.text();if(raw.length>16000)return response({error:"news batch request too large"},413);
+        const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
+        if(!assets.length||assets.length>70)return response({error:"between one and 70 news assets required"},400);
+        const normalized=assets.map(asset=>({symbol:cleanSymbol(asset?.symbol),name:String(asset?.name||"").trim().slice(0,80)}));
+        if(normalized.some(asset=>!/^[A-Z0-9]{2,15}$/.test(asset.symbol)))return response({error:"invalid symbol in news batch"},400);
+        const unique=[...new Map(normalized.map(asset=>[asset.symbol+":"+normalizeCoinName(asset.name),asset])).values()];
+        const settled=await Promise.allSettled(unique.map(async asset=>({symbol:asset.symbol,name:asset.name,digest:await getNewsDigest(asset.symbol,asset.name,env)})));
+        const results=settled.flatMap(result=>result.status==="fulfilled"?[result.value]:[]);
+        const failed=settled.flatMap((result,index)=>result.status==="rejected"?[unique[index].symbol]:[]);
+        return response({results,failed,updatedAt:now(),source:"shared RSS feed cache"});
+      } catch(error) {
+        return response({error:"News batch unavailable",detail:String(error?.message||error).slice(0,140)},502);
+      }
+    }
+
     if (url.pathname === "/api/research/news" && request.method === "GET") {
       const newsLimit=await rateLimitGuard(env,request,"news-research",150,60); if(newsLimit)return newsLimit;
       try {
