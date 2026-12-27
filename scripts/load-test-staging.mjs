@@ -14,7 +14,13 @@ if(base.protocol!=="https:")throw new Error("Staging load tests require HTTPS");
 if(process.env.CONFIRM_STAGING!=="yes")throw new Error("Set CONFIRM_STAGING=yes only after confirming this is an isolated staging deployment");
 if(base.hostname==="crypto-radar-alerts.love-elshan.workers.dev"||base.hostname.endsWith(".workers.dev"))throw new Error("Refusing to load-test a production/default Workers hostname; use a dedicated staging hostname");
 const path=process.env.LOAD_PATH||"/health";
-if(path!=="/health"&&path!=="/api/market/quote?symbol=BTC")throw new Error("LOAD_PATH must be /health or /api/market/quote?symbol=BTC");
+const target=new URL(path,base);
+const quotePath=target.pathname==="/api/market/quote";
+if(path!=="/health"&&!quotePath)throw new Error("LOAD_PATH must be /health or /api/market/quote with query parameters");
+if(quotePath&&!/^[A-Z0-9]{2,15}$/i.test(target.searchParams.get("symbol")||""))throw new Error("Quote load tests require a valid symbol query parameter");
+const loadToken=process.env.LOAD_TEST_TOKEN||"";
+if(quotePath&&!loadToken)throw new Error("LOAD_TEST_TOKEN is required for quote load tests");
+const symbols=(process.env.LOAD_SYMBOLS||"").split(",").map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z0-9]{2,15}$/.test(x));
 const levels=(process.env.CONCURRENCY||"10,25,50,100,250,500,1000").split(",").map(Number);
 if(!levels.length||levels.some(n=>!Number.isInteger(n)||n<1||n>1000))throw new Error("CONCURRENCY values must be integers from 1 to 1000");
 const requestsPerLevel=Number(process.env.REQUESTS_PER_LEVEL||1000);
@@ -22,7 +28,7 @@ if(!Number.isInteger(requestsPerLevel)||requestsPerLevel<1||requestsPerLevel>100
 const url=new URL(path,base);
 const percentile=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)]||0;
 async function runLevel(concurrency){
- const samples=[],statuses={},errors=[];
+ const samples=[],statuses={},cacheStatuses={},errors=[];
  let next=0,completed=0;
  const start=performance.now();
  async function worker(){
@@ -31,10 +37,16 @@ async function runLevel(concurrency){
    if(index>=requestsPerLevel)return;
    const t=performance.now();
    try{
-    const response=await fetch(url,{headers:{accept:"application/json","cache-control":"no-cache"},signal:AbortSignal.timeout(15000)});
+    const requestUrl=new URL(url);
+    if(quotePath&&symbols.length)requestUrl.searchParams.set("symbol",symbols[index%symbols.length]);
+    const headers={accept:"application/json","cache-control":"no-cache"};
+    if(loadToken)headers["x-load-test-token"]=loadToken;
+    const response=await fetch(requestUrl,{headers,signal:AbortSignal.timeout(15000)});
     await response.arrayBuffer();
     samples.push(performance.now()-t);
     statuses[response.status]=(statuses[response.status]||0)+1;
+    const cacheStatus=response.headers.get("x-price-cache")||"not-reported";
+    cacheStatuses[cacheStatus]=(cacheStatuses[cacheStatus]||0)+1;
     if(!response.ok&&errors.length<8)errors.push("HTTP "+response.status);
    }catch(error){statuses.NETWORK_ERROR=(statuses.NETWORK_ERROR||0)+1;if(errors.length<8)errors.push(String(error?.message||error));}
    completed++;
@@ -43,9 +55,9 @@ async function runLevel(concurrency){
  await Promise.all(Array.from({length:Math.min(concurrency,requestsPerLevel)},worker));
  const duration=(performance.now()-start)/1000;
  samples.sort((a,b)=>a-b);
- return {concurrency,requests:requestsPerLevel,completed,durationSeconds:Number(duration.toFixed(2)),rps:Number((completed/duration).toFixed(2)),p50Ms:Number(percentile(samples,.50).toFixed(1)),p95Ms:Number(percentile(samples,.95).toFixed(1)),p99Ms:Number(percentile(samples,.99).toFixed(1)),statuses,errors};
+ return {concurrency,requests:requestsPerLevel,completed,durationSeconds:Number(duration.toFixed(2)),rps:Number((completed/duration).toFixed(2)),p50Ms:Number(percentile(samples,.50).toFixed(1)),p95Ms:Number(percentile(samples,.95).toFixed(1)),p99Ms:Number(percentile(samples,.99).toFixed(1)),statuses,cacheStatuses,errors};
 }
-console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel}));
+console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel,simulatedSymbols:symbols.length?symbols:undefined,quotePath,authenticated:!quotePath||Boolean(loadToken)}));
 for(const level of levels){
  const result=await runLevel(level);
  console.log(JSON.stringify(result));
