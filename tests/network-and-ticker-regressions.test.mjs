@@ -37,7 +37,8 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(intelligence,/fetchMarketDirect\(url/);
   assert.match(marketData,/async function getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonViaWorker/);
-  assert.match(intelligence,/if\(!direct\.length\)/);
+  assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
+  assert.match(intelligence,/if\(!valid\.length\)/,"abnormal CEX volume Worker fallback is gated on all direct feeds failing");
   assert.match(intelligence,/if\(!valid\.length\)/);
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
@@ -130,7 +131,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
   assert.doesNotMatch(marketData, /source=CoinGlass/);
   assert.ok(marketData.includes("https://api.wallex.ir/v1/markets"));
-  assert.match(marketData, /DexScreener is reserved for contract-verified DEX-only assets/);
+  assert.match(marketData,/if\(status!==\\"not-listed\\"\)return null/,"DexScreener lookup is gated until CEX listing verification confirms not-listed");
   assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
   assert.match(overlay,/return -1;/);
   assert.match(worker,/api\.wallex\.ir\/v1\/markets/);
