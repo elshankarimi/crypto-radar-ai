@@ -66,7 +66,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chain)+"/"+encodeURIComponent(address),10000),
    get("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(chain)+"/tokens/"+encodeURIComponent(address),10000)
   ]);
-  const rows=ds.status==="fulfilled"&&Array.isArray(ds.value)?ds.value:[],directOk=ds.status==="fulfilled"||gt.status==="fulfilled";
+  const rows=ds.status==="fulfilled"&&Array.isArray(ds.value)?ds.value:[],directOk=rows.length>0||gt.status==="fulfilled"&&Boolean(gt.value?.data?.attributes?.address);
   if(directOk){
    const matching=rows.filter((row:any)=>String(row?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(row?.quoteToken?.address||"").toLowerCase()===address.toLowerCase()).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
    const best=matching[0],tx=best?.txns?.h24,buy=Number(tx?.buys)||0,sell=Number(tx?.sells)||0,total=buy+sell,ratio=total?buy/total:0.5;
@@ -93,7 +93,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===2&&Array.isArray(value(i))&&value(i).length>0 ||
   i===3&&Number(value(i)?.openInterest)>0 ||
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
-  i>=5&&Number(value(i)?.retCode)===0
+  i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
  if(!directOk){
   const mode=await getNetworkMode(),url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"");
@@ -361,6 +361,15 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
  if(status==="listed"){
   const quote=await fetchAggregatedQuote(symbol,name);
   return quote?{...quote,symbol:chainId,market:"DEX"}:null;
+ }
+ if(status==="unknown"){
+  // Contract/CEX verification endpoints on the handset all failed; use the Worker only as a temporary verification-and-quote fallback.
+  try{
+   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+   const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
+   if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
+  }catch{}
+  return null;
  }
  if(status!=="not-listed")return null;
  try{
