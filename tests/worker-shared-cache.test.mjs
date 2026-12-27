@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { getCoinbaseProducts, withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
+import worker, { getCoinbaseProducts, getEdgeJsonCache, withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
 
 function mockCache(){
   const entries=new Map();
@@ -57,6 +57,36 @@ test("shared edge quote cache isolates sources and never caches failures or inva
   }finally{
     if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;
   }
+});
+
+
+test("shared edge JSON cache coalesces public feed and indicator fetches without KV",async()=>{
+  const previous=globalThis.caches;
+  const cache=mockCache();globalThis.caches={default:cache};
+  try{
+    const env={EDGE_CACHE_ORIGIN:"https://worker.test"};
+    let calls=0;
+    const loader=async()=>{calls++;await new Promise(resolve=>setTimeout(resolve,12));return {items:[{id:"btc-news"}],updatedAt:123};};
+    const values=await Promise.all(Array.from({length:40},()=>getEdgeJsonCache(env,"news-feed:top",60,loader)));
+    assert.equal(calls,1,"concurrent requests share one upstream public-feed fetch");
+    assert.ok(values.every(value=>value.items[0].id==="btc-news"));
+    const hit=await getEdgeJsonCache(env,"news-feed:top",60,async()=>{calls++;return null;});
+    assert.equal(calls,1,"fresh edge JSON cache hit avoids another upstream request");
+    assert.equal(hit.updatedAt,123);
+    assert.equal(cache.entries.size,1);
+  }finally{if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;}
+});
+
+test("shared edge JSON cache never stores rejected or empty loaders",async()=>{
+  const previous=globalThis.caches;
+  const cache=mockCache();globalThis.caches={default:cache};
+  try{
+    const env={EDGE_CACHE_ORIGIN:"https://worker.test"};let calls=0;
+    await assert.rejects(()=>getEdgeJsonCache(env,"broken-feed",60,async()=>{calls++;throw new Error("upstream failure");}));
+    await assert.rejects(()=>getEdgeJsonCache(env,"broken-feed",60,async()=>{calls++;throw new Error("upstream failure");}));
+    assert.equal(calls,2);
+    assert.equal(cache.entries.size,0);
+  }finally{if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;}
 });
 
 test("isolated load-test Worker rejects requests without its ephemeral token",async()=>{
