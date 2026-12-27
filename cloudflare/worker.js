@@ -13,6 +13,33 @@ const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
 
+const edgeJsonPending = new Map();
+function edgeJsonRequest(env,key){
+  const origin=String(env?.EDGE_CACHE_ORIGIN||"https://crypto-radar-alerts.love-elshan.workers.dev");
+  const parsed=new URL(origin);
+  if(parsed.protocol!=="https:")throw new Error("edge cache origin must use HTTPS");
+  return new Request(new URL("/__edge-cache/"+encodeURIComponent(String(key)),parsed).toString(),{method:"GET"});
+}
+export async function readEdgeJsonCache(env,key){
+  const cache=globalThis.caches?.default;if(!cache)return null;
+  try{const hit=await cache.match(edgeJsonRequest(env,key));return hit?await hit.json():null;}catch{return null;}
+}
+export async function writeEdgeJsonCache(env,key,value,ttlSeconds){
+  const cache=globalThis.caches?.default;if(!cache||value===undefined||value===null)return false;
+  try{
+    const ttl=Math.max(1,Math.min(86400,Math.floor(Number(ttlSeconds)||60)));
+    await cache.put(edgeJsonRequest(env,key),new Response(JSON.stringify(value),{headers:{"content-type":"application/json","cache-control:"public, max-age="+ttl+", s-maxage="+ttl}}));
+    return true;
+  }catch(error){console.warn("shared edge JSON cache write failed",String(error?.message||error).slice(0,120));return false;}
+}
+export async function getEdgeJsonCache(env,key,ttlSeconds,loader){
+  const cached=await readEdgeJsonCache(env,key);if(cached!==null)return cached;
+  const pendingKey=String(env?.EDGE_CACHE_ORIGIN||"")+":"+String(key);
+  if(edgeJsonPending.has(pendingKey))return edgeJsonPending.get(pendingKey);
+  const pending=(async()=>{const value=await loader();await writeEdgeJsonCache(env,key,value,ttlSeconds);return value;})().finally(()=>edgeJsonPending.delete(pendingKey));
+  edgeJsonPending.set(pendingKey,pending);return pending;
+}
+
 function constantTimeEqual(a, b) {
   const left = new TextEncoder().encode(String(a || ""));
   const right = new TextEncoder().encode(String(b || ""));
