@@ -1,7 +1,7 @@
 name: Validate source
 on:
   push:
-    branches: [main, "feat/**", "audit/hardening-v3.24.26", "feature/v3.24.31-live-flow-chart-kcex", "fix/v3.24.32-trade-flow-rare-cex-search", "fix/v3.24.33-root-cause-tradeflow-cex", "fix/v3.24.34-case-insensitive-rare-cex-search"]
+    branches: [main, "feat/**", "audit/v3.24.36-shared-cache-security-hardening", "audit/hardening-v3.24.26", "feature/v3.24.31-live-flow-chart-kcex", "fix/v3.24.32-trade-flow-rare-cex-search", "fix/v3.24.33-root-cause-tradeflow-cex", "fix/v3.24.34-case-insensitive-rare-cex-search"]
   pull_request:
     branches: [main]
 permissions:
@@ -19,8 +19,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: Refresh lockfile for pinned screenshot dependency
-        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run build
