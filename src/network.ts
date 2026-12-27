@@ -49,14 +49,14 @@ function nativeHeaders(init:RequestInit):Record<string,string>{
  for(const [key,value] of entries){const name=String(key).toLowerCase();if(["accept","x-cg-demo-api-key"].includes(name))headers[name]=String(value);}
  return headers;
 }
-async function nativeDirectRequest(url:string,init:RequestInit):Promise<Response>{
- const native=await RadarNetwork.fetchPublicGet({url,headers:nativeHeaders(init)});
+async function nativeDirectRequest(url:string,init:RequestInit,timeoutMs:number):Promise<Response>{
+ const native=await RadarNetwork.fetchPublicGet({url,headers:nativeHeaders(init),timeoutMs});
  return new Response(native.body,{status:native.status,headers:{"content-type":native.contentType||"application/json"}});
 }
-async function directRequest(url:string,init:RequestInit,expectJson=false):Promise<Response>{
- const isNative=Capacitor.isNativePlatform();
+async function directRequest(url:string,init:RequestInit,expectJson=false,timeoutMs=4500):Promise<Response>{
+ const isNative=Capacitor.isNativePlatform(),transportTimeout=Math.max(700,Math.min(4500,timeoutMs));
  let webResponse:Response|undefined,webError:unknown,nativeResponse:Response|undefined,nativeError:unknown;
- // Preserve the known-working v3.20 WebView-first behavior; use Android HTTP only as fallback.
+ // Keep WebView-first routing, then use a native request with the same bounded timeout.
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),transportTimeout);
  try{
   const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
