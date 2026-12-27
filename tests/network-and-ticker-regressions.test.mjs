@@ -371,7 +371,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.match(dex,/getCexQuote\(symbol,env,assetName,allowLocalFallback,preferredSource,false\)/);
  assert.match(dex,/if\(preferredSource\)return/);
  assert.match(dex,/dexScreenerQuote\(chain,address\)/);
- assert.match(worker,/getDexQuote\(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource\)/);
+ assert.match(worker,/getDexQuote\(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource\)/);
  assert.doesNotMatch(dex,/geckoTerminalQuote/);
  assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
  assert.match(overlay,/tokenName\.contains\(requestedName\)/);
