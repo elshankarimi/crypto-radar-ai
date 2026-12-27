@@ -14,10 +14,13 @@ const intelligence = read("../src/intelligence.ts");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
-test("public market data uses Cloudflare proxy first and direct fallback second", () => {
+test("public market data prefers direct APIs and uses the Worker only as a rate-limited fallback", () => {
   assert.match(network, /const proxy=async/);
-  assert.match(network, /else\{\s*try\{return await proxy\(\);\}catch\(error\)\{proxyError=error;\}\s*try\{return await direct\(\);\}/);
+  assert.match(network, /try\{return await direct\(\);\}catch\(error\)\{directError=error;\}\s*try\{return await proxy\(\);\}catch\(error\)\{proxyError=error;\}/);
+  assert.match(network, /proxyBackoffUntil/);
+  assert.match(network, /5\*60_000/);
   assert.match(network, /AbortSignal\.timeout\(11000\)/);
+  assert.match(marketData, /Prefer direct exchange and aggregator APIs/);
   assert.match(network, /api\.blockchaincenter\.net/);
   assert.match(network, /api\.alternative\.me/);
   assert.match(worker, /api\.coinmarketcap\.com/);
