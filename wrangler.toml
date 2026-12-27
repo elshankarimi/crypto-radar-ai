@@ -17,7 +17,7 @@ name = "REQUEST_LIMITER"
 namespace_id = "32426026"
 
 [ratelimits.simple]
-limit = 1200
+limit = 10000
 period = 60
 
 
