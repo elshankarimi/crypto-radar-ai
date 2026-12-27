@@ -39,6 +39,8 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(nativePlugin,/rawUrl\.length\(\) > 4096/);
   assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
   assert.match(research,/fetchPublicTextDirect/);
+  assert.match(research,/const decoded=protectedValue\.replace/);
+  assert.doesNotMatch(research,/\.replace\(\/&amp;\/g/,"RSS entities must be decoded in one pass only");
   assert.match(research,/timeoutWorkerFetch/);
   assert.match(network,/body\.includes\("1027"\)/);
   assert.match(research,/fetchWorkerFallback\("\/api\/ai\/analyze"/);
