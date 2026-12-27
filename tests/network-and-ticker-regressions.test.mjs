@@ -21,6 +21,13 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/export async function fetchMarket\(/);
   assert.match(network,/return fetchMarketDirect\(url,init\)/);
   assert.match(network,/hasSecretHeader/);
+  assert.match(network,/sensitive\?undefined:inFlight/);
+  assert.match(research,/fetchPublicTextDirect/);
+  assert.match(research,/loadDirectNewsFeeds/);
+  assert.match(research,/fetchMarketDirect\("https:\/\/tokenunlocks\.org\/api\/unlocks\.json"/);
+  assert.match(research,/if\(!publicAvailable\)/);
+  assert.match(ai,/fetchCexCandlesPhoneFirst/);
+  assert.doesNotMatch(ai,/api\/market\/(?:quote|candles)\?symbol=/,"AI analyst must not use Worker-only CEX market inputs");
   assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
   assert.ok(marketData.indexOf("last-resort quote gateway")>marketData.indexOf('attempt("Wallex"'),"Worker quote fallback must be after all handset CEX providers");
   assert.doesNotMatch(marketData,/source=CoinGlass/,"CoinGlass server key is used only in final Worker fallback, never mid-chain");
