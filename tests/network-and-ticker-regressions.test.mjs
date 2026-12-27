@@ -13,6 +13,8 @@ const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
 const ai = read("../src/AIAnalystPanel.tsx");
 const nativePlugin = read("../android-native/RadarNativePlugin.java");
+const app = read("../src/App.tsx");
+const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
@@ -22,6 +24,11 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/export async function fetchMarketEmergencyFallback/);
   assert.match(network,/export async function fetchWorkerFallback/);
   assert.match(network,/WORKER_METHODS/);
+  assert.match(network,/"\/api\/sync":\["POST"\]/);
+  assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
+  assert.match(app,/fetchWorkerFallback\("\/api\/market\/candles/);
+  assert.match(litPanel,/fetchWorkerFallback/);
+  assert.doesNotMatch(litPanel,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/api\/market\/candles/);
   assert.match(network,/markWorkerServiceBackoff/);
   assert.match(network,/export async function fetchMarket\(/);
   assert.match(network,/return fetchMarketDirect\(url,init\)/);
