@@ -2047,33 +2047,27 @@ export default {
     }
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
-      const quoteLimit=await rateLimitGuard(env,request,"market-quote",1200,60,undefined,true); if(quoteLimit)return quoteLimit;
+      const quoteLimit=await rateLimitGuard(env,request,"market-quote",1200,60,undefined,true);if(quoteLimit)return quoteLimit;
       return await withSharedEdgeQuoteCache(request,async()=>{
-        try {
-          const chainId = url.searchParams.get("chainId");
-          const address = url.searchParams.get("address");
-          const market = (url.searchParams.get("market") || "").toUpperCase();
-          const symbol = cleanSymbol(url.searchParams.get("symbol"));
-          const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-          const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
-          const allowLocalFallback = networkMode !== "vpn";
+        try{
+          const chainId=url.searchParams.get("chainId"),address=url.searchParams.get("address"),market=(url.searchParams.get("market")||"").toUpperCase();
+          const symbol=cleanSymbol(url.searchParams.get("symbol")),assetName=String(url.searchParams.get("name")||"").slice(0,80);
+          const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=networkMode!=="vpn";
           const requestedSource=String(url.searchParams.get("source")||"").trim();
           const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
-        if(!requestedSource&&assets.length>2)return response({error:"AUTO batches are limited to two assets to stay within the free Worker subrequest budget"},400);
-          if (chainId || address || market === "DEX") {
-            if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
-            const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource);
-            if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+          if(chainId||address||market==="DEX"){
+            if(!chainId||!address||!/^[A-Za-z0-9_-]{1,40}$/.test(chainId)||!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"valid DEX chain and contract address required"},400);
+            const result=await getDexQuote(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource);
+            if(!result.selected)return response({error:"DEX market data unavailable",...result},404);
             return response(result);
           }
-          if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-          const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, requestedSource);
-          if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
+          if(!/^[A-Z0-9]{2,15}$/.test(symbol))return response({error:"valid symbol required"},400);
+          const batch=await fetchMarketQuoteBatch(env,{assets:[{symbol,name:assetName}],source:requestedSource,networkMode});
+          const row=batch.quotes?.[0],result={market:row?.selected?.market||"CEX",symbol,candidates:row?.candidates||[],selected:row?.selected||null,checkedAt:batch.updatedAt||now(),errors:row?.errors||[]};
+          if(!result.selected)return response({error:"Market data unavailable",...result},502);
           return response(result);
-        } catch (error) {
-          return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
-        }
+        }catch(error){return response({error:"Market data unavailable",detail:String(error?.message||error).slice(0,140)},502);}
       });
     }
 
