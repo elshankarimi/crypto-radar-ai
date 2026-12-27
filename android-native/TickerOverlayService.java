@@ -1158,7 +1158,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       try{if(fetchQuoteFromSource(probe,source)!=null)live.add(source);}
       finally{completed.countDown();}
     });
-    io.execute(()->{
+    sourceScanIo.execute(()->{
       try{completed.await(25,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
       synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
       sourceScanCompleted=true;
