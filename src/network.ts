@@ -6,13 +6,14 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","tokenunlocks.org","pattern.plus"]);
+const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com"]);
+const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
 function validatePublicGet(url:string,init:RequestInit){
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
- if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Market-data host or method is not allowed");
+ if(parsed.protocol!=="https:"||(!ALLOWED.has(parsed.hostname.toLowerCase())&&!DIRECT_ONLY.has(parsed.hostname.toLowerCase()))||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Market-data host or method is not allowed");
  return parsed;
 }
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
@@ -49,15 +50,16 @@ export async function fetchPublicTextDirect(url:string,init:RequestInit={}):Prom
  */
 export async function fetchMarketEmergencyFallback(url:string,init:RequestInit={}):Promise<Response>{
  const parsed=validatePublicGet(url,init),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{});
- const hasSecretHeader=entries.some(([key])=>/api.?key|token|secret|authorization/i.test(String(key)));
- const hasDemoKey=[...parsed.searchParams.keys()].some(key=>key.toLowerCase()==="x_cg_demo_api_key");
+ const demoKeyHeader=entries.some(([key])=>String(key).toLowerCase()==="x-cg-demo-api-key"),demoKeyParam=[...parsed.searchParams.keys()].some(key=>key.toLowerCase()==="x_cg_demo_api_key");
+ const hasSecretHeader=entries.some(([key])=>/api.?key|token|secret|authorization/i.test(String(key))&&!demoKeyHeader);
  let directError:unknown;
  try{return await fetchMarketDirect(parsed.toString(),init);}catch(error){directError=error;}
- if(hasSecretHeader||[...parsed.searchParams.keys()].some(key=>/api.?key|token|secret|access.?token/i.test(key)&&key.toLowerCase()!=="x_cg_demo_api_key"))throw directError;
+ if(DIRECT_ONLY.has(parsed.hostname.toLowerCase())||hasSecretHeader||[...parsed.searchParams.keys()].some(key=>/api.?key|token|secret|access.?token/i.test(key)&&key.toLowerCase()!=="x_cg_demo_api_key"))throw directError;
  if(Date.now()<proxyBackoffUntil)throw new Error("Emergency Worker fallback is temporarily paused after a rate-limit or availability failure");
- const safeTarget=new URL(parsed.toString());if(hasDemoKey)safeTarget.searchParams.delete("x_cg_demo_api_key");
+ const safeTarget=new URL(parsed.toString());if(demoKeyParam)safeTarget.searchParams.delete("x_cg_demo_api_key");
+ const safeHeaders=new Headers(init.headers);if(demoKeyHeader)safeHeaders.delete("x-cg-demo-api-key");const safeInit=demoKeyHeader?{...init,headers:safeHeaders}:init;
  let response:Response;
- try{response=await proxyRequest(safeTarget.toString(),init.signal||undefined);}catch(error){proxyBackoffUntil=Date.now()+60_000;throw error;}
+ try{response=await proxyRequest(safeTarget.toString(),safeInit.signal||undefined);}catch(error){proxyBackoffUntil=Date.now()+60_000;throw error;}
  if(jsonResponse(response))return response;
  if(response.status===429)proxyBackoffUntil=Date.now()+5*60_000;
  else if(response.status>=500)proxyBackoffUntil=Date.now()+60_000;
