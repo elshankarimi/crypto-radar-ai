@@ -1852,7 +1852,7 @@ export default {
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
       try {
         const isKcex=upstream.hostname.toLowerCase()==="api.kkcex.com";
-         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
+         const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(10000), ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
         const contentType = upstreamResponse.headers.get("content-type") || "";
         if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
           const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
@@ -1861,6 +1861,8 @@ export default {
         }
         if (!upstreamResponse.ok) return response({ error: "upstream market request failed", upstreamStatus: upstreamResponse.status }, 502);
         if (!contentType.toLowerCase().includes("json")) return response({ error: "upstream returned non-JSON data" }, 502);
+        const declaredLength=Number(upstreamResponse.headers.get("content-length")||0);
+        if(declaredLength>2000000)return response({error:"upstream response too large"},502);
         const body = await upstreamResponse.text();
         if (body.length > 2000000) return response({ error: "upstream response too large" }, 502);
         return new Response(body, { status: 200, headers: { ...CORS, "cache-control": isKcex?"no-store, no-cache, must-revalidate":"public, max-age=10" } });
