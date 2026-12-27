@@ -33,4 +33,4 @@ class_name = "MarketQuoteCacheDurableObject"
 
 [[migrations]]
 tag = "loadtest-v2-market-cache"
-new_classes = ["MarketQuoteCacheDurableObject"]
+new_sqlite_classes = ["MarketQuoteCacheDurableObject"]
