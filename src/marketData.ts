@@ -15,11 +15,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   if(!safeNum(price)||sourceTime&& (Date.now()-sourceTime>120000||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
  };
- const mode=await getNetworkMode();
- try{
-  const x=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000),q=x.selected,selected=fresh(Number(q?.price),String(q?.source||"") as QuoteSource,Number(q?.sourceTime)||null,q?.market==="DEX"?"DEX":q?.market==="CEX"?"CEX":"aggregated",Number(q?.change24h)||0);
-  if(selected)return selected;
- }catch{/* Direct ordered fallback below. */}
+
  const attempt=async(source:QuoteSource,loader:()=>Promise<{price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX"}|null>)=>{
   try{const q=await loader();return q?fresh(q.price,source,q.sourceTime??null,q.market||"CEX",q.change||0):null;}catch{return null;}
  };
@@ -51,6 +47,13 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
 
 
  // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
+ // Prefer direct exchange and aggregator APIs to avoid spending a Worker request for every client refresh.
+ const mode=await getNetworkMode();
+ try{
+  const x=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000),q=x.selected,selected=fresh(Number(q?.price),String(q?.source||"") as QuoteSource,Number(q?.sourceTime)||null,q?.market==="DEX"?"DEX":q?.market==="CEX"?"CEX":"aggregated",Number(q?.change24h)||0);
+  if(selected)return selected;
+ }catch{/* Direct providers unavailable; keep the quote unavailable rather than inventing a value. */}
+
  return null;
 }
 
