@@ -30,6 +30,15 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: "/language:javascript-typescript"
+          output: codeql-results-js
+          upload: never
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: codeql-javascript-results
+          path: codeql-results-js
+          if-no-files-found: ignore
+          retention-days: 30
   android-java:
     name: Analyze Android Java
     runs-on: ubuntu-latest
@@ -52,6 +61,7 @@ jobs:
       - name: Install locked dependencies and generate Android project
         run: |
           npm ci
+          npm run build
           npx cap add android
           npx cap sync android
           python3 -m pip install --user Pillow==12.3.0
@@ -62,6 +72,17 @@ jobs:
       - name: Compile Android Java for CodeQL extraction
         working-directory: android
         run: ./gradlew --no-daemon :app:compileDebugJavaWithJavac
+      - name: Build web assets for the generated Android project
+        run: npm run build
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: "/language:java"
+          output: codeql-results-java
+          upload: never
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: codeql-android-java-results
+          path: codeql-results-java
+          if-no-files-found: ignore
+          retention-days: 30
