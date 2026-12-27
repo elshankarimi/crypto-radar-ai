@@ -17,7 +17,7 @@ const overlay = read("../android-native/TickerOverlayService.java");
 test("live market requests stay on the handset until direct provider routes fail",()=>{
   assert.match(network,/export async function fetchMarketDirect/);
   assert.match(network,/export async function fetchMarket\(/);
-  assert.match(network,/try\{return await direct\(\);\}catch\(error\)\{directError=error;\}\s*try\{return await proxy\(\);\}catch\(error\)\{proxyError=error;\}/);
+  assert.match(network,/export async function fetchMarketEmergencyFallback/);\n  assert.match(network,/export async function fetchMarket\\(/);\n  assert.match(network,/return fetchMarketDirect\\(url,init\\)/);\n  assert.match(network,/hasSecretHeader/);
   assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
   assert.ok(marketData.indexOf("last-resort quote gateway")>marketData.indexOf('attempt("Wallex"'),"Worker quote fallback must be after all handset CEX providers");
   assert.doesNotMatch(marketData,/source=CoinGlass/,"CoinGlass server key is used only in final Worker fallback, never mid-chain");
@@ -30,12 +30,12 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.kucoin\.com\/api\/v1\/market\/candles/);
   assert.match(app,/fetchCoinbaseCandles\(base\+"-USD",interval,cap,endTime,false\)/);
   assert.doesNotMatch(app,/fetchMarket\(/,"multi-provider global metrics must not proxy individual failed feeds");
-  assert.match(network,/proxyBackoffUntil/);
+  assert.match(network,/proxyBackoffUntil/);\n  assert.match(network,/Phone-only transport/);
   assert.match(network,/AbortSignal\.timeout\(11000\)/);
   assert.match(network,/fapi\.binance\.com/);
   assert.match(market,/fetchMarketDirect\(url/);
   assert.match(intelligence,/fetchMarketDirect\(url/);
-  assert.match(marketData,/async function getWithWorkerFallback/);
+  assert.match(marketData,/async function getDirect/);\n  assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonViaWorker/);
   assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
   assert.match(intelligence,/if\(!valid\.length\)/,"abnormal CEX volume Worker fallback is gated on all direct feeds failing");
