@@ -465,7 +465,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.match(overlay,/tokenName\.contains\(requestedName\)/);
  assert.doesNotMatch(marketData,/uniqueTokens=new Set/);
  assert.ok(marketData.includes("api.dexscreener.com/latest/dex/tokens/"));
- assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
+ assert.match(overlay,/pro-api\.coinmarketcap\.com\/public-api\/v3\/cryptocurrency\/quotes\/latest\?symbol=/);
  const quoteRouteStart=worker.indexOf('const chainId=url.searchParams.get("chainId")'),quoteRouteEnd=worker.indexOf('if(!result.selected)return response({error:"Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
  assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
