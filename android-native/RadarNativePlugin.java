@@ -76,7 +76,7 @@ public class RadarNativePlugin extends Plugin {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
     String encrypted=prefs.getString("device_secret_enc","");
     try {
-      if(!encrypted.isEmpty()){call.resolve(new JSObject().put("code",decryptDeviceSecret(encrypted)));return;}
+      if(!encrypted.isEmpty()){String code=decryptDeviceSecret(encrypted);if(!code.matches("[A-Za-z0-9_-]{43}"))throw new java.security.GeneralSecurityException("invalid device secret format");call.resolve(new JSObject().put("code",code));return;}
       // Discard the retired app-wide enrollment code; never reuse it as a per-device credential.
       prefs.edit().remove("enrollment_code").commit();
       call.resolve(new JSObject().put("code",""));
@@ -87,7 +87,7 @@ public class RadarNativePlugin extends Plugin {
   }
   @PluginMethod public void saveEnrollmentCode(PluginCall call) {
     String code=call.getString("code","");
-    if(code.length()>256){call.reject("شناسه محرمانه دستگاه نامعتبر است.");return;}
+    if(code==null||!code.matches("[A-Za-z0-9_-]{43}")){call.reject("شناسه محرمانه دستگاه نامعتبر است.");return;}
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
     try {
       String encrypted=encryptDeviceSecret(code);
@@ -104,9 +104,22 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void savePersistentSettings(PluginCall call) {
     JSObject settings=call.getObject("settings");
     if(settings==null){call.reject("تنظیمات ارسالی معتبر نیست.");return;}
+    if(settings.length()>100){call.reject("تعداد تنظیمات بیش از حد مجاز است.");return;}
     android.content.SharedPreferences.Editor editor=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE).edit();
-    try { java.util.Iterator<String> keys=settings.keys(); while(keys.hasNext()){String key=keys.next();String value=settings.optString(key,null);if(key.startsWith("cra-")&&key.length()<=100&&value!=null&&value.length()<=1000000)editor.putString(key,value);} if(!editor.commit())throw new java.io.IOException("ذخیره تنظیمات ناموفق بود.");call.resolve(); }
-    catch(Exception e){call.reject("ذخیره تنظیمات امن اندروید ناموفق بود: "+e.getMessage(),e);}
+    try {
+      java.util.Iterator<String> keys=settings.keys();int accepted=0,totalChars=0;
+      while(keys.hasNext()){
+        String key=keys.next();Object raw=settings.opt(key);
+        if(!key.matches("cra-[A-Za-z0-9._-]{1,96}")||!(raw instanceof String))continue;
+        String value=(String)raw;
+        if(value.length()>200000)throw new IllegalArgumentException("مقدار یکی از تنظیمات بیش از حد بزرگ است.");
+        totalChars+=key.length()+value.length();if(totalChars>2000000)throw new IllegalArgumentException("حجم کل تنظیمات بیش از حد مجاز است.");
+        editor.putString(key,value);accepted++;
+      }
+      if(accepted>100)throw new IllegalArgumentException("تعداد تنظیمات بیش از حد مجاز است.");
+      if(!editor.commit())throw new java.io.IOException("ذخیره تنظیمات ناموفق بود.");
+      call.resolve();
+    }catch(Exception e){call.reject("ذخیره تنظیمات امن اندروید ناموفق بود: "+e.getMessage(),e);}
   }
   @PluginMethod public void networkState(PluginCall call) {
     ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -211,7 +224,8 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void saveBackup(PluginCall call) {
     if (Build.VERSION.SDK_INT < 29) { call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد."); return; }
     String filename=call.getString("filename"), content=call.getString("content");
-    if(filename==null || !filename.matches("[A-Za-z0-9._-]+\\.json") || content==null || content.isEmpty()) { call.reject("نام یا محتوای فایل پشتیبان معتبر نیست."); return; }
+    if(filename==null || !filename.matches("[A-Za-z0-9._-]+\\.json") || content==null || content.isEmpty() || content.length()>5*1024*1024) { call.reject("نام یا محتوای فایل پشتیبان معتبر نیست یا بیش از حد بزرگ است."); return; }
+    try { Object parsed=new org.json.JSONTokener(content).nextValue(); if(!(parsed instanceof org.json.JSONObject)&&!(parsed instanceof org.json.JSONArray))throw new IllegalArgumentException("محتوای پشتیبان باید JSON باشد."); } catch(Exception invalidJson) { call.reject("ساختار فایل پشتیبان JSON معتبر نیست."); return; }
     android.content.ContentResolver resolver=getContext().getContentResolver();
     android.content.ContentValues values=new android.content.ContentValues();
     values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,filename);
