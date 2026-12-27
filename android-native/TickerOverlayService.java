@@ -1081,7 +1081,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(dp(8),dp(8),dp(8),dp(8));
     GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xF20B1727,0xF21A3650});bg.setCornerRadius(dp(13));bg.setStroke(dp(1),0xCC55C7E8);menu.setBackground(bg);
     addSourceMenuRow(menu,"AUTO","اولویت خودکار منابع زنده","AUTO".equals(getSelectedSource()),true);
-    TextView heading=new TextView(this);heading.setText("منابع اسپات متصل");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
+    TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
     if(snapshot.isEmpty()){
