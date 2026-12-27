@@ -96,6 +96,7 @@ public class TickerOverlayService extends Service {
   private PopupWindow sourcePopup;
   private volatile String selectedSource="AUTO";
   private volatile long lastSourceScanAt=0;
+  private volatile boolean sourceScanCompleted=false;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
   private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"};
   private final class PulseLineView extends View {
@@ -237,6 +238,8 @@ public class TickerOverlayService extends Service {
     try{
       if(raw==null||raw.length()>16000)return;
       closeRareSocket();
+      synchronized(availableSources){availableSources.clear();}
+      sourceScanCompleted=false;lastSourceScanAt=0;
       JSONArray array=new JSONArray(raw);
       synchronized(items){
         items.clear();
@@ -1148,7 +1151,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
     if(snapshot.isEmpty()){
-      TextView status=new TextView(this);status.setText("در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
+      TextView status=new TextView(this);status.setText(sourceScanCompleted?"هیچ منبع اسپات زنده‌ای برای این دارایی پیدا نشد":"در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
     }else{
       for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین تجمیعی بازار اسپات":"CoinPaprika".equals(source)?"بازارهای اسپات صرافی‌ها":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
     }
@@ -1173,7 +1176,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     final JSONObject probe;
     synchronized(items){
       JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
-      if(found==null)return;
+      if(found==null){sourceScanCompleted=true;synchronized(availableSources){availableSources.clear();}return;}
       try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
     }
     if(io==null||io.isShutdown())return;
@@ -1186,6 +1189,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     io.execute(()->{
       try{completed.await(25,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
       synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
+      sourceScanCompleted=true;
       handler.post(()->{if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
     });
   }
