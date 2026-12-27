@@ -28,6 +28,7 @@ const requestsPerLevel=Number(process.env.REQUESTS_PER_LEVEL||1000);
 if(!Number.isInteger(requestsPerLevel)||requestsPerLevel<1||requestsPerLevel>10000)throw new Error("REQUESTS_PER_LEVEL must be an integer from 1 to 10000");
 const url=new URL(path,base);
 const requestedSource=target.searchParams.get("source")||"";
+const ipPoolSize=Math.max(1,Math.min(1000,Number(process.env.IP_POOL_SIZE||requestsPerLevel)));
 const networkMode=target.searchParams.get("networkMode")==="vpn"?"vpn":"fallback";
 const percentile=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)]||0;
 
@@ -42,7 +43,7 @@ async function runLevel(concurrency){
    const t=performance.now();
    try{
     const requestUrl=new URL(url);
-    const headers={accept:"application/json","cache-control":"no-cache","x-load-test-token":loadToken,"x-load-test-ip":"sim-user-"+index};
+    const headers={accept:"application/json","cache-control":"no-cache","x-load-test-token":loadToken,"x-load-test-ip":"sim-user-"+(index%ipPoolSize)};
     const options={method:"GET",headers,signal:AbortSignal.timeout(20000)};
     if(batchQuotePath){
      options.method="POST";
@@ -97,7 +98,7 @@ async function prewarmQuoteCache(){
   console.log("CACHE PREWARM",JSON.stringify({symbol,source:body.selected.source,priceAvailable:true,cacheStatus:response.headers.get("x-price-cache")||"not-reported"}));
  }
 }
-console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel,simulatedSymbols:symbols,quotePath,batchQuotePath,requestedSource:requestedSource||"AUTO",authenticated:!quotePath||Boolean(loadToken)}));
+console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel,simulatedSymbols:symbols,quotePath,batchQuotePath,ipPoolSize,requestedSource:requestedSource||"AUTO",authenticated:!quotePath||Boolean(loadToken)}));
 await prewarmQuoteCache();
 for(const level of levels){
  const result=await runLevel(level);
