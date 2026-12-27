@@ -112,7 +112,7 @@ test("six-asset spot batch endpoint shares per-symbol cache across users",async(
     const firstBody=await first.json();
     assert.equal(firstBody.quotes.length,2);
     assert.ok(firstBody.quotes.every(row=>row.selected?.source==="Binance"&&Number(row.selected.price)>0));
-    assert.equal(firstBody.cacheMisses,2);
+    assert.equal(first.headers.get("x-price-cache"),"MISS","first batch should populate the shared edge cache");
     assert.equal(upstreamCalls,2);
     const second=await worker.fetch(request(),env);
     assert.equal(second.status,200);
