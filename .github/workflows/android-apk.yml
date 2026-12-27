@@ -211,6 +211,7 @@ jobs:
           test -s "$APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+            gh release edit "$TAG" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.35." --prerelease
           else
             gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.35." --prerelease
           fi
