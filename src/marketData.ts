@@ -12,6 +12,7 @@ async function get(url:string,timeout=12000){const c=new AbortController();const
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
+ const mode=await getNetworkMode();
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&& (Date.now()-sourceTime>120000||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
@@ -50,7 +51,6 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
  // Prefer direct exchange and aggregator APIs to avoid spending a Worker request for every client refresh.
  if(Date.now()>=quoteWorkerBackoffUntil){
-  const mode=await getNetworkMode();
   try{
    const x=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&networkMode="+mode,12000),q=x.selected,selected=fresh(Number(q?.price),String(q?.source||"") as QuoteSource,Number(q?.sourceTime)||null,q?.market==="DEX"?"DEX":q?.market==="CEX"?"CEX":"aggregated",Number(q?.change24h)||0);
    if(selected)return selected;
