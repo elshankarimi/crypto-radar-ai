@@ -145,7 +145,7 @@ export class MarketQuoteCacheDurableObject {
   async getQuote(asset,source,networkMode){
     const key=[asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
     const cached=this.quoteCache.get(key);
-    if(cached&&at-cached.at<=10000)return {...cached.row,cacheStatus:"HIT"};
+    if(cached&&at-cached.at<=20000)return {...cached.row,cacheStatus:"HIT"};
     const existing=this.pending.get(key);
     if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
     const pending=(async()=>{
