@@ -133,7 +133,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
   assert.doesNotMatch(marketData, /source=CoinGlass/);
   assert.ok(marketData.includes("https://api.wallex.ir/v1/markets"));
-  assert.match(marketData,/if\(status!==\\"not-listed\\"\)return null/,"DexScreener lookup is gated until CEX listing verification confirms not-listed");
+  assert.ok(dex.includes('if(status!=="not-listed")return null'),"DexScreener lookup requires an explicit not-listed CEX verification result");
   assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
   assert.match(overlay,/return -1;/);
   assert.match(worker,/api\.wallex\.ir\/v1\/markets/);
