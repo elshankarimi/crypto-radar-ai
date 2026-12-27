@@ -2,43 +2,41 @@
 
 ## Binding rules
 
-1. Public market/research data is requested from the handset first. On Android, if WebView blocks a provider request because of CORS, the native `RadarNative.fetchPublicGet` method retries from the handset using a strict HTTPS host allowlist. It does not route through Cloudflare.
-2. The normal `fetchMarket` helper is handset-direct only. It never contacts the Worker.
-3. Worker market proxy use must be explicit and occur only after the feature has exhausted its applicable direct providers. Emergency fallback accepts allowlisted public HTTPS GET URLs only.
-4. Never proxy authorization, API-key, token, secret or cookie headers/parameters. The optional CoinGecko demo key is stripped before a proxy retry; native cross-host redirects refuse to forward credential-bearing query strings.
+1. Public market, quote, chart, flow, unlock and news data must be fetched directly from the handset. On Android, if WebView blocks a provider request because of CORS, the native `RadarNative.fetchPublicGet` method retries from the handset using a strict HTTPS host allowlist. It does not route through Cloudflare.
+2. The normal `fetchMarket` helper is handset-direct only. No market-data, research-feed or price fallback may call the Worker, even when all handset providers fail.
+3. When direct sources fail, return an explicit unavailable/stale result and retry on the next scheduled refresh. Never fabricate data or send a failed public provider request through Worker.
+4. Never embed API keys in the APK. CoinMarketCap's supported keyless public quote route may be called directly; the official CoinGlass API requires a private API key and is not called from the handset.
 5. Probe direct providers again on subsequent feature refreshes. The app must recover to direct handset acquisition without requiring restart.
-6. If neither direct nor emergency sources return valid, fresh data, show unavailable/stale status; do not fabricate or silently reuse old values as current.
-7. All allowlisted Worker fallback/service routes share a client-side backoff after HTTP 429/5xx; Cloudflare Error 1027 pauses Worker calls until the next UTC daily quota reset while direct handset feeds continue.
+6. WebSocket liveness is based on actual market messages, not just a successful handshake. A bounded connect timeout and stale-message watchdog must close stuck sockets and trigger backoff/reconnect.
 
 ## Feature/source inventory
 
 | Feature | Handset-direct sources / order | Worker role |
 |---|---|---|
-| CEX quote aggregation | KCEX, Binance, Coinbase, Bybit, CoinGecko, KuCoin, Tabdeal, Nobitex, Wallex | Emergency quote gateway after all listed direct sources fail |
-| CEX chart candles (main chart) | Binance, Coinbase, Bybit, KuCoin | Emergency candle fallback after direct chain fails |
-| AI analyst CEX inputs | Binance, Bybit, KuCoin, Coinbase for candles; shared direct quote aggregator for price | Emergency market fallback only; AI inference itself remains a Worker service |
-| LIT chart candles | Bybit, KuCoin, Coinbase, Binance | Explicit final candle fallback after direct chain fails |
-| Android floating ticker | Direct CEX providers on the handset before Worker quote gateway | Emergency quote fallback only |
-| DEX quote / contract checks | CoinGecko and GeckoTerminal identity checks, direct CEX quote checks, DexScreener / GeckoTerminal market data | Emergency fallback after direct verification/provider paths fail |
-| DEX volume and 24h change | DexScreener direct | Emergency proxy only after direct endpoint failure |
-| DEX candles | DexScreener direct pool discovery, GeckoTerminal direct OHLCV | Emergency proxy only after direct endpoint failure |
-| CEX listing search | Direct exchange listings and CoinGecko search | Last-resort catalogue only after handset search yields no result |
-| Institutional indicators | Direct provider jobs on handset | Worker indicators route only when no direct job produces a valid result |
-| CEX trade flow / abnormal volume | Multiple direct exchange feeds | Worker retry only after all applicable direct feeds fail |
-| DEX trade flow | DexScreener and GeckoTerminal direct | Worker retry only after both direct feeds fail |
-| Fundamentals | CoinGecko direct | No normal Worker acquisition route |
-| Token contract security | RugCheck (Solana) or GoPlus (EVM) direct | No normal Worker acquisition route |
-| Project news | Eight public RSS feeds fetched directly from handset; Android native HTTP retries if WebView CORS blocks | RSS aggregator only if every direct feed fails; a valid empty direct result does not trigger proxy |
-| Token unlocks | TokenUnlocks.org and PatternPlus public feeds direct from handset | Aggregator only if all public direct feeds are unavailable; paid-provider credentials remain on Worker |
-| Global market metrics | CoinGecko, CoinPaprika, Alternative.me and BlockchainCenter direct | No per-source proxy fallback |
-| Four-year chart comparison | Direct exchange/DEX chart sources through the chart data helpers | Only feature-specific emergency fallback where implemented |
+| CEX quote aggregation | KCEX, Binance, Coinbase, Bybit, KuCoin; only after this tier fails: CoinGecko, keyless CoinMarketCap, Tabdeal, Nobitex, Wallex, Bitpin | None |
+| CEX chart candles (main chart) | Binance, Coinbase, Bybit, KuCoin, Nobitex | None |
+| AI analyst CEX inputs | Shared direct quote aggregator; Binance, Bybit, KuCoin, Coinbase and Nobitex direct candles | AI inference only; no Worker market-data fallback |
+| LIT chart candles | Binance, Bybit, KuCoin, Coinbase, Nobitex | None |
+| Android floating ticker | KCEX, Binance, Coinbase, Bybit, KuCoin, CoinGecko, keyless CoinMarketCap, Tabdeal, Nobitex, Wallex, Bitpin | None |
+| DEX quote / contract checks | CoinGecko and GeckoTerminal identity checks, direct CEX quote checks, DexScreener / GeckoTerminal market data | None |
+| DEX volume and 24h change | DexScreener direct | None |
+| DEX candles | DexScreener direct pool discovery, GeckoTerminal direct OHLCV | None |
+| CEX listing search | Direct exchange listings and CoinGecko search | None |
+| Institutional indicators | Direct provider jobs on handset | None |
+| CEX trade flow / abnormal volume | Multiple direct exchange feeds | None |
+| DEX trade flow | DexScreener and GeckoTerminal direct | None |
+| Fundamentals | CoinGecko direct | None |
+| Token contract security | RugCheck (Solana) or GoPlus (EVM) direct | None |
+| Project news | Public RSS feeds fetched directly from handset; Android native HTTP retries if WebView CORS blocks | None |
+| Token unlocks | TokenUnlocks.org and PatternPlus public feeds direct from handset | None |
+| Global market metrics | CoinGecko, CoinPaprika, Alternative.me and BlockchainCenter direct | None |
+| Four-year chart comparison | Direct exchange/DEX chart sources through the chart data helpers | None |
 
 ## Service-only Worker operations (not public market-data acquisition)
 
 - AI inference: the handset gathers the selected asset's price, candles, indicators and research context; the Worker performs the requested model inference. Provider API keys remain server-side.
 - Device enrollment, optional cloud alert configuration/sync, FCM registration and push delivery: require the relevant user action/feature; these are service functions, not market-data routing.
-- AI provider status, news translation, release metadata and operational health: service endpoints, not market-data feeds. AI provider health is cached locally for six hours and release checks run every twelve hours to avoid unnecessary Worker calls.
-- Public market emergency proxy: temporary fallback only, never the default acquisition route.
+- AI provider status, release metadata and operational health: service endpoints, not market-data feeds. AI provider health is cached locally for six hours and release checks run every twelve hours to avoid unnecessary Worker calls.
 
 ## Privacy boundaries
 
@@ -57,8 +55,8 @@
 
 ## Release gates still required
 
-- Add/maintain automated tests proving direct providers are attempted before Worker, Worker is not called when a direct source succeeds, secrets are never forwarded, and direct acquisition resumes after recovery.
-- Validate Android native HTTP on supported Android versions and verify RSS/API CORS fallback behavior on a physical device.
+- Add/maintain automated tests proving market-data and research feeds never call Worker, provider priority is respected, secrets are never embedded in the APK, and direct acquisition resumes after recovery.
+- Validate Android native HTTP on supported Android versions and verify direct RSS/API and CORS/native transport behavior on a physical device.
 - Run the isolated staging workflow for 1,000 device registrations/syncs and 1,000 concurrent quote requests. Record p50/p95/p99, throughput, status/error distribution, cache behavior and Worker/storage/rate-limit metrics.
 - Review CodeQL and dependency audit results; obtain independent security review for a strong security assurance claim.
 - Do not deploy the Worker, publish an APK, merge to main, or promote a stable release until validation, staging load test, device test and owner approval are complete.
