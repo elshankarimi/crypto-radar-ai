@@ -640,7 +640,7 @@ test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPap
 
 test("KCEX executed-trade requests are routed through the uncached Worker proxy",()=>{
  assert.match(network,/api\.kkcex\.com/);
- assert.match(network,/WORKER\+"\/api\/proxy\?url="/);
+ assert.match(network,/fetchWorkerFallback\("\/api\/proxy\?url="/);
  assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
  assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kkcex\.com"/);
  assert.match(worker,/isKcex\?\{cf:\{cacheTtl:0,cacheEverything:false\}\}/);
