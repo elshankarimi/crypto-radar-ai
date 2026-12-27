@@ -771,7 +771,8 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
   ];
   const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallex","Bitpin","CoinMarketCap","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
-  for(const [name,loader] of providers.filter(([name])=>(allowLocalFallback||!["Tabdeal","Nobitex","Wallex","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
+  const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers;
+  for(const [name,loader] of selectedProviders.filter(([name])=>(allowLocalFallback||name===_preferredSource||!["Tabdeal","Nobitex","Wallex","Bitpin"].includes(name))&&(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
   }
@@ -1864,6 +1865,9 @@ export default {
         const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
         const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
         const allowLocalFallback = networkMode !== "vpn";
+        const requestedSource=String(url.searchParams.get("source")||"").trim();
+        const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex"];
+        if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
         if (chainId || address || market === "DEX") {
           if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
           // DEX assets use the same eleven higher-priority exchange/aggregator sources first; contract-specific DexScreener lookup is last.
@@ -1873,7 +1877,7 @@ export default {
         }
         if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
         // Re-run the ordered provider chain on every poll; a KV cache must never mask a newly live higher-priority source.
-        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, "");
+        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, requestedSource);
         if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
         return response(result);
       } catch (error) {
