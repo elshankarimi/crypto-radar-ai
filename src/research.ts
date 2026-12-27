@@ -18,7 +18,23 @@ const timeoutFetch=async(url:string,timeout=14000)=>{
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
  }finally{clearTimeout(timer);}
 };
-const timeoutWorkerFetch=async(url:string,timeout=14000)=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);try{const response=await fetch(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});if(!response.ok)throw new Error("Worker HTTP "+response.status);return await response.json();}finally{clearTimeout(timer);}};
+let workerServiceBackoffUntil=0;
+function markWorkerBackoff(status:number,body:string){
+ if(body.includes("1027")){const now=new Date();workerServiceBackoffUntil=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)+15_000;return;}
+ if(status===429)workerServiceBackoffUntil=Date.now()+5*60_000;
+ else if(status>=500)workerServiceBackoffUntil=Date.now()+60_000;
+}
+const timeoutWorkerFetch=async(url:string,timeout=14000,init:RequestInit={})=>{
+ if(Date.now()<workerServiceBackoffUntil)throw new Error("Worker service is in backoff after quota/availability failure; handset-direct data remains available.");
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+ try{
+  const response=await fetch(url,{...init,signal:controller.signal,cache:"no-store",headers:{accept:"application/json",...(init.headers||{})}});
+  const body=await response.text();
+  if(!response.ok){markWorkerBackoff(response.status,body);throw new Error("Worker HTTP "+response.status+": "+body.slice(0,180));}
+  workerServiceBackoffUntil=0;
+  try{return JSON.parse(body);}catch{throw new Error("Worker returned invalid JSON");}
+ }finally{clearTimeout(timer);}
+};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 export async function fetchProjectResearch(symbol:string,name:string):Promise<ProjectResearch|null>{
  const q=(name||symbol).trim();if(!q)return null;
@@ -124,7 +140,7 @@ export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDig
 export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:string}>):Promise<NewsDigest[]>{
  const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));if(!normalized.length)return [];
  try{const feeds=await loadDirectNewsFeeds();return normalized.map(asset=>digestFromDirectFeeds(asset.symbol,asset.name,feeds));}
- catch{const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news/batch",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify({assets:normalized}),cache:"no-store",signal:AbortSignal.timeout(25000)});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(String(data?.error||"News batch request failed: "+response.status));return (Array.isArray(data?.results)?data.results:[]).filter((row:any)=>row?.digest&&typeof row.symbol==="string").map((row:any)=>buildNewsDigest(row.symbol,row.digest));}
+ catch{const data=await timeoutWorkerFetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news/batch",25000,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({assets:normalized})});return (Array.isArray(data?.results)?data.results:[]).filter((row:any)=>row?.digest&&typeof row.symbol==="string").map((row:any)=>buildNewsDigest(row.symbol,row.digest));}
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
@@ -141,9 +157,9 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
  const publicAvailable=(eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events))||(patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data));
  if(!publicAvailable){
   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(normalized)+"&name="+encodeURIComponent(name);
-  const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(18000)}),data=await response.json().catch(()=>({}));
-  if(response.ok||("available" in data))return data as UnlockDigest;
-  throw new Error(String(data?.error||"تمام منابع مستقیم و مسیر اضطراری آزادسازی توکن ناموفق بودند."));
+  const data=await timeoutWorkerFetch(url,18000);
+  if(data&&typeof data==="object"&&("available" in data))return data as UnlockDigest;
+  throw new Error("تمام منابع مستقیم و مسیر اضطراری آزادسازی توکن ناموفق بودند.");
  }
  const publicRows=eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?eventResult.value.events:[];
  const tokenRows=tokenResult.status==="fulfilled"?(Array.isArray(tokenResult.value?.tokens)?tokenResult.value.tokens:Array.isArray(tokenResult.value?.data)?tokenResult.value.data:Array.isArray(tokenResult.value)?tokenResult.value:[]):[];
@@ -199,9 +215,11 @@ export async function fetchAIStatus():Promise<AIStatus>{
 export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
+  if(Date.now()<workerServiceBackoffUntil)throw new Error("سرویس Worker به‌دلیل سهمیه یا اختلال موقتاً متوقف شده است؛ داده‌های مستقیم گوشی همچنان در دسترس‌اند.");
   const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok){const attempts=Array.isArray(data?.providersTried)?data.providersTried.map((x:any)=>String(x.provider||"AI")+": "+String(x.error||"ناموفق")).join(" | "):"";throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست.")+(attempts?" · "+attempts:""));}
+  const raw=await response.text();let data:any={};try{data=JSON.parse(raw);}catch{}
+  if(!response.ok){markWorkerBackoff(response.status,raw);const attempts=Array.isArray(data?.providersTried)?data.providersTried.map((x:any)=>String(x.provider||"AI")+": "+String(x.error||"ناموفق")).join(" | "):"";throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست.")+(attempts?" · "+attempts:""));}
+  workerServiceBackoffUntil=0;
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
   return {analysis:a as AIAnalysis,model:String(data.model||"AI"),provider:typeof data.provider==="string"?data.provider:undefined,generatedAt:Number(data.generatedAt)||Date.now(),marketData:data.marketData&&typeof data.marketData==="object"?data.marketData:undefined};
