@@ -38,7 +38,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
   assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;setStatus\("live"\)/,"only real ticker messages count as live WebSocket data");
   assert.match(app,/apiv2\.nobitex\.ir\/market\/udf\/history/);
-  assert.match(marketData,/pro-api\.coinmarketcap\.com\/public-api\/v3\/cryptocurrency\/quotes\/latest/);
+  assert.doesNotMatch(marketData.slice(marketData.indexOf("export async function fetchAggregatedQuote"),marketData.indexOf("\nexport type InstitutionalIndicator")),/CoinMarketCap/,"CMC is outside the configured automatic source priorities");
   assert.doesNotMatch(litPanel,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/api\/market\/candles/);
   assert.match(network,/markWorkerServiceBackoff/);
   assert.match(network,/export async function fetchMarket\(/);
@@ -191,7 +191,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 });
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
-  assert.match(worker, /sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"\]/);
+  assert.ok(worker.includes('sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]'));
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
   assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"]'));
   assert.match(marketData,/fetchWorkerFallback\(url/,"CoinGlass uses the server-only secret boundary");
@@ -443,7 +443,7 @@ test("KCEX is first in the unified live quote source chain",()=>{
 
 
 test("floating radar handset fallback uses direct providers only",()=>{
-  const start=overlay.indexOf("private JSONObject fetchDirectCexQuote"),end=overlay.indexOf("private String directCoinGeckoId",start);
+  const start=overlay.indexOf("private String[] autoSpotPriority"),end=overlay.indexOf("private String directCoinGeckoId",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
   assert.ok(fallback.includes('new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
