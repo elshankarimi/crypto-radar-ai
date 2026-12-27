@@ -79,7 +79,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sleep 30
+          sleep 120
           curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
           curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
           node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
