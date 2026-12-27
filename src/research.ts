@@ -68,12 +68,23 @@ export async function fetchTokenSecurity(chain:string,address:string):Promise<Se
  for(const [k,label] of [["buy_tax","کارمزد خرید"],["sell_tax","کارمزد فروش"]])if(token[k]!==undefined)findings.push({label,value:String((Number(token[k])*100).toFixed(2))+"%",level:Number(token[k])>.05?"risk":"info"});
  return {provider:"GoPlus",chain,address,score:null,verdict:findings.some(x=>x.level==="risk")?"ریسک‌های قراردادی شناسایی شد":"بررسی خودکار تکمیل شد",findings,updatedAt:Date.now()};
 }
-export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
- const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
- const j=await timeoutFetch(url,12000);const items=(j.items||[]) as NewsItem[];
+function buildNewsDigest(symbol:string,j:any):NewsDigest{
+ const items=(j?.items||[]) as NewsItem[];
  const relevant=items.slice().sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12);
  const score=relevant.length?relevant.reduce((a,x)=>a+x.score,0)/relevant.length:0;
- return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Date.now(),source:"CoinDesk، Cointelegraph، Decrypt، The Block، Blockworks، CryptoSlate، Bitcoin Magazine و CoinJournal"};
+ return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Number(j?.updatedAt)||Date.now(),source:String(j?.source||"CoinDesk + Cointelegraph + Decrypt + The Block + Blockworks + CryptoSlate + Bitcoin Magazine + CoinJournal")};
+}
+export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
+ const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+ return buildNewsDigest(symbol,await timeoutFetch(url,12000));
+}
+export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:string}>):Promise<NewsDigest[]>{
+ const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));
+ if(!normalized.length)return [];
+ const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news/batch",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify({assets:normalized}),cache:"no-store",signal:AbortSignal.timeout(25000)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(String(data?.error||"News batch request failed: "+response.status));
+ return (Array.isArray(data?.results)?data.results:[]).filter((row:any)=>row?.digest&&typeof row.symbol==="string").map((row:any)=>buildNewsDigest(row.symbol,row.digest));
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
