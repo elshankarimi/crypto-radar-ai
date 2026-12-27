@@ -35,8 +35,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/sensitive\?undefined:inFlight/);
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
   assert.match(network,/async function nativeDirectRequest/,"Android native HTTP transport must be available as a direct handset route");
-  assert.match(network,/if\(state\.wifi&&!state\.vpn\)/,"un-VPN Wi-Fi must prefer the Android native direct transport");
-  assert.match(network,/if\(native\.ok\)return native/,"native direct transport must recover before any Worker fallback");
+  assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeDirectRequest(url,init)"),"WebView direct handset transport must be tried before the native HTTP fallback on every network");
+  assert.doesNotMatch(network,/if\(state\.wifi&&!state\.vpn\)/,"Wi-Fi without VPN must not force the native bridge ahead of the proven WebView route");
+  assert.match(network,/if\(native\.ok\|\|!webResponse\)return native/,"native direct transport must remain available only as a recovery path");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
   assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.41"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(8000\)/);

@@ -50,12 +50,8 @@ async function nativeDirectRequest(url:string,init:RequestInit):Promise<Response
 }
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
  const isNative=Capacitor.isNativePlatform();
- // On Wi-Fi without VPN, use Android's native HTTP stack first. This bypasses
- // WebView CORS/preflight quirks while keeping every request handset-to-provider.
- if(isNative&&!init.signal?.aborted){
-  try{const state=await RadarNetwork.networkState();if(state.wifi&&!state.vpn){const native=await nativeDirectRequest(url,init);if(native.ok)return native;}}
-  catch(error){if(init.signal?.aborted)throw error;}
- }
+ // Keep the proven WebView-first handset route on every network. Android's
+ // native HTTP bridge is a fallback only when WebView transport fails.
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
  let webResponse:Response|undefined,webError:unknown;
  try{
