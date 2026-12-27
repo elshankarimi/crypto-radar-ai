@@ -153,6 +153,7 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void fetchPublicGet(PluginCall call) {
     final String rawUrl = call.getString("url", "");
     final JSObject suppliedHeaders = call.getObject("headers");
+    final int timeoutMs = Math.max(700, Math.min(8000, call.getInt("timeoutMs", 4500)));
     if (rawUrl == null || rawUrl.length() > 4096) { call.reject("آدرس درخواست مستقیم نامعتبر یا بیش از حد طولانی است."); return; }
     new Thread(() -> {
       HttpURLConnection connection = null;
@@ -163,8 +164,8 @@ public class RadarNativePlugin extends Plugin {
           connection = (HttpURLConnection) current.openConnection();
           connection.setRequestMethod("GET");
           connection.setInstanceFollowRedirects(false);
-          connection.setConnectTimeout(8000);
-          connection.setReadTimeout(8000);
+          connection.setConnectTimeout(timeoutMs);
+          connection.setReadTimeout(timeoutMs);
           connection.setUseCaches(false);
           // Match the known-good Android overlay transport: several public exchanges reject generic clients.
           connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.46");
