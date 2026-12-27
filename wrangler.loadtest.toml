@@ -6,10 +6,22 @@ workers_dev = true
 [vars]
 LOAD_TEST_MODE = "true"
 
+[[kv_namespaces]]
+binding = "RADAR_KV"
+id = "STAGING_KV_NAMESPACE_ID"
+
 [[ratelimits]]
 name = "REQUEST_LIMITER"
-namespace_id = "32426027"
+namespace_id = "STAGING_RATE_LIMIT_NAMESPACE_ID"
 
 [ratelimits.simple]
 limit = 1200
 period = 60
+
+[[durable_objects.bindings]]
+name = "DEVICE_REGISTRY"
+class_name = "DeviceRegistryDurableObject"
+
+[[migrations]]
+tag = "loadtest-v1"
+new_sqlite_classes = ["DeviceRegistryDurableObject"]
