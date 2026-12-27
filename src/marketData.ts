@@ -41,7 +41,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  q=await attempt("Wallex",async()=>{const x=await get("https://api.wallex.ir/v1/markets"),market=x.result?.symbols?.[base+"USDT"],r=market?.stats,p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r["24h_ch"])||0,high:Number(r["24h_highPrice"])||p,low:Number(r["24h_lowPrice"])||p,volume:Number(r["24h_quoteVolume"])||null,market:"CEX"}:null;});if(q)return q;
 
  }
- // CoinMarketCap requires a server-side key; the Worker occupies this priority slot when configured.
+ // CEX fallback ends at Wallex; DEX-only assets use fetchDexQuote after contract verification.
 
 
 
