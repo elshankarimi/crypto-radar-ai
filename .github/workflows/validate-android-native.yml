@@ -1,11 +1,17 @@
 name: Validate Android native code
 on:
+  push:
+    branches: [audit/v3.24.36-shared-cache-security-hardening]
+    paths:
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "src/App.tsx"
+      - ".github/workflows/validate-android-native.yml"
   pull_request:
     branches: [main]
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
-      - "scripts/configure-android-signing.py"
       - "src/App.tsx"
       - ".github/workflows/validate-android-native.yml"
 permissions:
@@ -17,21 +23,19 @@ jobs:
   compile:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm install
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-      - name: Report development dependency advisories
-        continue-on-error: true
-        run: npm audit --audit-level=high
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
       - name: Configure Firebase Android app
         run: |
           test -s config/google-services.json
@@ -39,21 +43,11 @@ jobs:
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-      - name: Verify generated release signing configuration
-        env:
-          ANDROID_KEYSTORE_PASSWORD: test-store-password
-          ANDROID_KEY_ALIAS: test-key-alias
-          ANDROID_KEY_PASSWORD: test-key-password
-        run: |
-          set -euo pipefail
-          printf 'test-only-keystore' > android/app/crypto-radar-release.jks
-          python3 scripts/configure-android-signing.py
-          grep -Fq 'CRYPTO_RADAR_RELEASE_SIGNING_V6' android/app/build.gradle
-          grep -Fq 'finalizeDsl { dsl ->' android/app/build.gradle
-          grep -Fq 'dsl.signingConfigs.maybeCreate("release")' android/app/build.gradle
-          (cd android && ./gradlew --no-daemon :app:verifyCryptoRadarReleaseSigning :app:validateSigningRelease :app:compileDebugJavaWithJavac)
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Compile Android Java only (no APK packaging)
+        working-directory: android
+        run: ./gradlew :app:compileDebugJavaWithJavac

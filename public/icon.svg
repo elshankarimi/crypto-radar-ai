@@ -1,1 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#102f30"/><path d="M92 292h78l44-112 74 180 52-124h80" fill="none" stroke="#55d6aa" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><circle cx="92" cy="292" r="15" fill="#55d6aa"/><circle cx="420" cy="236" r="15" fill="#55d6aa"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Crypto Radar AI">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#020b1c"/><stop offset=".52" stop-color="#08243e"/><stop offset="1" stop-color="#030d20"/></linearGradient>
+ <linearGradient id="cyan" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#087bff"/><stop offset=".5" stop-color="#00d9ff"/><stop offset="1" stop-color="#8ffcff"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#d47a12"/><stop offset=".55" stop-color="#ffbf35"/><stop offset="1" stop-color="#fff3a3"/></linearGradient>
+ <radialGradient id="core" cx="50%" cy="48%" r="65%"><stop stop-color="#0b3152"/><stop offset="1" stop-color="#041326"/></radialGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <clipPath id="frame"><rect width="512" height="512" rx="104"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+ <rect width="512" height="512" fill="url(#bg)"/>
+ <path d="M0 128H512M0 256H512M0 384H512M128 0V512M256 0V512M384 0V512" stroke="#1b6d9d" stroke-opacity=".12" stroke-width="2"/>
+ <circle cx="256" cy="256" r="238" fill="none" stroke="#087ec3" stroke-opacity=".45" stroke-width="12"/>
+ <circle cx="256" cy="256" r="213" fill="url(#core)" stroke="url(#cyan)" stroke-width="5"/>
+ <circle cx="256" cy="256" r="174" fill="none" stroke="#36cfff" stroke-opacity=".36" stroke-width="3"/>
+ <circle cx="256" cy="256" r="133" fill="none" stroke="#5feaff" stroke-opacity=".24" stroke-width="2" stroke-dasharray="4 12"/>
+ <g fill="#38c9ff" opacity=".22">
+  <circle cx="105" cy="153" r="4"/><circle cx="128" cy="130" r="4"/><circle cx="151" cy="153" r="4"/><circle cx="174" cy="130" r="4"/><circle cx="197" cy="153" r="4"/><circle cx="220" cy="130" r="4"/>
+  <circle cx="96" cy="176" r="4"/><circle cx="119" cy="176" r="4"/><circle cx="142" cy="176" r="4"/><circle cx="165" cy="176" r="4"/><circle cx="188" cy="176" r="4"/>
+  <circle cx="290" cy="145" r="4"/><circle cx="313" cy="168" r="4"/><circle cx="336" cy="145" r="4"/><circle cx="359" cy="168" r="4"/><circle cx="382" cy="145" r="4"/>
+ </g>
+ <path d="M256 256L256 22A234 234 0 0 1 456 144Z" fill="#00d9ff" opacity=".15"><animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="9s" repeatCount="indefinite"/></path>
+ <path id="radarSweep" d="M256 24A232 232 0 0 1 488 256" fill="none" stroke="url(#cyan)" stroke-width="10" stroke-linecap="round" stroke-dasharray="160 1400" filter="url(#glow)"><animateTransform attributeName="transform" type="rotate" from="0 256 256" to="360 256 256" dur="16s" repeatCount="indefinite"/></path>
+ <path d="M256 50V88M256 424V462M50 256H88M424 256H462" stroke="#8beaff" stroke-opacity=".7" stroke-width="5" stroke-linecap="round"/>
+ <g filter="url(#glow)">
+  <path d="M88 398V342H140V398Z" fill="#087dff"/><path d="M154 398V292H206V398Z" fill="#00a8ff"/><path d="M220 398V236H272V398Z" fill="#12d9ed"/><path d="M286 398V177H338V398Z" fill="#39e5ed"/><path d="M352 398V126H404V398Z" fill="#83f4ff"/>
+  <path d="M70 344L160 279L218 302L290 218L350 230L438 105" fill="none" stroke="url(#gold)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M400 108L442 100L435 144" fill="none" stroke="#fff1a0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <circle cx="438" cy="105" r="15" fill="#fff3b1" filter="url(#glow)"><animate attributeName="r" values="10;17;10" dur="2.2s" repeatCount="indefinite"/><animate attributeName="opacity" values=".65;1;.65" dur="2.2s" repeatCount="indefinite"/></circle>
+ <circle cx="256" cy="256" r="18" fill="#d5fbff" filter="url(#glow)"><animate attributeName="r" values="13;20;13" dur="3s" repeatCount="indefinite"/></circle>
+ <circle cx="256" cy="256" r="234" fill="none" stroke="#75f3ff" stroke-opacity=".52" stroke-width="3"/>
+</g></svg>

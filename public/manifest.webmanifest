@@ -1,7 +1,7 @@
 {
   "name": "Crypto Radar AI",
   "short_name": "Crypto Radar",
-  "description": "تحلیل و پایش بازار رمزارزها",
+  "description": "Crypto Radar AI — تحلیل زنده و هوشمند بازار رمزارزها",
   "lang": "fa",
   "dir": "rtl",
   "start_url": "/",
@@ -9,6 +9,11 @@
   "background_color": "#090d18",
   "theme_color": "#090d18",
   "icons": [
-    {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
   ]
 }

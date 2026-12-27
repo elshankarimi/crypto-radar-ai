@@ -2,21 +2,26 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/crypto-radar-ai-3.23.7-real-launcher-icon, fix/crypto-radar-ai-3.23.8-explicit-launcher-manifest, release/public-10k-readiness-v3.24.0, fix/market-pulse-single-token-v3.24.1, fix/overlay-background-refresh-v3.24.2, fix/floating-radar-layout-and-updater-v3.24.3, feature/eight-indicators-v3.24.19, fix/overlay-live-signals-v3.24.20, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26, feature/v3.24.29-priority-swipe-pinch, feature/v3.24.30-dex-gating-scale-audit, feature/v3.24.31-live-flow-chart-kcex, fix/v3.24.32-trade-flow-rare-cex-search, fix/v3.24.33-root-cause-tradeflow-cex, fix/v3.24.34-case-insensitive-rare-cex-search, audit/v3.24.36-shared-cache-security-hardening, feature/v3.24.38-phone-first-market-data]
     paths:
       - "src/**"
       - "public/**"
       - "android-native/**"
+      - "android-assets/**"
       - "scripts/prepare-android-native.sh"
       - "scripts/configure-android-signing.py"
+      - "tests/**"
+      - "package-lock.json"
       - "config/google-services.json"
       - "package.json"
       - "capacitor.config.ts"
       - "vite.config.ts"
       - "index.html"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: [feature/lit-analysis]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: android-apk-release-${{ github.ref }}
   cancel-in-progress: false
@@ -25,25 +30,49 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: feature/lit-analysis
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - name: Verify app version matches package release
+        run: |
+          node -e 'const p=require("./package.json");const s=require("fs").readFileSync("src/App.tsx","utf8");const m=s.match(/const APP_VERSION="([^"]+)"/);if(!m||m[1]!==p.version)throw new Error("App UI version does not match package.json: "+(m&&m[1])+" != "+p.version);console.log("App version verified:",p.version)'
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
       - name: Audit dependencies
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
       - name: Build web application
         run: npm run build
+      - name: Run LIT walk-forward tests
+        run: npm run test:lit
+      - name: Test Android signing configuration
+        run: python3 tests/test_android_signing.py
+      - name: Test Android native preparation
+        run: python3 tests/test_android_native_prep.py
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
       - name: Generate Capacitor Android project
         run: npx cap add android
       - name: Sync Capacitor plugins and web assets
         run: npx cap sync android
+      - name: Verify Android installer display name
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          path = Path("android/app/src/main/res/values/strings.xml")
+          root = ET.parse(path).getroot()
+          values = {item.attrib.get("name"): item.text or "" for item in root.findall("string")}
+          assert values.get("app_name") == "Crypto Radar AI"
+          if "title_activity_main" in values:
+              assert values["title_activity_main"] == "Crypto Radar AI", f"Android app label mismatch: {values.get('app_name')!r}"
+          assert "3.19.0" not in " ".join(values.values()), "Stale 3.19.0 label remains in Android resources"
+          print("Verified Android installer label: Crypto Radar AI")
+          PY
       - name: Configure Firebase Android app
         run: |
           test -s config/google-services.json
@@ -51,6 +80,34 @@ jobs:
           cp config/google-services.json android/app/google-services.json
       - name: Install native Android features
         run: bash scripts/prepare-android-native.sh
+      - name: Verify Android package version
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path("package.json").read_text())["version"]
+          major, minor, patch = map(int, version.split("."))
+          code = major * 10000 + minor * 100 + patch
+          gradle = Path("android/app/build.gradle").read_text()
+          assert f'versionName "{version}"' in gradle, "Android versionName mismatch"
+          assert f"versionCode {code}" in gradle, "Android versionCode mismatch"
+          print(f"Verified Android versionName={version} versionCode={code}")
+          PY
+      - name: Verify explicit launcher manifest resources
+        run: |
+          set -euo pipefail
+          grep -F 'android:icon="@mipmap/ic_launcher_cr_ai"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_cr_ai_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_cr_ai_foreground.png
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai_round.png
       - name: Configure persistent APK signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -64,33 +121,33 @@ jobs:
           done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
           test -s android/app/crypto-radar-release.jks
+          echo "Verified release keystore file exists in android/app."
           python3 scripts/configure-android-signing.py
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
       - name: Diagnose generated Android Gradle configuration
         run: |
           echo "----- android/app/build.gradle -----"
           nl -ba android/app/build.gradle
           echo "----- signing script -----"
           nl -ba scripts/configure-android-signing.py
-      - name: Verify release signing configuration
-        working-directory: android
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon :app:verifyCryptoRadarReleaseSigning
       - name: Build signed release APK
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon --stacktrace assembleRelease
+        run: |
+          set -euo pipefail
+          test -s app/crypto-radar-release.jks
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          ./gradlew --no-daemon --stacktrace assembleRelease
       - name: Verify signed APK output
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -104,6 +161,15 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
           "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee /tmp/apk-signature.txt
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then echo "Android aapt was not found in SDK build-tools." >&2; exit 1; fi
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -Eq "^application-icon(-[0-9]+)?:'res/[^']+'" /tmp/apk-badging.txt
+          ICON_XML="$(sed -n "s/^application-icon-[0-9]*:'\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"
+          if [ -z "$ICON_XML" ]; then ICON_XML="$(sed -n "s/^application:.*icon='\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"; fi
+          test -n "$ICON_XML"
+          "$AAPT" dump xmltree "$APK" "$ICON_XML" | tee /tmp/apk-launcher-icon-tree.txt
+          grep -Eq "adaptive-icon|foreground|background|bitmap" /tmp/apk-launcher-icon-tree.txt
           APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
           KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
           EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
@@ -115,7 +181,42 @@ jobs:
           VERSION="$(node -p "require('./package.json').version")"
           cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
           sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+
+      - name: Align version tag with the exact tested source commit
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch' || github.ref == 'refs/heads/feature/v3.24.30-dex-gating-scale-audit' || github.ref == 'refs/heads/feature/v3.24.31-live-flow-chart-kcex' || github.ref == 'refs/heads/fix/v3.24.32-trade-flow-rare-cex-search' || github.ref == 'refs/heads/fix/v3.24.33-root-cause-tradeflow-cex' || github.ref == 'refs/heads/fix/v3.24.34-case-insensitive-rare-cex-search' || github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || github.ref == 'refs/heads/feature/v3.24.38-phone-first-market-data')
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          TAG="v$(node -p "require('./package.json').version")"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            if gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true; then
+              echo "Updated $TAG to $GITHUB_SHA"
+            else
+              echo "::warning::Could not move $TAG; APK release will still publish, verify tag pointer separately."
+            fi
+          else
+            echo "Tag $TAG will be created by the release step at $GITHUB_SHA"
+          fi
+
+      - name: Publish signed APK release for in-app updates
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/lit-analysis' || github.ref == 'refs/heads/fix/network-routing-overlay-derivatives-v3.24.9' || github.ref == 'refs/heads/fix/flow-pulse-page-reorder-v3.24.10' || github.ref == 'refs/heads/feature/eight-indicators-v3.24.19' || github.ref == 'refs/heads/fix/overlay-live-signals-v3.24.20' || github.ref == 'refs/heads/audit/hardening-v3.24.26' || github.ref == 'refs/heads/feature/v3.24.29-priority-swipe-pinch' || github.ref == 'refs/heads/feature/v3.24.30-dex-gating-scale-audit' || github.ref == 'refs/heads/feature/v3.24.31-live-flow-chart-kcex' || github.ref == 'refs/heads/fix/v3.24.32-trade-flow-rare-cex-search' || github.ref == 'refs/heads/fix/v3.24.33-root-cause-tradeflow-cex' || github.ref == 'refs/heads/fix/v3.24.34-case-insensitive-rare-cex-search' || github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || github.ref == 'refs/heads/feature/v3.24.38-phone-first-market-data')
+        env:
+          GH_TOKEN: ${{ secrets.GH_RELEASE_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v$VERSION"
+          APK="Crypto-Radar-AI-$VERSION.apk"
+          test -s "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+            gh release edit "$TAG" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.38." --prerelease
+          else
+            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.38." --prerelease
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
         with:
           name: crypto-radar-ai-release-apk
           path: |
@@ -124,4 +225,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Trigger release rebuild after fixing signingConfigs declaration order.
+# Release signing is declared in the Android DSL before AGP finalizes build types.

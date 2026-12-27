@@ -1,0 +1,7 @@
+title = "Crypto Radar AI Gitleaks configuration"
+
+[allowlist]
+description = "Known public Nobitex API hostname; not a credential or secret."
+regexes = [
+  '''apiv2\.nobitex\.ir'''
+]
