@@ -98,7 +98,7 @@ public class TickerOverlayService extends Service {
   private volatile long lastSourceScanAt=0;
   private volatile boolean sourceScanCompleted=false;
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"};
+  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -701,7 +701,7 @@ public class TickerOverlayService extends Service {
     if(!"AUTO".equals(manualSource)&&("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))))return fetchQuoteFromSource(item,manualSource);
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
-    if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
+    JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;
     try{
       String query;
       if("dex".equalsIgnoreCase(item.optString("kind"))){
@@ -721,7 +721,7 @@ public class TickerOverlayService extends Service {
       connection.setRequestProperty("Accept","application/json");
       connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       connection.setUseCaches(false);
-      if(connection.getResponseCode()!=200)return vpnActive?null:fetchDirectQuote(item);
+      if(connection.getResponseCode()!=200)return null;
       StringBuilder body=new StringBuilder();
       try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){
         String line;while((line=reader.readLine())!=null)body.append(line);
@@ -742,6 +742,7 @@ public class TickerOverlayService extends Service {
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
   private JSONObject fetchQuoteFromSource(JSONObject item,String source){
     if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source))return null;
+    JSONObject directQuote=fetchDirectQuoteForSource(item,source);if(directQuote!=null)return directQuote;
     JSONObject workerQuote=null;HttpURLConnection connection=null;
     try{
       String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
@@ -772,8 +773,7 @@ public class TickerOverlayService extends Service {
       }
     }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
     if(workerQuote!=null)return workerQuote;
-    // Some exchanges block Cloudflare egress in certain regions. Probe the same provider directly from the handset; never silently switch providers.
-    return fetchDirectQuoteForSource(item,source);
+    return null;
   }
 
   private JSONObject fetchDirectQuoteForSource(JSONObject item,String source){
@@ -1059,11 +1059,6 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       String id=directCoinGeckoId(symbol,name);
       if(id!=null){JSONObject x=readPublicObject("https://api.coingecko.com/api/v3/simple/price?ids="+URLEncoder.encode(id,"UTF-8")+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),row=x==null?null:x.optJSONObject(id);long updated=row==null?0:row.optLong("last_updated_at",0)*1000L;if(updated>0&&System.currentTimeMillis()-updated<120000L){JSONObject quote=rareQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",0),"CoinGecko");if(quote!=null)return quote;}}
     }catch(Exception ignored){}
-    // CoinGlass is fetched from the Worker at its exact priority slot; its API key is never embedded in the APK.
-    try{
-      JSONObject x=readPublicObject("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+symbol+"&name="+URLEncoder.encode(name,"UTF-8")+"&source=CoinGlass"),selected=x==null?null:x.optJSONObject("selected");
-      JSONObject quote=rareQuote(selected==null?Double.NaN:selected.optDouble("price",Double.NaN),selected==null?0:selected.optDouble("change24h",0),"CoinGlass");if(quote!=null)return quote;
-    }catch(Exception ignored){}
     try{
       JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
@@ -1083,6 +1078,11 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
     }catch(Exception ignored){}
 
+    // CoinGlass is fetched from the Worker at its exact priority slot; its API key is never embedded in the APK.
+    try{
+      JSONObject x=readPublicObject("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+symbol+"&name="+URLEncoder.encode(name,"UTF-8")+"&source=CoinGlass"),selected=x==null?null:x.optJSONObject("selected");
+      JSONObject quote=rareQuote(selected==null?Double.NaN:selected.optDouble("price",Double.NaN),selected==null?0:selected.optDouble("change24h",0),"CoinGlass");if(quote!=null)return quote;
+    }catch(Exception ignored){}
     // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
     if(includeDexScreener){
     try{
