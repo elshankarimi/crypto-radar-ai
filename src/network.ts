@@ -10,6 +10,11 @@ const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com",
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
+function validatePublicGet(url:string,init:RequestInit){
+ let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
+ if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Market-data host or method is not allowed");
+ return parsed;
+}
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
  try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;return await fetch(url,{...init,signal});}
@@ -19,42 +24,34 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
  return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
-/** Direct handset-only request. Never contacts the Worker. */
+/** Phone-only transport. It never contacts Cloudflare, even when the source fails. */
 export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
- const method=String(init.method||"GET").toUpperCase();let parsed:URL;
- try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
- if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET")return fetch(url,init);
- const key=parsed.toString(),existing=inFlight.get("direct:"+key);if(existing)return (await existing).clone();
+ const parsed=validatePublicGet(url,init),key=parsed.toString(),existing=inFlight.get("direct:"+key);
+ if(existing)return (await existing).clone();
  const request=(async()=>{const r=await directRequest(key,init);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
  inFlight.set("direct:"+key,request);try{return (await request).clone();}finally{inFlight.delete("direct:"+key);}
 }
+/** Backward-compatible name; ordinary requests are handset-direct only. */
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
- const method=String(init.method||"GET").toUpperCase();let parsed:URL;
- try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
- const entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{});
- const demoKeyHeader=entries.some(([k])=>String(k).toLowerCase()==="x-cg-demo-api-key");
- const demoKeyParam=[...parsed.searchParams.keys()].some(k=>k.toLowerCase()==="x_cg_demo_api_key");
- const carriesSecret=[...parsed.searchParams.keys()].some(k=>/api.?key|token|secret|access.?token/i.test(k))||entries.some(([k])=>/api.?key|token|secret|authorization/i.test(k));
- if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET"||(carriesSecret&&!demoKeyHeader&&!demoKeyParam))return fetch(url,init);
- const key=parsed.toString(),existing=inFlight.get(key);if(existing)return (await existing).clone();
- const request=(async()=>{
-  let directError:unknown,proxyError:unknown;
-  const direct=async()=>{const r=await directRequest(key,init);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);};
-  const proxy=async()=>{
-   if(Date.now()<proxyBackoffUntil)throw new Error("Market proxy temporarily skipped after a recent rate-limit or availability failure");
-   const safeTarget=new URL(key);if(demoKeyParam)safeTarget.searchParams.delete("x_cg_demo_api_key");
-   let r:Response;
-   try{r=await proxyRequest(safeTarget.toString(),init.signal||undefined);}
-   catch(error){proxyBackoffUntil=Date.now()+60_000;throw error;}
-   if(jsonResponse(r))return r;
-   if(r.status===429)proxyBackoffUntil=Date.now()+5*60_000;
-   else if(r.status>=500)proxyBackoffUntil=Date.now()+60_000;
-   throw new Error("Market proxy HTTP "+r.status);
-  };
-  // Public exchange APIs are queried directly first; the Worker is a CORS/network fallback.
-  try{return await direct();}catch(error){directError=error;}
-  try{return await proxy();}catch(error){proxyError=error;}
-  throw new Error("دریافت داده بازار از مسیر سرور و اتصال مستقیم ناموفق بود: "+String((proxyError as any)?.message||directError||"network"));
- })();
- inFlight.set(key,request);try{return (await request).clone();}finally{inFlight.delete(key);}
+ return fetchMarketDirect(url,init);
+}
+/**
+ * Explicit emergency path. Call only after the caller has exhausted every applicable
+ * handset provider. The proxy never receives API keys, auth headers, or other secrets.
+ */
+export async function fetchMarketEmergencyFallback(url:string,init:RequestInit={}):Promise<Response>{
+ const parsed=validatePublicGet(url,init),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{});
+ const hasSecretHeader=entries.some(([key])=>/api.?key|token|secret|authorization/i.test(String(key)));
+ const hasDemoKey=[...parsed.searchParams.keys()].some(key=>key.toLowerCase()==="x_cg_demo_api_key");
+ let directError:unknown;
+ try{return await fetchMarketDirect(parsed.toString(),init);}catch(error){directError=error;}
+ if(hasSecretHeader||[...parsed.searchParams.keys()].some(key=>/api.?key|token|secret|access.?token/i.test(key)&&key.toLowerCase()!=="x_cg_demo_api_key"))throw directError;
+ if(Date.now()<proxyBackoffUntil)throw new Error("Emergency Worker fallback is temporarily paused after a rate-limit or availability failure");
+ const safeTarget=new URL(parsed.toString());if(hasDemoKey)safeTarget.searchParams.delete("x_cg_demo_api_key");
+ let response:Response;
+ try{response=await proxyRequest(safeTarget.toString(),init.signal||undefined);}catch(error){proxyBackoffUntil=Date.now()+60_000;throw error;}
+ if(jsonResponse(response))return response;
+ if(response.status===429)proxyBackoffUntil=Date.now()+5*60_000;
+ else if(response.status>=500)proxyBackoffUntil=Date.now()+60_000;
+ throw new Error("Emergency Worker fallback HTTP "+response.status);
 }
