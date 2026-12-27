@@ -57,7 +57,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
    quoteWorkerBackoffUntil=Date.now()+30000;
   }catch(error){
    const message=String((error as any)?.message||error);
-   quoteWorkerBackoffUntil=Date.now()+(message.includes("429")?5*60_000:/5\\d\\d/.test(message)?60_000:30000);
+   quoteWorkerBackoffUntil=Date.now()+(message.includes("429")?5*60_000:/5\d\d/.test(message)?60_000:30000);
   }
  }
 
