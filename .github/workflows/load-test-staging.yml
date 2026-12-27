@@ -115,5 +115,8 @@ jobs:
         shell: bash
         run: |
           set +e
+          if [ -n "${BASE_URL:-}" ] && [ -n "${LOAD_TEST_TOKEN:-}" ]; then
+            curl --max-time 20 --silent --show-error -X POST -H "x-load-test-token: $LOAD_TEST_TOKEN" -H "x-load-test-ip: cleanup-agent" "$BASE_URL/__loadtest/cleanup"
+          fi
           if [ -n "${WORKER_NAME:-}" ]; then npx --yes wrangler@4 delete --name "$WORKER_NAME" --config wrangler.loadtest.toml --force; fi
           if [ -n "${KV_ID:-}" ]; then npx --yes wrangler@4 kv namespace delete "$KV_ID" --config wrangler.loadtest.toml --force; fi
