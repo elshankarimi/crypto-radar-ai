@@ -1,8 +1,10 @@
-import {fetchMarketDirect} from "./network";
+import {fetchMarket,fetchMarketDirect} from "./network";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
 export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
+/** Last-resort proxy used only after the handset has exhausted its direct provider set. */
+async function getJsonViaWorker(url:string,timeout=14000){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
  if(!id)return null;const j=await getJson(`${CG}/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`),m=j.market_data||{},num=(v:any)=>Number.isFinite(Number(v))?Number(v):null;
  const marketCap=num(m.market_cap?.usd),fdv=num(m.fully_diluted_valuation?.usd);
@@ -34,7 +36,13 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   (async()=>{const rows=await getJson("https://api.mexc.com/api/v3/trades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(!Array.isArray(rows)||!rows.length)throw Error("MEXC trades unavailable");return {name:"MEXC",trades:rows.map((t:any)=>{if(typeof t.isBuyerMaker!=="boolean")throw Error("MEXC trade side unavailable");return {price:Number(t.price),quantity:Number(t.qty),sell:t.isBuyerMaker,time:Number(t.time)};})};})(),
   (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",12000);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})()
  ];
- const promise=Promise.allSettled(jobs).then(results=>results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]));
+ const promise=Promise.allSettled(jobs).then(async results=>{
+   const direct=results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]);
+   if(direct.length)return direct;
+   // All eight handset trade feeds failed; retry one public trade feed through the Worker as a temporary last resort.
+   try{const rows=await getJsonViaWorker("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(Array.isArray(rows)&&rows.length)return [{name:"Binance · Worker fallback",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))}];}catch{}
+   return [];
+  });
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
  recentCexTradeCache.set(base,{at:now,promise});
  return promise;
