@@ -1,0 +1,35 @@
+name: Validate phone-first market data
+
+on:
+  push:
+    branches:
+      - feature/v3.24.38-phone-first-market-data
+  pull_request:
+    branches:
+      - validation/v3.24.37-ci-base
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-first-market-data-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-build-and-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run regression tests
+        run: npm run test:lit
+      - name: Type-check and production build
+        run: npm run build
