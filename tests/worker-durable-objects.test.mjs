@@ -139,6 +139,7 @@ test("global market quote Durable Object coalesces users onto one fresh provider
     const url = new URL(typeof input === "string" ? input : input.url);
     assert.equal(url.hostname, "api.kkcex.com");
     upstreamCalls++;
+    await new Promise(resolve => setTimeout(resolve, 20));
     return new Response(JSON.stringify({ data: { price: "90000", rate: "1.25", timestamp: Date.now() } }), {
       status: 200, headers: { "content-type": "application/json" }
     });
@@ -150,13 +151,16 @@ test("global market quote Durable Object coalesces users onto one fresh provider
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode: "fallback" })
     });
-    const first = await object.fetch(request());
-    assert.equal(first.status, 200);
-    assert.equal((await first.json()).cacheMisses, 1);
+    const concurrent = await Promise.all(Array.from({ length: 32 }, () => object.fetch(request())));
+    const bodies = await Promise.all(concurrent.map(response => response.json()));
+    assert.ok(concurrent.every(response => response.status === 200));
+    assert.equal(upstreamCalls, 1, "concurrent users must share one in-flight provider request");
+    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheMisses || 0), 0), 1);
+    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheCoalesced || 0), 0), 31);
     const second = await object.fetch(request());
     assert.equal(second.status, 200);
     assert.equal((await second.json()).cacheHits, 1);
-    assert.equal(upstreamCalls, 1, "the second user request must reuse the first live quote");
+    assert.equal(upstreamCalls, 1, "subsequent users must reuse the fresh shared quote");
   } finally {
     globalThis.fetch = previousFetch;
   }
