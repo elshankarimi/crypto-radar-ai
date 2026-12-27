@@ -28,6 +28,7 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.kucoin\.com\/api\/v1\/market\/candles/);
+  assert.doesNotMatch(app,/fetchMarket\(/,"multi-provider global metrics must not proxy individual failed feeds");
   assert.match(network,/proxyBackoffUntil/);
   assert.match(network,/AbortSignal\.timeout\(11000\)/);
   assert.match(network,/fapi\.binance\.com/);
