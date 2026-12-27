@@ -69,7 +69,7 @@ jobs:
         env:
           CONFIRM_STAGING: "yes"
           LOAD_PATH: "/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback"
-          LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,DOGE,LTC,LINK"
+          LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,LINK,AVAX,DOT"
           CONCURRENCY: "10,100,250,500,1000"
           REQUESTS_PER_LEVEL: "8000"
         run: npm run test:load:staging | tee load-test-results.jsonl
