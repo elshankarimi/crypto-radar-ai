@@ -91,7 +91,17 @@ const NEWS_FEEDS=[
 let directNewsCache:{at:number;items:Array<{title:string;description:string;url:string;publishedAt:string;source:string}>}|null=null;
 let directNewsFailureUntil=0;
 let directNewsPending:Promise<Array<{title:string;description:string;url:string;publishedAt:string;source:string}>>|null=null;
-function decodeNewsXml(value:string){return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&#(x[0-9a-f]+|[0-9]+);/gi,(_,code)=>{const n=code[0].toLowerCase()==="x"?parseInt(code.slice(1),16):parseInt(code,10);try{return String.fromCodePoint(n);}catch{return "";}}).replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();}
+function decodeNewsXml(value:string){
+ const cdata:string[]=[];
+ const protectedValue=value.replace(/<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>/g,(_,content)=>{const index=cdata.push(content)-1;return "\\u0000CDATA"+index+"\\u0000";});
+ const decoded=protectedValue.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp|ndash|mdash|rsquo|lsquo|rdquo|ldquo|hellip|copy|reg);/gi,(_,entity)=>{
+  const key=String(entity).toLowerCase();
+  if(key==="amp")return "&";if(key==="lt")return "<";if(key==="gt")return ">";if(key==="quot")return '"';if(key==="apos")return "'";
+  if(key==="nbsp")return " ";if(key==="ndash")return "–";if(key==="mdash")return "—";if(key==="rsquo")return "’";if(key==="lsquo")return "‘";if(key==="rdquo")return "”";if(key==="ldquo")return "“";if(key==="hellip")return "…";if(key==="copy")return "©";if(key==="reg")return "®";
+  const code=key.slice(1),number=key[1]==="x"?parseInt(code.slice(1),16):parseInt(code,10);try{return String.fromCodePoint(number);}catch{return "";}
+ });
+ return decoded.replace(/\\u0000CDATA(\\d+)\\u0000/g,(_,index)=>cdata[Number(index)]||"").replace(/<[^>]*>/g," ").replace(/\\s+/g," ").trim();
+}
 function newsXmlField(block:string,key:string){const match=block.match(new RegExp("<"+key+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+key+">","i"));return match?decodeNewsXml(match[1]):"";}
 async function loadDirectNewsFeeds(){
  if(directNewsCache&&Date.now()-directNewsCache.at<60_000)return directNewsCache.items;
