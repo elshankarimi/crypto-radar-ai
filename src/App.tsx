@@ -367,8 +367,7 @@ export default function App(){
    ws.onopen=()=>{if(finished)return;opened=true;if(connectTimeout)window.clearTimeout(connectTimeout);connectTimeout=undefined;lastMessageAt=Date.now();subscribedStreams.current.clear();sync();};
    ws.onmessage=e=>{
     if(finished)return;
-    lastMessageAt=Date.now();attempt=0;setStatus("live");
-    try{const packet=JSON.parse(e.data) as {data?:{s:string;c:string;P:string;h:string;l:string;q:string};s?:string;c?:string;P?:string;h?:string;l?:string;q?:string};const r=packet.data||packet;if(!r?.s)return;const value:Ticker={symbol:r.s,price:+r.c!,change:+r.P!,high:+r.h!,low:+r.l!,volume:+r.q!,receivedAt:Date.now()};setTickers(prev=>{const old=prev[r.s!];if(old&&old.price===value.price&&old.change===value.change&&old.high===value.high&&old.low===value.low&&old.volume===value.volume)return prev;return {...prev,[r.s!]:value};});}catch{}
+    try{const packet=JSON.parse(e.data) as {data?:{s:string;c:string;P:string;h:string;l:string;q:string};s?:string;c?:string;P?:string;h?:string;l?:string;q?:string};const r=packet.data||packet;if(!r?.s)return;lastMessageAt=Date.now();attempt=0;setStatus("live");const value:Ticker={symbol:r.s,price:+r.c!,change:+r.P!,high:+r.h!,low:+r.l!,volume:+r.q!,receivedAt:Date.now()};setTickers(prev=>{const old=prev[r.s!];if(old&&old.price===value.price&&old.change===value.change&&old.high===value.high&&old.low===value.low&&old.volume===value.volume)return prev;return {...prev,[r.s!]:value};});}catch{}
    };
    ws.onerror=()=>fail();
    ws.onclose=()=>fail();
