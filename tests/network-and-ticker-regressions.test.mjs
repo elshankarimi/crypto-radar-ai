@@ -49,9 +49,9 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeResponse=await nativeDirectRequest"),"WebView must preserve the v3.20 transport order, with native HTTP as fallback");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
-  assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView is retained as a fallback only when its response is usable");
+  assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.44"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.45"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(8000\)/);
   assert.match(nativePlugin,/setReadTimeout\(8000\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
