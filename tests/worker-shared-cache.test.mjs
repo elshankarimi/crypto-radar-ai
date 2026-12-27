@@ -89,6 +89,42 @@ test("shared edge JSON cache never stores rejected or empty loaders",async()=>{
   }finally{if(previous===undefined)delete globalThis.caches;else globalThis.caches=previous;}
 });
 
+
+test("six-asset spot batch endpoint shares per-symbol cache across users",async()=>{
+  const previousCache=globalThis.caches,previousFetch=globalThis.fetch;
+  const cache=mockCache();globalThis.caches={default:cache};
+  let upstreamCalls=0;
+  globalThis.fetch=async input=>{
+    const url=new URL(typeof input==="string"?input:input.url);
+    if(url.hostname==="api.binance.com"&&url.pathname==="/api/v3/ticker/24hr"){
+      upstreamCalls++;
+      const symbol=url.searchParams.get("symbol")||"";
+      const price=symbol.startsWith("BTC")?"90000":"3000";
+      return new Response(JSON.stringify({symbol,lastPrice:price,priceChangePercent:"1.25"}),{status:200,headers:{"content-type":"application/json"}});
+    }
+    throw new Error("Unexpected provider request: "+url.href);
+  };
+  try{
+    const env={EDGE_CACHE_ORIGIN:"https://worker.test",RATE_LIMITER:{limit:async()=>({success:true})}};
+    const request=()=>new Request("https://worker.test/api/market/quotes",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.1"},body:JSON.stringify({assets:[{symbol:"BTC"},{symbol:"ETH"}],source:"Binance",networkMode:"fallback"})});
+    const first=await worker.fetch(request(),env);
+    assert.equal(first.status,200);
+    const firstBody=await first.json();
+    assert.equal(firstBody.quotes.length,2);
+    assert.ok(firstBody.quotes.every(row=>row.selected?.source==="Binance"&&Number(row.selected.price)>0));
+    assert.equal(firstBody.cacheMisses,2);
+    assert.equal(upstreamCalls,2);
+    const second=await worker.fetch(request(),env);
+    assert.equal(second.status,200);
+    const secondBody=await second.json();
+    assert.equal(secondBody.cacheHits,2);
+    assert.equal(upstreamCalls,2,"second batch should use the shared per-symbol edge cache");
+  }finally{
+    if(previousCache===undefined)delete globalThis.caches;else globalThis.caches=previousCache;
+    if(previousFetch===undefined)delete globalThis.fetch;else globalThis.fetch=previousFetch;
+  }
+});
+
 test("isolated load-test Worker rejects requests without its ephemeral token",async()=>{
   const denied=await worker.fetch(new Request("https://staging.test/api/market/quote?symbol=BTC&source=Binance"),{LOAD_TEST_MODE:"true",LOAD_TEST_TOKEN:"expected-secret"});
   assert.equal(denied.status,404);
