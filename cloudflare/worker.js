@@ -2013,7 +2013,7 @@ export default {
 
 
     if (url.pathname === "/api/market/quotes" && request.method === "POST") {
-      const batchLimit=await rateLimitGuard(env,request,"market-quote-batch",1200,60,undefined,true);if(batchLimit)return batchLimit;
+      const batchLimit=await rateLimitGuard(env,request,"market-quote-batch",5000,60,undefined,true);if(batchLimit)return batchLimit;
       try{
         const raw=await request.text();if(raw.length>12000)return response({error:"batch request too large"},413);
         const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
