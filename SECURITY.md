@@ -8,7 +8,7 @@
 - The first-enrollment endpoint does not use a shared `DEVICE_ENROLLMENT_SECRET`. Older documentation referring to that Worker secret and an in-app password field was obsolete. Do not add a shared enrollment secret to the APK.
 - Enrollment is rate-limited by client IP. Sync and test-push routes require `x-device-id` and `x-device-secret`; the Worker verifies the stored secret hash using a constant-time comparison.
 - The Worker uses Cloudflare's native approximate per-location Rate Limiting binding for request throttling. It does not write per-request rate-limit counters into KV or call a Durable Object for every API request.
-- Scheduled push fan-out uses eight compact KV device-index shards. Device IDs are stored in the index; device secrets and FCM tokens remain in their separate device-scoped records. The index is not an authentication source.
+- Scheduled push fan-out uses 32 sharded Durable Objects rather than one global registry object. Each shard stores only its own device IDs, FCM tokens, secret hashes, configuration and processing state. Per-device KV records remain the authentication and migration source; registry membership is not an authentication source.
 
 ## Data sent to services
 
