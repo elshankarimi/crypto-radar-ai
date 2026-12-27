@@ -880,7 +880,7 @@ public class TickerOverlayService extends Service {
       JSONArray currencies=paprika==null?null:paprika.optJSONArray("currencies");boolean exactPaprika=false;
       for(int i=0;currencies!=null&&i<currencies.length();i++){JSONObject coin=currencies.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))&&normalizeCoinName(name).equals(normalizeCoinName(coin.optString("name")))){exactPaprika=true;break;}}
       JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",name);
-      JSONObject liveCex=fetchDirectCexQuote(asset,false,true);String liveSource=liveCex==null?"":liveCex.optString("source","");
+      JSONObject liveCex=fetchDirectCexQuote(asset,false);String liveSource=liveCex==null?"":liveCex.optString("source","");
       if(liveCex!=null&&!liveSource.equalsIgnoreCase("CoinGecko")&&(!liveSource.equalsIgnoreCase("CoinPaprika")||exactPaprika))return 1;
       int cexStatus=directCexListingStatus(symbol);
       return !exactPaprika&&cexStatus==1?-1:cexStatus;
