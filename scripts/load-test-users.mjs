@@ -50,5 +50,5 @@ await runBatch("cloud-sync",user=>fetch(endpoint("/api/sync"),{method:"POST",hea
 const countResponse=await fetch(endpoint("/__loadtest/device-count"),{headers:{"x-load-test-token":token,"x-load-test-ip":"virtual-device-verifier"},signal:AbortSignal.timeout(20000)});
 const counts=await countResponse.json().catch(()=>({}));
 console.log("STAGING DEVICE COUNTS",JSON.stringify(counts));
-if(!countResponse.ok||counts.kvRecords!==users||counts.registryDevices!==users)throw new Error("Device registry verification mismatch: "+JSON.stringify({expected:users,counts}));
+if(!countResponse.ok||counts.kvRecords!==0||counts.registryDevices!==users)throw new Error("Device registry verification mismatch (new users must not consume per-user KV writes): "+JSON.stringify({expectedRegistry:users,expectedKvRecords:0,counts}));
 console.log("PASS: 1,000 isolated device registrations, 1,000 authenticated cloud syncs, and all KV/32-shard registry records verified.");
