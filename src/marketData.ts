@@ -1,4 +1,4 @@
-import {fetchMarket} from "./network";
+import {fetchMarket,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
@@ -7,7 +7,6 @@ type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
 const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
-let quoteWorkerBackoffUntil=0;
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
@@ -35,7 +34,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   if(response.ok){const data=await response.json(),selected=data.selected;q=fresh(Number(selected?.price),"CoinGlass",Number(selected?.sourceTime)||null,selected?.market==="CEX"?"CEX":"aggregated",Number(selected?.change24h)||0);if(q)return q;}
  }catch{}
  q=await attempt("KuCoin",async()=>{const x=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(base+"-USDT")),r=x.data,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r.changeRate)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;});if(q)return q;
- // CoinGlass requires a server-side key; the Worker occupies this priority slot when configured.
+ // Iranian public CEX APIs are queried directly from the handset.
  {
  q=await attempt("Tabdeal",async()=>{const x=await get("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT")),b=x.data||x.result||x,bid=Number(Array.isArray(b.bids?.[0])?b.bids[0][0]:b.bids?.[0]?.price),ask=Number(Array.isArray(b.asks?.[0])?b.asks[0][0]:b.asks?.[0]?.price),p=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(p)?{price:p,market:"CEX"}:null;});if(q)return q;
  q=await attempt("Nobitex",async()=>{const x=await get("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(base.toLowerCase())+"&dstCurrency=usdt"),r=x.stats?.[base.toLowerCase()+"-usdt"],p=Number(r?.latest);return safeNum(p)?{price:p,change:Number(r.dayChange)||0,market:"CEX"}:null;});if(q)return q;
