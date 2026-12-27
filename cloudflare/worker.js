@@ -1830,6 +1830,27 @@ export default {
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
       return response({ok:true,service:"crypto-radar-alerts",version:"3.24.36",aiEngineVersion:"3.24.36",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceIndexConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",deviceIndexReadable,deviceIndexError,requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
+    if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
+      if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
+      try{
+        let cursor=null,kvRecords=0,pages=0;
+        do{
+          const page=await env.RADAR_KV.list({prefix:"device:",limit:1000,...(cursor?{cursor}:{})});
+          kvRecords+=(page.keys||[]).filter(entry=>entry.name.endsWith(":record")).length;
+          cursor=page.list_complete?null:page.cursor;
+          pages++;
+          if(pages>20)throw new Error("staging KV count exceeded safe pagination bound");
+        }while(cursor);
+        const shards=await Promise.all(Array.from({length:NOTIFICATION_SHARD_COUNT},async(_,shard)=>{
+          const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+          const result=await stub.fetch("https://registry.internal/list");
+          if(!result.ok)throw new Error("device registry shard "+shard+" unavailable");
+          const data=await result.json();return Array.isArray(data.devices)?data.devices.length:0;
+        }));
+        return response({ok:true,kvRecords,registryDevices:shards.reduce((sum,count)=>sum+count,0),shards:shards.length});
+      }catch(error){console.error("Staging device-count verification failed",String(error?.message||error).slice(0,120));return response({error:"staging device-count verification failed"},503);}
+    }
+
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
       try {
