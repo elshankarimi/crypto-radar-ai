@@ -68,11 +68,12 @@ test("both tickers measure the full first repeated group and keep three copies f
   assert.doesNotMatch(app, /prefers-reduced-motion: reduce/);
 });
 
-test("global market metrics use the shared proxy-aware fetcher", () => {
-  assert.match(app, /fetchMarket\("https:\/\/api\.coingecko\.com\/api\/v3\/global"/);
-  assert.match(app, /fetchMarket\("https:\/\/api\.coinpaprika\.com\/v1\/global"/);
-  assert.match(app, /fetchMarket\("https:\/\/api\.alternative\.me\/fng/);
-  assert.match(app, /fetchMarket\("https:\/\/api\.blockchaincenter\.net/);
+test("global market metrics stay handset-direct without proxying individual failed feeds", () => {
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.coingecko\.com\/api\/v3\/global"/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.coinpaprika\.com\/v1\/global"/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.alternative\.me\/fng/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.blockchaincenter\.net/);
+  assert.doesNotMatch(app, /fetchMarket\(/);
 });
 
 test("Market Pulse supports the TON-to-GRAM rename and refreshes missing live CEX quotes", () => {
