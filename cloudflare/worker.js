@@ -2067,7 +2067,7 @@ export default {
         try{
           const chainId=url.searchParams.get("chainId"),address=url.searchParams.get("address"),market=(url.searchParams.get("market")||"").toUpperCase();
           const symbol=cleanSymbol(url.searchParams.get("symbol")),assetName=String(url.searchParams.get("name")||"").slice(0,80);
-          const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=networkMode!=="vpn";
+          const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=true;
           const requestedSource=String(url.searchParams.get("source")||"").trim();
           const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
