@@ -1901,34 +1901,29 @@ export default {
       const quoteLimit=await rateLimitGuard(env,request,"market-quote",120,60,undefined,true); if(quoteLimit)return quoteLimit;
       return withSharedEdgeQuoteCache(request,async()=>{
         try {
-      try {
-        const chainId = url.searchParams.get("chainId");
-        const address = url.searchParams.get("address");
-        const market = (url.searchParams.get("market") || "").toUpperCase();
-        const symbol = cleanSymbol(url.searchParams.get("symbol"));
-        const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
-        const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
-        const allowLocalFallback = networkMode !== "vpn";
-        const requestedSource=String(url.searchParams.get("source")||"").trim();
-        const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
-        if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
-        if (chainId || address || market === "DEX") {
-          if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
-          // DEX assets use the same eleven higher-priority exchange/aggregator sources first; contract-specific DexScreener lookup is last.
-          const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource);
-          if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+          const chainId = url.searchParams.get("chainId");
+          const address = url.searchParams.get("address");
+          const market = (url.searchParams.get("market") || "").toUpperCase();
+          const symbol = cleanSymbol(url.searchParams.get("symbol"));
+          const assetName = String(url.searchParams.get("name") || "").slice(0, 80);
+          const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
+          const allowLocalFallback = networkMode !== "vpn";
+          const requestedSource=String(url.searchParams.get("source")||"").trim();
+          const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+          if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
+          if (chainId || address || market === "DEX") {
+            if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
+            const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource);
+            if (!result.selected) return response({ error: "DEX market data unavailable", ...result }, 404);
+            return response(result);
+          }
+          if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
+          const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, requestedSource);
+          if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
           return response(result);
+        } catch (error) {
+          return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
         }
-        if (!/^[A-Z0-9]{2,15}$/.test(symbol)) return response({ error: "valid symbol required" }, 400);
-        // Re-run the ordered provider chain on every poll; a KV cache must never mask a newly live higher-priority source.
-        const result = await getCexQuote(symbol, env, assetName, allowLocalFallback, requestedSource);
-        if (!result.selected) return response({ error: "Market data unavailable", symbol, candidates: result.candidates||[], errors:result.errors||[] }, 502);
-        return response(result);
-      } catch (error) {
-        return response({ error: "Market data unavailable", detail: String(error?.message || error) }, 502);
-      }
-    }
-
       });
     }
 
