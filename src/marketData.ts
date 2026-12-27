@@ -10,7 +10,6 @@ const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:n
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset-only read. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
-async function getWorkerJson(_url:string,_timeout=12000):Promise<any>{throw new Error("Worker market-data fallback is disabled; handset-direct sources only.");}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
@@ -165,12 +164,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
    if(price)return {price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null};
   }
  }catch{}
- try{
-  const base=pair.replace(/[-_/]/g,"").replace(/(USDT|USDC|USD)$/,"");
-  const j=await getWorkerJson("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source="+encodeURIComponent(exchange),12000);
-  const x=j.selected,price=safeNum(x?.price);
-  return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
- }catch{return null;}
+ return null;
 }
 export type CexListing={exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|"MEXC";symbol:string;pair:string;};
 const cexListingCache=new Map<string,{at:number;rows:CexListing[]}>();
@@ -353,15 +347,7 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
   const quote=await fetchAggregatedQuote(symbol,name);
   return quote?{...quote,symbol:chainId,market:"DEX"}:null;
  }
- if(status==="unknown"){
-  // Contract/CEX verification endpoints on the handset all failed; use the Worker only as a temporary verification-and-quote fallback.
-  try{
-   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
-   const data=await getWorkerJson(url,12000),x=data.selected,price=safeNum(x?.price);
-   if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
-  }catch{}
-  return null;
- }
+ if(status==="unknown")return null;
  if(status!=="not-listed")return null;
  try{
   const network=DEXSCREENER_CHAIN[chainId.toLowerCase()]||chainId.toLowerCase();
@@ -370,12 +356,7 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
   const pairs=(data.pairs||[]).filter((pair:any)=>aliases.includes(String(pair.chainId||"").toLowerCase())&&String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&["USDT","USDC","USD"].includes(String(pair.quoteToken?.symbol||"").toUpperCase())&&safeNum(pair.priceUsd)&&Number(pair.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
   const best=pairs[0],value=safeNum(best?.priceUsd);
   if(value)return {symbol:chainId,price:value,source:"DexScreener",sourceTime:null,receivedAt:Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
- }catch{/* Direct DEX providers unavailable; Worker fallback follows below. */}
- try{
-  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
-  const data=await getWorkerJson(url,12000),x=data.selected,price=safeNum(x?.price);
-  if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
- }catch{}
+ }catch{return null;}
  return null;
 }
 function networkAliasesForDex(network:string):string[]{
