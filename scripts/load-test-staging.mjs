@@ -40,7 +40,7 @@ async function runLevel(concurrency){
     const requestUrl=new URL(url);
     if(quotePath&&symbols.length)requestUrl.searchParams.set("symbol",symbols[index%symbols.length]);
     const headers={accept:"application/json","cache-control":"no-cache"};
-    if(loadToken)headers["x-load-test-token"]=loadToken;
+    if(loadToken){headers["x-load-test-token"]=loadToken;headers["x-load-test-ip"]="sim-user-"+Math.floor(index/Math.max(1,symbols.length));}
     const response=await fetch(requestUrl,{headers,signal:AbortSignal.timeout(15000)});
     const responseBody=await response.text();
     samples.push(performance.now()-t);
@@ -62,7 +62,7 @@ async function prewarmQuoteCache(){
  const source=target.searchParams.get("source")||"";
  for(const symbol of symbols){
   const requestUrl=new URL(url);requestUrl.searchParams.set("symbol",symbol);
-  const headers={accept:"application/json"};if(loadToken)headers["x-load-test-token"]=loadToken;
+  const headers={accept:"application/json"};if(loadToken){headers["x-load-test-token"]=loadToken;headers["x-load-test-ip"]="prewarm-"+symbol;}
   const response=await fetch(requestUrl,{headers,signal:AbortSignal.timeout(15000)});
   const body=await response.json().catch(()=>({}));
   if(!response.ok||!(Number(body.selected?.price)>0)||(source&&body.selected?.source!==source))throw new Error("Quote-cache prewarm failed for "+symbol+": HTTP "+response.status+" "+JSON.stringify(body).slice(0,200));
