@@ -2,7 +2,7 @@ name: Isolated 1000-user market and sync load test
 on:
   workflow_dispatch:
   push:
-    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/worker-health-version-gate-v3.24.39]
+    branches: [audit/v3.24.36-shared-cache-security-hardening]
     paths:
       - "cloudflare/worker.js"
       - "scripts/load-test-staging.mjs"
