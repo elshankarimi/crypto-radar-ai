@@ -113,7 +113,6 @@ export default function AIAnalystPanel(p:Props){
     timeframe:current.timeframe,price:livePrice,change24h:liveChange,
     indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,
     news:liveNews,security:current.security||null,marketData,
-    learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,
     candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume})),
     multiTimeframeData:multiTimeframeData.filter(Boolean).map(frame=>({timeframe:frame!.timeframe,candles:frame!.candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))}))
    },controller.signal);
