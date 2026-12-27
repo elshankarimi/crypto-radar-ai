@@ -464,55 +464,15 @@ public class TickerOverlayService extends Service {
       if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
       else if(!freshKcex)individualItems.add(item);
     }
-    final int batchSize="AUTO".equals(manualSource)?2:6;
-    for(int start=0;start<batchItems.size();start+=batchSize){
-      final List<JSONObject> chunk=new ArrayList<>(batchItems.subList(start,Math.min(batchItems.size(),start+batchSize)));
-      io.execute(()->{
-        Map<String,JSONObject> quotes=fetchBatchQuotes(chunk,manualSource,isVpnActive());
-        for(JSONObject item:chunk){
-          String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-          JSONObject quote=quotes.get(symbol);
-          if(quote==null)quote=fetchQuote(item); // same selected provider direct fallback; AUTO retains normal provider priority.
-          applyQuoteResult(item,stableItemKey(item),quote,manualSource);
-        }
-      });
+    // Always try the full direct handset provider chain first; Worker fallback is inside fetchQuote and runs only after direct sources fail.
+    for(JSONObject item:batchItems){
+      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
     }
     for(JSONObject item:individualItems){
       io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
     }
   }
 
-  private Map<String,JSONObject> fetchBatchQuotes(List<JSONObject> batchItems,String source,boolean vpnActive){
-    Map<String,JSONObject> quotes=new HashMap<>();
-    HttpURLConnection connection=null;
-    try{
-      JSONArray assets=new JSONArray();
-      for(JSONObject item:batchItems){
-        String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
-        if(!symbol.matches("[A-Z0-9]{2,15}"))continue;
-        JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",item.optString("name",""));assets.put(asset);
-      }
-      if(assets.length()==0)return quotes;
-      JSONObject payload=new JSONObject();payload.put("assets",assets);if(!"AUTO".equals(source))payload.put("source",source);payload.put("networkMode",vpnActive?"vpn":"fallback");
-      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quotes").openConnection();
-      connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setConnectTimeout(6000);connection.setReadTimeout(9000);connection.setUseCaches(false);
-      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Content-Type","application/json");
-      try(java.io.OutputStream output=connection.getOutputStream()){output.write(payload.toString().getBytes("UTF-8"));}
-      if(connection.getResponseCode()!=200)return quotes;
-      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
-      JSONArray rows=new JSONObject(body.toString()).optJSONArray("quotes");
-      for(int i=0;rows!=null&&i<rows.length();i++){
-        JSONObject row=rows.optJSONObject(i),selected=row==null?null:row.optJSONObject("selected");
-        if(selected==null||!selected.has("price"))continue;
-        String symbol=row.optString("symbol","").toUpperCase(Locale.ROOT),actualSource=selected.optString("source","");
-        if(!"AUTO".equals(source)&&!source.equals(actualSource))continue;
-        double price=selected.optDouble("price",Double.NaN),change=selected.optDouble("change24h",0);
-        JSONObject quote=rareQuote(price,change,actualSource);
-        if(quote!=null)quotes.put(symbol,quote);
-      }
-    }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
-    return quotes;
-  }
 
   private void applyQuoteResult(JSONObject item,String itemKey,JSONObject quote,String manualSource){
     if(!manualSource.equals(getSelectedSource()))return;
@@ -727,7 +687,7 @@ public class TickerOverlayService extends Service {
         String line;while((line=reader.readLine())!=null)body.append(line);
       }
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
-      if(selected==null||!selected.has("price"))return vpnActive?null:fetchDirectQuote(item);
+      if(selected==null||!selected.has("price"))return null;
       long now=System.currentTimeMillis(),receivedAt=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
       if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return vpnActive?null:fetchDirectQuote(item);
       double price=selected.optDouble("price",Double.NaN);
