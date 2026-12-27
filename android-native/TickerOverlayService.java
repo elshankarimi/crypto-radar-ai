@@ -96,7 +96,7 @@ public class TickerOverlayService extends Service {
   private PopupWindow sourcePopup;
   private volatile String selectedSource="AUTO";
   private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex"};
+  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -704,7 +704,7 @@ public class TickerOverlayService extends Service {
       StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
       if(selected==null||!source.equals(selected.optString("source"))||!selected.has("price"))return null;
-      String market=selected.optString("market","");if(!"CEX".equalsIgnoreCase(market)&&!("CoinGecko".equals(source)&&"aggregated".equalsIgnoreCase(market)))return null;
+      String market=selected.optString("market","");if(!"CEX".equalsIgnoreCase(market)&&!(("CoinGecko".equals(source)||"CoinMarketCap".equals(source))&&"aggregated".equalsIgnoreCase(market)))return null;
       double price=selected.optDouble("price",Double.NaN);long now=System.currentTimeMillis(),received=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
       if(!Double.isFinite(price)||price<=0||(received>0&&now-received>30000L)||(sourceTime>0&&(sourceTime>now+30000L||now-sourceTime>120000L)))return null;
       JSONObject quote=new JSONObject();quote.put("price",java.math.BigDecimal.valueOf(price).stripTrailingZeros().toPlainString());
@@ -1066,7 +1066,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
   private void updateSourceButton(){
     if(sourceButton==null)return;
-    String label="AUTO".equals(getSelectedSource())?"AUTO":getSelectedSource();
+    String label="AUTO".equals(getSelectedSource())?"AUTO":"CoinMarketCap".equals(getSelectedSource())?"CMC":"CoinPaprika".equals(getSelectedSource())?"Paprika":getSelectedSource();
     sourceButton.setText(label+"  ▾");sourceButton.setBackground(makeSourceChipBackground());
   }
   private void showSourceMenu(){
@@ -1086,7 +1086,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     if(snapshot.isEmpty()){
       TextView status=new TextView(this);status.setText("در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
     }else{
-      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,"CoinGecko".equals(source)?"میانگین تجمیعی بازار اسپات":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
+      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین تجمیعی بازار اسپات":"CoinPaprika".equals(source)?"بازارهای اسپات صرافی‌ها":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
     }
     sourcePopup=new PopupWindow(menu,dp(210),-2,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
