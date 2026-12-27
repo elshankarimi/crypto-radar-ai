@@ -52,6 +52,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.doesNotMatch(ai,/api\/market\/(?:quote|candles)\?symbol=/,"AI analyst must not use Worker-only CEX market inputs");
   assert.doesNotMatch(ai,/learningProfile:current\.learningProfile/,"personal trading-performance profile must remain on-device");
   assert.match(ai,/aiPrivacyNote/);
+  assert.match(ai,/setInterval\(load,21600000\)/);
+  assert.match(research,/aiStatusCache/);
+  assert.match(app,/setInterval\(\(\)=>void check\(\),43200000\)/);
   assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
   assert.ok(marketData.indexOf("last-resort quote gateway")>marketData.indexOf('attempt("Wallex"'),"Worker quote fallback must be after all handset CEX providers");
   assert.doesNotMatch(marketData,/source=CoinGlass/,"CoinGlass server key is used only in final Worker fallback, never mid-chain");
