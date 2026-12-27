@@ -18,6 +18,7 @@ const timeoutFetch=async(url:string,timeout=14000)=>{
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
  }finally{clearTimeout(timer);}
 };
+const timeoutWorkerFetch=async(url:string,timeout=14000)=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);try{const response=await fetch(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});if(!response.ok)throw new Error("Worker HTTP "+response.status);return await response.json();}finally{clearTimeout(timer);}};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 export async function fetchProjectResearch(symbol:string,name:string):Promise<ProjectResearch|null>{
  const q=(name||symbol).trim();if(!q)return null;
@@ -115,7 +116,7 @@ function digestFromDirectFeeds(symbol:string,name:string,feedItems:Array<{title:
 }
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
  try{return digestFromDirectFeeds(symbol, name, await loadDirectNewsFeeds());}
- catch{const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);return buildNewsDigest(symbol,await timeoutFetch(url,12000));}
+ catch{const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);return buildNewsDigest(symbol,await timeoutWorkerFetch(url,12000));}
 }
 export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:string}>):Promise<NewsDigest[]>{
  const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));if(!normalized.length)return [];
@@ -188,7 +189,7 @@ export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators
 }
 export type AIStatus={configured:boolean;providers:string[]};
 export async function fetchAIStatus():Promise<AIStatus>{
- const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
+ const data=await timeoutWorkerFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
  return {configured:Boolean(data?.aiConfigured),providers};
 }
