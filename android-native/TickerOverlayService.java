@@ -1088,7 +1088,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     }else{
       for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین تجمیعی بازار اسپات":"CoinPaprika".equals(source)?"بازارهای اسپات صرافی‌ها":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
     }
-    sourcePopup=new PopupWindow(menu,dp(210),-2,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
+    ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(menu);int maxHeight=Math.min(dp(460),Math.max(dp(220),getResources().getDisplayMetrics().heightPixels*2/3));sourcePopup=new PopupWindow(scroll,dp(220),maxHeight,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
   }
   private void addSourceMenuRow(LinearLayout menu,String source,String detail,boolean selected,boolean enabled){
