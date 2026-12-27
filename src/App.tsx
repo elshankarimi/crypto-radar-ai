@@ -345,7 +345,7 @@ export default function App(){
   const schedule=()=>{if(stopped)return;if(retry)window.clearTimeout(retry);retry=window.setTimeout(connect,Math.min(30000,1000*Math.pow(2,Math.min(attempt,5))));};
   const connect=()=>{
    if(stopped)return;
-   setStatus("connecting");
+   // Keep the app-level status owned by successful REST data or a real ticker message; reconnect attempts must not mask live REST connectivity.
    const ws=new WebSocket(urls[attempt%urls.length]);socket.current=ws;
    let opened=false,finished=false,lastMessageAt=0;
    const clearTimers=()=>{if(connectTimeout)window.clearTimeout(connectTimeout);if(watchdog)window.clearInterval(watchdog);connectTimeout=undefined;watchdog=undefined;};
