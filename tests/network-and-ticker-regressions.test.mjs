@@ -482,8 +482,10 @@ test("floating radar quote routing enforces the requested live-source priority",
  const quoteRouteStart=worker.indexOf('const chainId=url.searchParams.get("chainId")'),quoteRouteEnd=worker.indexOf('if(!result.selected)return response({error:"Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
  assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
  assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
- const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
- for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir"])assert.ok(direct.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
+ const directStart=overlay.indexOf("private String[] autoSpotPriority"),directEnd=overlay.indexOf("private String directCoinGeckoId",directStart),direct=overlay.slice(directStart,directEnd);
+ assert.ok(direct.includes("for(String source:autoSpotPriority())"));
+ assert.ok(direct.includes("fetchDirectQuoteForSource(item,source)"));
+ for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org","ibahoosham.ir","raw.githubusercontent.com","cdn.jsdelivr.net"])assert.ok(overlay.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
  assert.match(marketData,/api\.kkcex\.com/);
  assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
 });
@@ -710,10 +712,13 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes("for(const source of priority)"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(quoteCode.includes("fetchWorkerFallback(url"),"CoinGlass must be accessed only through the server-side secret boundary");
+  assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
+  assert.ok(quoteCode.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
   assert.ok(overlay.includes("private String[] autoSpotPriority()"));
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
   assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
+  assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
 });
