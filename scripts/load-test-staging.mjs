@@ -74,5 +74,5 @@ await prewarmQuoteCache();
 for(const level of levels){
  const result=await runLevel(level);
  console.log(JSON.stringify(result));
- if((result.statuses.NETWORK_ERROR||0)>0)console.warn("Network errors observed at concurrency",level);
+ if(result.completed!==requestsPerLevel||result.statuses["200"]!==requestsPerLevel||result.errors.length)throw new Error("Load test failed at concurrency "+level+": "+JSON.stringify(result));
 }
