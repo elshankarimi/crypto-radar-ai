@@ -197,7 +197,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.match(dex,/if\(status!=="not-listed"\)return null/);
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
   assert.doesNotMatch(marketData, /source=CoinGlass/);
-  assert.match(marketData,/get\("https:\/\/api\.wallex\.ir\/v1\/markets"\)/);
+  assert.match(marketData,/get\("https:\/\/api\.wallex\.ir\/v1\/markets",5500\)/);
   assert.ok(dex.includes('if(status!=="not-listed")return null'),"DexScreener lookup requires an explicit not-listed CEX verification result");
   assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
   assert.match(overlay,/return -1;/);
@@ -257,7 +257,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
-  assert.match(marketData, /api\/market\/indicators/);
+  assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
+  assert.doesNotMatch(marketData,/\/api\/market\/indicators/,"institutional market data must never be routed through Worker");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -421,8 +422,8 @@ test("large-trade and smart-money labels never misrepresent order-flow proxies a
 test("overlay updates do not restart the foreground service every 15 seconds",()=>{assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)/);assert.doesNotMatch(app,/setInterval\(sync,15000\)/);assert.match(overlay,/if\(Build\.VERSION\.SDK_INT>=26&&!foregroundStarted\)/);assert.match(overlay,/setOnlyAlertOnce\(true\)/);assert.match(overlay,/NotificationManager\.IMPORTANCE_MIN/);});
 
 test("floating radar refreshes immediately and allows enough time for aggregated quote sources",()=>{
-  assert.ok(overlay.includes("setConnectTimeout(10000)"));
-  assert.ok(overlay.includes("setReadTimeout(20000)"));
+  assert.ok(overlay.includes("requestPublicText(url,1800,2500)"));
+  assert.ok(overlay.includes("c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);"));
   assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
   assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
 });
@@ -432,22 +433,23 @@ test("KCEX is first in the unified live quote source chain",()=>{
 });
 
 
-test("floating radar handset fallback checks direct providers before Worker fallback",()=>{
+test("floating radar handset fallback uses direct providers only",()=>{
   const start=overlay.indexOf("private JSONObject fetchDirectCexQuote"),end=overlay.indexOf("private JSONObject fetchDirectDexQuote",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","directCoinGeckoId","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir"];
+  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.kucoin.com","directCoinGeckoId","pro-api.coinmarketcap.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org"];
   let previous=-1;
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
   assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.match(overlay,/return fetchDirectQuoteForSource\(item,source\);/);
-  assert.doesNotMatch(fallback,/fetchDirectCoinPaprikaQuote|api\.bitpin\.org/);
+  assert.doesNotMatch(fallback,/fetchDirectCoinPaprikaQuote/);
+  assert.match(fallback,/api\.bitpin\.org/);
 });
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
  const start=worker.indexOf("async function getCexQuoteUncached("),end=worker.indexOf("const cexQuoteCache",start),quote=worker.slice(start,end);
- assert.match(quote,/sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"\]/);
+ assert.match(quote,/sourcePriority=\["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinMarketCap","CoinGlass","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"\]/);
  assert.match(quote,/providers\.sort\(\(a,b\)=>sourcePriority\.indexOf\(a\[0\]\)-sourcePriority\.indexOf\(b\[0\]\)\)/);
  assert.match(quote,/for\s*\(const \[name,loader\] of selectedProviders\.filter/);
  assert.match(quote,/if\(selected\)return/);
