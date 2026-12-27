@@ -865,7 +865,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
 
 
 const sharedEdgeQuotePending=new Map();
-const SHARED_EDGE_QUOTE_TTL_MS=3000;
+const SHARED_EDGE_QUOTE_TTL_MS=10000;
 export async function withSharedEdgeQuoteCache(request,produce){
  const cache=globalThis.caches?.default;
  const keyUrl=new URL(request.url);keyUrl.searchParams.sort();
@@ -895,7 +895,7 @@ export async function withSharedEdgeQuoteCache(request,produce){
    try{
     const payload=await result.clone().json(),selected=payload?.selected,receivedAt=Number(selected?.receivedAt)||0;
     if(validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000){
-     const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=3");headers.set("x-price-cache-stored-at",String(now()));
+     const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=10");headers.set("x-price-cache-stored-at",String(now()));
      await cache.put(cacheKey,new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers}));
     }
    }catch(error){console.warn("Shared market quote cache write skipped",String(error?.message||error).slice(0,100));}
