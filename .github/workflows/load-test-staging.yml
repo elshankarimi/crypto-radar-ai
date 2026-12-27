@@ -92,8 +92,8 @@ jobs:
           USER_CONCURRENCY: "1000"
           LOAD_PATH: "/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback"
           LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
-          CONCURRENCY: "1000"
-          REQUESTS_PER_LEVEL: "6000"
+          CONCURRENCY_LEVELS: "100,250,500,1000"
+          REQUESTS_PER_LEVEL: "1000"
         shell: bash
         run: |
           set -uo pipefail
