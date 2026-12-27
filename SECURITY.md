@@ -4,7 +4,7 @@
 
 - Each Android installation creates a random 256-bit device secret and a separate random device ID. The device ID is an identifier, not an authentication secret.
 - The device secret is encrypted at rest with AES-GCM using a key held by Android Keystore. It is not stored in browser localStorage. The app keeps the decrypted value in memory while it is needed.
-- First enrollment uses `POST /api/register` with the device ID, device secret and Firebase Cloud Messaging token. The Worker hashes the secret and stores the hash with that device's FCM token in Cloudflare KV. A later token refresh must present the same secret; another secret cannot claim an existing device ID.
+- First enrollment uses `POST /api/register` with the device ID, device secret and Firebase Cloud Messaging token. The Worker hashes the secret and stores the hash with that device's FCM token in its assigned Durable Object shard. Legacy KV device records are read only for migration. A later token refresh must present the same secret; another secret cannot claim an existing device ID.
 - The first-enrollment endpoint does not use a shared `DEVICE_ENROLLMENT_SECRET`. Older documentation referring to that Worker secret and an in-app password field was obsolete. Do not add a shared enrollment secret to the APK.
 - Enrollment is rate-limited by client IP. Sync and test-push routes require `x-device-id` and `x-device-secret`; the Worker verifies the stored secret hash using a constant-time comparison.
 - The Worker uses Cloudflare's native approximate per-location Rate Limiting binding for request throttling. It does not write per-request rate-limit counters into KV or call a Durable Object for every API request.
@@ -12,14 +12,14 @@
 
 ## Data sent to services
 
-- When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, selected news/summary settings and notification preferences to the Worker. The Worker stores each installation's data under a device-scoped KV prefix so one device cannot read another device's configuration by guessing its ID.
-- The FCM token is sent to the Worker and stored in Cloudflare KV so scheduled notifications can be delivered. It is held in app memory rather than persistent browser localStorage.
+- When cloud alerts are enabled, the app sends the watchlist, enabled alert rules, selected news/summary settings and notification preferences to the Worker. The Worker stores each installation's data in one of 32 sharded Durable Objects, selected by device ID; a device must also prove possession of its secret before accessing its configuration.
+- The FCM token is sent to the Worker and stored in the device's Durable Object shard so scheduled notifications can be delivered. It is held in app memory rather than persistent browser localStorage.
 - AI analysis sends the selected asset's symbol/name, market and timeframe, recent price/indicator data, OHLCV candles, and available fundamentals, flow, news, token-security findings and cycle-comparison data to the Worker. The Worker uses its configured Workers AI binding and may use configured third-party AI fallbacks. Provider credentials remain in Cloudflare Worker secrets.
 - Cloudflare receives the client IP for Worker requests and hashes it for rate-limit keys. When a request is proxied through the Worker, upstream market providers normally see Cloudflare egress IPs; if the app falls back to a direct handset request, the selected provider can see the device's public IP and requested asset identifiers. Cloudflare may separately process request metadata under its service terms.
 - Android network routing sends the Worker a binary `networkMode` query value (`vpn` or `fallback`) to select appropriate upstream fallback behavior. It does not send Wi-Fi names, cellular identifiers, VPN provider names, or precise location.
 - Watchlists, alert rules, preferences and the local signal journal are stored on-device in app/browser storage. They are not end-to-end encrypted. Android app-private storage is protected by the OS, but users should enable device encryption and a strong screen lock. User-exported JSON backups are plaintext files in Downloads; store them securely and delete them when no longer needed.
 - The optional CoinGecko Demo API key is held in session storage rather than persistent local storage.
-- The floating ticker requires the user's explicit “display over other apps” permission and runs a foreground service while enabled. It stores up to eight ticker rows in app-private SharedPreferences. It requests quotes through the Worker and, if necessary, directly from public CEX or DEX market endpoints. The service uses a binary VPN/fallback mode indicator; it does not transmit the user's network name or location. The shared edge quote cache stores only successful, fresh public quote responses for up to three seconds per Cloudflare location; device IDs, FCM tokens and device secrets are not part of its cache key or payload.
+- The floating ticker requires the user's explicit “display over other apps” permission and runs a foreground service while enabled. It stores up to eight ticker rows in app-private SharedPreferences. It requests quotes through the Worker and, if necessary, directly from public CEX or DEX market endpoints. The service uses a binary VPN/fallback mode indicator; it does not transmit the user's network name or location. Shared edge caches store only public market quotes, indicators, RSS/news and unlock-provider data with short provider-appropriate TTLs; live quotes are cached for up to three seconds per Cloudflare location. Device IDs, FCM tokens, device secrets and per-device notification state are never placed in these shared caches. Public feed caching uses Cloudflare Cache API rather than repeated KV writes.
 
 ## Isolation model and limitations
 
@@ -31,7 +31,7 @@
 ## Operational checklist
 
 1. Keep `FCM_SERVICE_ACCOUNT_JSON` and optional market/AI provider API keys in Cloudflare Worker secrets only. Never commit service-account JSON, API keys, signing keys or private credentials.
-2. Keep the `RADAR_KV`, `RATE_LIMITER`, `DEVICE_REGISTRY`, notification queue and Workers AI bindings configured as declared in `wrangler.toml`.
+2. Keep `DEVICE_REGISTRY` and `RATE_LIMITER` configured as declared in `wrangler.toml`. `RADAR_KV` remains for legacy-device migration and compatibility, not routine new-device registration or sync writes.
 3. Confirm `GET /health` reports `kvReadable: true`, `deviceStorageConfigured: true`, `deviceRegistryConfigured: true` and `requestLimiterReadable: true`. A configured binding alone is not proof that its storage is readable.
 4. Review Worker logs, queue retries and usage for unexpected AI requests, enrollment attempts or push sends.
 5. Rotate any API keys that were ever committed to the repository or shared publicly.
