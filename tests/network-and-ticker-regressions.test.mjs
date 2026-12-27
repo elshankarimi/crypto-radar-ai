@@ -362,8 +362,8 @@ test("floating radar quote routing enforces the requested live-source priority",
  const expected=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","CoinGlass","CoinPaprika","Tabdeal","Nobitex","Wallex","Bitpin","CoinMarketCap","DexScreener"];
  let last=-1;
  for(const source of expected){const at=quote.indexOf('["'+source+'"');assert.ok(at>last,"source order mismatch at "+source);last=at;}
- assert.match(quote,/for\s*\(const \[name,loader\] of providers\.filter/);
-  assert.match(quote,/allowLocalFallback\|\|!\["Tabdeal","Nobitex","Wallex","Bitpin"\]\.includes\(name\)/);
+ assert.match(quote,/for\s*\(const \[name,loader\] of selectedProviders\.filter/);
+  assert.match(quote,/allowLocalFallback\|\|name===_preferredSource\|\|!\["Tabdeal","Nobitex","Wallex","Bitpin"\]\.includes\(name\)/);
  assert.match(quote,/if\(selected\)return/);
  assert.match(quote,/uniqueTokens=new Set/);
  assert.match(quote,/tokenName\.includes\(requestedName\)/);
