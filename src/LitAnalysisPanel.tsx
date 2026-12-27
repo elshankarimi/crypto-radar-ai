@@ -1,5 +1,5 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {fetchMarket} from "./network";
+import {fetchMarket,fetchWorkerFallback} from "./network";
 import {backtestEnsemble,type Candle,type BacktestSummary} from "./analysis";
 import {analyzeLIT,backtestLIT,type LitResult} from "./lit";
 import {buildLitVerdict,getRelatedTimeframes,type SignalEvidence} from "./verdict";
@@ -22,7 +22,7 @@ async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
  const base=p.symbol.toUpperCase().replace(/(USDT|USDC|USD)$/,""),pair=p.pair?p.pair.toUpperCase().replace(/[-_/]/g,""):p.symbol.toUpperCase().endsWith("USDT")||p.symbol.toUpperCase().endsWith("USDC")?p.symbol.toUpperCase():p.symbol.toUpperCase()+"USDT";
  try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
- const fallback=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(base)+"&interval="+frame+"&limit=500",{cache:"no-store",signal:AbortSignal.timeout(12000)});
+ const fallback=await fetchWorkerFallback("/api/market/candles?symbol="+encodeURIComponent(base)+"&interval="+frame+"&limit=500",{signal:AbortSignal.timeout(12000)},12000);
  if(!fallback.ok)throw Error("منابع مستقیم Binance، Bybit، KuCoin و Coinbase و سرور جایگزین در دسترس نیستند.");
  const data=await fallback.json();if(!Array.isArray(data.candles)||!data.candles.length)throw Error("کندل کافی در منابع جایگزین موجود نیست.");
  const candles=parse(data.candles).filter(c=>isClosed(c,frame));if(candles.length<60)throw Error("کمتر از ۶۰ کندل بسته از منابع بازار دریافت شد.");return candles;
