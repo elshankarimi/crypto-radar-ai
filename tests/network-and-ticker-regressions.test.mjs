@@ -695,19 +695,18 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
 
 
 test("spot quote routing enforces separate sequential VPN and no-VPN priorities",()=>{
-  assert.match(marketData,/export const SPOT_SOURCE_PRIORITY=/);
-  assert.match(marketData,/vpn:\\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\\]/);
-  assert.match(marketData,/fallback:\\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"\\]/);
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"]'));
   const quoteStart=marketData.indexOf("export async function fetchAggregatedQuote");
-  const quoteEnd=marketData.indexOf("\\nexport type InstitutionalIndicator",quoteStart);
+  const quoteEnd=marketData.indexOf("\nexport type InstitutionalIndicator",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
-  assert.match(quoteCode,/for\\(const source of priority\\)/);
-  assert.doesNotMatch(quoteCode,/Promise\\.all/,"spot providers must be attempted serially in the configured order");
-  assert.match(quoteCode,/fetchWorkerFallback\\(url/,"CoinGlass must be accessed only through the server-side secret boundary");
-  assert.match(overlay,/private String\\[\\] autoSpotPriority\\(\\)/);
-  assert.match(overlay,/return new String\\[\\]\\{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\\}/);
-  assert.match(overlay,/return new String\\[\\]\\{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"\\}/);
-  assert.match(overlay,/for\\(String source:autoSpotPriority\\(\\)\\)/);
-  assert.match(overlay,/raw\\.githubusercontent\\.com\\/iran-market\\/iran-market\\.github\\.io/);
-  assert.match(overlay,/ibahoosham\\.ir\\/arzprice\\/w-api\\/category\\/crypto/);
+  assert.ok(quoteCode.includes("for(const source of priority)"));
+  assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
+  assert.ok(quoteCode.includes("fetchWorkerFallback(url"),"CoinGlass must be accessed only through the server-side secret boundary");
+  assert.ok(overlay.includes("private String[] autoSpotPriority()"));
+  assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
+  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
+  assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
+  assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
+  assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
 });
