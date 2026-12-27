@@ -11,6 +11,7 @@ const marketData = read("../src/marketData.ts");
 const research = read("../src/research.ts");
 const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
+const ai = read("../src/AIAnalystPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
