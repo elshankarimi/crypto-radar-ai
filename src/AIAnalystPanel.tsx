@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {analyze,riskLevels,type Candle} from "./analysis";
-import {fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchAggregatedQuote,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchMarketDirect,fetchMarketEmergencyFallback} from "./network";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
 
@@ -17,6 +18,29 @@ type Props={
 };
 type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}};
 const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
+const CEX_INTERVALS:Record<Frame,{bybit:string;kucoin:string;seconds:number;coinbase:number}>={"5m":{bybit:"5",kucoin:"5min",seconds:300,coinbase:300},"15m":{bybit:"15",kucoin:"15min",seconds:900,coinbase:900},"1h":{bybit:"60",kucoin:"1hour",seconds:3600,coinbase:3600},"4h":{bybit:"240",kucoin:"4hour",seconds:14400,coinbase:21600},"1d":{bybit:"D",kucoin:"1day",seconds:86400,coinbase:86400},"1w":{bybit:"W",kucoin:"1week",seconds:604800,coinbase:86400}};
+function mapCandleRows(rows:any[],kind:"binance"|"bybit"|"kucoin"|"coinbase"):Candle[]{
+ const mapped=rows.map((r:any[])=>kind==="binance"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="bybit"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="kucoin"?{time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[3]),low:Number(r[4]),close:Number(r[2]),volume:Number(r[5])}:{time:Number(r[0])*1000,open:Number(r[3]),high:Number(r[2]),low:Number(r[1]),close:Number(r[4]),volume:Number(r[5])}).filter((x:Candle)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.time>0&&x.close>0).sort((a:Candle,b:Candle)=>a.time-b.time);
+ return mapped;
+}
+/** Exhaust handset-accessible CEX candle providers before allowing the emergency Worker proxy. */
+async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:number,signal:AbortSignal):Promise<Candle[]>{
+ const pair=rawSymbol.toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",spec=CEX_INTERVALS[frame];
+ const directJobs=[
+  (async()=>{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(frame)+"&limit="+Math.min(1000,limit),{cache:"no-store",signal});if(!r.ok)throw Error("Binance "+r.status);const rows=await r.json();const candles=mapCandleRows(rows,"binance");if(candles.length<20)throw Error("Binance candles insufficient");return candles;})(),
+  (async()=>{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+spec.bybit+"&limit="+Math.min(1000,limit),{cache:"no-store",signal});if(!r.ok)throw Error("Bybit "+r.status);const data=await r.json(),rows=data?.retCode===0?data?.result?.list:[];const candles=mapCandleRows(Array.isArray(rows)?rows:[],"bybit");if(candles.length<20)throw Error("Bybit candles insufficient");return candles;})(),
+  (async()=>{const end=Math.floor(Date.now()/1000),start=end-spec.seconds*Math.min(1000,limit),r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(spec.kucoin)+"&startAt="+start+"&endAt="+end,{cache:"no-store",signal});if(!r.ok)throw Error("KuCoin "+r.status);const data=await r.json(),candles=mapCandleRows(Array.isArray(data?.data)?data.data:[],"kucoin");if(candles.length<20)throw Error("KuCoin candles insufficient");return candles;})(),
+  (async()=>{if(frame==="1w")throw Error("Coinbase weekly candles not used");const product=base+"-USD",r=await fetchMarketDirect("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/candles?granularity="+spec.coinbase,{cache:"no-store",signal});if(!r.ok)throw Error("Coinbase "+r.status);const rows=await r.json(),candles=mapCandleRows(Array.isArray(rows)?rows:[],"coinbase");if(candles.length<20)throw Error("Coinbase candles insufficient");return candles;})()
+ ];
+ const direct=await Promise.allSettled(directJobs);
+ const winner=direct.find((result):result is PromiseFulfilledResult<Candle[]>=>result.status==="fulfilled");
+ if(winner)return winner.value.slice(-limit);
+ const emergency=await fetchMarketEmergencyFallback("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(frame)+"&limit="+Math.min(1000,limit),{cache:"no-store",signal});
+ const rows=await emergency.json(),candles=mapCandleRows(Array.isArray(rows)?rows:[],"binance");
+ if(candles.length<20)throw new Error("All handset CEX candle providers and the emergency fallback failed.");
+ return candles.slice(-limit);
+}
+
 function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
 function saveAiCache(key:string,value:CachedAIResult){try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const next={...(all&&typeof all==="object"?all:{}),[key]:value};const entries=Object.entries(next).sort((x,y)=>Number((y[1] as any)?.generatedAt||0)-Number((x[1] as any)?.generatedAt||0)).slice(0,60);localStorage.setItem(AI_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));}catch{}}
 const biasLabel=(bias:AIAnalysis["bias"],language:"fa"|"en")=>bias==="bullish"?(language==="en"?"🟢 Bullish":"🟢 صعودی"):bias==="bearish"?(language==="en"?"🔴 Bearish / correction":"🔴 نزولی / اصلاح"):(language==="en"?"🟡 Neutral":"🟡 خنثی");
@@ -45,16 +69,13 @@ export default function AIAnalystPanel(p:Props){
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
     const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-    const [tickerResponse,candleResponse]=await Promise.all([
-     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(current.name),{cache:"no-store",signal:controller.signal}),
-     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(current.timeframe)+"&limit=60",{cache:"no-store",signal:controller.signal})
+    const [ticker,directCandles]=await Promise.all([
+     fetchAggregatedQuote(symbol,current.name),
+     fetchCexCandlesPhoneFirst(symbol,current.timeframe,60,controller.signal)
     ]);
-    if(!tickerResponse.ok||!candleResponse.ok)throw new Error("دریافت قیمت یا کندل زنده از سرویس چندمنبعی بازار ناموفق بود.");
-    const tickerData=await tickerResponse.json(),candleData=await candleResponse.json(),ticker=tickerData?.selected,rows=candleData?.candles;
-    livePrice=Number(ticker?.price);const change=Number(ticker?.change24h);liveChange=Number.isFinite(change)?change:current.change24h;
-    if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("سرویس چندمنبعی پاسخ معتبر قیمت یا کندل برنگرداند.");
-    candles=rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite));
-    quoteSource=String(ticker.source||"Worker multi-source CEX");candleSource="Worker Binance / Bybit / KuCoin / Coinbase fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
+    if(!ticker||!Number.isFinite(ticker.price)||ticker.price<=0)throw new Error("تمام منابع مستقیم قیمت و مسیر پشتیبان اضطراری ناموفق بودند.");
+    livePrice=ticker.price;liveChange=Number.isFinite(Number(ticker.change))?Number(ticker.change):current.change24h;
+    candles=directCandles;quoteSource=ticker.source;candleSource="Handset direct Binance / Bybit / KuCoin / Coinbase";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
     const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
    }else{
     if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
@@ -74,10 +95,7 @@ export default function AIAnalystPanel(p:Props){
      if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
      if(current.kind==="cex"){
       const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-      const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+timeframe+"&limit=40",{cache:"no-store",signal:controller.signal});
-      if(!response.ok)throw Error("multi-source candle source unavailable");
-      const data=await response.json(),rows=data?.candles;
-      const frameCandles=Array.isArray(rows)?rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)):[];
+      const frameCandles=await fetchCexCandlesPhoneFirst(symbol,timeframe,40,controller.signal);
       return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
      }
      if(!current.chain||!current.address)return null;
