@@ -52,7 +52,7 @@ export default function AIAnalystPanel(p:Props){
  const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<(force?:boolean)=>Promise<void>>(async()=>{});
  latest.current=p;
  useEffect(()=>{activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(readAiCache(cacheKey));setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[cacheKey]);
- useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,300000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
+ useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,21600000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
  requestRef.current=async(force=false)=>{
   const current=latest.current,key=[current.language,current.kind,current.symbol.toUpperCase(),current.chain||"",current.address||"",current.pair||"",current.timeframe].join("|");
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
