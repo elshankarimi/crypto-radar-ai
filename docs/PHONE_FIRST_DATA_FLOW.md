@@ -48,6 +48,12 @@
 - AI analysis sends selected market context to the Worker for inference. It does not include device ID, device secret, FCM token, watchlist, or local trading-performance profile.
 - Direct native HTTP has a strict host allowlist, HTTPS-only URLs, GET-only requests, redirect validation, 2 MB response cap, bounded timeouts, and restricted request headers.
 
+## Latest isolated load-test attempt
+
+- GitHub Actions run 52151370731 created an isolated staging Worker and separate KV namespace, but the first health preflight received HTTP 429 / Cloudflare Error 1027 from the Cloudflare edge. The 1,000-device and 1,000-concurrent-quote phases did not start.
+- Cloudflare documents Error 1027 as the Workers Free daily request quota being exceeded (100,000 requests/account/day, reset at midnight UTC): https://developers.cloudflare.com/workers/platform/limits/.
+- The workflow deleted the ephemeral Worker and KV namespace. This is a plan-quota block, not a measured concurrency failure. Re-run after the UTC reset or use a paid isolated staging account; never disable rate limiting or point the test at production.
+
 ## Release gates still required
 
 - Add/maintain automated tests proving direct providers are attempted before Worker, Worker is not called when a direct source succeeds, secrets are never forwarded, and direct acquisition resumes after recovery.
