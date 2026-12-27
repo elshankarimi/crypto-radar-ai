@@ -84,6 +84,7 @@ public class TickerOverlayService extends Service {
   private final Map<String,TextView> priceViews=new HashMap<>();
   private final Map<String,TextView> changeViews=new HashMap<>();
   private final Map<String,Long> kcexLiveUpdatesAt=new HashMap<>();
+  private final Map<String,String> autoSpotSourceLocks=new java.util.concurrent.ConcurrentHashMap<>();
   private OkHttpClient rareSocketClient;
   private volatile WebSocket rareSocket;
   private volatile boolean rareSocketConnecting=false;
@@ -679,7 +680,7 @@ public class TickerOverlayService extends Service {
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     try{
       if("KCEX".equals(source)){
-        JSONObject x=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
+        JSONObject x=readSpotObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
         return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
       }
       if("Binance".equals(source)){
@@ -955,11 +956,12 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
+    String mode=isVpnActive()?"vpn":"fallback",lockKey=mode+":"+stableItemKey(item),locked=autoSpotSourceLocks.get(lockKey);
+    if(locked!=null){JSONObject activeQuote=fetchDirectQuoteForSource(item,locked);if(activeQuote!=null)return activeQuote;autoSpotSourceLocks.remove(lockKey);}
     for(String source:autoSpotPriority()){
-      // CoinGlass credentials are server-only; the floating overlay never embeds or requests a key.
-      if("CoinGlass".equals(source))continue;
+      if("CoinGlass".equals(source)||source.equals(locked))continue;
       JSONObject quote=fetchDirectQuoteForSource(item,source);
-      if(quote!=null)return quote;
+      if(quote!=null){autoSpotSourceLocks.put(lockKey,source);return quote;}
     }
     return null;
   }
@@ -1021,6 +1023,8 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private JSONObject readPublicObject(String url){
     try{String raw=requestPublicText(url,1800,2500);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}
   }
+
+  private JSONObject readSpotObject(String url){boolean vpn=isVpnActive();try{String raw=requestPublicText(url,vpn?2200:1000,vpn?3200:1400);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}}
 
   private String requestPublicText(String url){return requestPublicText(url,2500,3500);}
 
