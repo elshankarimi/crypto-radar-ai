@@ -83,20 +83,30 @@ jobs:
           curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
           curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
           node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
-      - name: Simulate 1,000 unique devices registering and syncing concurrently
+      - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CONFIRM_STAGING: "yes"
           USERS: "1000"
           USER_CONCURRENCY: "1000"
-        run: node scripts/load-test-users.mjs | tee user-load-test-results.jsonl
-      - name: Simulate 1,000 concurrent price users across six Coinbase spot markets
-        env:
-          CONFIRM_STAGING: "yes"
           LOAD_PATH: "/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback"
           LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
           CONCURRENCY: "1000"
           REQUESTS_PER_LEVEL: "6000"
-        run: npm run test:load:staging | tee load-test-results.jsonl
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 tail "$WORKER_NAME" --format json > /tmp/loadtest-worker-tail.log 2>&1 &
+          TAIL_PID=$!
+          trap 'kill "$TAIL_PID" 2>/dev/null || true' EXIT
+          sleep 2
+          node scripts/load-test-users.mjs | tee user-load-test-results.jsonl
+          npm run test:load:staging | tee load-test-results.jsonl
+          sleep 1
+          kill "$TAIL_PID" 2>/dev/null || true
+          echo "Worker exceptions and upstream failures (if any):"
+          grep -Ei 'exception|error|failed|throttl|429|1101' /tmp/loadtest-worker-tail.log | tail -n 40 || true
       - name: Upload load-test measurements
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -116,7 +126,7 @@ jobs:
         run: |
           set +e
           if [ -n "${BASE_URL:-}" ] && [ -n "${LOAD_TEST_TOKEN:-}" ]; then
-            curl --max-time 20 --silent --show-error -X POST -H "x-load-test-token: $LOAD_TEST_TOKEN" -H "x-load-test-ip: cleanup-agent" "$BASE_URL/__loadtest/cleanup"
+            curl --fail-with-body --max-time 20 --silent --show-error -X POST -H "x-load-test-token: $LOAD_TEST_TOKEN" -H "x-load-test-ip: cleanup-agent" "$BASE_URL/__loadtest/cleanup"
           fi
           if [ -n "${WORKER_NAME:-}" ]; then npx --yes wrangler@4 delete --name "$WORKER_NAME" --config wrangler.loadtest.toml --force; fi
-          if [ -n "${KV_ID:-}" ]; then npx --yes wrangler@4 kv namespace delete "$KV_ID" --config wrangler.loadtest.toml --force; fi
+          if [ -n "${KV_ID:-}" ]; then npx --yes wrangler@4 kv namespace delete --namespace-id "$KV_ID" --config wrangler.loadtest.toml; fi
