@@ -20,6 +20,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/export async function fetchMarketDirect/);
   assert.match(network,/export async function fetchMarket\(/);
   assert.match(network,/export async function fetchMarketEmergencyFallback/);
+  assert.match(network,/export async function fetchWorkerFallback/);
+  assert.match(network,/WORKER_METHODS/);
+  assert.match(network,/markWorkerServiceBackoff/);
   assert.match(network,/export async function fetchMarket\(/);
   assert.match(network,/return fetchMarketDirect\(url,init\)/);
   assert.match(network,/hasSecretHeader/);
@@ -63,6 +66,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(market,/fetchMarketDirect\(url/);
   assert.match(intelligence,/fetchMarketDirect\(url/);
   assert.match(marketData,/async function getDirect/);
+  assert.match(marketData,/getWorkerJson/);
+  assert.match(marketData,/fetchWorkerFallback/);
+  assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonViaWorker/);
   assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
