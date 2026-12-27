@@ -1,4 +1,4 @@
-import {fetchMarket,fetchMarketDirect} from "./network";
+import {fetchMarket,fetchMarketDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
@@ -112,7 +112,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
  }catch{}
  try{
   const base=pair.replace(/[-_/]/g,"").replace(/(USDT|USDC|USD)$/,"");
-  const j=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName),12000);
+  const j=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source="+encodeURIComponent(exchange),12000);
   const x=j.selected,price=safeNum(x?.price);
   return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
  }catch{return null;}
@@ -291,11 +291,6 @@ async function getDexCexListingStatus(token:{chainId:string;address:string;symbo
 
 export async function fetchDexQuote(chainId:string,address:string,symbol="",name=""):Promise<AggregatedQuote|null>{
  if(!chainId||!address)return null;
- try{
-  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
-  const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
-  if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
- }catch{/* Handset-side fallback below, with the same CEX identity gate. */}
  const status=await getDexCexListingStatus({chainId,address,symbol,name});
  if(status==="listed"){
   const quote=await fetchAggregatedQuote(symbol,name);
@@ -309,7 +304,13 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
   const pairs=(data.pairs||[]).filter((pair:any)=>aliases.includes(String(pair.chainId||"").toLowerCase())&&String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&["USDT","USDC","USD"].includes(String(pair.quoteToken?.symbol||"").toUpperCase())&&safeNum(pair.priceUsd)&&Number(pair.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
   const best=pairs[0],value=safeNum(best?.priceUsd);if(!value)return null;
   return {symbol:chainId,price:value,source:"DexScreener",sourceTime:null,receivedAt:Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
- }catch{return null;}
+ }catch{/* Direct DEX providers unavailable; Worker fallback follows below. */}
+ try{
+  const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
+  const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
+  if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
+ }catch{}
+ return null;
 }
 function networkAliasesForDex(network:string):string[]{
  const map:Record<string,string[]>={ethereum:["ethereum","eth"],solana:["solana","sol"],bsc:["bsc","56"],base:["base"],arbitrum:["arbitrum","arbitrum-one"],optimism:["optimism"],polygon:["polygon","polygon_pos"],avalanche:["avalanche","avax"],fantom:["fantom"],linea:["linea"],tron:["tron"],sui:["sui"],ton:["ton"],aptos:["aptos"],near:["near"],sei:["sei"],mantle:["mantle"],cronos:["cronos"]};
