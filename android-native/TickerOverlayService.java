@@ -971,7 +971,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     if(known.containsKey(symbol))return known.get(symbol);
     try{
       String query=name==null||name.trim().isEmpty()?symbol:name.trim();
-      JSONObject search=readPublicObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(query,"UTF-8"));
+      JSONObject search=readSpotObject("https://api.coingecko.com/api/v3/search?query="+URLEncoder.encode(query,"UTF-8"));
       JSONArray coins=search==null?null:search.optJSONArray("coins");JSONObject chosen=null;int matches=0;
       if(coins!=null)for(int i=0;i<coins.length();i++){JSONObject coin=coins.optJSONObject(i);if(coin!=null&&symbol.equalsIgnoreCase(coin.optString("symbol"))){matches++;if(name!=null&&!name.trim().isEmpty()&&name.equalsIgnoreCase(coin.optString("name")))return coin.optString("id",null);if(chosen==null)chosen=coin;}}
       return matches==1&&chosen!=null?chosen.optString("id",null):null;
