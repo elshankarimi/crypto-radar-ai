@@ -2212,7 +2212,6 @@ export default {
   },
 
   async queue(batch, env) {
-    const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
     const messages=batch.messages||[];
     let next=0;
     const concurrency=Math.min(5,messages.length);
