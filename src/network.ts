@@ -86,7 +86,7 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
 export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
  const parsed=validatePublicGet(url,init),key=parsed.toString(),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),sensitive=entries.some(([name])=>/authorization|api.?key|token|secret|cookie/i.test(String(name))),accept=entries.find(([name])=>String(name).toLowerCase()==="accept")?.[1]||"",cacheKey="direct:"+key+":"+String(accept),existing=sensitive?undefined:inFlight.get(cacheKey);
  if(existing)return (await existing).clone();
- const request=(async()=>{const r=await directRequest(key,init,true);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
+ const request=(async()=>{const r=await directRequest(key,init,true);if(await isUsableDirectResponse(r,true))return r;throw new Error("Direct market API HTTP "+r.status);})();
  if(!sensitive)inFlight.set(cacheKey,request);try{return (await request).clone();}finally{if(!sensitive)inFlight.delete(cacheKey);}
 }
 /** Backward-compatible name; ordinary requests are handset-direct only. */
