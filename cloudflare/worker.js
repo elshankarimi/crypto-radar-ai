@@ -147,6 +147,12 @@ export class DeviceRegistryDurableObject {
       try{const devices=await this.loadDevices();return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});}
       catch(error){console.error("Device registry storage health check failed",String(error?.message||error).slice(0,100));return new Response(JSON.stringify({ok:false,error:String(error?.message||error).slice(0,120)}),{status:503,headers:{"content-type":"application/json"}});}
     }
+    if(url.pathname==="/get"&&request.method==="GET"){
+      const id=String(url.searchParams.get("deviceId")||"");
+      if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))return new Response(JSON.stringify({found:false}),{status:400,headers:{"content-type":"application/json"}});
+      const device=(await this.loadDevices())[id];
+      return new Response(JSON.stringify({found:Boolean(device),device:device||null}),{headers:{"content-type":"application/json"}});
+    }
     if(url.pathname==="/auth"&&request.method==="POST"){
       let payload;try{payload=await request.json();}catch{return new Response(JSON.stringify({found:false}),{status:400,headers:{"content-type":"application/json"}});}
       const id=String(payload?.deviceId||""),secretHash=String(payload?.secretHash||"");
@@ -2160,11 +2166,11 @@ export default {
 
     if (url.pathname === "/api/test-push" && request.method === "POST") {
       try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
         const pushTestLimit=await rateLimitGuard(env,request,"push-test",3,600,"test notification limit reached; try again in ten minutes"); if(pushTestLimit)return pushTestLimit;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
-        const savedConfig = JSON.parse((await env.RADAR_KV.get("device:"+device.id+":config")) || "{}");
+        const savedConfig = device.config && typeof device.config === "object" ? device.config : {};
         await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
         return response({ ok: true, deliveredToFcm: true });
       } catch (error) {
@@ -2208,7 +2214,13 @@ export default {
       while(next<messages.length) {
         const message=messages[next++];
         try {
-          await processNotificationDevice(env,message.body?.deviceId,cache);
+          const deviceId=String(message.body?.deviceId||"");
+          if(!env.DEVICE_REGISTRY||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))throw new Error("notification device registry unavailable");
+          const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+notificationShard(deviceId)));
+          const lookup=await stub.fetch("https://registry.internal/get?deviceId="+encodeURIComponent(deviceId));
+          const stored=await lookup.json();
+          if(!lookup.ok||!stored.found||!stored.device)throw new Error("device record not found in sharded registry");
+          await processNotificationDevice(env,deviceId,cache,stored.device);
           message.ack();
         } catch(error) {
           console.error("Notification queue message failed",String(message.body?.deviceId||"").slice(0,80),String(error?.message||error).slice(0,180));
