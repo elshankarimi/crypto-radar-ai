@@ -2135,7 +2135,7 @@ export default {
         }
         await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig}]);
         return response({ok:true,deviceId:id,isolated:true,storage:"sharded-durable-objects"});
-      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable"},503);}
+      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
@@ -2167,7 +2167,7 @@ export default {
         const syncConfig={ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() };
         await upsertNotificationDevices(env,[{deviceId:device.id,token:device.record.token,secretHash:device.record.secretHash,config:syncConfig}]);
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
-      } catch (error) { console.error("device sync failed",String(error?.message||error).slice(0,160)); return response({ error: "sync temporarily unavailable" }, 503); }
+      } catch (error) { const detail=String(error?.message||error).slice(0,160);console.error("device sync failed",detail); return response(env.LOAD_TEST_MODE==="true"?{error:"sync temporarily unavailable",debug:detail}:{error:"sync temporarily unavailable"},503); }
     }
 
     if (url.pathname === "/api/test-push" && request.method === "POST") {
