@@ -44,7 +44,8 @@ jobs:
           echo "LOAD_TEST_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           echo "WORKER_NAME=$WORKER_NAME" >> "$GITHUB_ENV"
           sed -i "s/crypto-radar-loadtest-staging/$WORKER_NAME/" wrangler.loadtest.toml
-          sed -i "s/namespace_id = \"1\"/namespace_id = \"$GITHUB_RUN_ID\"/" wrangler.loadtest.toml
+          RATE_LIMIT_NAMESPACE_ID=$((GITHUB_RUN_ID % 2000000000 + 1000000000))
+          sed -i "s/namespace_id = \"1\"/namespace_id = \"$RATE_LIMIT_NAMESPACE_ID\"/" wrangler.loadtest.toml
       - name: Create isolated staging KV namespace
         id: staging-kv
         env:
