@@ -42,12 +42,12 @@ async function runLevel(concurrency){
     const headers={accept:"application/json","cache-control":"no-cache"};
     if(loadToken)headers["x-load-test-token"]=loadToken;
     const response=await fetch(requestUrl,{headers,signal:AbortSignal.timeout(15000)});
-    await response.arrayBuffer();
+    const responseBody=await response.text();
     samples.push(performance.now()-t);
     statuses[response.status]=(statuses[response.status]||0)+1;
     const cacheStatus=response.headers.get("x-price-cache")||"not-reported";
     cacheStatuses[cacheStatus]=(cacheStatuses[cacheStatus]||0)+1;
-    if(!response.ok&&errors.length<8)errors.push("HTTP "+response.status);
+    if(!response.ok&&errors.length<8)errors.push("HTTP "+response.status+" "+responseBody.slice(0,180));
    }catch(error){statuses.NETWORK_ERROR=(statuses.NETWORK_ERROR||0)+1;if(errors.length<8)errors.push(String(error?.message||error));}
    completed++;
   }
