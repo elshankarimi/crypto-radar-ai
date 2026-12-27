@@ -27,6 +27,7 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
+  assert.match(nativePlugin,/rawUrl\.length\(\) > 4096/);
   assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
   assert.match(research,/fetchPublicTextDirect/);
   assert.match(research,/timeoutWorkerFetch/);
