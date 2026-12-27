@@ -1059,13 +1059,16 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       String id=directCoinGeckoId(symbol,name);
       if(id!=null){JSONObject x=readPublicObject("https://api.coingecko.com/api/v3/simple/price?ids="+URLEncoder.encode(id,"UTF-8")+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),row=x==null?null:x.optJSONObject(id);long updated=row==null?0:row.optLong("last_updated_at",0)*1000L;if(updated>0&&System.currentTimeMillis()-updated<120000L){JSONObject quote=rareQuote(row.optDouble("usd",Double.NaN),row.optDouble("usd_24h_change",0),"CoinGecko");if(quote!=null)return quote;}}
     }catch(Exception ignored){}
+    // CoinGlass is fetched from the Worker at its exact priority slot; its API key is never embedded in the APK.
+    try{
+      JSONObject x=readPublicObject("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+symbol+"&name="+URLEncoder.encode(name,"UTF-8")+"&source=CoinGlass"),selected=x==null?null:x.optJSONObject("selected");
+      JSONObject quote=rareQuote(selected==null?Double.NaN:selected.optDouble("price",Double.NaN),selected==null?0:selected.optDouble("change24h",0),"CoinGlass");if(quote!=null)return quote;
+    }catch(Exception ignored){}
     try{
       JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
     }catch(Exception ignored){}
     // CoinGlass requires the configured server-side API key; never embed that secret in the APK.
-        JSONObject paprikaQuote=fetchDirectCoinPaprikaQuote(symbol,name);if(paprikaQuote!=null)return paprikaQuote;
-    if(allowLocalFallback){
     try{
       JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT"),book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
       double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
@@ -1080,11 +1083,6 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
     }catch(Exception ignored){}
 
-    try{
-      JSONArray rows=readPublicArray("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject x=null;if(rows==null){x=readPublicObject("https://api.bitpin.org/api/v1/mkt/tickers/");JSONObject data=x==null?null:x.optJSONObject("data");rows=x==null?null:x.optJSONArray("results");if(rows==null&&data!=null)rows=data.optJSONArray("results");if(rows==null&&x!=null)rows=x.optJSONArray("data");}
-      if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row==null||!symbol.equalsIgnoreCase(row.optString("symbol")))continue;JSONObject quote=rareQuote(row.optDouble("price",Double.NaN),row.optDouble("daily_change_price",0),"Bitpin");if(quote!=null)return quote;}
-    }catch(Exception ignored){}
-    }
     // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
     if(includeDexScreener){
     try{
