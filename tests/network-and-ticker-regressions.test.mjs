@@ -393,7 +393,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.match(dex,/dexScreenerQuote\(chain,address\)/);
  assert.match(worker,/getDexQuote\(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource\)/);
  assert.doesNotMatch(dex,/geckoTerminalQuote/);
- assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
+ assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
  assert.match(overlay,/tokenName\.contains\(requestedName\)/);
  assert.doesNotMatch(marketData,/uniqueTokens=new Set/);
  assert.ok(marketData.includes("api.dexscreener.com/latest/dex/tokens/"));
@@ -441,7 +441,7 @@ test("DexScreener is gated by exact contract identity and CEX listing status",()
   assert.match(marketData,/status==="listed"/);
   assert.doesNotMatch(marketData,/q=await attempt\("DexScreener"/);
   assert.match(overlay,/directDexCexListingState\(item\)/);
-  assert.match(overlay,/fetchDirectCexQuote\(item,false,allowLocalFallback\)/);
+  assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
 });
 
 test("GeckoTerminal contract metadata gates DEXScreener on independent CEX coverage",()=>{
