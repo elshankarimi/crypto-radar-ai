@@ -90,7 +90,7 @@ jobs:
           CONFIRM_STAGING: "yes"
           USERS: "1000"
           USER_CONCURRENCY: "1000"
-          LOAD_PATH: "/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback"
+          LOAD_PATH: "/api/market/quotes?source=Coinbase&networkMode=fallback"
           LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
           CONCURRENCY_LEVELS: "100,250,500,1000"
           REQUESTS_PER_LEVEL: "1000"
