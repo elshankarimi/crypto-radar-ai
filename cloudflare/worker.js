@@ -1658,7 +1658,7 @@ async function cachedNotificationValue(map,key,load) {
 }
 
 async function processNotificationDevice(env, deviceId, cache, storedDevice = null) {
-  if (!env.RADAR_KV || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
+  if ((!storedDevice&&!env.RADAR_KV) || !/^[A-Za-z0-9_-]{20,80}$/.test(String(deviceId||""))) return;
   const deviceRecord = storedDevice ? {token:storedDevice.token,secretHash:storedDevice.secretHash} : JSON.parse(await env.RADAR_KV.get("device:"+deviceId+":record") || "null");
   if (!deviceRecord?.token || !deviceRecord?.secretHash) return;
   const prefix="device:"+deviceId+":";
@@ -2083,24 +2083,31 @@ export default {
 
     if (url.pathname === "/api/register" && request.method === "POST") {
       try {
-        if (!env.RADAR_KV) return response({error:"device storage unavailable"},503);
+        if (!env.DEVICE_REGISTRY) return response({error:"device registry unavailable"},503);
         const enrollmentLimit=await rateLimitGuard(env,request,"device-enroll",10,3600,"registration rate limit reached; retry later"); if(enrollmentLimit)return enrollmentLimit;
         const raw=await request.text();if(raw.length>6000)return response({error:"request too large"},413);
         const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||""),token=payload?.token;
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid device identity"},400);
         if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
-        const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
-        if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
-        else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
-        const savedConfig=await env.RADAR_KV.get("device:"+id+":config");
-        await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig?JSON.parse(savedConfig):null}]);
-        return response({ok:true,deviceId:id,isolated:true});
-      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable",detail},503);}
+        const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
+        if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
+        let savedConfig=existing.found?existing.config:null;
+        if(!existing.found&&env.RADAR_KV){
+          const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
+          if(legacyRaw){
+            let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
+            if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))return response({error:"device identity already belongs to another secret"},409);
+            const legacyConfig=await env.RADAR_KV.get("device:"+id+":config");try{savedConfig=legacyConfig?JSON.parse(legacyConfig):null;}catch{savedConfig=null;}
+          }
+        }
+        await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig}]);
+        return response({ok:true,deviceId:id,isolated:true,storage:"sharded-durable-objects"});
+      } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response({error:"device registration temporarily unavailable"},503);}
     }
 
     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
-        if (!env.RADAR_KV) return response({ error: "sync storage unavailable" }, 503);
+        if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
         const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
         const device = await authenticateDevice(env,request);
         if (!device) return response({error:"unauthorized device"},401);
@@ -2125,7 +2132,6 @@ export default {
           ? { enabled:true, assets:summaryAssets.slice(0,5), timeframes:requestedTimeframes, intervalHours:summaryHours }
           : null;
         const syncConfig={ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() };
-        await env.RADAR_KV.put("device:"+device.id+":config", JSON.stringify(syncConfig));
         await upsertNotificationDevices(env,[{deviceId:device.id,token:device.record.token,secretHash:device.record.secretHash,config:syncConfig}]);
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
       } catch (error) { return response({ error: String(error?.message || error) }, 400); }
