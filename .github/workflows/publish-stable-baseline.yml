@@ -42,4 +42,6 @@ jobs:
           else
             gh release create "$TAG" Crypto-Radar-AI-3.24.35.apk Crypto-Radar-AI-3.24.35.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$TARGET" --title "Crypto Radar AI 3.24.35" --notes "Stable public release approved by the project owner. This is the stable rollback baseline."
           fi
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,isDraft,url,assets
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,isDraft,url,assets > /tmp/stable-release.json
+          jq -e '.isPrerelease == false and .isDraft == false' /tmp/stable-release.json
+          cat /tmp/stable-release.json
