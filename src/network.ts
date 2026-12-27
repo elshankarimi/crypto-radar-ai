@@ -1,6 +1,7 @@
 import {Capacitor,registerPlugin} from "@capacitor/core";
 type NativeNetworkState={connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean};
-const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>}>("RadarNative");
+type NativeDirectResponse={status:number;body:string;contentType:string};
+const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>;fetchPublicGet(options:{url:string;headers?:Record<string,string>}):Promise<NativeDirectResponse>}>("RadarNative");
 export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  if(!Capacitor.isNativePlatform())return "fallback";
  try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
@@ -18,7 +19,7 @@ function validatePublicGet(url:string,init:RequestInit){
 }
 async function directRequest(url:string,init:RequestInit):Promise<Response>{
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
- try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;return await fetch(url,{...init,signal});}
+ try{const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;try{return await fetch(url,{...init,signal});}catch(error){if(!Capacitor.isNativePlatform()||init.signal?.aborted)throw error;const entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),headers:Record<string,string>={};for(const [key,value] of entries){if(["accept","x-cg-demo-api-key"].includes(String(key).toLowerCase()))headers[String(key).toLowerCase()]=String(value);}const native=await RadarNetwork.fetchPublicGet({url,headers});return new Response(native.body,{status:native.status,headers:{"content-type":native.contentType||"application/json"}});}}
  finally{window.clearTimeout(timeout);}
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
