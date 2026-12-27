@@ -46,9 +46,10 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/sensitive\?undefined:inFlight/);
   assert.match(network,/RadarNetwork\.fetchPublicGet/);
   assert.match(network,/async function nativeDirectRequest/,"Android native HTTP transport must be available as a direct handset route");
-  assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeDirectRequest(url,init)"),"WebView direct handset transport must be tried before the native HTTP fallback on every network");
-  assert.doesNotMatch(network,/if\(state\.wifi&&!state\.vpn\)/,"Wi-Fi without VPN must not force the native bridge ahead of the proven WebView route");
-  assert.match(network,/if\(native\.ok\|\|!webResponse\)return native/,"native direct transport must remain available only as a recovery path");
+  assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
+  assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use the proven native HTTP transport before WebView");
+  assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
+  assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView is retained as a fallback only when its response is usable");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
   assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.43"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(8000\)/);
