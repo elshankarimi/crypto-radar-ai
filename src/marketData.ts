@@ -21,7 +21,7 @@ const sourceCooldownUntil=new Map<string,number>();
 let iranMarketCache:{at:number;payload:any}|null=null;
 let arzPriceCache:{at:number;rows:any[]}|null=null;
 const parseSourceTime=(value:unknown)=>{const n=Number(value);if(Number.isFinite(n)&&n>0)return n>1e12?n:n*1000;const parsed=Date.parse(String(value||""));return Number.isFinite(parsed)?parsed:null;};
-async function getIranMarketRows(){if(iranMarketCache&&Date.now()-iranMarketCache.at<25*60_000)return iranMarketCache.payload;const payload=await get("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/latest-toman.json",5000);iranMarketCache={at:Date.now(),payload};return payload;}
+async function getIranMarketRows(){if(iranMarketCache&&Date.now()-iranMarketCache.at<25*60_000)return iranMarketCache.payload;let payload:any;try{payload=await get("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/latest-toman.json",4500);}catch{payload=await get("https://cdn.jsdelivr.net/gh/iran-market/iran-market.github.io@main/data/latest-toman.json",4500);}if(!payload?.data?.categories)throw Error("Iran Market Data feed unavailable");iranMarketCache={at:Date.now(),payload};return payload;}
 async function getArzPriceRows(){if(arzPriceCache&&Date.now()-arzPriceCache.at<60_000)return arzPriceCache.rows;const payload=await get("https://ibahoosham.ir/arzprice/w-api/category/crypto",5000),rows=Array.isArray(payload?.items)?payload.items:Array.isArray(payload?.data?.items)?payload.data.items:[];if(!rows.length)throw Error("ArzPrice crypto feed unavailable");arzPriceCache={at:Date.now(),rows};return rows;}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
@@ -47,7 +47,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   IranMarketData:async()=>{const payload=await getIranMarketRows(),categories=payload?.data?.categories||{},rows=Object.values(categories).flatMap((v:any)=>Array.isArray(v)?v:[]),valid=(r:any)=>r&&!r.stale&&!((r.quality||[]).some((q:any)=>["stale","spike"].includes(String(q))))&&parseSourceTime(r.timestamp),direct=rows.find((r:any)=>r.symbol===base+"_USD"&&r.currency==="USD"&&valid(r)),local=rows.find((r:any)=>r.symbol===base+"_IRR"&&valid(r)),usdt=rows.find((r:any)=>r.symbol==="USDT_IRR"&&valid(r));if(direct){const sourceTime=parseSourceTime(direct.timestamp);return {price:Number(direct.price),change:Number(direct.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}if(local&&usdt&&Number(usdt.price)>0){const sourceTime=parseSourceTime(local.timestamp);return {price:Number(local.price)/Number(usdt.price),change:Number(local.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}return null;}
  };
  for(const source of priority){
-  const cooldownKey=source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
+  const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
   if(cooldown!==undefined&&cooldown>Date.now())continue;
   if(!loader)continue;
   try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){sourceCooldownUntil.delete(cooldownKey);return quote;}sourceCooldownUntil.set(cooldownKey,Date.now()+15000);}
