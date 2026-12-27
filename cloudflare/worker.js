@@ -28,7 +28,7 @@ export async function writeEdgeJsonCache(env,key,value,ttlSeconds){
   const cache=globalThis.caches?.default;if(!cache||value===undefined||value===null)return false;
   try{
     const ttl=Math.max(1,Math.min(86400,Math.floor(Number(ttlSeconds)||60)));
-    await cache.put(edgeJsonRequest(env,key),new Response(JSON.stringify(value),{headers:{"content-type":"application/json","cache-control:"public, max-age="+ttl+", s-maxage="+ttl}}));
+    await cache.put(edgeJsonRequest(env,key),new Response(JSON.stringify(value),{headers:{"content-type":"application/json","cache-control":"public, max-age="+ttl+", s-maxage="+ttl}}));
     return true;
   }catch(error){console.warn("shared edge JSON cache write failed",String(error?.message||error).slice(0,120));return false;}
 }
