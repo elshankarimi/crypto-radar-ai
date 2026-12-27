@@ -1,17 +1,17 @@
 import {fetchMarketDirect} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
-export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Bitpin" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
+export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Bitpin" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Tabdeal";
 export type AggregatedQuote = {symbol:string;price:number;change?:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
 const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
-/** Direct handset-only read; Worker fallback is intentionally handled only at the completed feature boundary. */
+/** Direct handset-only read. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
-async function getWorkerJson(url:string,timeout=12000){return get(url,timeout);}
-/** Emergency-only proxy after the feature has no remaining handset source. */
+async function getWorkerJson(_url:string,_timeout=12000):Promise<any>{throw new Error("Worker market-data fallback is disabled; handset-direct sources only.");}
+/** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
@@ -124,8 +124,8 @@ export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker
  if(!/^[A-Z0-9]{2,15}-(USD|USDT|USDC)$/.test(pair))return null;
  try{
   const [ticker,stats]=await Promise.all([
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",12000),
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",12000).catch(()=>null)
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",5500),
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",5500).catch(()=>null)
   ]);
   const price=safeNum(ticker?.price);if(!price)return null;
   const open=safeNum(stats?.open),change=open?(price-open)/open*100:0;
