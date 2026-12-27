@@ -1380,24 +1380,16 @@ function baseAssetSymbol(pair) {
 // v3.24.25: versioned short-lived unlock caches prevent stale 180-day schedules from persisting.
 async function getTokenUnlocks(symbol, name, env) {
   const cacheKey = "token-unlocks:multi:v4:" + symbol + ":" + String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
-  try { const cached = await env.RADAR_KV.get(cacheKey); if (cached) return JSON.parse(cached); } catch (_) {}
+  const cachedResult=await readEdgeJsonCache(env,cacheKey);if(cachedResult!==null)return cachedResult;
   const providers = [];
   let tokenUnlocksPublicAvailable=false;
   try {
-    let publicData;
-    let cachedPublic=null;try{cachedPublic=await env.RADAR_KV.get("tokenunlocks:events:v2");}catch(_){}
-    if(cachedPublic) publicData=JSON.parse(cachedPublic);
-    else {
-      publicData=await fetchJson("https://tokenunlocks.org/api/unlocks.json");
-      try { await env.RADAR_KV.put("tokenunlocks:events:v2",JSON.stringify(publicData),{expirationTtl:1800}); } catch (_) {}
-    }
+    const publicData=await getEdgeJsonCache(env,"tokenunlocks:events:v2",1800,()=>fetchJson("https://tokenunlocks.org/api/unlocks.json"));
     const publicRows=Array.isArray(publicData?.events)?publicData.events:[];
     tokenUnlocksPublicAvailable=true;
     let tokenList=[];
     try {
-      const cachedTokens=await env.RADAR_KV.get("tokenunlocks:tokens:v2");
-      const tokenData=cachedTokens?JSON.parse(cachedTokens):await fetchJson("https://tokenunlocks.org/api/tokens.json");
-      if(!cachedTokens)await env.RADAR_KV.put("tokenunlocks:tokens:v2",JSON.stringify(tokenData),{expirationTtl:1800});
+      const tokenData=await getEdgeJsonCache(env,"tokenunlocks:tokens:v2",1800,()=>fetchJson("https://tokenunlocks.org/api/tokens.json"));
       tokenList=Array.isArray(tokenData?.tokens)?tokenData.tokens:Array.isArray(tokenData?.data)?tokenData.data:Array.isArray(tokenData)?tokenData:[];
     } catch (_) {}
     const tokenMatches=tokenList.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
@@ -1409,13 +1401,7 @@ async function getTokenUnlocks(symbol, name, env) {
   } catch (error) { console.warn("TokenUnlocks.org source failed",String(error?.message||error).slice(0,140)); }
   let patternPlusAvailable=false;
   try {
-    let patternData;
-    let cachedPattern=null;try{cachedPattern=await env.RADAR_KV.get("patternplus:unlocks:v2");}catch(_){}
-    if(cachedPattern)patternData=JSON.parse(cachedPattern);
-    else {
-      patternData=await fetchJson("https://pattern.plus/api/v1/unlocks.json");
-      try { await env.RADAR_KV.put("patternplus:unlocks:v2",JSON.stringify(patternData),{expirationTtl:1800}); } catch (_) {}
-    }
+    const patternData=await getEdgeJsonCache(env,"patternplus:unlocks:v2",1800,()=>fetchJson("https://pattern.plus/api/v1/unlocks.json"));
     const rows=Array.isArray(patternData?.data)?patternData.data:[];
     patternPlusAvailable=true;
     const symbolRows=rows.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
@@ -1429,12 +1415,7 @@ async function getTokenUnlocks(symbol, name, env) {
   if (env.TOKENOMIST_API_KEY) {
     try {
       const headers = { "x-api-key": env.TOKENOMIST_API_KEY, "accept": "application/json" };
-      let listResponse;
-      try {
-        const cachedList = await env.RADAR_KV.get("tokenomist:token-list:v4");
-        listResponse = cachedList ? JSON.parse(cachedList) : await fetchJson("https://api.unlocks.app/v4/token/list", { headers });
-        if (!cachedList) await env.RADAR_KV.put("tokenomist:token-list:v4", JSON.stringify(listResponse), { expirationTtl: 86400 });
-      } catch (_) { listResponse = await fetchJson("https://api.unlocks.app/v4/token/list", { headers }); }
+      const listResponse=await getEdgeJsonCache(env,"tokenomist:token-list:v4",86400,()=>fetchJson("https://api.unlocks.app/v4/token/list",{headers}));
       const list = Array.isArray(listResponse.data) ? listResponse.data : Array.isArray(listResponse) ? listResponse : [];
       const matches = list.filter(x => String(x.symbol || "").toUpperCase() === symbol);
       const exact = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
@@ -1454,13 +1435,7 @@ async function getTokenUnlocks(symbol, name, env) {
   if (env.COINGLASS_API_KEY) {
     try {
       const cacheKeyCG="coinglass:unlock-list:v1";
-      let cgList;
-      const cachedCG=await env.RADAR_KV.get(cacheKeyCG);
-      if(cachedCG)cgList=JSON.parse(cachedCG);
-      else {
-        cgList=await fetchJson("https://open-api-v4.coinglass.com/api/coin/unlock-list?page=1&per_page=500",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,"accept":"application/json"}});
-        if(String(cgList?.code)==="0")await env.RADAR_KV.put(cacheKeyCG,JSON.stringify(cgList),{expirationTtl:300});
-      }
+      const cgList=await getEdgeJsonCache(env,cacheKeyCG,300,()=>fetchJson("https://open-api-v4.coinglass.com/api/coin/unlock-list?page=1&per_page=500",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,"accept":"application/json"}}));
       const cgRows=Array.isArray(cgList?.data)?cgList.data:[];
       const matches=cgRows.filter(x=>String(x.symbol||"").toUpperCase()===symbol);
       const token=matches.find(x=>String(x.name||"").toLowerCase()===String(name||"").toLowerCase())||(matches.length===1?matches[0]:null);
@@ -1517,7 +1492,7 @@ async function getTokenUnlocks(symbol, name, env) {
   const configuredSources = [tokenUnlocksPublicAvailable?"TokenUnlocks.org":null,patternPlusAvailable?"PatternPlus":null,env.COINGLASS_API_KEY?"CoinGlass":null,env.TOKENOMIST_API_KEY?"Tokenomist":null,(env.CMC_PRO_API_KEY||env.CMC_API_KEY)?"CoinMarketCap":null,env.CRYPTORANK_API_KEY?"CryptoRank":null,env.DEFILLAMA_API_KEY?"DefiLlama":null].filter(Boolean);
   const sources = providers.map(x=>x.provider);
   const result = { available:configuredSources.length>0, tokenFound:sources.length>0, token:providers[0]?.token, events, source:sources.join(" + ") || configuredSources.join(" + ") || "no unlock provider configured", sources, configuredSources, updatedAt:now(), reason:configuredSources.length ? (sources.length ? (events.length ? undefined : "No confirmed event in the next 180 days from configured providers") : "Configured unlock providers returned no matching token data") : "TokenUnlocks.org is public; add COINGLASS_API_KEY, TOKENOMIST_API_KEY, CMC_API_KEY, CRYPTORANK_API_KEY or DEFILLAMA_API_KEY for additional providers" };
-  try { await env.RADAR_KV.put(cacheKey, JSON.stringify(result), { expirationTtl: 300 }); } catch (_) {}
+  await writeEdgeJsonCache(env,cacheKey,result,300);
   return result;
 }
 
