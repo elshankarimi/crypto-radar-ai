@@ -5,6 +5,7 @@ workers_dev = true
 
 [vars]
 LOAD_TEST_MODE = "true"
+EDGE_CACHE_ORIGIN = "https://crypto-radar-loadtest-staging.love-elshan.workers.dev"
 
 [[kv_namespaces]]
 binding = "RADAR_KV"
