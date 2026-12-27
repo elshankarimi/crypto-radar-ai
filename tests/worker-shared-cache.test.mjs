@@ -62,6 +62,6 @@ test("shared edge quote cache isolates sources and never caches failures or inva
 test("isolated load-test Worker rejects requests without its ephemeral token",async()=>{
   const denied=await worker.fetch(new Request("https://staging.test/api/market/quote?symbol=BTC&source=Binance"),{LOAD_TEST_MODE:"true",LOAD_TEST_TOKEN:"expected-secret"});
   assert.equal(denied.status,404);
-  const allowed=await worker.fetch(new Request("https://staging.test/api/market/quote?symbol=BTC&source=unsupported"),{LOAD_TEST_MODE:"true",LOAD_TEST_TOKEN:"expected-secret"},{});
+  const allowed=await worker.fetch(new Request("https://staging.test/api/market/quote?symbol=BTC&source=unsupported",{headers:{"x-load-test-token":"expected-secret"}}),{LOAD_TEST_MODE:"true",LOAD_TEST_TOKEN:"expected-secret"},{});
   assert.equal(allowed.status,400,"valid staging token reaches the quote handler without requiring production bindings");
 });
