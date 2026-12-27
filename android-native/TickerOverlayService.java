@@ -689,13 +689,13 @@ public class TickerOverlayService extends Service {
       JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
       if(selected==null||!selected.has("price"))return null;
       long now=System.currentTimeMillis(),receivedAt=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
-      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return vpnActive?null:fetchDirectQuote(item);
+      if((receivedAt>0&&now-receivedAt>120_000L)||(sourceTime>0&&now-sourceTime>120_000L))return null;
       double price=selected.optDouble("price",Double.NaN);
-      if(!Double.isFinite(price)||price<=0)return vpnActive?null:fetchDirectQuote(item);
+      if(!Double.isFinite(price)||price<=0)return null;
       JSONObject out=new JSONObject();out.put("price",String.valueOf(price));
       if(selected.has("change24h")&& !selected.isNull("change24h"))out.put("change",String.valueOf(selected.optDouble("change24h")));
       return out;
-    }catch(Exception ignored){return vpnActive?null:fetchDirectQuote(item);}
+    }catch(Exception ignored){return null;}
     finally{if(connection!=null)connection.disconnect();}
   }
 
