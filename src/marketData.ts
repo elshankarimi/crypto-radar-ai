@@ -1,4 +1,4 @@
-import {fetchMarketDirect,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchMarketEmergencyFallback,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
@@ -10,6 +10,8 @@ const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:n
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset-only read; Worker fallback is intentionally handled only at the completed feature boundary. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
+/** Emergency-only proxy after the feature has no remaining handset source. */
+async function getEmergency(url:string,timeout=12000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);try{const response=await fetchMarketEmergencyFallback(url,{signal:controller.signal,cache:"no-store"});if(!response.ok)throw Error("Emergency Worker HTTP "+response.status);return await response.json();}finally{clearTimeout(timer);}}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
@@ -395,13 +397,13 @@ function networkAliasesForDex(network:string):string[]{
 }
 
 /** 24h USD volume and liquidity from the token's most liquid DexScreener pair. */
-export async function fetchDexVolume24h(chainId:string,address:string):Promise<{volumeUsd:number;liquidityUsd:number|null;change24h:number|null;buyCount:number|null;sellCount:number|null}|null>{if(!chainId||!address)return null;const network=DEXSCREENER_CHAIN[String(chainId).toLowerCase()]||String(chainId).toLowerCase();try{const rows=await getDirect("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address),12000);if(!Array.isArray(rows))return null;const pairs=rows.filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===address.toLowerCase())&&Number(p?.volume?.h24)>=0).sort((x:any,y:any)=>(Number(y?.liquidity?.usd)||0)-(Number(x?.liquidity?.usd)||0));const pair=pairs[0];if(!pair)return null;const volume=Number(pair.volume?.h24),liquidity=Number(pair.liquidity?.usd),change=Number(pair.priceChange?.h24);if(!Number.isFinite(volume)||volume<0)return null;const buys=Number(pair.txns?.h24?.buys),sells=Number(pair.txns?.h24?.sells),isBase=String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase();return {volumeUsd:volume,liquidityUsd:Number.isFinite(liquidity)?liquidity:null,change24h:Number.isFinite(change)?change:null,buyCount:Number.isFinite(buys)?(isBase?buys:sells):null,sellCount:Number.isFinite(sells)?(isBase?sells:buys):null};}catch{return null;}}
+export async function fetchDexVolume24h(chainId:string,address:string):Promise<{volumeUsd:number;liquidityUsd:number|null;change24h:number|null;buyCount:number|null;sellCount:number|null}|null>{if(!chainId||!address)return null;const network=DEXSCREENER_CHAIN[String(chainId).toLowerCase()]||String(chainId).toLowerCase();try{const url="https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(network)+"/"+encodeURIComponent(address);let rows:any;try{rows=await getDirect(url,12000);}catch{rows=await getEmergency(url,12000).catch(()=>null);}if(!Array.isArray(rows))return null;const pairs=rows.filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===address.toLowerCase())&&Number(p?.volume?.h24)>=0).sort((x:any,y:any)=>(Number(y?.liquidity?.usd)||0)-(Number(x?.liquidity?.usd)||0));const pair=pairs[0];if(!pair)return null;const volume=Number(pair.volume?.h24),liquidity=Number(pair.liquidity?.usd),change=Number(pair.priceChange?.h24);if(!Number.isFinite(volume)||volume<0)return null;const buys=Number(pair.txns?.h24?.buys),sells=Number(pair.txns?.h24?.sells),isBase=String(pair.baseToken?.address||"").toLowerCase()===address.toLowerCase();return {volumeUsd:volume,liquidityUsd:Number.isFinite(liquidity)?liquidity:null,change24h:Number.isFinite(change)?change:null,buyCount:Number.isFinite(buys)?(isBase?buys:sells):null,sellCount:Number.isFinite(sells)?(isBase?sells:buys):null};}catch{return null;}}
 
 /** Refresh a DEX token 24h percentage from its most liquid DexScreener pair. */
 export async function fetchDexChange24h(chainId:string,address:string):Promise<number|null>{
  if(!chainId||!address)return null;
  try{
-  const rows=await getDirect("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address),12000);
+  const url="https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chainId)+"/"+encodeURIComponent(address);let rows:any;try{rows=await getDirect(url,12000);}catch{rows=await getEmergency(url,12000).catch(()=>null);}
   if(!Array.isArray(rows)||!rows.length)return null;
   const pairs=rows.filter((x:any)=>String(x?.baseToken?.address||"").toLowerCase()===address.toLowerCase()&&Number.isFinite(Number(x?.priceChange?.h24))&&Number(x?.liquidity?.usd)>0);
   pairs.sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
@@ -421,7 +423,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
  if(!pool){
   const dsChain=DEXSCREENER_CHAIN[String(chainId).toLowerCase()];
   if(!dsChain)throw new Error("استخر معاملاتی این توکن مشخص نیست.");
-  const pairs=await getDirect("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress),12000);
+  const pairsUrl="https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(dsChain)+"/"+encodeURIComponent(tokenAddress);let pairs:any;try{pairs=await getDirect(pairsUrl,12000);}catch{pairs=await getEmergency(pairsUrl,12000).catch(()=>[]);}
   const best=(Array.isArray(pairs)?pairs:[]).filter((p:any)=>(String(p?.baseToken?.address||"").toLowerCase()===tokenAddress.toLowerCase()||String(p?.quoteToken?.address||"").toLowerCase()===tokenAddress.toLowerCase())&&Boolean(p?.pairAddress)&&Number(p?.liquidity?.usd)>0).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0)||(Number(b?.volume?.h24)||0)-(Number(a?.volume?.h24)||0))[0];
   pool=String(best?.pairAddress||"");
  }
@@ -429,7 +431,7 @@ export async function fetchDexCandles(chainId:string,poolAddress:string|undefine
  const mapping:Record<string,{timeframe:string;aggregate:number}>={"5m":{timeframe:"minute",aggregate:5},"15m":{timeframe:"minute",aggregate:15},"1h":{timeframe:"hour",aggregate:1},"4h":{timeframe:"hour",aggregate:4},"1d":{timeframe:"day",aggregate:1},"1w":{timeframe:"day",aggregate:1},"1M":{timeframe:"day",aggregate:1}};
  const spec=mapping[interval],limit=1000,before=beforeTimestamp&&Number.isFinite(beforeTimestamp)?"&before_timestamp="+Math.floor(beforeTimestamp):"";
  const url="https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(network)+"/pools/"+encodeURIComponent(pool)+"/ohlcv/"+spec.timeframe+"?aggregate="+spec.aggregate+"&limit="+limit+before+"&currency=usd&token="+encodeURIComponent(tokenAddress);
- const data=await getDirect(url,12000);
+ let data:any;try{data=await getDirect(url,12000);}catch{data=await getEmergency(url,12000);}
  const rows=data?.data?.attributes?.ohlcv_list;
  if(!Array.isArray(rows)||!rows.length)throw new Error("کندل DEX برای این تایم‌فریم در دسترس نیست.");
  let candles=rows.map((r:any[])=>({time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((x:any)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)).sort((a:any,b:any)=>a.time-b.time);
