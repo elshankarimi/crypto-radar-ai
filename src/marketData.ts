@@ -53,13 +53,76 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
 export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;orderBookImbalance:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators from the Cloudflare data gateway. */
+const unavailableIndicator=(detail:string,source="Handset direct feeds"):InstitutionalIndicator=>({score:null,signal:"unavailable",value:null,detail,source,updatedAt:null});
+const scoreIndicator=(score:number,value:string,detail:string,source:string,updatedAt=Date.now()):InstitutionalIndicator=>{const bounded=Math.max(0,Math.min(100,score));return {score:bounded,signal:bounded>=58?"bullish":bounded<=42?"bearish":"neutral",value,detail,source,updatedAt};};
+/** Fetch market indicators from public APIs directly on the handset. The Worker is contacted only if every direct provider request fails. */
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
- const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
- const mode=await getNetworkMode();const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||""),{cache:"no-store",signal:AbortSignal.timeout(45000)});
- if(!r.ok)throw new Error("Institutional indicators unavailable (HTTP "+r.status+")");
- const data=await r.json();
- if(!data||typeof data!=="object"||!data.indicators)throw new Error("Invalid institutional indicator response");
- return data.indicators as MarketIndicatorsBundle;
+ const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
+ if(!base)throw new Error("Invalid market symbol");
+ const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست.");
+ if(asset.kind==="dex"&&asset.chain&&asset.address){
+  const chain=String(asset.chain).toLowerCase(),address=asset.address;
+  const [ds,gt]=await Promise.allSettled([
+   get("https://api.dexscreener.com/token-pairs/v1/"+encodeURIComponent(chain)+"/"+encodeURIComponent(address),10000),
+   get("https://api.geckoterminal.com/api/v2/networks/"+encodeURIComponent(chain)+"/tokens/"+encodeURIComponent(address),10000)
+  ]);
+  const rows=ds.status==="fulfilled"&&Array.isArray(ds.value)?ds.value:[],directOk=ds.status==="fulfilled"||gt.status==="fulfilled";
+  if(directOk){
+   const matching=rows.filter((row:any)=>String(row?.baseToken?.address||"").toLowerCase()===address.toLowerCase()||String(row?.quoteToken?.address||"").toLowerCase()===address.toLowerCase()).sort((a:any,b:any)=>(Number(b?.liquidity?.usd)||0)-(Number(a?.liquidity?.usd)||0));
+   const best=matching[0],tx=best?.txns?.h24,buy=Number(tx?.buys)||0,sell=Number(tx?.sells)||0,total=buy+sell,ratio=total?buy/total:0.5;
+   const spot=total?scoreIndicator(50+(ratio-.5)*100,Math.round(ratio*100)+"% خرید در معاملات ۲۴ساعته","نسبت تعداد خرید به فروش در معاملات ثبت‌شده DEX","DexScreener",now):none;
+   return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:spot,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+  }
+ }
+ const pair=base+"USDT";
+ const jobs=await Promise.allSettled([
+  get("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval=1h&limit=24",10000),
+  get("https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",10000),
+  get("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=1",10000),
+  get("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(pair),10000),
+  get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",10000),
+  get("https://api.bybit.com/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=1",10000),
+  get("https://api.bybit.com/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=1",10000),
+  get("https://api.bybit.com/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",10000)
+ ]);
+ const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
+ const kline=value(0),depth=value(1),binanceFunding=value(2),binanceOi=value(3),binanceLs=value(4),bybitFunding=value(5),bybitOi=value(6),bybitLs=value(7);
+ const directOk=jobs.some((job,i)=>job.status==="fulfilled"&&(
+  i===0&&Array.isArray(value(i))&&value(i).length>0 ||
+  i===1&&Array.isArray(value(i)?.bids) ||
+  i===2&&Array.isArray(value(i))&&value(i).length>0 ||
+  i===3&&Number(value(i)?.openInterest)>0 ||
+  i===4&&Array.isArray(value(i))&&value(i).length>0 ||
+  i>=5&&Number(value(i)?.retCode)===0
+ ));
+ if(!directOk){
+  const mode=await getNetworkMode(),url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"");
+  const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(45000)});
+  if(!response.ok)throw new Error("Institutional indicators unavailable (HTTP "+response.status+")");
+  const data=await response.json();if(!data||typeof data!=="object"||!data.indicators)throw new Error("Invalid institutional indicator response");
+  return data.indicators as MarketIndicatorsBundle;
+ }
+ let buyQuote=0,totalQuote=0;
+ if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
+ const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
+ const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید تهاجمی","سهم حجم خرید تهاجمی از حجم معاملات اسپات ۲۴ ساعت اخیر","Binance Spot",now);
+ let bidUsd=0,askUsd=0;
+ if(Array.isArray(depth?.bids)&&Array.isArray(depth?.asks)){
+  for(const row of depth.bids){const p=Number(row?.[0]),q=Number(row?.[1]);if(p>0&&q>0)bidUsd+=p*q;}
+  for(const row of depth.asks){const p=Number(row?.[0]),q=Number(row?.[1]);if(p>0&&q>0)askUsd+=p*q;}
+ }
+ const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
+ const orderBook=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق سمت خرید","نسبت ارزش دلاری سفارش‌های خرید به مجموع عمق خرید و فروش","Binance Spot Order Book",now);
+ const fundingRow=Array.isArray(binanceFunding)?binanceFunding[0]:null,bybitFundingRow=bybitFunding?.retCode===0?bybitFunding.result?.list?.[0]:null;
+ const funding=Number(fundingRow?.fundingRate??bybitFundingRow?.fundingRate),fundingAvailable=Number.isFinite(funding);
+ const fundingScore=fundingAvailable?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingRow?"Binance Futures":"Bybit Linear",now):none;
+ const oi=Number(binanceOi?.openInterest??(bybitOi?.retCode===0?bybitOi.result?.list?.[0]?.openInterest:NaN));
+ const oiIndicator=Number.isFinite(oi)&&oi>0?scoreIndicator(50,oi.toLocaleString("en-US",{maximumFractionDigits:2}),"مقدار باز قراردادهای مشتقه؛ بدون تاریخچه مقایسه‌ای سیگنال جهت‌دار صادر نمی‌شود",binanceOi?.openInterest?"Binance Futures":"Bybit Linear",now):none;
+ const lsRow=Array.isArray(binanceLs)?binanceLs[0]:null,bybitLsRow=bybitLs?.retCode===0?bybitLs.result?.list?.[0]:null;
+ const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
+ const lsIndicator=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance / Bybit",now):none;
+ const derivativeScores=[fundingScore.score,lsIndicator.score].filter((x):x is number=>x!==null),derivative=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
+ return {etfFlow:none,longTermHolders:none,whales:none,spotDemand,smartAccumulation:none,orderBookImbalance:orderBook,fundingRate:fundingScore,openInterest:oiIndicator,longShortRatio:lsIndicator,derivativesPositioning:derivative,fetchedAt:now};
 }
 
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
