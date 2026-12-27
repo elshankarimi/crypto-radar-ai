@@ -33,6 +33,11 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/fapi\.binance\.com/);
   assert.match(market,/fetchMarketDirect\(url/);
   assert.match(intelligence,/fetchMarketDirect\(url/);
+  assert.match(marketData,/async function getWithWorkerFallback/);
+  assert.match(intelligence,/async function getJsonViaWorker/);
+  assert.match(intelligence,/if\(!direct\.length\)/);
+  assert.match(intelligence,/if\(!valid\.length\)/);
+  assert.match(intelligence,/dex\.status==="rejected"&&gecko\.status==="rejected"/);
   assert.match(overlay,/JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;/);
   assert.match(overlay,/JSONObject directQuote=fetchDirectQuoteForSource\(item,source\);if\(directQuote!=null\)return directQuote;/);
   const androidQuoteStart=overlay.indexOf("private JSONObject fetchQuote(JSONObject item)"),androidQuoteEnd=overlay.indexOf("// Last-mile direct fallback",androidQuoteStart),androidQuote=overlay.slice(androidQuoteStart,androidQuoteEnd);
