@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RateLimitDurableObject, DeviceRegistryDurableObject } from "../cloudflare/worker.js";
+import { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
 
 function mockContext() {
   const values = new Map();
@@ -131,3 +131,39 @@ test("sharded notification registry upserts records and processes an empty shard
 // v3.24.30 regression validation marker.
 
 // v3.24.30 full CI validation marker.
+
+test("global market quote Durable Object coalesces users onto one fresh provider quote", async () => {
+  const previousFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async input => {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    assert.equal(url.hostname, "api.kkcex.com");
+    upstreamCalls++;
+    return new Response(JSON.stringify({ data: { price: "90000", rate: "1.25", timestamp: Date.now() } }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const object = new MarketQuoteCacheDurableObject({}, {});
+    const request = () => new Request("https://market-cache.internal/quotes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode: "fallback" })
+    });
+    const first = await object.fetch(request());
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).cacheMisses, 1);
+    const second = await object.fetch(request());
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).cacheHits, 1);
+    assert.equal(upstreamCalls, 1, "the second user request must reuse the first live quote");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("global market quote Durable Object is bound and migrated in production config", async () => {
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wrangler, /name = "MARKET_CACHE"\\s+class_name = "MarketQuoteCacheDurableObject"/);
+  assert.match(wrangler, /tag = "v3-market-quote-cache"\\s+new_classes = \\["MarketQuoteCacheDurableObject"\\]/);
+});
