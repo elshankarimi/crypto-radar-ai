@@ -724,7 +724,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
   assert.ok(overlay.includes("autoSpotSourceLocks.get(lockKey)"),"floating radar must retain its first live provider");
-  assert.ok(overlay.includes("readSpotObject(url)"),"floating radar no-VPN providers must use bounded direct timeouts");
+  assert.ok(overlay.includes("private JSONObject readSpotObject(String url)"),"floating radar no-VPN providers must use bounded direct timeouts");
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
