@@ -1,7 +1,7 @@
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-id,x-device-secret",
+  "access-control-allow-headers": "content-type,x-device-id,x-device-secret,x-load-test-token",
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
@@ -1811,6 +1811,10 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
 
 export default {
   async fetch(request, env, _ctx) {
+    if (env.LOAD_TEST_MODE === "true") {
+      const expected=String(env.LOAD_TEST_TOKEN||"");
+      if(!expected||request.headers.get("x-load-test-token")!==expected)return new Response("not found",{status:404,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
+    }
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
 
