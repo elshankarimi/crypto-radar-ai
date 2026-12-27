@@ -34,6 +34,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/connectTimeout=window\.setTimeout/);
   assert.match(app,/Date\.now\(\)-lastMessageAt>25000/);
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
+  assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;setStatus\("live"\)/,"only real ticker messages count as live WebSocket data");
   assert.match(app,/apiv2\.nobitex\.ir\/market\/udf\/history/);
   assert.match(marketData,/pro-api\.coinmarketcap\.com\/public-api\/v3\/cryptocurrency\/quotes\/latest/);
   assert.doesNotMatch(litPanel,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/api\/market\/candles/);
@@ -108,9 +109,11 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   const androidQuoteStart=overlay.indexOf("private JSONObject fetchQuote(JSONObject item)"),androidQuoteEnd=overlay.indexOf("private JSONObject fetchQuoteFromSource",androidQuoteStart),androidQuote=overlay.slice(androidQuoteStart,androidQuoteEnd);
   assert.doesNotMatch(androidQuote,/new URL\(WORKER\+\"\/api\/market\/quote/,"Android floating radar must never send market quote requests to Worker");
   assert.match(overlay,/private ExecutorService sourceScanIo;/);
+  assert.match(overlay,/private volatile boolean sourceScanRunning=false;/);
   assert.match(overlay,/sourceScanIo=Executors\.newFixedThreadPool\(2\)/);
   const scanStart=overlay.indexOf("private void refreshAvailableSources"),scanEnd=overlay.indexOf("private int dp",scanStart),scanCode=overlay.slice(scanStart,scanEnd);
   assert.match(scanCode,/sourceScanIo\.execute/);
+  assert.match(scanCode,/sourceScanRunning\|\|now-lastSourceScanAt<20_000L/);
   assert.doesNotMatch(scanCode,/\bio\.execute/,"source scans must not starve live quote refreshes");
 });
 
