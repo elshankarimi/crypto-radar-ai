@@ -22,12 +22,6 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-// Stable sharding for compact KV device-index keys.
-function rateLimitShard(value) {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i++) hash = Math.imul(hash ^ value.charCodeAt(i), 16777619);
-  return (hash >>> 0) % 64;
-}
 async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
   try {
     if (!env.REQUEST_LIMITER) return null;
@@ -1596,28 +1590,6 @@ async function upsertNotificationDevices(env,entries){
  }));
 }
 
-async function registerDeviceIds(env,deviceIds) {
-  if(!env.RADAR_KV)throw new Error("RADAR_KV binding is unavailable");
-  const groups=new Map();
-  for(const id of deviceIds){
-    if(!/^[A-Za-z0-9_-]{20,80}$/.test(String(id||"")))continue;
-    const shard=rateLimitShard(String(id))%8;
-    if(!groups.has(shard))groups.set(shard,[]);
-    groups.get(shard).push(String(id));
-  }
-  await Promise.all([...groups.entries()].map(async([shard,ids])=>{
-    const key="device:index:v2:"+shard;
-    await withKvRetry(async()=>{
-      let stored=[];
-      const raw=await env.RADAR_KV.get(key,{cacheTtl:30});
-      if(raw){try{const parsed=JSON.parse(raw);if(Array.isArray(parsed))stored=parsed;}catch{}}
-      const devices=new Set(stored.filter(id=>/^[A-Za-z0-9_-]{20,80}$/.test(String(id||""))));
-      for(const id of ids)devices.add(id);
-      await env.RADAR_KV.put(key,JSON.stringify([...devices].slice(0,10000)));
-    });
-  }));
-}
-
 async function backfillDeviceRegistry(env) {
   const stateKey="system:device-index-backfill:v3";
   try {
@@ -2075,7 +2047,6 @@ export default {
         const key="device:"+id+":record",secretHash=await hashDeviceSecret(secret),existingRaw=await withKvRetry(()=>env.RADAR_KV.get(key));
         if(existingRaw){let existing;try{existing=JSON.parse(existingRaw);}catch{return response({error:"device record is corrupt"},503);}if(!existing?.secretHash||!constantTimeEqual(existing.secretHash,secretHash))return response({error:"device identity already belongs to another secret"},409);await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({...existing,token,updatedAt:now()})));}
         else await withKvRetry(()=>env.RADAR_KV.put(key,JSON.stringify({secretHash,token,createdAt:now(),updatedAt:now()})));
-        await registerDeviceIds(env,[id]);
         const savedConfig=await env.RADAR_KV.get("device:"+id+":config");
         await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig?JSON.parse(savedConfig):null}]);
         return response({ok:true,deviceId:id,isolated:true});
