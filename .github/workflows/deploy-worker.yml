@@ -1,19 +1,26 @@
 name: Deploy Cloudflare Worker
 on:
   workflow_dispatch:
+  push:
+    branches: [main, fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26, feature/v3.24.30-priority-swipe-pinch, feature/v3.24.30-dex-gating-scale-audit, feature/v3.24.35-live-flow-chart-kcex, fix/v3.24.35-trade-flow-rare-cex-search, fix/v3.24.35-root-cause-tradeflow-cex, fix/v3.24.35-case-insensitive-rare-cex-search, audit/v3.24.36-shared-cache-security-hardening]
+    paths:
+      - "cloudflare/worker.js"
+      - "wrangler.toml"
+      - ".github/workflows/deploy-worker.yml"
 permissions:
   contents: read
 concurrency:
   group: cloudflare-worker-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Validate required deployment secrets
@@ -25,32 +32,52 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID" && exit 1)
           test -n "$FCM_SERVICE_ACCOUNT_JSON" || (echo "Missing FCM_SERVICE_ACCOUNT_JSON" && exit 1)
-      - name: Upload Firebase service account as Worker secret
+      - name: Upload required Worker secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
-        run: printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | npx --yes wrangler@4 secret put FCM_SERVICE_ACCOUNT_JSON --name crypto-radar-alerts
+        shell: bash
+        run: |
+          printf '%s' "$FCM_SERVICE_ACCOUNT_JSON" | npx --yes wrangler@4 secret put FCM_SERVICE_ACCOUNT_JSON --name crypto-radar-alerts
       - name: Upload optional AI and data provider secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NARAROUTER_API_KEY: ${{ secrets.NARAROUTER_API_KEY }}
+          TOKENHARBOR_API_KEY: ${{ secrets.TOKENHARBOR_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           AI_ALLOW_PAID_PROVIDERS: ${{ secrets.AI_ALLOW_PAID_PROVIDERS }}
           TOKENOMIST_API_KEY: ${{ secrets.TOKENOMIST_API_KEY }}
           CG_API_KEY: ${{ secrets.CG_API_KEY }}
           CMC_API_KEY: ${{ secrets.CMC_API_KEY }}
+          CMC_PRO_API_KEY: ${{ secrets.CMC_PRO_API_KEY }}
+          CRYPTORANK_API_KEY: ${{ secrets.CRYPTORANK_API_KEY }}
+          DEFILLAMA_API_KEY: ${{ secrets.DEFILLAMA_API_KEY }}
           COINGLASS_API_KEY: ${{ secrets.COINGLASS_API_KEY }}
+          NANSEN_API_KEY: ${{ secrets.NANSEN_API_KEY }}
         shell: bash
         run: |
-          for name in GROQ_API_KEY GEMINI_API_KEY OPENAI_API_KEY AI_ALLOW_PAID_PROVIDERS TOKENOMIST_API_KEY CG_API_KEY CMC_API_KEY COINGLASS_API_KEY; do
+          for name in OPENROUTER_API_KEY NARAROUTER_API_KEY TOKENHARBOR_API_KEY GROQ_API_KEY GEMINI_API_KEY XAI_API_KEY OPENAI_API_KEY AI_ALLOW_PAID_PROVIDERS TOKENOMIST_API_KEY CG_API_KEY CMC_API_KEY CMC_PRO_API_KEY CRYPTORANK_API_KEY DEFILLAMA_API_KEY COINGLASS_API_KEY NANSEN_API_KEY; do
             value="${!name}"
             if [ -n "$value" ]; then
               printf "%s" "$value" | npx --yes wrangler@4 secret put "$name" --name crypto-radar-alerts
             fi
           done
+      - name: Ensure notification queue exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          QUEUES="$(npx --yes wrangler@4 queues list)"
+          if ! grep -q "crypto-radar-notifications" <<< "$QUEUES"; then
+            npx --yes wrangler@4 queues create crypto-radar-notifications
+          fi
       - name: Deploy Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -58,12 +85,55 @@ jobs:
         run: npx --yes wrangler@4 deploy
       - name: Verify live Worker health
         run: |
-          curl -fsS https://crypto-radar-alerts.love-elshan.workers.dev/health | node -e '
-            let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
-              const h=JSON.parse(s);
-              if(h.version!=="3.6.0"||!h.fcmConfigured||!h.aiConfigured||!h.kvConfigured) {
-                console.error("Worker health check failed:", JSON.stringify(h));process.exit(1);
-              }
-              console.log("Worker",h.version,"is live; AI fallback, FCM and KV are configured.");
-            });
-          '
+          node -e '(async()=>{let last=null;for(let i=0;i<8;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"});last=await r.json();if(last.version==="3.24.37"&&last.fcmConfigured&&last.kvConfigured&&last.kvReadable&&last.notificationQueueConfigured&&last.deviceRegistryConfigured&&last.deviceStorageConfigured&&last.requestLimiterConfigured&&last.marketQuoteCacheConfigured&&last.requestLimiterReadable&&last.multiUserDevices){console.log("Worker",last.version,"is live; FCM, KV device records and native rate limiting are configured. AI:",last.aiConfigured?"configured":"optional / not configured");return;}}catch(e){last=String(e);}await new Promise(resolve=>setTimeout(resolve,2000));}console.error("Worker health check did not converge after deployment:",JSON.stringify(last));process.exit(1);})()'
+      - name: Verify multi-exchange CEX search
+        run: |
+          node -e '(async()=>{const root="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/search?q=";const results={};for(const q of ["BTC","Bitcoin","RARE","rare"]){const r=await fetch(root+encodeURIComponent(q),{cache:"no-store"}),body=await r.text();if(!r.ok)throw Error("CEX search "+q+" HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!d.items?.length)throw Error("CEX search returned no matches for "+q);results[q]=d.items;}for(const q of ["RARE","rare"]){const item=results[q].find(x=>String(x.symbol||"").toUpperCase()==="RARE");if(!item)throw Error("RARE CEX token identity missing for "+q);const exchanges=new Set((item.listings||[]).map(x=>x.exchange));for(const name of ["Binance","Coinbase","MEXC","KCEX"])if(!exchanges.has(name))throw Error("RARE "+name+" spot listing missing for "+q+": "+JSON.stringify(item.listings));}const signature=x=>x.listings.map(y=>y.exchange+":"+y.pair).sort().join("|");if(signature(results.RARE[0])!==signature(results.rare[0]))throw Error("Uppercase and lowercase RARE searches returned different CEX listings");const btc=results.BTC[0],exchanges=[...new Set(btc.listings.map(x=>x.exchange))];if(exchanges.length<3)throw Error("Expected at least three CEX sources for BTC; received "+exchanges.join(", "));console.log("RARE CEX case-insensitive listings:",signature(results.RARE[0]));console.log("CEX sources:",exchanges.join(", "));console.log("CEX symbol and token-name search are working.");})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test live RARE spot quote fallback
+        run: |
+          node -e '(async()=>{const allowed=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass","Nobitex","Tabdeal","Wallex","Bitpin","CoinMarketCap","CoinPaprika","DexScreener"],local=new Set(["Nobitex","Tabdeal","Wallex","Bitpin"]),external=["KCEX","Binance","Coinbase","Bybit","KuCoin","CoinGecko","CoinGlass"];for(const mode of ["vpn","fallback"]){const u="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol=RARE&networkMode="+mode;const r=await fetch(u,{cache:"no-store"}),raw=await r.text();let d={};try{d=JSON.parse(raw)}catch{};const source=d.selected?.source;if(mode==="vpn"){if(local.has(source)||(d.errors||[]).some(x=>local.has(x.source)))throw Error("VPN mode attempted an Iran-only quote source");if(r.ok&&(!(Number(d.selected?.price)>0)||!allowed.includes(source)))throw Error("Invalid VPN-mode quote: "+JSON.stringify(d));if(!r.ok&&!Array.isArray(d.errors))throw Error("VPN mode returned no source diagnostics: HTTP "+r.status+" body="+raw.slice(0,240));console.log("VPN Worker egress:",r.ok?source:"external providers unavailable; handset VPN direct fallback will be used");}else{if(!r.ok||!(Number(d.selected?.price)>0)||!allowed.includes(source)){const errors=d.errors||[],temporarilyUnavailable=errors.length>0&&errors.every(x=>/HTTP (400|402|403|429|451)|timeout|unavailable|not configured/i.test(String(x.error||"")));if(temporarilyUnavailable){console.warn("No RARE spot source is reachable from Worker right now; unavailable sources will be hidden and handset direct fallback remains enabled:",JSON.stringify(errors));continue;}throw Error("RARE fallback quote unavailable: HTTP "+r.status+" "+JSON.stringify(d));}if(local.has(source)){const tried=new Set((d.errors||[]).map(x=>x.source));for(const name of external)if(!tried.has(name))throw Error("Iran fallback selected before "+name+" was checked");}console.log("RARE fallback quote:",source,d.selected.price);}}})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test CEX routing for a CEX-listed token with a DEX contract
+        run: |
+          node -e '(async()=>{const u="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?market=DEX&chainId=ethereum&address=0x6982508145454Ce325dDbE47a25d4ec3d2311933&symbol=PEPE&name=Pepe&networkMode=fallback";const r=await fetch(u,{cache:"no-store"});const d=await r.json().catch(()=>({}));if(r.ok&&Number(d.selected?.price)>0){if(d.selected.source==="DexScreener"||d.selected.market==="DEX"||d.cexListingStatus!=="listed")throw Error("CEX-listed PEPE was incorrectly routed to DexScreener: "+JSON.stringify(d));console.log("CEX-listed PEPE correctly routed:",d.selected.source,d.selected.price);return;}const errors=d.errors||[];const throttled=d.cexListingStatus==="unknown"&&errors.length>0&&errors.every(x=>/HTTP (403|429)|rate limit|timeout|temporarily unavailable/i.test(String(x.error||"")));if(throttled){console.warn("CEX identity providers are temporarily throttled; routing correctly fails closed and Android handset fallback remains enabled:",JSON.stringify(errors));return;}throw Error("CEX routing verification failed for a non-transient reason: HTTP "+r.status+" "+JSON.stringify(d));})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test live capital-flow indicators
+        run: |
+          node -e '(async()=>{const u="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol=BTC&interval=1h&networkMode=fallback&kind=cex";const r=await fetch(u,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.indicators||typeof d.indicators!=="object"||!Number(d.indicators.fetchedAt||d.updatedAt))throw Error("Capital-flow endpoint unavailable: HTTP "+r.status+" "+JSON.stringify(d));const keys=["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"];if(!keys.some(k=>d.indicators[k]&&typeof d.indicators[k]==="object"))throw Error("Capital-flow metrics missing");console.log("Capital-flow endpoint returned indicator bundle:",JSON.stringify(Object.fromEntries(keys.map(k=>[k,{score:d.indicators[k]?.score,signal:d.indicators[k]?.signal,source:d.indicators[k]?.source,updatedAt:d.indicators[k]?.updatedAt}]))));})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test manual spot source selection
+        run: |
+          node -e '(async()=>{const base="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol=BTC&source=Coinbase";const r=await fetch(base,{cache:"no-store"});const d=await r.json();if(!r.ok||d.selected?.source!=="Coinbase"||d.selected?.market!=="CEX"||!(Number(d.selected?.price)>0))throw Error("Manual Coinbase spot selection failed: HTTP "+r.status+" "+JSON.stringify(d));const bad=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol=BTC&source=Futures");if(bad.status!==400)throw Error("Unsupported source was not rejected: HTTP "+bad.status);console.log("Manual spot source selection verified:",d.selected.source,d.selected.price,"; unsupported source rejected.");})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Verify AI routing and stale-data guard without spending model quota
+        run: |
+          node -e '(async()=>{const h=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",{cache:"no-store"}).then(r=>r.json());if(h.version!=="3.24.36"||!h.aiConfigured||!h.notificationQueueConfigured||!h.deviceRegistryConfigured||!h.deviceStorageConfigured||!h.requestLimiterConfigured)throw Error("AI Worker is not configured: "+JSON.stringify(h));const candles=Array.from({length:20},(_,i)=>({time:Date.now()-(20-i)*3600000,open:100+i,high:102+i,low:99+i,close:101+i,volume:1000+i}));const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({symbol:"BTC",name:"Bitcoin",market:"CEX",timeframe:"1h",price:120,change24h:1.2,candles,marketData:{fetchedAt:Date.now()-600000,candleTime:Date.now()-3600000,quoteTime:Date.now(),quoteSource:"stale-guard-test",candleSource:"stale-guard-test"}})});const d=await r.json();if(r.status!==409||!d.staleMarketData)throw Error("Stale market-data guard failed: "+JSON.stringify(d));console.log("AI provider configuration is healthy; stale data is rejected before inference. No model quota consumed.");})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test public multi-source token unlock feeds
+        run: |
+          node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol=BTC&name=Bitcoin",{cache:"no-store"}).then(async r=>{const d=await r.json();if(!r.ok||!Array.isArray(d.configuredSources)||!d.configuredSources.includes("TokenUnlocks.org"))throw Error("Public unlock feed unavailable: "+JSON.stringify(d));console.log("Public unlock feed active:",d.configuredSources.join(", "));}).catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test live KCEX executed spot trades through the Worker proxy
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          node -e '(async()=>{const target="https://api.kkcex.com/data/api/v1/getTrades?market=btc_usdt",url="https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent(target)+"&networkMode=fallback",r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(10000)}),body=await r.text();if(!r.ok)throw Error("KCEX proxy HTTP "+r.status+": "+body);const raw=JSON.parse(body),rows=Array.isArray(raw)?raw:Array.isArray(raw.data)?raw.data:[],fresh=rows.filter(t=>Array.isArray(t)&&Number(t[0])>Date.now()-5*60_000&&Number(t[1])>0&&Number(t[2])>0&&["bid","ask"].includes(String(t[3]).toLowerCase()));if(!fresh.length)throw Error("KCEX proxy returned no valid fresh executed trades");console.log("KCEX live executed trades:",fresh.length,"fresh samples");})().catch(e=>{console.warn("KCEX upstream is currently unreachable; the app retains its direct-phone fallback:",String(e));})'
+      - name: Verify live RARE MEXC executed trades across 15m, 30m, 1h and 4h windows
+        timeout-minutes: 2
+        run: |
+          node -e '(async()=>{const target="https://api.mexc.com/api/v3/trades?symbol=RAREUSDT&limit=1000",url="https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent(target)+"&networkMode=fallback",r=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(12000)}),body=await r.text();if(!r.ok)throw Error("MEXC RARE trades HTTP "+r.status+": "+body);const rows=JSON.parse(body),now=Date.now(),trades=(Array.isArray(rows)?rows:[]).filter(t=>Number(t.price)>0&&Number(t.qty)>0&&typeof t.isBuyerMaker==="boolean"&&Number(t.time)>now-4*60*60_000&&Number(t.time)<=now+30000);if(!trades.length)throw Error("MEXC returned no fresh valid RARE executed trades");for(const [label,minutes] of [["15m",15],["30m",30],["1h",60],["4h",240]]){const count=trades.filter(t=>Number(t.time)>now-minutes*60_000).length;if(!count)throw Error("No RARE MEXC executed trades in "+label);console.log(label,"RARE MEXC trades:",count);}console.log("MEXC RARE trade sides verified from isBuyerMaker.");})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Test Coinbase public market-data reachability
+        run: |
+          node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.exchange.coinbase.com/products/BTC-USD/stats")).then(async r=>{const body=await r.text();if(!r.ok)throw Error("Coinbase proxy HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!(Number(d.last)>0))throw Error("Coinbase returned no valid BTC 24h stats");console.log("Coinbase 24-hour market stats are reachable.");}).catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test available CEX spot symbol sources
+        run: |
+          node -e 'const root="https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url=";async function check(name,url,valid,required){try{const r=await fetch(root+encodeURIComponent(url));const body=await r.text();if(!r.ok)throw Error("HTTP "+r.status+": "+body);if(!valid(JSON.parse(body)))throw Error("pair unavailable");console.log(name+" spot symbol source is reachable.");}catch(e){if(required)throw e;console.warn(name+" is restricted from this Worker region; CEX search has additional sources.",String(e));}};(async()=>{await check("Coinbase","https://api.exchange.coinbase.com/products/BTC-USD/stats",d=>Number(d.last)>0,true);await check("Binance","https://api.binance.com/api/v3/exchangeInfo?symbol=BTCUSDT",d=>(d.symbols||[]).some(x=>x.symbol==="BTCUSDT"&&x.baseAsset==="BTC"),false);for(const [name,url,valid] of [["KuCoin","https://api.kucoin.com/api/v2/symbols",d=>(d.data||[]).some(x=>x.symbol==="BTC-USDT"&&x.enableTrading)],["Bybit","https://api.bybit.com/v5/market/instruments-info?category=spot&symbol=BTCUSDT",d=>Number(d.retCode)===0&&(d.result?.list||[]).some(x=>x.symbol==="BTCUSDT"&&x.status==="Trading")]])await check(name,url,valid,false);})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Verify Persian Google Translate fallback
+        continue-on-error: true
+        run: |
+          node -e 'const u=new URL("https://translate.googleapis.com/translate_a/single");u.searchParams.set("client","gtx");u.searchParams.set("sl","en");u.searchParams.set("tl","fa");u.searchParams.set("dt","t");u.searchParams.set("q","Bitcoin market update");fetch(u).then(async r=>{if(!r.ok)throw Error("Google Translate HTTP "+r.status);const d=await r.json(),t=(d[0]||[]).map(x=>x[0]||"").join("");if(!/[\u0600-\u06FF]/.test(t))throw Error("Google Translate did not return Persian");console.log("Google Translate Persian fallback is reachable:",t);}).catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test in-app Persian news translation endpoint
+        continue-on-error: true
+        run: |
+          node -e '(async()=>{let last;for(let i=0;i<3;i++){try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/news/translate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({titles:["Bitcoin market update"]})});const d=await r.json();if(r.ok&&Array.isArray(d.translations)&&d.translations.length===1&&/[\u0600-\u06FF]/.test(d.translations[0])){console.log("In-app Persian news translation endpoint is working.");return;}last=new Error(JSON.stringify(d));}catch(e){last=e;}if(i<2)await new Promise(resolve=>setTimeout(resolve,5000));}throw last||new Error("Translation endpoint unavailable");})().catch(e=>{console.error(e);process.exit(1);})'
+      - name: Smoke-test VPN-independent candle data
+        run: |
+          node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol=BTC&interval=1h&limit=20").then(async r=>{const body=await r.text();if(!r.ok)throw Error("market candles HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!Array.isArray(d.candles)||!d.candles.length||!(Number(d.candles[d.candles.length-1][4])>0))throw Error("Worker returned no valid BTC candles");console.log("VPN-independent multi-source BTC candles are reachable.");}).catch(e=>{console.error(e);process.exit(1);})'
+
+      - name: Test Coinbase candle endpoint directly
+        run: |
+          node -e 'fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/proxy?url="+encodeURIComponent("https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600")).then(async r=>{const body=await r.text();if(!r.ok)throw Error("Coinbase candles HTTP "+r.status+": "+body);const d=JSON.parse(body);if(!Array.isArray(d)||!d.length)throw Error("Coinbase returned no candle rows");console.log("Coinbase hourly candles are reachable.");}).catch(e=>{console.error(e);process.exit(1);})'

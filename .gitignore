@@ -1,0 +1,25 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+android/
+coverage/
+*.apk
+*.aab
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+.wrangler/
+*.jks
+*.keystore
+*.p12
+*.pem
+service-account*.json
+firebase-adminsdk*.json
+
+# Local tooling and logs
+.DS_Store
+*.log
+npm-debug.log*

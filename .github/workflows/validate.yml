@@ -1,10 +1,9 @@
 name: Validate source
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "audit/v3.24.36-shared-cache-security-hardening", "audit/hardening-v3.24.26", "feature/v3.24.31-live-flow-chart-kcex", "fix/v3.24.32-trade-flow-rare-cex-search", "fix/v3.24.33-root-cause-tradeflow-cex", "fix/v3.24.34-case-insensitive-rare-cex-search"]
   pull_request:
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -14,19 +13,18 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - run: npm install
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-      - name: Report development dependency advisories
-        continue-on-error: true
-        run: npm audit --audit-level=high
+      - run: npm ci
+      - run: npm audit --audit-level=moderate
       - run: npm run build
+      - name: Run LIT unit tests
+        run: npm run test:lit
       - name: Validate Cloudflare Worker syntax
         run: node --check cloudflare/worker.js
-
+      - name: Validate isolated load-test script syntax
+        run: node --check scripts/load-test-users.mjs && node --check scripts/load-test-staging.mjs
