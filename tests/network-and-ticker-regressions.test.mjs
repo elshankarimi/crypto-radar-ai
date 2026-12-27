@@ -32,6 +32,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(ai,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(research,/workers\.dev\/api\/research\/(?:news|unlocks)/,"news and unlock feeds must never fall back to Worker");
   assert.match(app,/connectTimeout=window\.setTimeout/);
+  assert.doesNotMatch(app,/setStatus\("connecting"\)/,"reconnect attempts must not keep the app stuck in connecting state");
   assert.match(app,/Date\.now\(\)-lastMessageAt>25000/);
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
   assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;setStatus\("live"\)/,"only real ticker messages count as live WebSocket data");
