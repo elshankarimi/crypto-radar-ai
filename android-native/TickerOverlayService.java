@@ -457,7 +457,7 @@ public class TickerOverlayService extends Service {
       io.execute(()->{
         JSONObject quote=fetchQuote(item);
         if(quote==null){
-          if(!"AUTO".equals(getSelectedSource())&&"cex".equalsIgnoreCase(item.optString("kind"))){
+          if(!"AUTO".equals(getSelectedSource())&&!hasFreshKcexLiveQuote(itemKey)&&"cex".equalsIgnoreCase(item.optString("kind"))){
             synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
             persistItems();handler.post(()->updateItemViews(itemKey));
           }
@@ -639,8 +639,8 @@ public class TickerOverlayService extends Service {
   private JSONObject fetchQuote(JSONObject item){
     String liveKey=stableItemKey(item);
     String manualSource=getSelectedSource();
+    if("cex".equalsIgnoreCase(item.optString("kind"))&&hasFreshKcexLiveQuote(liveKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource)))return null;
     if("cex".equalsIgnoreCase(item.optString("kind"))&&!"AUTO".equals(manualSource))return fetchQuoteFromSource(item,manualSource);
-    if("cex".equalsIgnoreCase(item.optString("kind"))&&hasFreshKcexLiveQuote(liveKey))return null;
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
     if(vpnActive){JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;}
