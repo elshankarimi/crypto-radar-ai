@@ -131,7 +131,7 @@ export class MarketQuoteCacheDurableObject {
       const payload=JSON.parse(raw),assets=Array.isArray(payload?.assets)?payload.assets:[];
       if(!assets.length||assets.length>6)return new Response("between one and six CEX assets required",{status:400});
       const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
-      const supported=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+      const supported=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"];
       if(source&&!supported.includes(source))return new Response("unsupported spot source",{status:400});
       if(!source&&assets.length>2)return new Response("AUTO batches are limited to two assets",{status:400});
       const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
@@ -2069,7 +2069,7 @@ export default {
           const symbol=cleanSymbol(url.searchParams.get("symbol")),assetName=String(url.searchParams.get("name")||"").slice(0,80);
           const networkMode=url.searchParams.get("networkMode")==="vpn"?"vpn":"fallback",allowLocalFallback=true;
           const requestedSource=String(url.searchParams.get("source")||"").trim();
-          const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
+          const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"];
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
           if(chainId||address||market==="DEX"){
             if(!chainId||!address||!/^[A-Za-z0-9_-]{1,40}$/.test(chainId)||!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"valid DEX chain and contract address required"},400);
