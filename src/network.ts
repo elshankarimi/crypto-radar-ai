@@ -34,6 +34,11 @@ export async function fetchWorkerFallback(path:string,init:RequestInit={},timeou
 }
 
 const jsonResponse=(r:Response)=>r.ok&&(r.headers.get("content-type")||"").toLowerCase().includes("json");
+async function isUsableDirectResponse(response:Response,expectJson:boolean):Promise<boolean>{
+ if(!response.ok)return false;
+ if(!expectJson)return true;
+ try{JSON.parse(await response.clone().text());return true;}catch{return false;}
+}
 function validatePublicGet(url:string,init:RequestInit){
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
  if(parsed.protocol!=="https:"||(!ALLOWED.has(parsed.hostname.toLowerCase())&&!DIRECT_ONLY.has(parsed.hostname.toLowerCase()))||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Market-data host or method is not allowed");
@@ -48,24 +53,30 @@ async function nativeDirectRequest(url:string,init:RequestInit):Promise<Response
  const native=await RadarNetwork.fetchPublicGet({url,headers:nativeHeaders(init)});
  return new Response(native.body,{status:native.status,headers:{"content-type":native.contentType||"application/json"}});
 }
-async function directRequest(url:string,init:RequestInit):Promise<Response>{
+async function directRequest(url:string,init:RequestInit,expectJson=false):Promise<Response>{
  const isNative=Capacitor.isNativePlatform();
- // Keep the proven WebView-first handset route on every network. Android's
- // native HTTP bridge is a fallback only when WebView transport fails.
+ let nativeResponse:Response|undefined,nativeError:unknown;
+ // Android's native HTTP bridge is the known-good transport used by the floating radar.
+ // Prefer it in the app as well; WebView may return blocked/challenge HTML with HTTP 200.
+ if(isNative){
+  try{
+   nativeResponse=await nativeDirectRequest(url,init);
+   if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
+  }catch(error){nativeError=error;}
+ }
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
  let webResponse:Response|undefined,webError:unknown;
  try{
   const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
-  try{webResponse=await fetch(url,{...init,signal});if(webResponse.ok)return webResponse;}
-  catch(error){webError=error;}
+  try{
+   webResponse=await fetch(url,{...init,signal});
+   if(await isUsableDirectResponse(webResponse,expectJson))return webResponse;
+  }catch(error){webError=error;}
  }finally{window.clearTimeout(timeout);}
- if(init.signal?.aborted)throw webError||new DOMException("The operation was aborted","AbortError");
- if(isNative){
-  try{const native=await nativeDirectRequest(url,init);if(native.ok||!webResponse)return native;}
-  catch(nativeError){if(!webResponse)throw nativeError;}
- }
+ if(init.signal?.aborted)throw webError||nativeError||new DOMException("The operation was aborted","AbortError");
+ if(nativeResponse)return nativeResponse;
  if(webResponse)return webResponse;
- throw webError||new Error("Direct handset request failed");
+ throw webError||nativeError||new Error("Direct handset request failed");
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
@@ -75,7 +86,7 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
 export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
  const parsed=validatePublicGet(url,init),key=parsed.toString(),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),sensitive=entries.some(([name])=>/authorization|api.?key|token|secret|cookie/i.test(String(name))),accept=entries.find(([name])=>String(name).toLowerCase()==="accept")?.[1]||"",cacheKey="direct:"+key+":"+String(accept),existing=sensitive?undefined:inFlight.get(cacheKey);
  if(existing)return (await existing).clone();
- const request=(async()=>{const r=await directRequest(key,init);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
+ const request=(async()=>{const r=await directRequest(key,init,true);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
  if(!sensitive)inFlight.set(cacheKey,request);try{return (await request).clone();}finally{if(!sensitive)inFlight.delete(cacheKey);}
 }
 /** Backward-compatible name; ordinary requests are handset-direct only. */
