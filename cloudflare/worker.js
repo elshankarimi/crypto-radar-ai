@@ -969,6 +969,22 @@ async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,pr
  cexQuotePending.set(key,pending);return pending;
 }
 
+async function fetchMarketQuoteBatch(env,payload){
+  if(env.MARKET_CACHE){
+    const stub=env.MARKET_CACHE.get(env.MARKET_CACHE.idFromName("market-cache:global"));
+    const result=await stub.fetch("https://market-cache.internal/quotes",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+    if(!result.ok)throw new Error("global market cache returned HTTP "+result.status);
+    return await result.json();
+  }
+  const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
+  const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
+  const quotes=await Promise.all((payload.assets||[]).map(async asset=>{
+    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",networkMode!=="vpn",source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
+    catch(error){return {symbol:asset.symbol,selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}],cacheStatus:"BYPASS"};}
+  }));
+  return {quotes,cacheHits:0,cacheMisses:0,cacheCoalesced:0,updatedAt:now(),source:source||"AUTO"};
+}
+
 function indicatorSignal(score) { return score===null || !Number.isFinite(score) ? "unavailable" : score>=60 ? "bullish" : score<=40 ? "bearish" : "neutral"; }
 function indicatorRow(score, value, detail, source, updatedAt) {
   const clean = score===null || !Number.isFinite(Number(score)) ? null : Math.max(0,Math.min(100,Number(score)));
