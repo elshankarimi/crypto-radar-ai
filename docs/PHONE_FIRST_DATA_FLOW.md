@@ -37,7 +37,7 @@
 
 - AI inference: the handset gathers the selected asset's price, candles, indicators and research context; the Worker performs the requested model inference. Provider API keys remain server-side.
 - Device enrollment, optional cloud alert configuration/sync, FCM registration and push delivery: require the relevant user action/feature; these are service functions, not market-data routing.
-- AI provider status, news translation, release metadata and operational health: service endpoints, not market-data feeds.
+- AI provider status, news translation, release metadata and operational health: service endpoints, not market-data feeds. AI provider health is cached locally for six hours and release checks run every twelve hours to avoid unnecessary Worker calls.
 - Public market emergency proxy: temporary fallback only, never the default acquisition route.
 
 ## Privacy boundaries
