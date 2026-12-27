@@ -299,7 +299,7 @@ test("RARE floating quote uses the shared multi-source quote gateway instead of 
   assert.match(worker,/\["CoinGecko",async\(\)=>/);
   assert.match(worker,/api\.kkcex\.com\/data\/api\/v1\/getTicker/);
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
-  assert.match(worker,/market-quote",120,60,undefined,true/);
+  assert.match(worker,/market-quote",1200,60,undefined,true/);
   assert.match(worker,/market-indicators",60,60,undefined,true/);
 });
 
