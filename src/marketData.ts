@@ -2,7 +2,7 @@ import {fetchMarket,fetchMarketDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
-export type AggregatedQuote = {symbol:string;price:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
+export type AggregatedQuote = {symbol:string;price:number;change?:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
@@ -13,7 +13,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  if(!base)return null;
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&& (Date.now()-sourceTime>120000||sourceTime>Date.now()+30000))return null;
-  const receivedAt=Date.now();return {symbol:base,price,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
+  const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
  };
 
  const attempt=async(source:QuoteSource,loader:()=>Promise<{price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX"}|null>)=>{
