@@ -19,7 +19,7 @@ const endpoint=(path)=>new URL(path,base).toString();
 const makeId=()=>randomBytes(32).toString("base64url");
 const records=Array.from({length:users},(_,index)=>({index,deviceId:makeId(),deviceSecret:makeId(),fcmToken:("A".repeat(140)+index.toString(36)).slice(0,152)}));
 const headersFor=(user)=>({"content-type":"application/json","accept":"application/json","x-load-test-token":token,"x-load-test-ip":"virtual-device-"+user.index});
-const percentile=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1]||0);
+const percentile=(sorted,p)=>sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*p)-1)]||0;
 
 async function runBatch(label,operation){
  const samples=[],statuses={},errors=[];let next=0,completed=0;
