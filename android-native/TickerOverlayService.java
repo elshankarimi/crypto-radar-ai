@@ -135,7 +135,7 @@ public class TickerOverlayService extends Service {
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
     applyOverlayBackground();
   }
-  private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,hasRareSelected()?15_000L:REFRESH_MS);}};
+  private final Runnable refreshTask=new Runnable(){@Override public void run(){refreshQuotes();handler.postDelayed(this,REFRESH_MS);}};
 
   @Override public void onCreate(){
     super.onCreate();
@@ -455,34 +455,85 @@ public class TickerOverlayService extends Service {
   private void refreshQuotes(){
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
+    if(io==null||io.isShutdown())return;
+    final String manualSource=getSelectedSource();
+    final List<JSONObject> batchItems=new ArrayList<>(),individualItems=new ArrayList<>();
     for(JSONObject item:snapshot){
-      final String itemKey=stableItemKey(item);
-      if(io==null||io.isShutdown())return;
+      String itemKey=stableItemKey(item);
+      boolean freshKcex=hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource));
+      if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
+      else if(!freshKcex)individualItems.add(item);
+    }
+    for(int start=0;start<batchItems.size();start+=6){
+      final List<JSONObject> chunk=new ArrayList<>(batchItems.subList(start,Math.min(batchItems.size(),start+6)));
       io.execute(()->{
-        JSONObject quote=fetchQuote(item);
-        if(quote==null){
-          if(!"AUTO".equals(getSelectedSource())&&!("KCEX".equals(getSelectedSource())&&hasFreshKcexLiveQuote(itemKey))){
-            synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
-            persistItems();handler.post(()->updateItemViews(itemKey));
-          }
-          return;
+        Map<String,JSONObject> quotes=fetchBatchQuotes(chunk,manualSource,isVpnActive());
+        for(JSONObject item:chunk){
+          String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
+          JSONObject quote=quotes.get(symbol);
+          if(quote==null)quote=fetchQuote(item); // same selected provider direct fallback; AUTO retains normal provider priority.
+          applyQuoteResult(item,stableItemKey(item),quote,manualSource);
         }
-        if(hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(getSelectedSource())||"KCEX".equals(getSelectedSource())))return;
-        synchronized(items){
-          JSONObject current=null;
-          for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
-          if(current==null)return;
-          try{
-            current.put("price",quote.getString("price"));
-            if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
-            current.put("updatedAt",System.currentTimeMillis());
-          }catch(Exception ignored){}
-        }
-        lastLiveDataAt=System.currentTimeMillis();
-        persistItems();
-        handler.post(()->{updateItemViews(itemKey);if(pulseLine!=null)pulseLine.invalidate();});
       });
     }
+    for(JSONObject item:individualItems){
+      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
+    }
+  }
+
+  private Map<String,JSONObject> fetchBatchQuotes(List<JSONObject> batchItems,String source,boolean vpnActive){
+    Map<String,JSONObject> quotes=new HashMap<>();
+    HttpURLConnection connection=null;
+    try{
+      JSONArray assets=new JSONArray();
+      for(JSONObject item:batchItems){
+        String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
+        if(!symbol.matches("[A-Z0-9]{2,15}"))continue;
+        JSONObject asset=new JSONObject();asset.put("symbol",symbol);asset.put("name",item.optString("name",""));assets.put(asset);
+      }
+      if(assets.length()==0)return quotes;
+      JSONObject payload=new JSONObject();payload.put("assets",assets);if(!"AUTO".equals(source))payload.put("source",source);payload.put("networkMode",vpnActive?"vpn":"fallback");
+      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quotes").openConnection();
+      connection.setRequestMethod("POST");connection.setDoOutput(true);connection.setConnectTimeout(6000);connection.setReadTimeout(9000);connection.setUseCaches(false);
+      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Content-Type","application/json");
+      try(java.io.OutputStream output=connection.getOutputStream()){output.write(payload.toString().getBytes("UTF-8"));}
+      if(connection.getResponseCode()!=200)return quotes;
+      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
+      JSONArray rows=new JSONObject(body.toString()).optJSONArray("quotes");
+      for(int i=0;rows!=null&&i<rows.length();i++){
+        JSONObject row=rows.optJSONObject(i),selected=row==null?null:row.optJSONObject("selected");
+        if(selected==null||!selected.has("price"))continue;
+        String symbol=row.optString("symbol","").toUpperCase(Locale.ROOT),actualSource=selected.optString("source","");
+        if(!"AUTO".equals(source)&&!source.equals(actualSource))continue;
+        double price=selected.optDouble("price",Double.NaN),change=selected.optDouble("change24h",0);
+        JSONObject quote=rareQuote(price,change,actualSource);
+        if(quote!=null)quotes.put(symbol,quote);
+      }
+    }catch(Exception ignored){}finally{if(connection!=null)connection.disconnect();}
+    return quotes;
+  }
+
+  private void applyQuoteResult(JSONObject item,String itemKey,JSONObject quote,String manualSource){
+    if(quote==null){
+      if(!"AUTO".equals(manualSource)&&!("KCEX".equals(manualSource)&&hasFreshKcexLiveQuote(itemKey))){
+        synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
+        persistItems();handler.post(()->updateItemViews(itemKey));
+      }
+      return;
+    }
+    if(hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource)))return;
+    synchronized(items){
+      JSONObject current=null;
+      for(JSONObject candidate:items){if(stableItemKey(candidate).equals(itemKey)){current=candidate;break;}}
+      if(current==null)return;
+      try{
+        current.put("price",quote.getString("price"));
+        if(quote.has("change")){String latestChange=quote.getString("change");current.put("change",latestChange);try{current.put("changeNegative",Double.parseDouble(latestChange)<0);}catch(Exception ignored){}}
+        current.put("updatedAt",System.currentTimeMillis());
+      }catch(Exception ignored){}
+    }
+    lastLiveDataAt=System.currentTimeMillis();persistItems();
+    handler.post(()->{updateItemViews(itemKey);if(pulseLine!=null)pulseLine.invalidate();});
   }
 
   private java.util.Set<String> getKcexSpotMarkets(){
