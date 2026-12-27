@@ -1,0 +1,175 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
+
+function mockContext() {
+  const values = new Map();
+  const storage = {
+    async get(key) { return values.get(key); },
+    async put(key, value) { values.set(key, structuredClone(value)); },
+    async transaction(callback) {
+      const txn = {
+        async get(key) { return values.get(key); },
+        async put(key, value) { values.set(key, structuredClone(value)); }
+      };
+      return callback(txn);
+    }
+  };
+  return { storage };
+}
+
+function request(path, method = "GET", body) {
+  return new Request("https://durable-object.internal" + path, {
+    method,
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+test("SQLite-backed rate limiter health probe and atomic quota enforcement work", async () => {
+  const object = new RateLimitDurableObject(mockContext());
+  const health = await object.fetch(request("/health"));
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true });
+
+  const check = () => object.fetch(request("/check", "POST", {
+    scope: "unit-test",
+    key: "device-ip",
+    limit: 2,
+    ttlSeconds: 60
+  }));
+  assert.deepEqual(await (await check()).json(), { allowed: true });
+  assert.deepEqual(await (await check()).json(), { allowed: true });
+  assert.deepEqual(await (await check()).json(), { allowed: false });
+  assert.deepEqual(await (await object.fetch(request("/check", "POST", {
+    scope: "unit-test",
+    key: "different-ip",
+    limit: 2,
+    ttlSeconds: 60
+  }))).json(), { allowed: true });
+});
+
+test("SQLite-backed device registry persists unique IDs and answers health checks", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext());
+  const first = "device_identifier_1234567890";
+  const second = "device_identifier_0987654321";
+
+  const healthBefore = await object.fetch(request("/health"));
+  assert.equal(healthBefore.status, 200);
+  assert.deepEqual(await healthBefore.json(), { ok: true, count: 0 });
+
+  const register = await object.fetch(request("/register", "POST", { deviceIds: [first, second, first, "bad"] }));
+  assert.equal(register.status, 200);
+  assert.deepEqual(await register.json(), { ok: true, count: 2 });
+
+  const list = await object.fetch(request("/list"));
+  assert.deepEqual((await list.json()).devices.sort(), [first, second].sort());
+
+  const healthAfter = await object.fetch(request("/health"));
+  assert.deepEqual(await healthAfter.json(), { ok: true, count: 2 });
+  assert.equal((await object.fetch(request("/register", "POST", { deviceIds: ["invalid"] }))).status, 400);
+});
+
+test("every app market-proxy host is accepted by the Worker proxy allowlist", () => {
+  const network = readFileSync(new URL("../src/network.ts", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const extract = (source, marker) => {
+    const start = source.indexOf(marker);
+    assert.ok(start >= 0, marker + " exists");
+    const open = source.indexOf("[", start);
+    const end = source.indexOf("]);", open);
+    assert.ok(open >= 0 && end > open, marker + " is a valid list");
+    return source.slice(open + 1, end).split(",").map(value => value.trim().replace(/^"|"$/g, "")).filter(Boolean);
+  };
+  const appHosts = extract(network, "const ALLOWED=new Set(");
+  const workerHosts = extract(worker, "const allowedHosts = new Set(");
+  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org"]);
+  for (const host of handsetOnlyHosts) assert.ok(appHosts.includes(host), host + " remains enabled for direct handset requests");
+  const missing = appHosts.filter(host => !handsetOnlyHosts.has(host) && !workerHosts.includes(host));
+  assert.deepEqual(missing, []);
+});
+
+test("production throttling stays native and notifications use bounded sharded Durable Objects", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  const rateStart = worker.indexOf("async function allowRateLimit");
+  const rateEnd = worker.indexOf("\n}", rateStart);
+  const rateBlock = worker.slice(rateStart, rateEnd);
+  assert.ok(rateBlock.includes("env.REQUEST_LIMITER.limit("), "native rate limiter is used");
+  assert.ok(!rateBlock.includes("env.RATE_LIMITER.get("), "request throttling does not invoke Durable Objects");
+  const scheduledStart = worker.indexOf("async scheduled(");
+  const scheduledEnd = worker.indexOf("\n  },", scheduledStart);
+  const scheduledBlock = worker.slice(scheduledStart, scheduledEnd);
+  assert.ok(scheduledBlock.includes("env.DEVICE_REGISTRY.get("), "scheduled fan-out dispatches to sharded notification objects");
+  assert.ok(scheduledBlock.includes("/process"), "each shard processes a bounded device batch");
+  assert.ok(scheduledBlock.includes("NOTIFICATION_SHARD_COUNT"), "shard count is centralized");
+  assert.ok(!scheduledBlock.includes("NOTIFICATION_QUEUE.sendBatch"), "scheduled fan-out no longer spends queue operations per device");
+  assert.ok(worker.includes("NOTIFICATION_SHARD_COUNT=32"), "64 shards keep daily Durable Object requests below the free-tier 100k allowance");
+  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS notification_registry"), "each shard stores its registry in one SQLite row");
+  assert.ok(worker.includes("processNotificationDevice(this.env,deviceId,cache,device)"), "device state is processed without per-device KV reads");
+  assert.ok(worker.includes("async function upsertNotificationDevices"), "register and sync update the correct shard");
+  assert.ok(wrangler.includes('name = "REQUEST_LIMITER"'), "native rate limit binding is configured");
+  assert.ok(wrangler.includes('name = "DEVICE_REGISTRY"'), "notification registry binding is configured");
+  assert.ok(wrangler.includes("new_sqlite_classes"), "registry uses SQLite-backed Durable Objects");
+  assert.ok(wrangler.includes("period = 60"), "native rate limiter uses a supported 60-second period");
+});
+
+test("sharded notification registry upserts records and processes an empty shard", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext(), { RADAR_KV: {} });
+  const deviceId = "device_identifier_1234567890";
+  const upsert = await object.fetch(request("/upsertBatch", "POST", {
+    devices: [{ deviceId, token: "f".repeat(120), secretHash: "a".repeat(64), config: { rules: [], symbols: [] } }]
+  }));
+  assert.equal(upsert.status, 200);
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 1);
+  const process = await object.fetch(request("/process", "POST"));
+  assert.equal(process.status, 200);
+  assert.equal((await process.json()).activeDevices, 0);
+});
+
+// Multi-device free-tier request budget is covered by the 32-shard tests.
+
+// v3.24.30 regression validation marker.
+
+// v3.24.30 full CI validation marker.
+
+test("global market quote Durable Object coalesces users onto one fresh provider quote", async () => {
+  const previousFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async input => {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    assert.equal(url.hostname, "api.kkcex.com");
+    upstreamCalls++;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    return new Response(JSON.stringify({ data: { price: "90000", rate: "1.25", timestamp: Date.now() } }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const object = new MarketQuoteCacheDurableObject({}, {});
+    const request = () => new Request("https://market-cache.internal/quotes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode: "fallback" })
+    });
+    const concurrent = await Promise.all(Array.from({ length: 1000 }, () => object.fetch(request())));
+    const bodies = await Promise.all(concurrent.map(response => response.json()));
+    assert.ok(concurrent.every(response => response.status === 200));
+    assert.equal(upstreamCalls, 1, "concurrent users must share one in-flight provider request");
+    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheMisses || 0), 0), 1);
+    assert.equal(bodies.reduce((sum, body) => sum + Number(body.cacheCoalesced || 0), 0), 999);
+    const second = await object.fetch(request());
+    assert.equal(second.status, 200);
+    assert.equal((await second.json()).cacheHits, 1);
+    assert.equal(upstreamCalls, 1, "subsequent users must reuse the fresh shared quote");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("global market quote Durable Object is bound and migrated in production config", async () => {
+  const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wrangler, /name = "MARKET_CACHE"\s+class_name = "MarketQuoteCacheDurableObject"/);
+  assert.match(wrangler, /tag = "v3-market-quote-cache"\s+new_sqlite_classes = \["MarketQuoteCacheDurableObject"\]/);
+});

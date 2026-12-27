@@ -1,0 +1,132 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const app = read("../src/App.tsx");
+const css = read("../src/style.css");
+const html = read("../index.html");
+const logo = read("../public/icon.svg");
+const lit = read("../src/LitAnalysisPanel.tsx");
+const prep = read("../scripts/prepare-android-native.sh");
+
+test("Altcoin Season API is allowed by the app CSP and proxy", () => {
+  assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.blockchaincenter\.net/);
+});
+
+test("market tickers use normalized continuous loop offsets and recover from pointer cancellation", () => {
+  assert.match(app, /offset=\(\(offset%loopWidth\)\+loopWidth\)%loopWidth/);
+  assert.match(app, /onPointerCancel=/);
+  assert.match(app, /onLostPointerCapture=/);
+  assert.match(app, /marketMetricsViewport" dir="ltr"/);
+  assert.match(css, /\.marketPulseStrip\{direction:ltr!important/);
+  assert.match(app, /\[0,1,2\]\.map\(copy=>/);
+});
+
+test("unlock token symbols receive deterministic color classes", () => {
+  assert.match(app, /function unlockTokenTone\(symbol:string\)/);
+  assert.match(app, /unlockTokenName "\+unlockTokenTone\(e\.symbol\)/);
+  for (const tone of ["emerald", "cyan", "violet", "amber", "rose", "blue"]) {
+    assert.match(css, new RegExp("token-tone-" + tone));
+  }
+});
+
+test("professional animated crypto radar logo is used in app and Android", () => {
+  assert.match(logo, /animateTransform/);
+  assert.match(logo, /id="frame"/);
+  assert.match(logo, /id="radarSweep"/);
+  assert.match(app, /brandMark"><img src="\/icon\.svg"/);
+  assert.match(css, /\.brandMark img\{[^}]*width:100%;height:100%;object-fit:cover/);
+  assert.match(css, /@keyframes brand-glow/);
+  assert.match(prep, /mipmap-anydpi-v26\/ic_launcher_cr_ai\.xml/);
+  assert.match(prep, /ic_launcher_cr_ai_foreground\.png/);
+  assert.match(prep, /launcher-icon\.webp\.b64/);
+  assert.match(prep, /base64 --decode/);
+  assert.match(prep, /for density, size in/);
+  assert.match(prep, /ic_launcher_cr_ai_art/);
+});
+
+test("page swipe navigation follows the user-reordered page sequence",()=>{
+  assert.match(app,/const index=pageOrder\.indexOf\(activePage\);navigatePage\(pageOrder\[/);
+  assert.doesNotMatch(app,/navigatePage\(APP_PAGES\[\(index/);
+});
+
+test("panel movement controls are available only after a two-second hold and width buttons are removed",()=>{
+  assert.match(app,/setTimeout\(\(\)=>setReorderPanel\(id\|\|null\),2000\)/);
+  assert.match(app,/transferPanel\(reorderPanel\)/);
+  assert.doesNotMatch(app,/title="انتقال بخش به بالا"/);
+  assert.doesNotMatch(app,/title="پهن‌تر کردن بخش"/);
+  assert.doesNotMatch(app,/title="باریک‌تر کردن بخش"/);
+});
+
+test("floating radar theme choices persist and sync to the native overlay",()=>{
+  assert.match(app,/cra-overlay-color/);
+  assert.match(app,/colorIndex:latest\.overlayColorIndex/);
+  assert.match(app,/overlayThemeOptions/);
+});
+
+test("market pulse uses regular-weight token names and percentages", () => {
+  assert.ok(app.includes('<span className="marketPulseSymbol">{asset.symbol}</span><span className={change==null?"muted":change>=0?"up":"down"}>'));
+  assert.ok(css.includes(".marketPulseSymbol{font-size:10px;font-weight:400;"));
+  assert.ok(css.includes(".marketPulseItem span:not(.marketPulseSymbol){grid-column:2;grid-row:1;font-size:12px;font-weight:400;"));
+});
+
+
+test("oscillator and capital-flow panels contain no explanatory values or source labels",()=>{const start=app.indexOf("const OscillatorPanel=memo(function OscillatorPanel"),end=app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel",start),panel=app.slice(start,end);assert.ok(start>=0&&end>start);assert.doesNotMatch(panel,/institutionalSource|در حال دریافت داده|منبع داده در دسترس نیست|اشباع خرید|اشباع فروش|خط حمایت متحرک|هیستوگرام/);assert.match(panel,/روبه بالا/);assert.match(panel,/اصلاحی/);});
+
+test("price alerts render in a persistent two-column grid",()=>{
+  assert.match(app,/className="alertRulesGrid">\{rules\.map\(r=>/);
+  assert.match(app,/className="alertItem alertRuleItem"/);
+  assert.match(css,/\.alertRulesGrid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});
+
+test("the primary verdict fuses independent technical, capital-flow, trade-flow and LIT evidence",()=>{
+  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,tdEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence\]\)/);
+  assert.match(app,/حکم اصلی تجمیعی/);
+  assert.match(app,/حکم جریان معاملات/);
+  assert.match(app,/حکم جریان سرمایه و رفتار بازیگران بزرگ/);
+  assert.match(css,/\.aggregateVerdictHero/);
+});
+
+test("LIT evidence remains available to the aggregate verdict without opening its panel",()=>{
+  assert.match(lit,/const frames:Frame\[\]=getRelatedTimeframes\(props\.timeframe\)/);
+  assert.doesNotMatch(lit,/if\(props\.hidden\)\{setRows\(\[\]\);return;\}/);
+  assert.match(lit,/onVerdictChange\?\.\(buildLitVerdict/);
+});
+
+test("the main chart hint displays the fused verdict rather than technical-only bias",()=>{
+  assert.match(app,/className=\{"tradeHint aggregateTradeHint "\+finalVerdict\.bias\}/);
+  assert.match(app,/حکم تجمیعی: "\+finalVerdict\.label/);
+  assert.doesNotMatch(app,/تمایل به خرید · تأیید نشده/);
+});
+
+
+test("chart history swipes stay inside the chart and the selected candle countdown shares the stats row",()=>{
+  assert.match(app,/className="chartStack" data-no-swipe onTouchStart=/);
+  assert.match(app,/setPanOffset\(next\)/);
+  assert.match(app,/visibleStart=Math\.max/);
+  assert.match(app,/candleCountdownText/);
+  assert.match(app,/className="chartCandleCountdown"/);
+  assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
+  assert.match(css,/\.countdownDigits\{direction:ltr/);
+});
+
+test("TD9 and TD13 BUY/SELL evidence participates in the aggregate verdict",()=>{
+  assert.match(app,/const tdEvidence=useMemo\(/);
+  assert.match(app,/fuseMarketVerdicts\(\[mainChartEvidence,oscillatorEvidence,tdEvidence/);
+  assert.match(app,/سیگنال TD Sequential/);
+  assert.match(app,/latest\.direction\.toUpperCase\(\)/);
+});
+
+
+test("chart pan follows the finger smoothly and two-finger pinch changes candle density without page swipes",()=>{
+ assert.match(app,/visibleCount,setVisibleCount\]=useState\(150\)/);
+ assert.match(app,/start\.fraction\+=dx\*\(visibleBars-1\)/);
+ assert.match(app,/offset\+whole/);
+ assert.match(app,/pinchStart\.current=\{distance,visibleCount:visibleBars/);
+ assert.match(app,/pinch\.visibleCount\*pinch\.distance\/distance/);
+ assert.match(app,/bw=Math\.max\(1\.5,Math\.min\(26/);
+ assert.match(app,/onTouchStart=\{e=>\{e\.stopPropagation\(\)/);
+ assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
+});

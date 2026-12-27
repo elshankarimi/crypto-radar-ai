@@ -1,0 +1,138 @@
+name: Isolated 1000-user market and sync load test
+on:
+  workflow_dispatch:
+  push:
+    branches: [audit/v3.24.36-shared-cache-security-hardening]
+    paths:
+      - "cloudflare/worker.js"
+      - "scripts/load-test-staging.mjs"
+      - "scripts/load-test-users.mjs"
+      - "wrangler.loadtest.toml"
+      - ".github/workflows/load-test-staging.yml"
+permissions:
+  contents: read
+concurrency:
+  group: isolated-market-load-test
+  cancel-in-progress: false
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Validate Cloudflare deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN" && exit 1)
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID" && exit 1)
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Generate ephemeral Worker identity and access token
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          WORKER_NAME="crypto-radar-loadtest-$GITHUB_RUN_ID"
+          echo "::add-mask::$TOKEN"
+          echo "LOAD_TEST_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          echo "WORKER_NAME=$WORKER_NAME" >> "$GITHUB_ENV"
+          sed -i "s/crypto-radar-loadtest-staging/$WORKER_NAME/" wrangler.loadtest.toml
+          RATE_LIMIT_NAMESPACE_ID=$((GITHUB_RUN_ID % 2000000000 + 1000000000))
+          sed -i "s/namespace_id = \"1\"/namespace_id = \"$RATE_LIMIT_NAMESPACE_ID\"/" wrangler.loadtest.toml
+      - name: Create isolated staging KV namespace
+        id: staging-kv
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 kv namespace create "cra-loadtest-$GITHUB_RUN_ID" --config wrangler.loadtest.toml 2>&1 | tee /tmp/loadtest-kv-create.log
+          KV_ID="$(grep -Eo '[a-f0-9]{32}' /tmp/loadtest-kv-create.log | tail -n 1)"
+          test -n "$KV_ID" || (echo "Could not extract staging KV namespace ID" >&2; exit 1)
+          echo "KV_ID=$KV_ID" >> "$GITHUB_ENV"
+          sed -i "s/00000000000000000000000000000000/$KV_ID/" wrangler.loadtest.toml
+      - name: Deploy isolated staging Worker with separate KV, DO and rate-limit namespaces
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 deploy --config wrangler.loadtest.toml 2>&1 | tee /tmp/loadtest-deploy.log
+          BASE_URL="$(grep -Eo "https://$WORKER_NAME\.[A-Za-z0-9.-]+\.workers\.dev" /tmp/loadtest-deploy.log | tail -n 1)"
+          test -n "$BASE_URL" || (echo "Could not determine isolated staging Worker URL" >&2; exit 1)
+          echo "BASE_URL=$BASE_URL" >> "$GITHUB_ENV"
+      - name: Install ephemeral staging access secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: printf '%s' "$LOAD_TEST_TOKEN" | npx --yes wrangler@4 secret put LOAD_TEST_TOKEN --config wrangler.loadtest.toml
+      - name: Verify isolated storage, native rate limiter and Coinbase spot quote
+        shell: bash
+        run: |
+          set -euo pipefail
+          sleep 120
+          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
+          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
+          node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
+      - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CONFIRM_STAGING: "yes"
+          USERS: "1000"
+          USER_CONCURRENCY: "1000"
+          LOAD_PATH: "/api/market/quotes?source=Coinbase&networkMode=fallback"
+          LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
+          CONCURRENCY_LEVELS: "100,250,500,1000"
+          REQUESTS_PER_LEVEL: "1000"
+          IP_POOL_SIZE: "1"
+        shell: bash
+        run: |
+          set -uo pipefail
+          npx --yes wrangler@4 tail "$WORKER_NAME" --format json > /tmp/loadtest-worker-tail.log 2>&1 &
+          TAIL_PID=$!
+          trap 'kill "$TAIL_PID" 2>/dev/null || true' EXIT
+          sleep 2
+          set +e
+          node scripts/load-test-users.mjs | tee user-load-test-results.jsonl
+          USER_STATUS=$?
+          npm run test:load:staging | tee load-test-results.jsonl
+          QUOTE_STATUS=$?
+          sleep 1
+          kill "$TAIL_PID" 2>/dev/null || true
+          echo "Worker tail diagnostics (if available):"
+          tail -n 120 /tmp/loadtest-worker-tail.log || true
+          if [ "$USER_STATUS" -ne 0 ]; then exit "$USER_STATUS"; fi
+          exit "$QUOTE_STATUS"
+      - name: Upload load-test measurements
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: crypto-radar-ai-1000-user-load-test
+          path: |
+            load-test-results.jsonl
+            user-load-test-results.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Remove isolated staging Worker and KV namespace
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set +e
+          if [ -n "${BASE_URL:-}" ] && [ -n "${LOAD_TEST_TOKEN:-}" ]; then
+            curl --fail-with-body --max-time 20 --silent --show-error -X POST -H "x-load-test-token: $LOAD_TEST_TOKEN" -H "x-load-test-ip: cleanup-agent" "$BASE_URL/__loadtest/cleanup"
+          fi
+          if [ -n "${WORKER_NAME:-}" ]; then npx --yes wrangler@4 delete --name "$WORKER_NAME" --config wrangler.loadtest.toml --force; fi
+          if [ -n "${KV_ID:-}" ]; then npx --yes wrangler@4 kv namespace delete --namespace-id "$KV_ID" --config wrangler.loadtest.toml; fi

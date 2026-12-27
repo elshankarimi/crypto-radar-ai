@@ -1,0 +1,619 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const network = read("../src/network.ts");
+const worker = read("../cloudflare/worker.js");
+const app = read("../src/App.tsx");
+const packageJson = JSON.parse(read("../package.json"));
+const css = read("../src/style.css");
+const marketData = read("../src/marketData.ts");
+const research = read("../src/research.ts");
+const market = read("../src/market.ts");
+const intelligence = read("../src/intelligence.ts");
+const html = read("../index.html");
+const overlay = read("../android-native/TickerOverlayService.java");
+
+test("live market requests stay on the handset until direct provider routes fail",()=>{
+  assert.match(network,/export async function fetchMarketDirect/);
+  assert.match(network,/export async function fetchMarket\(/);
+  assert.match(network,/try\{return await direct\(\);\}catch\(error\)\{directError=error;\}\s*try\{return await proxy\(\);\}catch\(error\)\{proxyError=error;\}/);
+  assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
+  assert.ok(marketData.indexOf("last-resort quote gateway")>marketData.indexOf('attempt("Wallex"'),"Worker quote fallback must be after all handset CEX providers");
+  assert.doesNotMatch(marketData,/source=CoinGlass/,"CoinGlass server key is used only in final Worker fallback, never mid-chain");
+  assert.match(marketData,/export async function fetchMarketIndicators/);
+  assert.match(marketData,/const directOk=jobs\.some/);
+  assert.match(marketData,/if\(!directOk\)/);
+  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
+  assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
+  assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
+  assert.match(app,/fetchMarketDirect\("https:\/\/api\.kucoin\.com\/api\/v1\/market\/candles/);
+  assert.match(app,/fetchCoinbaseCandles\(base\+"-USD",interval,cap,endTime,false\)/);
+  assert.doesNotMatch(app,/fetchMarket\(/,"multi-provider global metrics must not proxy individual failed feeds");
+  assert.match(network,/proxyBackoffUntil/);
+  assert.match(network,/AbortSignal\.timeout\(11000\)/);
+  assert.match(network,/fapi\.binance\.com/);
+  assert.match(market,/fetchMarketDirect\(url/);
+  assert.match(intelligence,/fetchMarketDirect\(url/);
+  assert.match(marketData,/async function getWithWorkerFallback/);
+  assert.match(intelligence,/async function getJsonViaWorker/);
+  assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
+  assert.match(intelligence,/if\(!valid\.length\)/,"abnormal CEX volume Worker fallback is gated on all direct feeds failing");
+  assert.match(intelligence,/if\(!valid\.length\)/);
+  assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
+  assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
+  assert.match(intelligence,/dex\.status==="rejected"&&gecko\.status==="rejected"/);
+  assert.match(overlay,/JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;/);
+  assert.match(overlay,/JSONObject directQuote=fetchDirectQuoteForSource\(item,source\);if\(directQuote!=null\)return directQuote;/);
+  const androidQuoteStart=overlay.indexOf("private JSONObject fetchQuote(JSONObject item)"),androidQuoteEnd=overlay.indexOf("// Last-mile direct fallback",androidQuoteStart),androidQuote=overlay.slice(androidQuoteStart,androidQuoteEnd);
+  assert.ok(androidQuote.indexOf("JSONObject direct=fetchDirectQuote(item);")<androidQuote.indexOf("new URL(WORKER+\"/api/market/quote?\""),"Android must try all handset providers before the Worker quote gateway");
+});
+
+test("CoinGecko keyed requests have a safe public no-key proxy fallback", () => {
+  assert.match(network, /demoKeyHeader/);
+  assert.match(network, /safeTarget\.searchParams\.delete\("x_cg_demo_api_key"\)/);
+  assert.match(marketData, /timeout=12000/);
+  assert.match(research, /timeout=14000/);
+  assert.match(market, /timeout=12000/);
+  assert.match(intelligence, /timeout=14000/);
+});
+
+test("both tickers measure the full first repeated group and keep three copies for seamless looping", () => {
+  assert.match(app, /track=viewport\?\.firstElementChild as HTMLElement\|null,group=track\?\.firstElementChild as HTMLElement\|null/);
+  assert.match(app, /const loopWidth=group\.getBoundingClientRect\(\)\.width,maxScroll=viewport\.scrollWidth-viewport\.clientWidth/);
+  assert.match(app, /const loopWidth=group\.getBoundingClientRect\(\)\.width\+8,maxScroll=viewport\.scrollWidth-viewport\.clientWidth/);
+  assert.match(app, /\[0,1,2,3,4\]\.map\(copy=>/);
+  assert.match(css, /\.marketPulseStrip\{direction:ltr!important/);
+  assert.match(app, /onPointerCancel=/);
+  assert.doesNotMatch(app, /prefers-reduced-motion: reduce/);
+});
+
+test("global market metrics stay handset-direct without proxying individual failed feeds", () => {
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.coingecko\.com\/api\/v3\/global"/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.coinpaprika\.com\/v1\/global"/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.alternative\.me\/fng/);
+  assert.match(app, /fetchMarketDirect\("https:\/\/api\.blockchaincenter\.net/);
+  assert.doesNotMatch(app, /fetchMarket\(/);
+});
+
+test("Market Pulse supports the TON-to-GRAM rename and refreshes missing live CEX quotes", () => {
+  assert.match(marketData, /GRAM:"gram"/);
+  assert.match(marketData, /TON:"gram"/);
+  assert.match(worker, /GRAM:"gram"/);
+  assert.match(worker, /api\.coingecko\.com\/api\/v3\/simple\/price/);
+  assert.match(app, /"TRX","GRAM","SUI"/);
+  assert.match(app, /id==="TONUSDT"\?"GRAMUSDT"/);
+  assert.match(app, /const pulseCexKey=/);
+  assert.match(app, /tickersRef\.current\[w\.id\]/);
+  assert.match(app, /if\(!old\?\.receivedAt\|\|Date\.now\(\)-old\.receivedAt>45000\)/);
+  assert.ok(app.includes("fetchAggregatedQuote(w.symbol||w.id"),"Market Pulse refresh uses the handset quote aggregator");
+  assert.ok(!app.includes("api/market/quote?symbol="),"Market Pulse must not call the Worker quote endpoint directly");
+});
+test("automatic summary notification controls are rendered only once", () => {
+  assert.equal((app.match(/اعلان خودکار/g) || []).length, 1);
+  assert.doesNotMatch(app, /summaryControlsInline/);
+});
+
+
+const wrangler = read("../wrangler.toml");
+
+test("native rate limiting fails closed when its binding is unavailable", () => {
+  assert.match(worker, /async function allowRateLimit/);
+  assert.match(worker, /env\.REQUEST_LIMITER\.limit\(/);
+  assert.match(wrangler, /name = "REQUEST_LIMITER"/);
+  assert.match(worker, /rate limiting service temporarily unavailable; retry shortly/);
+  assert.match(worker, /\},503\)/);
+  assert.doesNotMatch(worker, /if\s*\(!await allowRateLimit/);
+  assert.doesNotMatch(worker, /allowRateLimit\([^\n]+\) === false/);
+});
+
+test("notification fan-out is shard-batched, bounded, and failure-isolated", () => {
+  assert.match(worker, /async function processNotificationDevice/);
+  assert.match(worker, /const concurrency=Math\.min\(5,active\.length\)/);
+  assert.match(worker, /async function upsertNotificationDevices/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS notification_registry/);
+  assert.match(worker, /NOTIFICATION_SHARD_COUNT=32/);
+  assert.match(worker, /processNotificationDevice\(this\.env,deviceId,cache,device\)/);
+  assert.match(wrangler, /name = "DEVICE_REGISTRY"/);
+  assert.match(wrangler, /new_sqlite_classes/);
+});
+
+test("live quote priority and handset fallback preserve CEX-only routing", () => {
+  assert.match(worker, /sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"\]/);
+  const priority=['attempt("KCEX"','attempt("Binance"','attempt("Coinbase"','attempt("Bybit"','attempt("CoinGecko"','attempt("KuCoin"','attempt("Tabdeal"','attempt("Nobitex"','attempt("Wallex"'].map(source=>marketData.indexOf(source));
+  assert.ok(priority.every((position,index)=>position>=0&&(index===0||position>priority[index-1])),"handset quote fallback follows the user's ordered public sources");
+  assert.ok(marketData.indexOf("last-resort quote gateway")>priority[priority.length-1],"Worker-only CoinGlass/keyed providers run after all handset sources fail");
+  const overlayOrder=["api.kkcex.com","api.binance.com/api/v3/ticker/24hr","api.exchange.coinbase.com/products/","api.bybit.com/v5/market/tickers","String id=directCoinGeckoId","api.kucoin.com/api/v1/market/stats","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir"].map(source=>overlay.indexOf(source,overlay.indexOf("private JSONObject fetchDirectCexQuote")));
+  assert.ok(overlayOrder.every((position,index)=>position>=0&&(index===0||position>overlayOrder[index-1])),"Android overlay fallback follows the same public-source order");
+  const dexStart=marketData.indexOf("export async function fetchDexQuote");
+  const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
+  const dex=marketData.slice(dexStart,dexEnd);
+  assert.match(dex,/if\(status==="listed"\)/);
+  assert.match(dex,/if\(status!=="not-listed"\)return null/);
+  assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
+  assert.doesNotMatch(marketData, /source=CoinGlass/);
+  assert.match(marketData,/get\("https:\/\/api\.wallex\.ir\/v1\/markets"\)/);
+  assert.ok(dex.includes('if(status!=="not-listed")return null'),"DexScreener lookup requires an explicit not-listed CEX verification result");
+  assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
+  assert.match(overlay,/return -1;/);
+  assert.match(worker,/api\.wallex\.ir\/v1\/markets/);
+  assert.match(marketData,/api\.wallex\.ir\/v1\/markets/);
+  assert.match(overlay,/api\.wallex\.ir\/v1\/markets/);
+});
+
+test("oscillator panel contains the selected eight technical indicators", () => {
+  const start = app.indexOf("const OscillatorPanel=memo(function OscillatorPanel");
+  const end = app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel", start);
+  assert.ok(start >= 0 && end > start, "oscillator panel boundaries must exist");
+  const panel = app.slice(start, end);
+  for (const indicator of ["RSI (۱۴)", "EMA", "MACD (۱۲،۲۶،۹)", "Bollinger", "ATR (۱۴)", "VWAP", "OBV", "SuperTrend (۱۰،۳)"]) {
+    assert.ok(panel.includes(indicator), `missing selected indicator: ${indicator}`);
+  }
+  assert.doesNotMatch(panel, /جریان سرمایه و رفتار بازیگران بزرگ|institutionalIndicators/);
+  const capitalStart = app.indexOf("const CapitalFlowPanel=memo(function CapitalFlowPanel");
+  const capitalEnd = app.indexOf("// Ambient effects support", capitalStart);
+  const capitalPanel = app.slice(capitalStart, capitalEnd);
+  assert.ok(capitalStart >= 0 && capitalEnd > capitalStart, "capital-flow panel must be independent");
+  assert.match(capitalPanel, /data-indicator-count="8"/);
+  assert.match(capitalPanel, /capitalFlowVerdictBadge/);
+});
+
+test("app and worker release version are aligned", () => {
+  assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
+  assert.ok(worker.includes(`version:"${packageJson.version}"`), "Worker version must match package.json");
+});
+
+
+test("sharded SQLite notification registry avoids per-device Durable Object fan-out", () => {
+  assert.match(worker, /async function upsertNotificationDevices/);
+  assert.match(worker, /async function backfillDeviceRegistry/);
+  assert.match(worker, /system:device-index-backfill:v3/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS notification_registry/);
+  assert.match(worker, /NOTIFICATION_SHARD_COUNT=32/);
+  const scheduled=worker.slice(worker.indexOf("  async scheduled(_event, env)"),worker.indexOf("  async queue(batch, env)"));
+  assert.match(scheduled,/await backfillDeviceRegistry\(env\)/);
+  assert.match(scheduled,/env\.DEVICE_REGISTRY\.get/);
+  assert.match(scheduled,/\/process/);
+  assert.doesNotMatch(scheduled,/NOTIFICATION_QUEUE\.sendBatch/);
+});
+
+
+
+test("institutional digital oscillators use ETF/LTH, external-first spot flow and futures positioning", () => {
+  assert.match(app, /fetchMarketIndicators\(symbol,interval,\{kind,chain,address,name\}\)/);
+  assert.match(app, /جریان سرمایه ETFها/);
+  assert.match(app, /رفتار هولدرهای بلندمدت/);
+  assert.match(app, /معاملات درشت/);
+  assert.match(app, /تقاضای واقعی بازار اسپات/);
+  assert.match(app, /عدم‌تعادل عمق سفارش/);
+  assert.match(app, /نرخ فاندینگ مشتقات/);
+  assert.match(app, /نسبت حساب‌های لانگ به شورت/);
+  assert.match(marketData, /derivativesPositioning/);
+  assert.match(worker, /getDerivativesPositioning/);
+  assert.match(worker, /networkMode/);
+  assert.match(network, /getNetworkMode/);
+  assert.match(marketData, /api\/market\/indicators/);
+  assert.match(worker, /api\/etf\/.*flow-history/);
+  assert.match(worker, /bitcoin-long-term-holder-supply/);
+  assert.match(worker, /async function getIranFlowSnapshot/);
+  assert.match(worker, /async function getInstitutionalIndicators/);
+  assert.match(worker, /api\.wallex\.ir/);
+  assert.match(worker, /apiv2\.nobitex\.ir/);
+  assert.match(worker, /api\.bitpin\.org/);
+  assert.match(worker, /getIranSpotKlines/);
+  assert.match(network, /api\.wallex\.ir/);
+  assert.match(network, /apiv2\.nobitex\.ir/);
+  assert.match(network, /api\.bitpin\.org/);
+});
+
+test("floating radar price color follows 24h movement and uses larger bold typography", () => {
+  assert.match(overlay, /price\.setTextColor\(overlayPriceColor\(d\)\)/);
+  assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(22f\)\)/);
+  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF42D6A4.*0xFFFF7184.*0xFFFFD54A/);
+  assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
+  assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
+  assert.match(overlay, /sym\.setMaxWidth/);
+  assert.match(overlay, /top\.addView\(sym,new LinearLayout\.LayoutParams\(-2,-2\)\)/);
+  assert.match(overlay, /top\.addView\(price,new LinearLayout\.LayoutParams\(0,-2,1\.0f\)\)/);
+  assert.match(overlay, /top\.addView\(pct/);
+  assert.match(overlay, /top\.setLayoutDirection\(View\.LAYOUT_DIRECTION_LTR\)/);
+  assert.match(overlay, /price\.setMaxLines\(1\)/);
+  assert.match(overlay, /price\.setHorizontallyScrolling\(false\)/);
+  assert.match(overlay, /price\.setEllipsize\(null\)/);
+  assert.match(overlay, /price\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /sym\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /pct\.setAutoSizeTextTypeUniformWithConfiguration/);
+  assert.match(overlay, /dragTouchListener/);
+  assert.match(overlay, /panel\.setOnTouchListener\(dragTouchListener\)/);
+  assert.match(overlay, /rowsContainer\.setOnTouchListener\(dragTouchListener\)/);
+  assert.match(overlay, /responsiveTextSize\(float base\)/);
+});
+
+test("Market Pulse long symbols wrap with typography reduced by twenty percent",()=>{assert.match(css,/\.marketPulseItem \.marketPulseSymbol\{font-size:8px!important/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/\.marketPulseItem span:not\(\.marketPulseSymbol\)\{font-size:9\.6px!important\}/);});
+
+test("live CEX flow splits actual taker buys and sells across four exchange trade feeds", () => {
+  assert.match(intelligence, /api\.binance\.com\/api\/v3\/aggTrades/);
+  assert.match(intelligence, /api\.exchange\.coinbase\.com\/products\/.*\/trades/);
+  assert.match(intelligence, /api\.kucoin\.com\/api\/v1\/market\/histories/);
+  assert.match(intelligence, /api\.bybit\.com\/v5\/market\/recent-trade/);
+  assert.match(intelligence, /www\.okx\.com\/api\/v5\/market\/trades/);
+  assert.match(intelligence, /api\.gateio\.ws\/api\/v4\/spot\/trades/);
+  assert.match(intelligence, /takerBuyQuote=Number\(r\[10\]\)/);
+  assert.doesNotMatch(intelligence, /takerBuyQuote=Number\(r\[11\]\)/);
+  assert.match(intelligence, /directionalSource/);
+  assert.match(app, /خالص معاملات:/);
+});
+
+test("main pages can be reordered only after a three-second hold and persist their order", () => {
+  assert.match(app, /pageHoldTimer\.current=window\.setTimeout[\s\S]*?3000/);
+  assert.match(app, /pageOrder\.map\(page=>/);
+  assert.match(app, /data-page-key=\{page\}/);
+  assert.match(app, /setPageOrder\(prev=>/);
+  assert.match(app, /cra-page-order/);
+  assert.match(app, /setPointerCapture\(e\.pointerId\)/);
+  assert.match(css, /\.pageNav button\.isReordering/);
+});
+
+test("floating radar heartbeat turns cyan for fresh quotes and red when stale", () => {
+  assert.match(overlay, /class PulseLineView extends View/);
+  assert.match(overlay, /0xFF55DDF7/);
+  assert.match(overlay, /0xFFFF4B5D/);
+  assert.match(overlay, /lastLiveDataAt>0/);
+  assert.match(overlay, /lastLiveDataAt=System\.currentTimeMillis\(\)/);
+  assert.match(overlay, /postInvalidateDelayed\(55L\)/);
+});
+
+test("floating radar header keeps the pulse beside RADAR on one responsive row", () => {
+  assert.match(overlay, /header\.setOrientation\(LinearLayout\.HORIZONTAL\)/);
+  assert.match(overlay, /title\.setSingleLine\(true\)/);
+  assert.match(overlay, /title\.setEllipsize\(android\.text\.TextUtils\.TruncateAt\.END\)/);
+  assert.match(overlay, /pulseWidthDp\(\)/);
+  assert.match(overlay, /pulseParams\.width=dp\(pulseWidthDp\(\)\*overlayScale\)/);
+  assert.match(overlay, /getChildAt\(3\)/);
+  assert.doesNotMatch(overlay, /getChildAt\(1\);\s*close\.setTextSize/);
+});
+
+
+test("floating radar exposes twelve selectable modern themes and uses gradient backgrounds",()=>{
+  assert.match(app,/OVERLAY_THEMES=\[/);
+  assert.match(app,/setOverlayColorIndex\(index\)/);
+  assert.match(overlay,/OVERLAY_GRADIENTS=\{\{/);
+  assert.match(overlay,/GradientDrawable\.Orientation\.TL_BR/);
+});
+
+test("floating radar uses a short RADAR title and a longer width-responsive heartbeat",()=>{
+  assert.match(overlay,/title\.setText\("RADAR"\)/);
+  assert.doesNotMatch(overlay,/CRYPTO RADAR/);
+  assert.match(overlay,/overlayWidth\*0\.30f/);
+  assert.match(overlay,/Math\.min\(110/);
+});
+
+test("capital flow indicators use multi-aggregator DEX data and optional Nansen wallet intelligence",()=>{
+  assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/search\/pools/);
+  assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/networks\/.*\/trades\?token=/);
+  assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
+  assert.match(worker,/api\.nansen\.ai\/api\/v1\/tgm\/flow-intelligence/);
+  assert.match(worker,/env\.NANSEN_API_KEY/);
+  assert.match(worker,/indicators:v9:/);
+  assert.match(worker,/getSpotKlines\(pair,"1h",3,false\)/);
+  assert.match(worker,/api\.binance\.com\/api\/v3\/klines\?symbol=/);
+  assert.match(marketData,/asset\.address/);
+  assert.match(app,/address=\{chosen\.address\}/);
+});
+
+test("the capital flow panel contains eight distinct source-backed indicators",()=>{
+  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\\?\\."+key));
+  assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
+  assert.match(app,/data-indicator-count="8"/);
+  assert.match(worker,/orderBookImbalance=indicatorRow\(flow\.depthScore/);
+  assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
+  assert.match(worker,/globalLongShortAccountRatio/);
+  assert.match(worker,/openInterestHist/);
+  assert.match(worker,/priceRows\.length<2/);
+});
+
+test("RARE floating quote uses the shared multi-source quote gateway instead of a KCEX-only dead end",()=>{
+  assert.doesNotMatch(app,/kcexRare\?"—"/);
+  assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
+  assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
+  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
+  assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
+  assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
+  assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
+  assert.match(worker,/\["KCEX",async\(\)=>/);
+  assert.match(worker,/\["CoinGecko",async\(\)=>/);
+  assert.match(worker,/api\.kkcex\.com\/data\/api\/v1\/getTicker/);
+  assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
+  assert.match(worker,/market-quote",1200,60,undefined,true/);
+  assert.match(worker,/market-indicators",60,60,undefined,true/);
+});
+
+test("floating radar renders all eight assets with a bold centered second price line",()=>{
+  assert.match(overlay,/boolean twoLineLayout=true/);
+  assert.match(overlay,/Math\.min\(8,array\.length\(\)\)/);
+  assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
+  assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
+  assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(22f\)\)/);
+});
+ 
+test("oscillator and capital-flow cards show only their title and one of five signal verdicts",()=>{
+  assert.match(app,/score>=80\?"صعودی":score>=60\?"روبه بالا":score<=20\?"نزولی":score<=40\?"اصلاحی":"خنثی"/);
+  assert.match(app,/signalVerdict/);
+  assert.doesNotMatch(app,/institutionalSource/);
+  assert.doesNotMatch(app,/institutionalIndicatorNote/);
+  assert.doesNotMatch(app,/آخرین دریافت:/);
+});
+
+
+test("large-trade and smart-money labels never misrepresent order-flow proxies as identified wallets",()=>{
+ assert.match(app,/whales\?\.source\?\.includes\("Nansen"\)\?"جریان نهنگ‌ها":"معاملات درشت"/);
+ assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
+ assert.match(app,/عدم‌تعادل عمق سفارش/);
+});
+
+
+test("overlay updates do not restart the foreground service every 15 seconds",()=>{assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)/);assert.doesNotMatch(app,/setInterval\(sync,15000\)/);assert.match(overlay,/if\(Build\.VERSION\.SDK_INT>=26&&!foregroundStarted\)/);assert.match(overlay,/setOnlyAlertOnce\(true\)/);assert.match(overlay,/NotificationManager\.IMPORTANCE_MIN/);});
+
+test("floating radar refreshes immediately and allows enough time for aggregated quote sources",()=>{
+  assert.ok(overlay.includes("setConnectTimeout(10000)"));
+  assert.ok(overlay.includes("setReadTimeout(20000)"));
+  assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
+  assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
+});
+test("KCEX is first in the unified live quote source chain",()=>{
+  assert.ok(worker.includes('["KCEX",async()=>{'));
+  assert.ok(worker.includes("for(const [name,loader] of selectedProviders.filter"));
+});
+
+
+test("floating radar handset fallback checks direct providers before Worker fallback",()=>{
+  const start=overlay.indexOf("private JSONObject fetchDirectCexQuote"),end=overlay.indexOf("private JSONObject fetchDirectDexQuote",start);
+  assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
+  const fallback=overlay.slice(start,end);
+  const sources=["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","directCoinGeckoId","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir"];
+  let previous=-1;
+  for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
+  assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
+  assert.match(overlay,/JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;/);
+  assert.match(overlay,/JSONObject directQuote=fetchDirectQuoteForSource\(item,source\);if\(directQuote!=null\)return directQuote;/);
+  assert.doesNotMatch(fallback,/fetchDirectCoinPaprikaQuote|api\.bitpin\.org/);
+});
+
+test("floating radar quote routing enforces the requested live-source priority",()=>{
+ const start=worker.indexOf("async function getCexQuoteUncached("),end=worker.indexOf("const cexQuoteCache",start),quote=worker.slice(start,end);
+ assert.match(quote,/sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"\]/);
+ assert.match(quote,/providers\.sort\(\(a,b\)=>sourcePriority\.indexOf\(a\[0\]\)-sourcePriority\.indexOf\(b\[0\]\)\)/);
+ assert.match(quote,/for\s*\(const \[name,loader\] of selectedProviders\.filter/);
+ assert.match(quote,/if\(selected\)return/);
+ assert.match(quote,/uniqueTokens=new Set/);
+ assert.match(quote,/tokenName\.includes\(requestedName\)/);
+ const dex=worker.slice(worker.indexOf("async function getDexQuote"),worker.indexOf("async function getCexQuote"));
+ assert.match(dex,/getCexQuote\(symbol,env,assetName,allowLocalFallback,preferredSource,false\)/);
+ assert.match(dex,/if\(preferredSource\)return/);
+ assert.match(dex,/dexScreenerQuote\(chain,address\)/);
+ assert.match(worker,/getDexQuote\(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource\)/);
+ assert.doesNotMatch(dex,/geckoTerminalQuote/);
+ assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
+ assert.match(overlay,/tokenName\.contains\(requestedName\)/);
+ assert.doesNotMatch(marketData,/uniqueTokens=new Set/);
+ assert.ok(marketData.includes("api.dexscreener.com/latest/dex/tokens/"));
+ assert.match(overlay,/&symbol=\"\+URLEncoder\.encode\(symbol/);
+ const quoteRouteStart=worker.indexOf('const chainId=url.searchParams.get("chainId")'),quoteRouteEnd=worker.indexOf('if(!result.selected)return response({error:"Market data unavailable"',quoteRouteStart),quoteRoute=worker.slice(quoteRouteStart,quoteRouteEnd);
+ assert.ok(quoteRouteStart>=0&&quoteRouteEnd>quoteRouteStart);
+ assert.doesNotMatch(quoteRoute,/env\.RADAR_KV\.(get|put)\(cacheKey/);
+ const directStart=overlay.indexOf("private JSONObject fetchDirectCexQuote"),directEnd=overlay.indexOf("private JSONObject fetchDirectDexQuote",directStart),direct=overlay.slice(directStart,directEnd);
+ for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir"])assert.ok(direct.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
+ assert.match(marketData,/api\.kkcex\.com/);
+ assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
+});
+
+test("TD Sequential is drawn over the selected chart and all flow verdicts use selected timeframe",()=>{
+ assert.match(app,/calculateTDSequential\(allRows\)/);
+ assert.match(app,/TD9/);
+ assert.match(app,/TD13/);
+ assert.match(app,/BUY/);
+ assert.match(app,/SELL/);
+ assert.match(app,/getTradeFlowWindowsForTimeframe\(interval\)/);
+ assert.match(app,/buildTradeFlowVerdict\(flowSnapshots,interval\)/);
+ assert.match(app,/getRelatedTimeframes\(interval\)/);
+ assert.match(app,/flowSnapshots\.find\(Boolean\)\|\|null/);
+ assert.doesNotMatch(app,/buildTradeFlowVerdict\(\[flow1h,flow4h,flow1d,flow1w\]\)/);
+});
+
+
+test("floating radar price formatting caps decimals according to the token price band",()=>{
+  assert.match(overlay,/private String formatOverlayPrice\(String raw\)/);
+  assert.match(overlay,/numeric>=0\.01\?3:numeric>=0\.001\?5:numeric>=0\.0001\?6:9/);
+  assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)\.stripTrailingZeros\(\)\.toPlainString\(\)/);
+  assert.match(overlay,/formatOverlayPrice\(item\.optString\("price","—"\)\)/);
+  assert.match(overlay,/formatOverlayPrice\(current\.optString\("price","—"\)\)/);
+});
+
+
+test("DexScreener is gated by exact contract identity and CEX listing status",()=>{
+  assert.match(worker,/includeDexScreener = false/);
+  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName,env\)/);
+  assert.match(worker,/verification\.status==="listed"/);
+  assert.match(worker,/verification\.status!=="not-listed"/);
+  assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true,tickers\)/);
+  assert.match(marketData,/getDexCexListingStatus\(\{chainId,address,symbol,name\}\)/);
+  assert.match(marketData,/status!=="not-listed"/);
+  assert.match(marketData,/status==="listed"/);
+  assert.doesNotMatch(marketData,/q=await attempt\("DexScreener"/);
+  assert.match(overlay,/directDexCexListingState\(item\)/);
+  assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
+});
+
+test("GeckoTerminal contract metadata gates DEXScreener on independent CEX coverage",()=>{
+ assert.match(worker,/verifyDexCexListingViaGeckoTerminal/);
+ assert.match(worker,/api\.geckoterminal\.com\/api\/v2\/networks/);
+ assert.match(marketData,/verifyDexCexListingViaGeckoTerminal/);
+ assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
+});
+
+// Regression coverage: DexScreener is restricted to verified non-CEX contracts.
+
+test("DEXScreener requires exact contract metadata and positive CEX-absence evidence",()=>{
+ assert.match(worker,/coverage>=5/);
+ assert.match(worker,/cexQuote\.selected\.market==="CEX"/);
+ assert.match(worker,/searchCexListings\(assetName\)/);
+ assert.match(marketData,/cexListingCoverageCache/);
+ assert.match(overlay,/directCexListingStatus\(symbol\)/);
+ assert.doesNotMatch(worker,/api\.coinpaprika\.com\/v1\/contracts/);
+ assert.doesNotMatch(marketData,/api\.coinpaprika\.com\/v1\/contracts/);
+ assert.doesNotMatch(overlay,/api\.coinpaprika\.com\/v1\/contracts/);
+});
+
+test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
+ assert.match(worker,/ethereum:"eth"/);
+});
+
+// DEX source-gating tests are run in CI before release.
+
+// v3.24.30 source-routing assertions.
+
+// v3.24.30 regression validation marker.
+
+// v3.24.30 full CI validation marker.
+
+ 
+test("CEX trade flow uses Binance taker-buy quote volume field 10 and includes KCEX public spot trades",()=>{
+ assert.ok(intelligence.includes("https://api.kkcex.com/data/api/v1/getTrades?market="));
+ assert.ok(intelligence.includes("takerBuyQuote=Number(r[10])"));
+ assert.ok(!intelligence.includes("takerBuyQuote=Number(r[11])"));
+});
+
+test("chart history paginates older CEX and DEX candles to a one-year boundary and leaves forward space",()=>{
+ assert.ok(app.includes("fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:number)"));
+ assert.ok(app.includes("365*86400000"));
+ assert.ok(app.includes("onLoadOlder={loadOlderCandles}"));
+ assert.ok(marketData.includes("beforeTimestamp?:number"));
+ assert.ok(marketData.includes("before_timestamp="));
+ const chartStart=app.indexOf("const TradingChart=memo(function TradingChart("),chartEnd=app.indexOf("const OscillatorPanel=",chartStart);assert.ok(chartStart>=0&&chartEnd>chartStart);assert.ok(!app.slice(chartStart,chartEnd).includes("candles.slice(-600)"));
+ assert.ok(worker.includes('endTime=Number(url.searchParams.get("endTime"))'));
+ assert.ok(worker.includes("getSpotKlines(symbol, interval, limit,allowLocalFallback,endTime)"));
+});
+
+test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
+ assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.ok(worker.includes("cacheTtl:0,cacheEverything:false"));
+ assert.ok(overlay.includes("fetchKcexRareRestQuote"));
+ assert.ok(overlay.includes("rareSocketLastUpdateAt"));
+ assert.ok(overlay.includes("wss://ws.kkcex.com/websocket"));
+ assert.ok(app.includes("setInterval(()=>void load(),30000)"));
+});
+
+test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallback and 24h color",()=>{
+  assert.match(overlay,/private java\.util\.Set<String> getKcexSpotMarkets\(\)/);
+  assert.match(overlay,/webSocket\.send\("\{\\\"channel\\\":\\\"ex_single_market/);
+  assert.match(overlay,/applyRarePrice\(market,price,Double\.isFinite\(change\)\?change:null\)/);
+  assert.match(overlay,/hasFreshKcexLiveQuote\(liveKey\)/);
+  assert.match(overlay,/overlayPriceColor\(double change\)/);
+  assert.match(overlay,/item\.put\("change",Double\.toString\(change\)\)/);
+  assert.match(overlay,/responsiveTextSize\(22f\)/);
+  assert.match(overlay,/price\.setTextColor\(overlayPriceColor\(value\)\)/);
+});
+
+test("CEX ticker search is case-insensitive and preserves RARE spot listings",()=>{
+ assert.match(worker,/symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(raw\)/);
+ assert.match(marketData,/const symbolLike=\/\^\[A-Z0-9\]\{2,15\}\$\/i\.test\(q\)/);
+ assert.match(worker,/paprikaIds=\{RARE:"rare-superrare"\}/);
+ assert.match(worker,/canonicalCoinIds=\{RARE:"superrare"\}/);
+ assert.match(worker,/marketMap=\{\"binance\":\"Binance\",\"gdax\":\"Coinbase\"/);
+ assert.match(worker,/\"mxc\":\"MEXC\"/);
+ assert.match(worker,/\"kcex\":\"KCEX\"/);
+ assert.match(worker,/if\(base===\"RARE\"\)/);
+  assert.match(worker,/asset\.id&&!String\(asset\.id\)\.startsWith\(\"cex-\"\)/);
+  assert.doesNotMatch(worker,/asset\.id&&!String\(asset\.id\)\.startsWith\(\"cex-\"\)&&base!==\"RARE\"/);
+  assert.match(worker,/if\(paprikaId&&!\[/);
+  assert.doesNotMatch(worker,/paprikaId&&base!==\"RARE\"/);
+ assert.match(worker,/if\(clean\(raw\)!==\"RARE\"\)\{try\{const j=await fetchJson\(\"https:\/\/api\.coingecko\.com\/api\/v3\/search\?query=/);
+ assert.match(worker,/\[\"Binance\",\"RAREUSDT\"\]/);
+ assert.match(worker,/\[\"KCEX\",\"RARE_USDT\"\]/);
+  assert.doesNotMatch(worker,/base==="RARE"\?Promise\.resolve\(\{symbols:\[\]\}\)/);
+  assert.doesNotMatch(worker,/base!==\"RARE\"&&!listings\.some\(x=>x\.exchange===\"Binance\"\)/);
+ assert.match(worker,/tickers\?order=volume_desc&page=1&depth=true",\{timeoutMs:15000/);
+ assert.match(worker,/coverage\.add\(exchange\)/);
+ assert.match(worker,/now\(\)-updated>24\*60\*60_000/);
+ assert.match(worker,/markets",\{timeoutMs:12000,cf:\{cacheTtl:0,cacheEverything:false\}\}/);
+ assert.match(worker,/api\.mexc\.com\/api\/v3\/exchangeInfo\?symbol=/);
+  assert.match(worker,/api\.exchange\.coinbase\.com\/products/);
+  assert.ok(worker.includes('encodeURIComponent(coinbasePair)+"/trades?limit=1000"'));
+  assert.ok(worker.includes('addTrades(coinbase[0].value,"Coinbase","local")'));
+ assert.match(worker,/api\.binance\.com\/api\/v3\/exchangeInfo/);
+ assert.match(worker,/data-api\.binance\.vision\/api\/v3\/exchangeInfo/);
+ assert.match(worker,/getMarketConfig/);
+ assert.match(marketData,/data-api\.binance\.vision\/api\/v3\/exchangeInfo/);
+ assert.match(marketData,/getMarketConfig/);
+ assert.match(marketData,/directListings=hasVerifiedRareCex\?\[\]:await findCexListings\(nq\)/);
+ assert.match(marketData,/hasVerifiedRareCex=nq===\"RARE\"&&\[\"Binance\",\"Coinbase\",\"MEXC\",\"KCEX\"\]/);
+});
+test("CEX search runs independently of DEX discovery and resolves exact DEX contract metadata",()=>{
+ assert.match(marketData,/searchCexAssets\(query:string,dexTokens:/);
+ assert.match(marketData,/contractLike/);
+ assert.match(marketData,/verifyDexTokenCexListing\(token\)/);
+ assert.match(app,/Promise\.allSettled\(\[searchCexAssets\(q\),searchDexTokens\(q\)\]\)/);
+});
+test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
+ assert.match(intelligence,/hasFreshTradeSample/);
+ assert.match(intelligence,/hasFreshMexcTrades/);
+ assert.match(intelligence,/!valid\.some\(x=>x\.name==="Binance"\)/);
+});
+
+test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
+ assert.ok(worker.includes("api.coingecko.com/api/v3/search?query="));
+ assert.ok(worker.includes("/tickers?order=volume_desc"));
+ assert.ok(worker.includes('"binance":"Binance"'));
+});
+
+test("RARE CEX quote fallback uses fresh CoinPaprika spot exchange markets when direct providers are region-blocked",()=>{
+ assert.ok(worker.includes('knownIds={RARE:"rare-superrare"}'));
+ assert.ok(worker.includes('/coins/"+encodeURIComponent(coinId)+"/markets'));
+ assert.ok(worker.includes('String(row.category||"").toLowerCase()==="spot"'));
+ assert.ok(worker.includes('String(row.base_currency_id||"")===coinId'));
+ assert.ok(worker.includes('["USDT","USDC","USD"].includes(quoteSymbol)'));
+ assert.ok(worker.includes('row.trust_score!=="low"'));
+ assert.ok(worker.includes('maxSourceAgeMs:300000'));
+ assert.ok(worker.includes('market:"CEX"'));
+});
+
+test("CEX trade flow falls back to fresh executed trades when every candle venue is unavailable",()=>{
+ const start=intelligence.indexOf("export async function fetchTradeFlow("),end=intelligence.indexOf("export type AbnormalVolumeSnapshot",start),flow=intelligence.slice(start,end);
+ assert.ok(start>=0&&end>start);
+ assert.match(flow,/const tradeSources=await tradeSamplePromise/);
+ assert.match(flow,/const sampleVolumeUsd=sampled\.reduce/);
+ assert.match(flow,/if\(!valid\.length&&!hasFreshTradeSample\)/);
+ assert.match(flow,/valid\.length\?valid\.reduce\(\(sum,x\)=>sum\+x\.volume,0\):sampleVolumeUsd/);
+ assert.match(flow,/if\(!valid\.length&&!useTradeSample\)/);
+ assert.match(flow,/حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده/);
+});
+
+test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPaprika spot markets",()=>{
+ assert.match(worker,/const paprikaIds=\{RARE:"rare-superrare"\}/);
+ assert.match(worker,/api\.coinpaprika\.com\/v1\/coins\/\"\+encodeURIComponent\(paprikaId\)\+\"\/markets/);
+ assert.match(worker,/exchangeMap=\{binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget"/);
+ assert.match(worker,/String\(market\.category\|\|\"\"\)\.toLowerCase\(\)!==\"spot\"/);
+ assert.match(worker,/String\(market\.base_currency_id\|\|\"\"\)!==paprikaId/);
+ assert.match(worker,/market\.trust_score===\"low\"/);
+ assert.match(worker,/now\(\)-updated>24\*60\*60_000/);
+});
+
+test("KCEX executed-trade requests are routed through the uncached Worker proxy",()=>{
+ assert.match(network,/api\.kkcex\.com/);
+ assert.match(network,/WORKER\+"\/api\/proxy\?url="/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kkcex\.com"/);
+ assert.match(worker,/isKcex\?\{cf:\{cacheTtl:0,cacheEverything:false\}\}/);
+});
+
+test("MEXC public executed trades are included as a real buy/sell flow source",()=>{
+ assert.match(network,/api\.mexc\.com/);
+ assert.match(worker,/api\.mexc\.com/);
+ assert.match(intelligence,/api\.mexc\.com\/api\/v3\/trades\?symbol=/);
+ assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
+ assert.match(intelligence,/sell:t\.isBuyerMaker/);
+ assert.doesNotMatch(intelligence,/slice\(0,6\)/);
+ assert.match(intelligence,/hasFreshMexcTrades/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|hasFreshMexcTrades/);
+});

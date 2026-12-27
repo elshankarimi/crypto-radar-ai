@@ -1,0 +1,36 @@
+name = "crypto-radar-loadtest-staging"
+main = "cloudflare/worker.js"
+compatibility_date = "2026-12-19"
+workers_dev = true
+
+[vars]
+LOAD_TEST_MODE = "true"
+EDGE_CACHE_ORIGIN = "https://crypto-radar-loadtest-staging.love-elshan.workers.dev"
+
+[[kv_namespaces]]
+binding = "RADAR_KV"
+id = "00000000000000000000000000000000"
+
+[[ratelimits]]
+name = "REQUEST_LIMITER"
+namespace_id = "1"
+
+[ratelimits.simple]
+limit = 10000
+period = 60
+
+[[durable_objects.bindings]]
+name = "DEVICE_REGISTRY"
+class_name = "DeviceRegistryDurableObject"
+
+[[migrations]]
+tag = "loadtest-v1"
+new_sqlite_classes = ["DeviceRegistryDurableObject"]
+
+[[durable_objects.bindings]]
+name = "MARKET_CACHE"
+class_name = "MarketQuoteCacheDurableObject"
+
+[[migrations]]
+tag = "loadtest-v2-market-cache"
+new_sqlite_classes = ["MarketQuoteCacheDurableObject"]
