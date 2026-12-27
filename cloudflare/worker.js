@@ -2113,7 +2113,7 @@ export default {
         if (!device) return response({error:"unauthorized device"},401);
         const raw = await request.text();
         if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
-        const payload = JSON.parse(raw);
+        let payload;try{payload=JSON.parse(raw);}catch{return response({error:"invalid JSON"},400);}
         if (!Array.isArray(payload.rules) || payload.rules.length > 200 || !Array.isArray(payload.watchlist) || payload.watchlist.length > 100) return response({ error: "rules and watchlist arrays required within limits" }, 400);
         const rules = payload.rules.filter(r => r?.enabled && ["price", "change"].includes(r.kind) && typeof r.id === "string" && typeof r.assetId === "string" && typeof r.value === "number" && Number.isFinite(r.value) && ["above", "below"].includes(r.direction)).slice(0, 200);
         const symbols = payload.watchlist.filter(x => x?.kind === "cex" && typeof x.id === "string" && /^[A-Z0-9]{5,20}$/.test(x.id)).map(x => x.id).slice(0, 200);
@@ -2134,7 +2134,7 @@ export default {
         const syncConfig={ rules, symbols, newsAssets, dexAssets, newsAlerts, summary, notificationChannelId, updatedAt: now() };
         await upsertNotificationDevices(env,[{deviceId:device.id,token:device.record.token,secretHash:device.record.secretHash,config:syncConfig}]);
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
-      } catch (error) { return response({ error: String(error?.message || error) }, 400); }
+      } catch (error) { console.error("device sync failed",String(error?.message||error).slice(0,160)); return response({ error: "sync temporarily unavailable" }, 503); }
     }
 
     if (url.pathname === "/api/test-push" && request.method === "POST") {
