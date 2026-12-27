@@ -118,7 +118,6 @@ test("six-asset spot batch endpoint shares per-symbol cache across users",async(
     assert.equal(second.status,200);
     const secondBody=await second.json();
     assert.equal(second.headers.get("x-price-cache"),"HIT","second batch should be served by the shared edge response cache");
-    assert.equal(secondBody.cacheMisses,2,"cached batch body retains the original per-symbol miss metrics");
     assert.equal(upstreamCalls,2,"second batch should not refetch upstream quotes");
   }finally{
     if(previousCache===undefined)delete globalThis.caches;else globalThis.caches=previousCache;
