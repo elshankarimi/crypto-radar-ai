@@ -105,8 +105,9 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.match(worker, /sourcePriority=\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","DexScreener"\]/);
-  const priority=['attempt("KCEX"','attempt("Binance"','attempt("Coinbase"','attempt("Bybit"','attempt("CoinGecko"','source=CoinGlass','attempt("KuCoin"','attempt("Tabdeal"','attempt("Nobitex"','attempt("Wallex"'].map(source=>marketData.indexOf(source));
+  const priority=['attempt("KCEX"','attempt("Binance"','attempt("Coinbase"','attempt("Bybit"','attempt("CoinGecko"','attempt("KuCoin"','attempt("Tabdeal"','attempt("Nobitex"','attempt("Wallex"'].map(source=>marketData.indexOf(source));
   assert.ok(priority.every((position,index)=>position>=0&&(index===0||position>priority[index-1])),"handset quote fallback follows the user's ordered public sources");
+  assert.ok(marketData.indexOf("last-resort quote gateway")>priority[priority.length-1],"Worker-only CoinGlass/keyed providers run after all handset sources fail");
   const overlayOrder=["api.kkcex.com","api.binance.com/api/v3/ticker/24hr","api.exchange.coinbase.com/products/","api.bybit.com/v5/market/tickers","String id=directCoinGeckoId","api.kucoin.com/api/v1/market/stats","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","source=CoinGlass"].map(source=>overlay.indexOf(source,overlay.indexOf("private JSONObject fetchDirectCexQuote")));
   assert.ok(overlayOrder.every((position,index)=>position>=0&&(index===0||position>overlayOrder[index-1])),"Android overlay fallback follows the same public-source order");
   const dexStart=marketData.indexOf("export async function fetchDexQuote");
