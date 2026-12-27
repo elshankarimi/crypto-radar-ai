@@ -97,8 +97,13 @@ public class RadarNativePlugin extends Plugin {
   }
   @PluginMethod public void getPersistentSettings(PluginCall call) {
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_settings",Context.MODE_PRIVATE);
-    JSObject settings=new JSObject();
-    for(java.util.Map.Entry<String,?> entry:prefs.getAll().entrySet()) if(entry.getKey().startsWith("cra-")&&entry.getValue() instanceof String) settings.put(entry.getKey(),(String)entry.getValue());
+    JSObject settings=new JSObject();int totalChars=0;
+    for(java.util.Map.Entry<String,?> entry:prefs.getAll().entrySet()){
+      if(settings.length()>=100)break;
+      if(!entry.getKey().matches("cra-[A-Za-z0-9._-]{1,96}")||!(entry.getValue() instanceof String))continue;
+      String value=(String)entry.getValue();if(value.length()>200000||totalChars+entry.getKey().length()+value.length()>2000000)continue;
+      totalChars+=entry.getKey().length()+value.length();settings.put(entry.getKey(),value);
+    }
     call.resolve(new JSObject().put("settings",settings));
   }
   @PluginMethod public void savePersistentSettings(PluginCall call) {
@@ -224,7 +229,7 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void saveBackup(PluginCall call) {
     if (Build.VERSION.SDK_INT < 29) { call.reject("ذخیره مستقیم در پوشه Downloads به Android 10 یا بالاتر نیاز دارد."); return; }
     String filename=call.getString("filename"), content=call.getString("content");
-    if(filename==null || !filename.matches("[A-Za-z0-9._-]+\\.json") || content==null || content.isEmpty() || content.length()>5*1024*1024) { call.reject("نام یا محتوای فایل پشتیبان معتبر نیست یا بیش از حد بزرگ است."); return; }
+    if(filename==null || !filename.matches("[A-Za-z0-9._-]+\\.json") || content==null || content.isEmpty() || content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>5*1024*1024) { call.reject("نام یا محتوای فایل پشتیبان معتبر نیست یا بیش از حد بزرگ است."); return; }
     try { Object parsed=new org.json.JSONTokener(content).nextValue(); if(!(parsed instanceof org.json.JSONObject)&&!(parsed instanceof org.json.JSONArray))throw new IllegalArgumentException("محتوای پشتیبان باید JSON باشد."); } catch(Exception invalidJson) { call.reject("ساختار فایل پشتیبان JSON معتبر نیست."); return; }
     android.content.ContentResolver resolver=getContext().getContentResolver();
     android.content.ContentValues values=new android.content.ContentValues();
