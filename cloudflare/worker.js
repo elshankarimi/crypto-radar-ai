@@ -150,7 +150,7 @@ export class MarketQuoteCacheDurableObject {
     if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
     const pending=(async()=>{
       let result;
-      try{result=await getCexQuote(asset.symbol,this.env,asset.name,networkMode!=="vpn",source);}
+      try{result=await getCexQuote(asset.symbol,this.env,asset.name,true,source);}
       catch(error){result={selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}]};}
       const row={symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[]};
       const receivedAt=Number(row.selected?.receivedAt)||0;
