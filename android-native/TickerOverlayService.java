@@ -1038,11 +1038,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject quote=rareQuote(stats==null?Double.NaN:stats.optDouble("lastPrice",Double.NaN),stats==null?0:stats.optDouble("24h_ch",0),"Wallex");if(quote!=null)return quote;
     }catch(Exception ignored){}
 
-    // CoinGlass is fetched from the Worker at its exact priority slot; its API key is never embedded in the APK.
-    try{
-      JSONObject x=readPublicObject("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+symbol+"&name="+URLEncoder.encode(name,"UTF-8")+"&source=CoinGlass"),selected=x==null?null:x.optJSONObject("selected");
-      JSONObject quote=rareQuote(selected==null?Double.NaN:selected.optDouble("price",Double.NaN),selected==null?0:selected.optDouble("change24h",0),"CoinGlass");if(quote!=null)return quote;
-    }catch(Exception ignored){}
+    // Return null to let fetchQuote invoke the Worker only after every handset CEX source has failed.
     // CoinMarketCap requires the configured server-side API key; never embed that secret in the APK.
     if(includeDexScreener){
     try{
