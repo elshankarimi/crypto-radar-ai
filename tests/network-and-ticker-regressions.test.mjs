@@ -38,6 +38,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/if\(state\.wifi&&!state\.vpn\)/,"un-VPN Wi-Fi must prefer the Android native direct transport");
   assert.match(network,/if\(native\.ok\)return native/,"native direct transport must recover before any Worker fallback");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.41"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setConnectTimeout\(8000\)/);
+  assert.match(nativePlugin,/setReadTimeout\(8000\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
   assert.match(nativePlugin,/rawUrl\.length\(\) > 4096/);
   assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
