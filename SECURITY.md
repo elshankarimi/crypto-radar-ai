@@ -32,7 +32,7 @@
 
 1. Keep `FCM_SERVICE_ACCOUNT_JSON` and optional market/AI provider API keys in Cloudflare Worker secrets only. Never commit service-account JSON, API keys, signing keys or private credentials.
 2. Keep the `RADAR_KV`, `RATE_LIMITER`, `DEVICE_REGISTRY`, notification queue and Workers AI bindings configured as declared in `wrangler.toml`.
-3. Confirm `GET /health` reports `kvReadable: true`, `deviceIndexReadable: true` and `requestLimiterReadable: true`. A configured binding alone is not proof that its storage is readable.
+3. Confirm `GET /health` reports `kvReadable: true`, `kvReadable: true` and `requestLimiterReadable: true`. A configured binding alone is not proof that its storage is readable.
 4. Review Worker logs, queue retries and usage for unexpected AI requests, enrollment attempts or push sends.
 5. Rotate any API keys that were ever committed to the repository or shared publicly.
 6. Keep GitHub Actions permissions minimal, enable secret scanning, and review dependency and workflow updates.
