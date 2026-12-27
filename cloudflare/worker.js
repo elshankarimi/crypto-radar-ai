@@ -1982,7 +1982,7 @@ export default {
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
       const quoteLimit=await rateLimitGuard(env,request,"market-quote",1200,60,undefined,true); if(quoteLimit)return quoteLimit;
-      return withSharedEdgeQuoteCache(request,async()=>{
+      return await withSharedEdgeQuoteCache(request,async()=>{
         try {
           const chainId = url.searchParams.get("chainId");
           const address = url.searchParams.get("address");
