@@ -135,7 +135,7 @@ test("oscillator panel contains the selected eight technical indicators", () => 
 
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
-  assert.match(worker, /version:\s*"3\.24\.34"/);
+  assert.match(worker, /version:\s*"3\.24\.35"/);
 });
 
 
@@ -244,7 +244,7 @@ test("floating radar header keeps the pulse beside RADAR on one responsive row",
   assert.match(overlay, /title\.setEllipsize\(android\.text\.TextUtils\.TruncateAt\.END\)/);
   assert.match(overlay, /pulseWidthDp\(\)/);
   assert.match(overlay, /pulseParams\.width=dp\(pulseWidthDp\(\)\*overlayScale\)/);
-  assert.match(overlay, /getChildAt\(2\)/);
+  assert.match(overlay, /getChildAt\(3\)/);
   assert.doesNotMatch(overlay, /getChildAt\(1\);\s*close\.setTextSize/);
 });
 
@@ -337,7 +337,7 @@ test("floating radar refreshes immediately and allows enough time for aggregated
 });
 test("KCEX is first in the unified live quote source chain",()=>{
   assert.ok(worker.includes('["KCEX",async()=>{'));
-  assert.ok(worker.includes("for(const [name,loader] of providers.filter"));
+  assert.ok(worker.includes("for(const [name,loader] of selectedProviders.filter"));
 });
 
 
