@@ -153,6 +153,7 @@ public class RadarNativePlugin extends Plugin {
   @PluginMethod public void fetchPublicGet(PluginCall call) {
     final String rawUrl = call.getString("url", "");
     final JSObject suppliedHeaders = call.getObject("headers");
+    if (rawUrl == null || rawUrl.length() > 4096) { call.reject("آدرس درخواست مستقیم نامعتبر یا بیش از حد طولانی است."); return; }
     new Thread(() -> {
       HttpURLConnection connection = null;
       try {
