@@ -433,8 +433,8 @@ test("floating radar handset fallback checks direct providers before Worker fall
   let previous=-1;
   for(const source of sources){const index=fallback.indexOf(source);assert.ok(index>previous,"source order mismatch: "+source);previous=index;}
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
-  assert.match(overlay,/JSONObject direct=fetchDirectQuote\(item\);if\(direct!=null\)return direct;/);
-  assert.match(overlay,/JSONObject directQuote=fetchDirectQuoteForSource\(item,source\);if\(directQuote!=null\)return directQuote;/);
+  assert.match(overlay,/return fetchDirectQuote\(item\);/);
+  assert.match(overlay,/return fetchDirectQuoteForSource\(item,source\);/);
   assert.doesNotMatch(fallback,/fetchDirectCoinPaprikaQuote|api\.bitpin\.org/);
 });
 
