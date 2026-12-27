@@ -91,7 +91,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(market,/fetchMarketDirect\(url/);
   assert.match(intelligence,/fetchMarketDirect\(url/);
   assert.match(marketData,/async function getDirect/);
-  assert.match(marketData,/Worker market-data fallback is disabled/);
+  assert.doesNotMatch(marketData,/workers\.dev\/api\/market|getWorkerJson/);
   assert.doesNotMatch(marketData,/fetchWorkerFallback|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
@@ -371,12 +371,13 @@ test("the capital flow panel contains eight distinct source-backed indicators",(
   assert.match(worker,/priceRows\.length<2/);
 });
 
-test("RARE floating quote uses the shared multi-source quote gateway instead of a KCEX-only dead end",()=>{
+test("RARE floating quote uses the shared handset-direct multi-source chain",()=>{
   assert.doesNotMatch(app,/kcexRare\?"—"/);
   assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
   assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
-  assert.match(overlay,/WORKER\+"\/api\/market\/quote\?"/);
+  assert.doesNotMatch(overlay,/WORKER\+"\/api\/market\/quote\?"/);
+  assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
   assert.match(worker,/\["KCEX",async\(\)=>/);
