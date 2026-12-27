@@ -28,7 +28,8 @@ const timeoutWorkerFetch=async(url:string,timeout=14000,init:RequestInit={})=>{
  if(Date.now()<workerServiceBackoffUntil)throw new Error("Worker service is in backoff after quota/availability failure; handset-direct data remains available.");
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
  try{
-  const response=await fetch(url,{...init,signal:controller.signal,cache:"no-store",headers:{accept:"application/json",...(init.headers||{})}});
+  const headers=new Headers(init.headers);if(!headers.has("accept"))headers.set("accept","application/json");
+  const response=await fetch(url,{...init,signal:controller.signal,cache:"no-store",headers});
   const body=await response.text();
   if(!response.ok){markWorkerBackoff(response.status,body);throw new Error("Worker HTTP "+response.status+": "+body.slice(0,180));}
   workerServiceBackoffUntil=0;
