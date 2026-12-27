@@ -92,6 +92,11 @@ public class TickerOverlayService extends Service {
   private int overlayOpacity=86;
   private float overlayScale=1.0f;
   private int overlayWidth=250;
+  private TextView sourceButton;
+  private PopupWindow sourcePopup;
+  private volatile String selectedSource="AUTO";
+  private final java.util.Set<String> availableSources=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+  private static final String[] SPOT_SOURCES={"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex"};
   private final class PulseLineView extends View {
     private final Paint linePaint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glowPaint=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -216,6 +221,8 @@ public class TickerOverlayService extends Service {
     String settingsRaw=intent==null?null:intent.getStringExtra("settings");
     if(settingsRaw!=null){try{JSONObject settings=new JSONObject(settingsRaw);overlayOpacity=Math.max(45,Math.min(100,settings.optInt("opacity",86)));overlayScale=Math.max(.8f,Math.min(1.2f,(float)settings.optDouble("scale",1.0)));overlayWidth=Math.max(100,Math.min(360,settings.optInt("width",250)));overlayColorIndex=Math.floorMod(settings.optInt("colorIndex",0),OVERLAY_GRADIENTS.length);getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("opacity",overlayOpacity).putFloat("scale",overlayScale).putInt("width",overlayWidth).putInt("colorIndex",overlayColorIndex).apply();}catch(Exception ignored){}}else{overlayOpacity=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("opacity",86);overlayScale=getSharedPreferences("radar_overlay",MODE_PRIVATE).getFloat("scale",1.0f);overlayWidth=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("width",250);}
     overlayColorIndex=getSharedPreferences("radar_overlay",MODE_PRIVATE).getInt("colorIndex",0);
+    selectedSource=getSharedPreferences("radar_overlay",MODE_PRIVATE).getString("priceSource","AUTO");
+    if(!"AUTO".equals(selectedSource)&&!java.util.Arrays.asList(SPOT_SOURCES).contains(selectedSource))selectedSource="AUTO";
     if(data!=null)setItems(data);else if(items.isEmpty())loadSavedItems();
     showPanel();
     ensureRareSocket();
@@ -296,7 +303,18 @@ public class TickerOverlayService extends Service {
       title.setSingleLine(true);
       title.setEllipsize(android.text.TextUtils.TruncateAt.END);
       title.setIncludeFontPadding(false);
-      header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+      header.addView(title,new LinearLayout.LayoutParams(-2,-2));
+      sourceButton=new TextView(this);
+      sourceButton.setTextColor(0xFF8DEBFF);
+      sourceButton.setTextSize(9*overlayScale);
+      sourceButton.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD));
+      sourceButton.setGravity(Gravity.CENTER);
+      sourceButton.setSingleLine(true);
+      sourceButton.setPadding(dp(8),dp(6),dp(8),dp(6));
+      sourceButton.setBackground(makeSourceChipBackground());
+      sourceButton.setContentDescription("انتخاب منبع قیمت اسپات");
+      sourceButton.setOnClickListener(v->showSourceMenu());
+      header.addView(sourceButton,new LinearLayout.LayoutParams(0,-2,1));
       pulseLine=new PulseLineView(this);
       header.addView(pulseLine,new LinearLayout.LayoutParams(dp(pulseWidthDp()*overlayScale),dp(18*overlayScale)));
       TextView close=new TextView(this);
@@ -327,7 +345,10 @@ public class TickerOverlayService extends Service {
     TextView title=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(0);
     title.setText("RADAR");
     title.setTextSize(10*overlayScale);
-    TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(2);
+    sourceButton=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(1);
+    updateSourceButton();
+    sourceButton.setTextSize(9*overlayScale);
+    TextView close=(TextView)((LinearLayout)panel.getChildAt(0)).getChildAt(3);
     close.setTextSize(20*overlayScale);
     ViewGroup.LayoutParams pulseParams=pulseLine.getLayoutParams();
     pulseParams.width=dp(pulseWidthDp()*overlayScale);
@@ -465,7 +486,7 @@ public class TickerOverlayService extends Service {
     return markets;
   }
 
-  private boolean hasRareSelected(){return !getKcexSpotMarkets().isEmpty();}
+  private boolean hasRareSelected(){return ("AUTO".equals(getSelectedSource())||"KCEX".equals(getSelectedSource()))&&!getKcexSpotMarkets().isEmpty();}
 
   private boolean hasFreshKcexLiveQuote(String key){
     synchronized(kcexLiveUpdatesAt){
@@ -610,6 +631,8 @@ public class TickerOverlayService extends Service {
 
   private JSONObject fetchQuote(JSONObject item){
     String liveKey=stableItemKey(item);
+    String manualSource=getSelectedSource();
+    if("cex".equalsIgnoreCase(item.optString("kind"))&&!"AUTO".equals(manualSource))return fetchQuoteFromSource(item,manualSource);
     if("cex".equalsIgnoreCase(item.optString("kind"))&&hasFreshKcexLiveQuote(liveKey))return null;
     HttpURLConnection connection=null;
     boolean vpnActive=isVpnActive();
@@ -652,6 +675,29 @@ public class TickerOverlayService extends Service {
   }
 
   // Last-mile direct fallback for all overlay assets when Worker egress is unavailable or stale.
+  private JSONObject fetchQuoteFromSource(JSONObject item,String source){
+    if(!java.util.Arrays.asList(SPOT_SOURCES).contains(source)||!"cex".equalsIgnoreCase(item.optString("kind")))return null;
+    HttpURLConnection connection=null;
+    try{
+      String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
+      if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
+      String query="symbol="+URLEncoder.encode(symbol,"UTF-8")+"&name="+URLEncoder.encode(item.optString("name",""),"UTF-8")+"&source="+URLEncoder.encode(source,"UTF-8")+"&networkMode="+(isVpnActive()?"vpn":"fallback");
+      connection=(HttpURLConnection)new URL(WORKER+"/api/market/quote?"+query).openConnection();
+      connection.setRequestMethod("GET");connection.setConnectTimeout(7000);connection.setReadTimeout(10000);
+      connection.setRequestProperty("Accept","application/json");connection.setRequestProperty("Cache-Control","no-cache");connection.setUseCaches(false);
+      if(connection.getResponseCode()!=200)return null;
+      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(connection.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
+      JSONObject selected=new JSONObject(body.toString()).optJSONObject("selected");
+      if(selected==null||!source.equals(selected.optString("source"))||!selected.has("price"))return null;
+      String market=selected.optString("market","");if(!"CEX".equalsIgnoreCase(market)&&!("CoinGecko".equals(source)&&"aggregated".equalsIgnoreCase(market)))return null;
+      double price=selected.optDouble("price",Double.NaN);long now=System.currentTimeMillis(),received=selected.optLong("receivedAt",0),sourceTime=selected.optLong("sourceTime",0);
+      if(!Double.isFinite(price)||price<=0||(received>0&&now-received>30000L)||(sourceTime>0&&(sourceTime>now+30000L||now-sourceTime>120000L)))return null;
+      JSONObject quote=new JSONObject();quote.put("price",java.math.BigDecimal.valueOf(price).stripTrailingZeros().toPlainString());
+      if(selected.has("change24h")&&!selected.isNull("change24h"))quote.put("change",String.valueOf(selected.optDouble("change24h")));
+      quote.put("source",source);return quote;
+    }catch(Exception ignored){return null;}finally{if(connection!=null)connection.disconnect();}
+  }
+
   private JSONObject fetchDirectQuote(JSONObject item){
     boolean allowLocalFallback=!isVpnActive();
     if("dex".equalsIgnoreCase(item.optString("kind"))){
@@ -997,6 +1043,67 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private float responsiveTextSize(float base){float widthFactor=Math.max(.78f,Math.min(1.16f,.78f+(overlayWidth-100f)/650f));return Math.max(8f,base*widthFactor*overlayScale);}
   private int pulseWidthDp(){return Math.max(34,Math.min(110,Math.round(overlayWidth*0.30f)));}
+
+  private String getSelectedSource(){return selectedSource==null?"AUTO":selectedSource;}
+  private GradientDrawable makeSourceChipBackground(){
+    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xCC12364B,0xCC164E63});
+    bg.setCornerRadius(dp(9));bg.setStroke(dp(1),0xAA54C8E8);return bg;
+  }
+  private void updateSourceButton(){
+    if(sourceButton==null)return;
+    String label="AUTO".equals(getSelectedSource())?"AUTO":getSelectedSource();
+    sourceButton.setText(label+"  ▾");sourceButton.setBackground(makeSourceChipBackground());
+  }
+  private void showSourceMenu(){
+    if(sourceButton==null)return;
+    renderSourcePopup(true);
+    refreshAvailableSources();
+  }
+  private void renderSourcePopup(boolean show){
+    if(sourceButton==null)return;
+    if(sourcePopup!=null){try{sourcePopup.dismiss();}catch(Exception ignored){}sourcePopup=null;}
+    LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(dp(8),dp(8),dp(8),dp(8));
+    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xF20B1727,0xF21A3650});bg.setCornerRadius(dp(13));bg.setStroke(dp(1),0xCC55C7E8);menu.setBackground(bg);
+    addSourceMenuRow(menu,"AUTO","اولویت خودکار منابع زنده","AUTO".equals(getSelectedSource()),true);
+    TextView heading=new TextView(this);heading.setText("منابع اسپات متصل");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
+    java.util.List<String> snapshot;
+    synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
+    if(snapshot.isEmpty()){
+      TextView status=new TextView(this);status.setText("در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
+    }else{
+      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
+    }
+    sourcePopup=new PopupWindow(menu,dp(210),-2,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
+    if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
+  }
+  private void addSourceMenuRow(LinearLayout menu,String source,String detail,boolean selected,boolean enabled){
+    LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(10),dp(8),dp(10),dp(8));row.setGravity(Gravity.CENTER_VERTICAL);
+    GradientDrawable rowBg=new GradientDrawable();rowBg.setColor(selected?0x5539BFE5:0x1FFFFFFF);rowBg.setCornerRadius(dp(8));row.setBackground(rowBg);
+    TextView name=new TextView(this);name.setText((selected?"✓  ":"")+" "+source);name.setTextColor(selected?0xFF8DEBFF:0xFFF2F7FC);name.setTextSize(12);name.setTypeface(null,selected?1:0);
+    TextView sub=new TextView(this);sub.setText(detail);sub.setTextColor(0xFF91A9BD);sub.setTextSize(9);
+    row.addView(name);row.addView(sub);
+    if(enabled)row.setOnClickListener(v->{
+      selectedSource=source;getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("priceSource",source).apply();
+      updateSourceButton();if(sourcePopup!=null){sourcePopup.dismiss();sourcePopup=null;}
+      closeRareSocket();ensureRareSocket();refreshQuotes();
+    });
+    menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
+  }
+  private void refreshAvailableSources(){
+    final JSONObject probe;
+    synchronized(items){
+      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
+      if(found==null)return;
+      try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
+    }
+    if(io==null||io.isShutdown())return;
+    io.execute(()->{
+      java.util.Set<String> live=new java.util.LinkedHashSet<>();
+      for(String source:SPOT_SOURCES){JSONObject quote=fetchQuoteFromSource(probe,source);if(quote!=null)live.add(source);}
+      synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
+      handler.post(()->{if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
+    });
+  }
 
   private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
 
