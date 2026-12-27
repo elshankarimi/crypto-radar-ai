@@ -134,7 +134,7 @@ public class RadarNativePlugin extends Plugin {
   private boolean isAllowedDirectHost(String host) {
     final java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(
       "api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com",
-      "api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com",
+      "api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com",
       "api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com",
       "api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir",
       "api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","tokenunlocks.org","pattern.plus",
@@ -167,7 +167,7 @@ public class RadarNativePlugin extends Plugin {
           connection.setReadTimeout(8000);
           connection.setUseCaches(false);
           // Match the known-good Android overlay transport: several public exchanges reject generic clients.
-          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.41");
+          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.43");
           connection.setRequestProperty("Accept", "application/json, application/rss+xml, application/xml, text/xml, */*");
           if (suppliedHeaders != null) {
             java.util.Iterator<String> keys = suppliedHeaders.keys();
