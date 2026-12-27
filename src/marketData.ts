@@ -1,4 +1,4 @@
-import {fetchMarket,getNetworkMode} from "./network";
+import {fetchMarket,fetchMarketDirect} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
@@ -7,7 +7,7 @@ type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
 const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
-async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarket(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
+async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
@@ -28,11 +28,6 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  const cgIds:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
  q=await attempt("CoinGecko",async()=>{let id=cgIds[base];if(!id){const search=await get("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||base)),rows=(search.coins||[]).filter((x:any)=>String(x.symbol||"").toUpperCase()===base),exact=rows.find((x:any)=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase()),chosen=exact||(rows.length===1?rows[0]:null);id=chosen?.id;}if(!id)return null;const x=await get("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true"),r=x[id],p=Number(r?.usd),sourceTime=Number(r?.last_updated_at)*1000||null;return safeNum(p)&&sourceTime&&Date.now()-sourceTime<120000?{price:p,change:Number(r.usd_24h_change)||0,sourceTime,market:"aggregated"}:null;});if(q)return q;
 
- // CoinGlass is queried through the Worker only at its exact priority position; its key never reaches the handset.
- try{
-  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source=CoinGlass",{cache:"no-store",signal:AbortSignal.timeout(12000)});
-  if(response.ok){const data=await response.json(),selected=data.selected;q=fresh(Number(selected?.price),"CoinGlass",Number(selected?.sourceTime)||null,selected?.market==="CEX"?"CEX":"aggregated",Number(selected?.change24h)||0);if(q)return q;}
- }catch{}
  q=await attempt("KuCoin",async()=>{const x=await get("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(base+"-USDT")),r=x.data,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r.changeRate)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;});if(q)return q;
  // Iranian public CEX APIs are queried directly from the handset.
  {
@@ -41,19 +36,17 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  q=await attempt("Wallex",async()=>{const x=await get("https://api.wallex.ir/v1/markets"),market=x.result?.symbols?.[base+"USDT"],r=market?.stats,p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r["24h_ch"])||0,high:Number(r["24h_highPrice"])||p,low:Number(r["24h_lowPrice"])||p,volume:Number(r["24h_quoteVolume"])||null,market:"CEX"}:null;});if(q)return q;
 
  }
- // CEX fallback ends at Wallex; DEX-only assets use fetchDexQuote after contract verification.
-
-
-
-
-
-
-
-
- // DexScreener is reserved for contract-verified DEX-only assets; it is never a CEX fallback.
- // Prefer direct exchange and aggregator APIs to avoid spending a Worker request for every client refresh.
-
-
+ // The Worker is a last-resort quote gateway: it is contacted only after every handset-accessible source above failed.
+ try{
+  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName),{cache:"no-store",signal:AbortSignal.timeout(12000)});
+  if(response.ok){
+   const data=await response.json(),selected=data?.selected,source=String(selected?.source||"") as QuoteSource;
+   if(selected&&Number(selected.price)>0&&["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"].includes(source)){
+    q=fresh(Number(selected.price),source,Number(selected.sourceTime)||null,selected.market==="CEX"?"CEX":"aggregated",Number(selected.change24h)||0);
+    if(q)return q;
+   }
+  }
+ }catch{}
  return null;
 }
 
