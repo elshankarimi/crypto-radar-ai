@@ -1068,7 +1068,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       JSONObject x=readPublicObject("https://api.kucoin.com/api/v1/market/stats?symbol="+symbol+"-USDT"),row=x==null?null:x.optJSONObject("data");
       JSONObject quote=rareQuote(row==null?Double.NaN:row.optDouble("last",Double.NaN),row==null?0:row.optDouble("changeRate",0)*100,"KuCoin");if(quote!=null)return quote;
     }catch(Exception ignored){}
-    // CoinGlass requires the configured server-side API key; never embed that secret in the APK.
+    // Query public Iranian exchange endpoints directly from the handset.
     try{
       JSONObject x=readPublicObject("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+symbol+"_USDT"),book=x==null?null:x.optJSONObject("data");if(book==null&&x!=null)book=x.optJSONObject("result");if(book==null)book=x;
       double bid=firstBookPrice(book==null?null:book.optJSONArray("bids")),ask=firstBookPrice(book==null?null:book.optJSONArray("asks"));
