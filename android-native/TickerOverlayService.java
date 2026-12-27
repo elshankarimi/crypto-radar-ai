@@ -514,6 +514,7 @@ public class TickerOverlayService extends Service {
   }
 
   private void applyQuoteResult(JSONObject item,String itemKey,JSONObject quote,String manualSource){
+    if(!manualSource.equals(getSelectedSource()))return;
     if(quote==null){
       if(!"AUTO".equals(manualSource)&&!("KCEX".equals(manualSource)&&hasFreshKcexLiveQuote(itemKey))){
         synchronized(items){for(JSONObject current:items)if(stableItemKey(current).equals(itemKey)){try{current.put("price","—");current.put("change","0");current.put("changeNegative",false);current.put("updatedAt",0);}catch(Exception ignored){}break;}}
