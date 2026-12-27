@@ -1994,6 +1994,7 @@ export default {
           const requestedSource=String(url.searchParams.get("source")||"").trim();
           const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
+        if(!requestedSource&&assets.length>2)return response({error:"AUTO batches are limited to two assets to stay within the free Worker subrequest budget"},400);
           if (chainId || address || market === "DEX") {
             if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
             const result = await getDexQuote(chainId, address, env, symbol, assetName, allowLocalFallback, null, requestedSource);
