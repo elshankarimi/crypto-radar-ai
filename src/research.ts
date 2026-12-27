@@ -134,7 +134,7 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
   fetchMarketDirect("https://tokenunlocks.org/api/tokens.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json()),
   fetchMarketDirect("https://pattern.plus/api/v1/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json())
  ]);
- const publicAvailable=eventResult.status==="fulfilled"||tokenResult.status==="fulfilled"||patternResult.status==="fulfilled";
+ const publicAvailable=(eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events))||(patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data));
  if(!publicAvailable){
   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(normalized)+"&name="+encodeURIComponent(name);
   const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(18000)}),data=await response.json().catch(()=>({}));
