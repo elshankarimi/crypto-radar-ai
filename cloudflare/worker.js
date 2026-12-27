@@ -10,6 +10,7 @@ const CORS = {
 
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
 const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const normalizeCoinName = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
 
@@ -1047,6 +1048,16 @@ async function getIranFlowSnapshot(symbol,allowLocalFallback=true) {
   if(settled[1].status==="fulfilled")addBook(settled[1].value,"Binance");
   if(settled[3].status==="fulfilled")addBook({bids:settled[3].value?.result?.b||[],asks:settled[3].value?.result?.a||[]},"Bybit");
   if(settled[5].status==="fulfilled")addBook({bids:settled[5].value?.data?.[0]?.bids||[],asks:settled[5].value?.data?.[0]?.asks||[]},"OKX");
+  // Coinbase is a public CEX fallback when primary spot venues do not expose this asset.
+  if(!tradeSources.size||!bookSources.size){
+    const coinbasePair=symbol+"-USD";
+    const coinbase=await Promise.allSettled([
+      fetchJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/trades?limit=1000"),
+      fetchJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/book?level=2")
+    ]);
+    if(!tradeSources.size&&coinbase[0].status==="fulfilled")addTrades(coinbase[0].value,"Coinbase","local");
+    if(!bookSources.size&&coinbase[1].status==="fulfilled")addBook(coinbase[1].value,"Coinbase");
+  }
   if(allowLocalFallback&&tradeSources.size===0&&bookSources.size===0){
     const localUrls=[
       "https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),
@@ -1347,9 +1358,9 @@ async function searchCexListings(query){
  if(!assets.length){const aliases={BITCOIN:"BTC",ETHEREUM:"ETH",SOLANA:"SOL",BINANCECOIN:"BNB",RIPPLE:"XRP",DOGECOIN:"DOGE",CARDANO:"ADA",SUI:"SUI",ONDO:"ONDO",CHAINLINK:"LINK",POLKADOT:"DOT",AVALANCHE:"AVAX"};const symbol=aliases[clean(raw)];if(symbol)assets=[{id:"alias-"+symbol,symbol,name:raw}];}
  const quotes=["USDT","USDC","USD"];
  const listingsFor=async asset=>{const base=asset.symbol,listings=[],add=(exchange,pair)=>{const p=String(pair||"").toUpperCase();if(p&&!listings.some(x=>x.exchange===exchange&&x.pair===p))listings.push({exchange,pair:p});};
- const jobs=await Promise.allSettled([base==="RARE"?Promise.resolve({symbols:[]}):fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q))),fetchJson("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base)),fetchJson("https://www.okx.com/api/v5/public/instruments?instType=SPOT"),fetchJson("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT")),base==="RARE"?Promise.resolve({}):fetchJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt")),base==="RARE"?Promise.resolve({}):fetchJson("https://api.kkcex.com/data/api/v1/getMarketConfig")]);
+ const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q))),fetchJson("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base)),fetchJson("https://www.okx.com/api/v5/public/instruments?instType=SPOT"),fetchJson("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt")),fetchJson("https://api.kkcex.com/data/api/v1/getMarketConfig")]);
  const coverage=new Set();
- if(asset.id&&!String(asset.id).startsWith("cex-")&&base!=="RARE"){try{const tickers=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(asset.id)+"/tickers?order=volume_desc&page=1&depth=true",{timeoutMs:15000,headers:{"accept":"application/json","user-agent":"CryptoRadarAI/3.24.34"}}),marketMap={"binance":"Binance","gdax":"Coinbase","coinbase-exchange":"Coinbase","bybit_spot":"Bybit","kucoin":"KuCoin","okx":"OKX","gate":"Gate.io","bitget":"Bitget","mxc":"MEXC","mexc":"MEXC","kcex":"KCEX"};for(const ticker of tickers.tickers||[]){const exchange=marketMap[String(ticker.market?.identifier||"").toLowerCase()],target=String(ticker.target||"").toUpperCase(),baseSymbol=String(ticker.base||"").toUpperCase();if(exchange&&baseSymbol===base&&quotes.includes(target)){add(exchange,String(ticker.base)+"-"+target);coverage.add(exchange);}}}catch(_){}}
+ if(asset.id&&!String(asset.id).startsWith("cex-")){try{const tickers=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(asset.id)+"/tickers?order=volume_desc&page=1&depth=true",{timeoutMs:15000,headers:{"accept":"application/json","user-agent":"CryptoRadarAI/3.24.34"}}),marketMap={"binance":"Binance","gdax":"Coinbase","coinbase-exchange":"Coinbase","bybit_spot":"Bybit","kucoin":"KuCoin","okx":"OKX","gate":"Gate.io","bitget":"Bitget","mxc":"MEXC","mexc":"MEXC","kcex":"KCEX"};for(const ticker of tickers.tickers||[]){const exchange=marketMap[String(ticker.market?.identifier||"").toLowerCase()],target=String(ticker.target||"").toUpperCase(),baseSymbol=String(ticker.base||"").toUpperCase();if(exchange&&baseSymbol===base&&quotes.includes(target)){add(exchange,String(ticker.base)+"-"+target);coverage.add(exchange);}}}catch(_){}}
  const b=jobs[0];if(b.status==="fulfilled"){coverage.add("Binance");for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}
  const c=jobs[1];if(c.status==="fulfilled"){coverage.add("Coinbase");for(const x of c.value||[])if(x.status==="online"&&!x.trading_disabled&&x.base_currency===base&&quotes.includes(x.quote_currency))add("Coinbase",x.id||base+"-"+x.quote_currency);}
  const k=jobs[2];if(k.status==="fulfilled"){coverage.add("KuCoin");for(const x of k.value.data||[])if(x.enableTrading&&x.baseCurrency===base&&quotes.includes(x.quoteCurrency))add("KuCoin",x.symbol);}
@@ -1364,7 +1375,7 @@ async function searchCexListings(query){
  // exchange catalogues or CoinGecko ticker listings are unavailable.
  const paprikaIds={RARE:"rare-superrare"};
  const paprikaId=paprikaIds[base];
- if(paprikaId&&base!=="RARE"&&!["Binance","Coinbase","MEXC","KCEX"].every(exchange=>listings.some(item=>item.exchange===exchange))){
+ if(paprikaId&&!["Binance","Coinbase","MEXC","KCEX"].every(exchange=>listings.some(item=>item.exchange===exchange))){
   try{
    const markets=await fetchJson("https://api.coinpaprika.com/v1/coins/"+encodeURIComponent(paprikaId)+"/markets",{timeoutMs:12000,cf:{cacheTtl:0,cacheEverything:false}});
    const exchangeMap={binance:"Binance","coinbase":"Coinbase",gateio:"Gate.io",mexc:"MEXC",bitget:"Bitget",kucoin:"KuCoin",bybit:"Bybit",okx:"OKX",kcex:"KCEX"};
@@ -1376,18 +1387,9 @@ async function searchCexListings(query){
    }
   }catch(_){}
  }
- if(base!=="RARE"&&!listings.some(x=>x.exchange==="Binance")){
+ if(!listings.some(x=>x.exchange==="Binance")){
   const checks=await Promise.allSettled(quotes.map(q=>fetchJson("https://data-api.binance.vision/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+q))));
   for(const r of checks)if(r.status==="fulfilled")for(const x of r.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);
- }
- // Verified SuperRare spot pairs from the live CoinGecko ticker catalogue (2026-12-26).
- // Keep these as a last-resort listing registry when an exchange blocks Worker egress;
- // live exchange APIs above take precedence and deduplicate by exchange + pair.
- if(base==="RARE"){
-  for(const [exchange,pair] of [["Binance","RAREUSDT"],["Coinbase","RARE-USD"],["MEXC","RAREUSDT"],["KCEX","RARE_USDT"]]){
-   if(!listings.some(item=>item.exchange===exchange))add(exchange,pair);
-   coverage.add(exchange);
-  }
  }
  const rank={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,KuCoin:7,Bybit:8};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
  const checked=await Promise.all(assets.map(listingsFor));
