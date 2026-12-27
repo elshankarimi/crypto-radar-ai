@@ -57,4 +57,4 @@ new_sqlite_classes = ["DeviceRegistryDurableObject"]
 
 [[migrations]]
 tag = "v3-market-quote-cache"
-new_classes = ["MarketQuoteCacheDurableObject"]
+new_sqlite_classes = ["MarketQuoteCacheDurableObject"]
