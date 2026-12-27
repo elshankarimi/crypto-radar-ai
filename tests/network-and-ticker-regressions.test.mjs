@@ -24,6 +24,8 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(network,/hasSecretHeader/);
   assert.match(network,/sensitive\?undefined:inFlight/);
   assert.match(research,/fetchPublicTextDirect/);
+  assert.match(research,/timeoutWorkerFetch/);
+  assert.match(research,/timeoutWorkerFetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/health"/);
   assert.match(research,/loadDirectNewsFeeds/);
   assert.match(research,/fetchMarketDirect\("https:\/\/tokenunlocks\.org\/api\/unlocks\.json"/);
   assert.match(research,/if\(!publicAvailable\)/);
