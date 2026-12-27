@@ -120,6 +120,7 @@ export class DeviceRegistryDurableObject {
       try{const devices=await this.loadDevices();return new Response(JSON.stringify({ok:true,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});}
       catch(error){console.error("Device registry storage health check failed",String(error?.message||error).slice(0,100));return new Response(JSON.stringify({ok:false,error:String(error?.message||error).slice(0,120)}),{status:503,headers:{"content-type":"application/json"}});}
     }
+    if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
     if(url.pathname==="/list"&&request.method==="GET"){
       const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
     }
@@ -1821,6 +1822,17 @@ export default {
         }));
         return response({ok:true,kvRecords,registryDevices:shards.reduce((sum,count)=>sum+count,0),shards:shards.length});
       }catch(error){console.error("Staging device-count verification failed",String(error?.message||error).slice(0,120));return response({error:"staging device-count verification failed"},503);}
+    }
+
+    if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/cleanup"&&request.method==="POST"){
+      if(!env.DEVICE_REGISTRY)return response({error:"staging device registry unavailable"},503);
+      const results=await Promise.all(Array.from({length:NOTIFICATION_SHARD_COUNT},async(_,shard)=>{
+        const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+        const result=await stub.fetch("https://registry.internal/clear",{method:"POST"});
+        return result.ok;
+      }));
+      if(results.some(ok=>!ok))return response({error:"one or more staging registry shards could not be cleared"},503);
+      return response({ok:true,shardsCleared:results.length});
     }
 
 
