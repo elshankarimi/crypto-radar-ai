@@ -778,6 +778,50 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
 }
 
 
+
+const sharedEdgeQuotePending=new Map();
+const SHARED_EDGE_QUOTE_TTL_MS=3000;
+export async function withSharedEdgeQuoteCache(request,produce){
+ const cache=globalThis.caches?.default;
+ const keyUrl=new URL(request.url);keyUrl.searchParams.sort();
+ const cacheKey=new Request(keyUrl.toString(),{method:"GET"});
+ const key=cacheKey.url;
+ if(cache){
+  try{
+   const cached=await cache.match(cacheKey);
+   if(cached){
+    const storedAt=Number(cached.headers.get("x-price-cache-stored-at")||0);
+    if(storedAt>0&&now()-storedAt<=SHARED_EDGE_QUOTE_TTL_MS){
+     const headers=new Headers(cached.headers);headers.set("cache-control","no-store");headers.set("x-price-cache","HIT");
+     return new Response(cached.body,{status:cached.status,statusText:cached.statusText,headers});
+    }
+    await cache.delete(cacheKey).catch(()=>{});
+   }
+  }catch(error){console.warn("Shared market quote cache read skipped",String(error?.message||error).slice(0,100));}
+ }
+ if(sharedEdgeQuotePending.has(key)){
+  const coalesced=await sharedEdgeQuotePending.get(key);
+  const headers=new Headers(coalesced.headers);headers.set("cache-control","no-store");headers.set("x-price-cache","COALESCED");
+  return new Response(coalesced.clone().body,{status:coalesced.status,statusText:coalesced.statusText,headers});
+ }
+ const pending=(async()=>{
+  const result=await produce();
+  if(cache&&result?.ok){
+   try{
+    const payload=await result.clone().json(),selected=payload?.selected,receivedAt=Number(selected?.receivedAt)||0;
+    if(validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000){
+     const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=3");headers.set("x-price-cache-stored-at",String(now()));
+     await cache.put(cacheKey,new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers}));
+    }
+   }catch(error){console.warn("Shared market quote cache write skipped",String(error?.message||error).slice(0,100));}
+  }
+  return result;
+ })().finally(()=>sharedEdgeQuotePending.delete(key));
+ sharedEdgeQuotePending.set(key,pending);
+ const result=await pending,headers=new Headers(result.headers);headers.set("cache-control","no-store");headers.set("x-price-cache",result.ok?"MISS":"BYPASS");
+ return new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers});
+}
+
 const cexQuoteCache=new Map(),cexQuotePending=new Map();
 async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false){
  const key=[String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener)].join("|");
@@ -1766,7 +1810,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
 
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, _ctx) {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(request.url);
 
@@ -1855,6 +1899,8 @@ export default {
 
     if (url.pathname === "/api/market/quote" && request.method === "GET") {
       const quoteLimit=await rateLimitGuard(env,request,"market-quote",120,60,undefined,true); if(quoteLimit)return quoteLimit;
+      return withSharedEdgeQuoteCache(request,async()=>{
+        try {
       try {
         const chainId = url.searchParams.get("chainId");
         const address = url.searchParams.get("address");
@@ -1883,6 +1929,8 @@ export default {
       }
     }
 
+      });
+    }
 
 
     if (url.pathname === "/api/research/unlocks" && request.method === "GET") {
