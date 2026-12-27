@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchMarketEmergencyFallback,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchMarketEmergencyFallback,fetchWorkerFallback,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Bitpin" | "Tabdeal";
@@ -10,6 +10,7 @@ const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:n
 async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset-only read; Worker fallback is intentionally handled only at the completed feature boundary. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
+async function getWorkerJson(url:string,timeout=12000){const parsed=new URL(url);const response=await fetchWorkerFallback(parsed.pathname+parsed.search,{},timeout);return response.json();}
 /** Emergency-only proxy after the feature has no remaining handset source. */
 async function getEmergency(url:string,timeout=12000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);try{const response=await fetchMarketEmergencyFallback(url,{signal:controller.signal,cache:"no-store"});if(!response.ok)throw Error("Emergency Worker HTTP "+response.status);return await response.json();}finally{clearTimeout(timer);}}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
@@ -42,8 +43,8 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  }
  // The Worker is a last-resort quote gateway: it is contacted only after every handset-accessible source above failed.
  try{
-  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName),{cache:"no-store",signal:AbortSignal.timeout(12000)});
-  if(response.ok){
+  const response=await fetchWorkerFallback("/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName),{signal:AbortSignal.timeout(12000)},12000);
+  {
    const data=await response.json(),selected=data?.selected,source=String(selected?.source||"") as QuoteSource;
    if(selected&&Number(selected.price)>0&&["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex"].includes(source)){
     q=fresh(Number(selected.price),source,Number(selected.sourceTime)||null,selected.market==="CEX"?"CEX":"aggregated",Number(selected.change24h)||0);
@@ -101,8 +102,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  ));
  if(!directOk){
   const mode=await getNetworkMode(),url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/indicators?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(interval)+"&networkMode="+mode+"&kind="+encodeURIComponent(asset.kind||"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"");
-  const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(45000)});
-  if(!response.ok)throw new Error("Institutional indicators unavailable (HTTP "+response.status+")");
+  const response=await fetchWorkerFallback(new URL(url).pathname+new URL(url).search,{signal:AbortSignal.timeout(45000)},45000);
   const data=await response.json();if(!data||typeof data!=="object"||!data.indicators)throw new Error("Invalid institutional indicator response");
   return data.indicators as MarketIndicatorsBundle;
  }
@@ -179,7 +179,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
  }catch{}
  try{
   const base=pair.replace(/[-_/]/g,"").replace(/(USDT|USDC|USD)$/,"");
-  const j=await get("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source="+encodeURIComponent(exchange),12000);
+  const j=await getWorkerJson("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source="+encodeURIComponent(exchange),12000);
   const x=j.selected,price=safeNum(x?.price);
   return price?{price,change:Number(x.change24h)||0,high:safeNum(x.highPrice)||price,low:safeNum(x.lowPrice)||price,volume:Number(x.volume24h)||0,sourceTime:Number(x.sourceTime)||null}:null;
  }catch{return null;}
@@ -291,7 +291,7 @@ export async function searchCexAssets(query:string,dexTokens:Array<{chainId:stri
  const final=results.filter(x=>x.listings.length>0).sort((a,b)=>(a.symbol===nq?0:1)-(b.symbol===nq?0:1)).slice(0,8);
  if(final.length){cexSearchCache.set(nq,{at:Date.now(),rows:final});return final;}
  // Search Worker is a last-resort catalogue only after handset exchange/CoinGecko discovery returns no listings.
- try{const r=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/search?q="+encodeURIComponent(q),{cache:"no-store",signal:AbortSignal.timeout(16000)});if(r.ok){const j=await r.json(),items=(j.items||[]) as Array<{id:string;symbol:string;name:string;listings:Array<{exchange:CexListing["exchange"];pair:string}>}>;const remote=items.map(x=>({id:String(x.id),symbol:String(x.symbol).toUpperCase(),name:String(x.name||x.symbol),listings:x.listings.map(v=>({exchange:v.exchange,symbol:String(x.symbol).toUpperCase(),pair:String(v.pair)}))}));if(remote.length){if(/^[A-Z0-9]{2,15}$/i.test(q)){const exact=remote.find(x=>x.symbol===nq),hasVerifiedRareCex=nq==="RARE"&&["Binance","Coinbase","MEXC","KCEX"].every(exchange=>exact?.listings?.some(item=>item.exchange===exchange)),directListings=hasVerifiedRareCex?[]:await findCexListings(nq).catch(()=>[]);if(exact)exact.listings=[...new Map([...exact.listings,...directListings].map(x=>[x.exchange+":"+x.pair,x])).values()];else if(directListings.length)remote.unshift({id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:directListings});}cexSearchCache.set(nq,{at:Date.now(),rows:remote});return remote;}}}catch{/* Direct exchange API fallback below. */}
+ try{const r=await fetchWorkerFallback("/api/market/search?q="+encodeURIComponent(q),{signal:AbortSignal.timeout(16000)},16000);{const j=await r.json(),items=(j.items||[]) as Array<{id:string;symbol:string;name:string;listings:Array<{exchange:CexListing["exchange"];pair:string}>}>;const remote=items.map(x=>({id:String(x.id),symbol:String(x.symbol).toUpperCase(),name:String(x.name||x.symbol),listings:x.listings.map(v=>({exchange:v.exchange,symbol:String(x.symbol).toUpperCase(),pair:String(v.pair)}))}));if(remote.length){if(/^[A-Z0-9]{2,15}$/i.test(q)){const exact=remote.find(x=>x.symbol===nq),hasVerifiedRareCex=nq==="RARE"&&["Binance","Coinbase","MEXC","KCEX"].every(exchange=>exact?.listings?.some(item=>item.exchange===exchange)),directListings=hasVerifiedRareCex?[]:await findCexListings(nq).catch(()=>[]);if(exact)exact.listings=[...new Map([...exact.listings,...directListings].map(x=>[x.exchange+":"+x.pair,x])).values()];else if(directListings.length)remote.unshift({id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:directListings});}cexSearchCache.set(nq,{at:Date.now(),rows:remote});return remote;}}}catch{/* Direct exchange API fallback below. */}
  cexSearchCache.set(nq,{at:Date.now(),rows:final});return final;
 }
 
@@ -370,7 +370,7 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
   // Contract/CEX verification endpoints on the handset all failed; use the Worker only as a temporary verification-and-quote fallback.
   try{
    const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
-   const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
+   const data=await getWorkerJson(url,12000),x=data.selected,price=safeNum(x?.price);
    if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
   }catch{}
   return null;
@@ -386,7 +386,7 @@ export async function fetchDexQuote(chainId:string,address:string,symbol="",name
  }catch{/* Direct DEX providers unavailable; Worker fallback follows below. */}
  try{
   const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?chainId="+encodeURIComponent(chainId)+"&address="+encodeURIComponent(address)+"&symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
-  const data=await get(url,12000),x=data.selected,price=safeNum(x?.price);
+  const data=await getWorkerJson(url,12000),x=data.selected,price=safeNum(x?.price);
   if(price)return {symbol:String(x.chainId||chainId),price,source:x.source as QuoteSource,sourceTime:Number(x.sourceTime)||null,receivedAt:Number(x.receivedAt)||Date.now(),ageMs:null,quality:"receive-time",market:"DEX"};
  }catch{}
  return null;
