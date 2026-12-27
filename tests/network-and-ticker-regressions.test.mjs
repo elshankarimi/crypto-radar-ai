@@ -13,7 +13,6 @@ const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
 const ai = read("../src/AIAnalystPanel.tsx");
 const nativePlugin = read("../android-native/RadarNativePlugin.java");
-const app = read("../src/App.tsx");
 const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
