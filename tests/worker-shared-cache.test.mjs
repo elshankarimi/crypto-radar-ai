@@ -146,3 +146,36 @@ test("Coinbase product catalogue fetch is cached and coalesced under concurrent 
     assert.ok(rows.every(value=>value.some(row=>row.id==="BTC-USD")));
   }finally{globalThis.fetch=previousFetch;}
 });
+
+test("watchlist news batch shares one RSS fetch across all requested symbols", async () => {
+  const previousCache = globalThis.caches, previousFetch = globalThis.fetch;
+  const cache = mockCache();
+  globalThis.caches = { default: cache };
+  let feedCalls = 0;
+  const published = new Date().toUTCString();
+  const xml = `<?xml version="1.0"?><rss><channel>
+    <item><title>Bitcoin exchange listing announced</title><link>https://www.coindesk.com/markets/bitcoin/</link><description>Bitcoin exchange listing announced</description><pubDate>${published}</pubDate></item>
+    <item><title>Ethereum token unlock schedule updated</title><link>https://cointelegraph.com/news/ethereum</link><description>Ethereum token unlock</description><pubDate>${published}</pubDate></item>
+  </channel></rss>`;
+  globalThis.fetch = async () => {
+    feedCalls++;
+    return new Response(xml, { status: 200, headers: { "content-type": "application/rss+xml" } });
+  };
+  try {
+    const request = new Request("https://worker.test/api/research/news/batch", {
+      method: "POST",
+      headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.5" },
+      body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }, { symbol: "ETH", name: "Ethereum" }] })
+    });
+    const result = await worker.fetch(request, { REQUEST_LIMITER: { limit: async () => ({ success: true }) } });
+    assert.equal(result.status, 200, await result.clone().text());
+    const body = await result.json();
+    assert.equal(body.results.length, 2);
+    assert.ok(body.results.find(x => x.symbol === "BTC")?.digest.items.some(x => x.title.includes("Bitcoin")));
+    assert.ok(body.results.find(x => x.symbol === "ETH")?.digest.items.some(x => x.title.includes("Ethereum")));
+    assert.equal(feedCalls, 8, "one shared batch should fetch the eight RSS sources once, not once per token");
+  } finally {
+    if (previousCache === undefined) delete globalThis.caches; else globalThis.caches = previousCache;
+    globalThis.fetch = previousFetch;
+  }
+});
