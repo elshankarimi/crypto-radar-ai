@@ -731,10 +731,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
         const sourceTime=Date.parse(market.last_updated)||null,price=Number(market.quotes.USD.price);
         return {market:"CEX",price,change24h:0,volume24h:Number(market.quotes.USD.volume_24h)||null,sourceTime,maxSourceAgeMs:300000,pair:market.pair,quoteMethod:"CoinPaprika fresh spot CEX market",exchange:market.exchange_name};
       }
-      const ticker=await fetchJson("https://api.coinpaprika.com/v1/tickers/"+encodeURIComponent(coinId)+"?quotes=USD",{timeoutMs:4000,cf:{cacheTtl:0,cacheEverything:false}});
-      const quote=ticker.quotes?.USD,price=Number(quote?.price),sourceTime=Date.parse(ticker.last_updated||"")||null;
-      if(!validPrice(price)||!sourceTime||now()-sourceTime>120000)throw new Error("CoinPaprika quote missing or stale; no fresh spot CEX market");
-      return {market:"aggregated",price,change24h:Number(quote.percent_change_24h)||0,volume24h:Number(quote.volume_24h)||null,sourceTime};
+      throw new Error("CoinPaprika fresh spot CEX market unavailable");
     }],
     ["Tabdeal",async()=>{
       const x=await quoteJson("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(symbol+"_USDT")),book=x.data||x.result||x,bids=Array.isArray(book.bids)?book.bids:[],asks=Array.isArray(book.asks)?book.asks:[],bid=Number(Array.isArray(bids[0])?bids[0][0]:bids[0]?.price),ask=Number(Array.isArray(asks[0])?asks[0][0]:asks[0]?.price),price=validPrice(bid)&&validPrice(ask)&&ask>=bid?(bid+ask)/2:NaN;
@@ -1867,7 +1864,7 @@ export default {
         const networkMode = url.searchParams.get("networkMode") === "vpn" ? "vpn" : "fallback";
         const allowLocalFallback = networkMode !== "vpn";
         const requestedSource=String(url.searchParams.get("source")||"").trim();
-        const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex"];
+        const supportedSources=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","CoinPaprika","Wallex","Bitpin","CoinMarketCap"];
         if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
         if (chainId || address || market === "DEX") {
           if (!chainId || !address || !/^[A-Za-z0-9_-]{1,40}$/.test(chainId) || !/^[A-Za-z0-9:_-]{1,128}$/.test(address)) return response({ error: "valid DEX chain and contract address required" }, 400);
