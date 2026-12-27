@@ -30,6 +30,9 @@ test("live market requests stay on the handset until direct provider routes fail
   assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
   assert.match(research,/fetchPublicTextDirect/);
   assert.match(research,/timeoutWorkerFetch/);
+  assert.match(research,/markWorkerBackoff/);
+  assert.match(research,/body\.includes\("1027"\)/);
+  assert.match(research,/workerServiceBackoffUntil/);
   assert.match(research,/timeoutWorkerFetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/health"/);
   assert.match(research,/loadDirectNewsFeeds/);
   assert.match(research,/successfulFeeds/);
