@@ -1,5 +1,12 @@
 name: Validate Android native code
 on:
+  push:
+    branches: [audit/v3.24.36-shared-cache-security-hardening]
+    paths:
+      - "android-native/**"
+      - "scripts/prepare-android-native.sh"
+      - "src/App.tsx"
+      - ".github/workflows/validate-android-native.yml"
   pull_request:
     branches: [main]
     paths:
@@ -22,8 +29,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-      - name: Refresh lockfile for pinned screenshot dependency
-        run: npm install --package-lock-only --ignore-scripts
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run build
