@@ -74,6 +74,7 @@ public class TickerOverlayService extends Service {
   };
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
+  private ExecutorService sourceScanIo;
   private PowerManager.WakeLock cpuWakeLock;
   private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
@@ -141,6 +142,7 @@ public class TickerOverlayService extends Service {
     super.onCreate();
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
+    sourceScanIo=Executors.newFixedThreadPool(2);
     renewCpuWakeLock();
     handler.postDelayed(wakeLockRenewal,8*60_000L);
     createChannel();
@@ -1149,10 +1151,10 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       if(found==null){sourceScanCompleted=true;synchronized(availableSources){availableSources.clear();}return;}
       try{probe=new JSONObject(found.toString());}catch(Exception error){return;}
     }
-    if(io==null||io.isShutdown())return;
+    if(sourceScanIo==null||sourceScanIo.isShutdown())return;
     java.util.Set<String> live=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
     java.util.concurrent.CountDownLatch completed=new java.util.concurrent.CountDownLatch(SPOT_SOURCES.length);
-    for(String source:SPOT_SOURCES)io.execute(()->{
+    for(String source:SPOT_SOURCES)sourceScanIo.execute(()->{
       try{if(fetchQuoteFromSource(probe,source)!=null)live.add(source);}
       finally{completed.countDown();}
     });
@@ -1185,6 +1187,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     serviceDestroyed=true;closeRareSocket();
     if(rareSocketClient!=null){rareSocketClient.dispatcher().executorService().shutdown();rareSocketClient.connectionPool().evictAll();}
     if(io!=null)io.shutdownNow();
+    if(sourceScanIo!=null)sourceScanIo.shutdownNow();
     try{if(cpuWakeLock!=null&&cpuWakeLock.isHeld())cpuWakeLock.release();}catch(RuntimeException ignored){}
     removePanel();super.onDestroy();
   }
