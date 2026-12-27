@@ -55,8 +55,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
   assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.46"\)/,"native direct requests must use an explicit client identity");
-  assert.match(nativePlugin,/setConnectTimeout\(8000\)/);
-  assert.match(nativePlugin,/setReadTimeout\(8000\)/);
+  assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
+  assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
   assert.match(nativePlugin,/rawUrl\.length\(\) > 4096/);
   assert.match(nativePlugin,/Refusing to forward credential-bearing query across hosts/);
@@ -209,7 +209,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
   assert.match(marketData,/source=CoinGlass/);
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/);
-  assert.match(marketData,/get\("https:\/\/api\.wallex\.ir\/v1\/markets",3800\)/);
+  assert.match(marketData,/getSpot\("https:\/\/api\.wallex\.ir\/v1\/markets",sourceTimeout\)/);
   assert.ok(dex.includes('if(status!=="not-listed")return null'),"DexScreener lookup requires an explicit not-listed CEX verification result");
   assert.match(overlay,/directDexCexListingStateGeckoTerminal/);
   assert.match(overlay,/return -1;/);
