@@ -57,7 +57,7 @@ async function directRequest(url:string,init:RequestInit,expectJson=false):Promi
  const isNative=Capacitor.isNativePlatform();
  let webResponse:Response|undefined,webError:unknown,nativeResponse:Response|undefined,nativeError:unknown;
  // Preserve the known-working v3.20 WebView-first behavior; use Android HTTP only as fallback.
- const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
+ const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),transportTimeout);
  try{
   const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
   try{
@@ -68,7 +68,7 @@ async function directRequest(url:string,init:RequestInit,expectJson=false):Promi
  if(init.signal?.aborted)throw webError||new DOMException("The operation was aborted","AbortError");
  if(isNative){
   try{
-   nativeResponse=await nativeDirectRequest(url,init);
+   nativeResponse=await nativeDirectRequest(url,init,transportTimeout);
    if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
   }catch(error){nativeError=error;}
  }
@@ -80,10 +80,10 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  return fetchWorkerFallback("/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",signal:combined,headers:{accept:"application/json"}},11000);
 }
 /** Phone-only transport. It never contacts Cloudflare, even when the source fails. */
-export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
+export async function fetchMarketDirect(url:string,init:RequestInit={},timeoutMs=4500):Promise<Response>{
  const parsed=validatePublicGet(url,init),key=parsed.toString(),entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),sensitive=entries.some(([name])=>/authorization|api.?key|token|secret|cookie/i.test(String(name))),accept=entries.find(([name])=>String(name).toLowerCase()==="accept")?.[1]||"",cacheKey="direct:"+key+":"+String(accept),existing=sensitive?undefined:inFlight.get(cacheKey);
  if(existing)return (await existing).clone();
- const request=(async()=>{const r=await directRequest(key,init,true);if(await isUsableDirectResponse(r,true))return r;throw new Error("Direct market API HTTP "+r.status);})();
+ const request=(async()=>{const r=await directRequest(key,init,true,timeoutMs);if(await isUsableDirectResponse(r,true))return r;throw new Error("Direct market API HTTP "+r.status);})();
  if(!sensitive)inFlight.set(cacheKey,request);try{return (await request).clone();}finally{if(!sensitive)inFlight.delete(cacheKey);}
 }
 /** Backward-compatible name; ordinary requests are handset-direct only. */
