@@ -55,17 +55,9 @@ async function nativeDirectRequest(url:string,init:RequestInit):Promise<Response
 }
 async function directRequest(url:string,init:RequestInit,expectJson=false):Promise<Response>{
  const isNative=Capacitor.isNativePlatform();
- let nativeResponse:Response|undefined,nativeError:unknown;
- // Android's native HTTP bridge is the known-good transport used by the floating radar.
- // Prefer it in the app as well; WebView may return blocked/challenge HTML with HTTP 200.
- if(isNative){
-  try{
-   nativeResponse=await nativeDirectRequest(url,init);
-   if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
-  }catch(error){nativeError=error;}
- }
+ let webResponse:Response|undefined,webError:unknown,nativeResponse:Response|undefined,nativeError:unknown;
+ // Preserve the known-working v3.20 WebView-first behavior; use Android HTTP only as fallback.
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),4500);
- let webResponse:Response|undefined,webError:unknown;
  try{
   const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
   try{
@@ -73,10 +65,15 @@ async function directRequest(url:string,init:RequestInit,expectJson=false):Promi
    if(await isUsableDirectResponse(webResponse,expectJson))return webResponse;
   }catch(error){webError=error;}
  }finally{window.clearTimeout(timeout);}
+ if(init.signal?.aborted)throw webError||new DOMException("The operation was aborted","AbortError");
+ if(isNative){
+  try{
+   nativeResponse=await nativeDirectRequest(url,init);
+   if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
+  }catch(error){nativeError=error;}
+ }
  if(init.signal?.aborted)throw webError||nativeError||new DOMException("The operation was aborted","AbortError");
- if(nativeResponse)return nativeResponse;
- if(webResponse)return webResponse;
- throw webError||nativeError||new Error("Direct handset request failed");
+ throw nativeError||webError||new Error("Direct handset request failed");
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
