@@ -1086,7 +1086,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     if(snapshot.isEmpty()){
       TextView status=new TextView(this);status.setText("در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
     }else{
-      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
+      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,"CoinGecko".equals(source)?"میانگین تجمیعی بازار اسپات":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
     }
     sourcePopup=new PopupWindow(menu,dp(210),-2,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
