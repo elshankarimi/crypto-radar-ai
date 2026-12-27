@@ -19,11 +19,11 @@ type Props={
 type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}};
 const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
 const CEX_INTERVALS:Record<Frame,{bybit:string;kucoin:string;seconds:number;coinbase:number}>={"5m":{bybit:"5",kucoin:"5min",seconds:300,coinbase:300},"15m":{bybit:"15",kucoin:"15min",seconds:900,coinbase:900},"1h":{bybit:"60",kucoin:"1hour",seconds:3600,coinbase:3600},"4h":{bybit:"240",kucoin:"4hour",seconds:14400,coinbase:21600},"1d":{bybit:"D",kucoin:"1day",seconds:86400,coinbase:86400},"1w":{bybit:"W",kucoin:"1week",seconds:604800,coinbase:86400}};
-function mapCandleRows(rows:any[],kind:"binance"|"bybit"|"kucoin"|"coinbase"):Candle[]{
- const mapped=rows.map((r:any[])=>kind==="binance"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="bybit"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="kucoin"?{time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[3]),low:Number(r[4]),close:Number(r[2]),volume:Number(r[5])}:{time:Number(r[0])*1000,open:Number(r[3]),high:Number(r[2]),low:Number(r[1]),close:Number(r[4]),volume:Number(r[5])}).filter((x:Candle)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.time>0&&x.close>0).sort((a:Candle,b:Candle)=>a.time-b.time);
+function mapCandleRows(rows:any[],kind:"binance"|"bybit"|"kucoin"|"coinbase"|"nobitex"):Candle[]{
+ const mapped=rows.map((r:any[])=>kind==="binance"||kind==="bybit"||kind==="nobitex"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="kucoin"?{time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[3]),low:Number(r[4]),close:Number(r[2]),volume:Number(r[5])}:{time:Number(r[0])*1000,open:Number(r[3]),high:Number(r[2]),low:Number(r[1]),close:Number(r[4]),volume:Number(r[5])}).filter((x:Candle)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.time>0&&x.close>0).sort((a:Candle,b:Candle)=>a.time-b.time);
  return mapped;
 }
-/** Exhaust handset-accessible CEX candle providers before allowing the emergency Worker proxy. */
+/** Exhaust handset-accessible CEX candle providers; market candles never use Worker. */
 async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:number,signal:AbortSignal):Promise<Candle[]>{
  const pair=rawSymbol.toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",spec=CEX_INTERVALS[frame];
  const directJobs=[
