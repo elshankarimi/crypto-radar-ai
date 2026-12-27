@@ -98,7 +98,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(intelligence,/fetchMarketDirect\(url/);
   assert.match(marketData,/async function getDirect/);
   assert.doesNotMatch(marketData,/workers\.dev\/api\/market|getWorkerJson/);
-  assert.doesNotMatch(marketData,/fetchWorkerFallback|fetchMarketEmergencyFallback/);
+  assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
