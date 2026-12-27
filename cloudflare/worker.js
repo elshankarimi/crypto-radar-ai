@@ -1637,8 +1637,8 @@ async function backfillDeviceRegistry(env) {
       const migrated=await Promise.all(ids.map(async id=>{
         try{
           const [recordRaw,configRaw]=await Promise.all([env.RADAR_KV.get("device:"+id+":record"),env.RADAR_KV.get("device:"+id+":config")]);
-          if(!recordRaw||!configRaw)return null;
-          const record=JSON.parse(recordRaw),config=JSON.parse(configRaw);
+          if(!recordRaw)return null;
+          const record=JSON.parse(recordRaw);let config=null;try{config=configRaw?JSON.parse(configRaw):null;}catch{}
           return record?.token&&record?.secretHash?{deviceId:id,token:record.token,secretHash:record.secretHash,config}:null;
         }catch{return null;}
       }));
@@ -2193,9 +2193,9 @@ export default {
           if(!env.DEVICE_REGISTRY||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))throw new Error("notification device registry unavailable");
           const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+notificationShard(deviceId)));
           const lookup=await stub.fetch("https://registry.internal/get?deviceId="+encodeURIComponent(deviceId));
-          const stored=await lookup.json();
-          if(!lookup.ok||!stored.found||!stored.device)throw new Error("device record not found in sharded registry");
-          await processNotificationDevice(env,deviceId,cache,stored.device);
+          const stored=lookup.ok?await lookup.json():{found:false};
+          if(stored.found&&stored.device)await processNotificationDevice(env,deviceId,cache,stored.device);
+          else await processNotificationDevice(env,deviceId,cache);
           message.ack();
         } catch(error) {
           console.error("Notification queue message failed",String(message.body?.deviceId||"").slice(0,80),String(error?.message||error).slice(0,180));
