@@ -19,6 +19,15 @@ async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
  const timeout=AbortSignal.timeout(11000),combined=signal?AbortSignal.any([signal,timeout]):timeout,mode=await getNetworkMode();
  return fetch(WORKER+"/api/proxy?url="+encodeURIComponent(url)+"&networkMode="+mode,{method:"GET",cache:"no-store",signal:combined,headers:{accept:"application/json"}});
 }
+/** Direct handset-only request. Never contacts the Worker. */
+export async function fetchMarketDirect(url:string,init:RequestInit={}):Promise<Response>{
+ const method=String(init.method||"GET").toUpperCase();let parsed:URL;
+ try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
+ if(parsed.protocol!=="https:"||!ALLOWED.has(parsed.hostname.toLowerCase())||method!=="GET")return fetch(url,init);
+ const key=parsed.toString(),existing=inFlight.get("direct:"+key);if(existing)return (await existing).clone();
+ const request=(async()=>{const r=await directRequest(key,init);if(jsonResponse(r))return r;throw new Error("Direct market API HTTP "+r.status);})();
+ inFlight.set("direct:"+key,request);try{return (await request).clone();}finally{inFlight.delete("direct:"+key);}
+}
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  const method=String(init.method||"GET").toUpperCase();let parsed:URL;
  try{parsed=new URL(url);}catch{throw new Error("Invalid market-data URL");}
