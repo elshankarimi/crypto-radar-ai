@@ -202,6 +202,18 @@ export class DeviceRegistryDurableObject {
       await this.saveDevices(devices);
       return new Response(JSON.stringify({ok:true,updated,count:Object.keys(devices).length}),{headers:{"content-type":"application/json"}});
     }
+    if(url.pathname==="/process-device"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const id=String(payload?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))return new Response("invalid device id",{status:400});
+      const devices=await this.loadDevices(),device=devices[id];if(!device)return new Response("device not found",{status:404});
+      const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
+      try{
+        device.state=device.state&&typeof device.state==="object"?device.state:{};device.dirty=false;
+        await processNotificationDevice(this.env,id,cache,device);
+        if(device.dirty){delete device.dirty;await this.saveDevices(devices);}
+        return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});
+      }catch(error){console.warn("Single-device notification processing failed",String(id).slice(0,60),String(error?.message||error).slice(0,120));return new Response("notification processing failed",{status:503});}
+    }
     if(url.pathname==="/process"&&request.method==="POST"){
       const devices=await this.loadDevices();
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
@@ -2211,10 +2223,8 @@ export default {
           const deviceId=String(message.body?.deviceId||"");
           if(!env.DEVICE_REGISTRY||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceId))throw new Error("notification device registry unavailable");
           const stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+notificationShard(deviceId)));
-          const lookup=await stub.fetch("https://registry.internal/get?deviceId="+encodeURIComponent(deviceId));
-          const stored=lookup.ok?await lookup.json():{found:false};
-          if(stored.found&&stored.device)await processNotificationDevice(env,deviceId,cache,stored.device);
-          else await processNotificationDevice(env,deviceId,cache);
+          const result=await stub.fetch("https://registry.internal/process-device",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId})});
+          if(!result.ok)throw new Error("device notification processing failed: HTTP "+result.status);
           message.ack();
         } catch(error) {
           console.error("Notification queue message failed",String(message.body?.deviceId||"").slice(0,80),String(error?.message||error).slice(0,180));
