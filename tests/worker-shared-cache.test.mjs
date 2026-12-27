@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
+import worker, { getCoinbaseProducts, withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
 
 function mockCache(){
   const entries=new Map();
@@ -64,4 +64,19 @@ test("isolated load-test Worker rejects requests without its ephemeral token",as
   assert.equal(denied.status,404);
   const allowed=await worker.fetch(new Request("https://staging.test/api/market/quote?symbol=BTC&source=unsupported",{headers:{"x-load-test-token":"expected-secret"}}),{LOAD_TEST_MODE:"true",LOAD_TEST_TOKEN:"expected-secret"},{});
   assert.equal(allowed.status,400,"valid staging token reaches the quote handler without requiring production bindings");
+});
+
+test("Coinbase product catalogue fetch is cached and coalesced under concurrent misses",async()=>{
+  const previousFetch=globalThis.fetch;
+  let calls=0;
+  globalThis.fetch=async()=>{
+    calls++;
+    await new Promise(resolve=>setTimeout(resolve,20));
+    return new Response(JSON.stringify([{id:"BTC-USD",base_currency:"BTC",quote_currency:"USD",status:"online",trading_disabled:false}]),{status:200,headers:{"content-type":"application/json"}});
+  };
+  try{
+    const rows=await Promise.all(Array.from({length:40},()=>getCoinbaseProducts()));
+    assert.equal(calls,1,"concurrent quote requests must share one product-catalogue fetch");
+    assert.ok(rows.every(value=>value.some(row=>row.id==="BTC-USD")));
+  }finally{globalThis.fetch=previousFetch;}
 });
