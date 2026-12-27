@@ -44,7 +44,7 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
   attempt("Tabdeal",async()=>{const x=await get("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT"),5500),r=x.data||x.result||x,bid=Number(Array.isArray(r.bids?.[0])?r.bids[0][0]:r.bids?.[0]?.price),ask=Number(Array.isArray(r.asks?.[0])?r.asks[0][0]:r.asks?.[0]?.price),price=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(price)?{price,market:"CEX"}:null;}),
   attempt("Nobitex",async()=>{const x=await get("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(base.toLowerCase())+"&dstCurrency=usdt",5500),r=x.stats?.[base.toLowerCase()+"-usdt"],price=Number(r?.latest);return safeNum(price)?{price,change:Number(r.dayChange)||0,market:"CEX"}:null;}),
   attempt("Wallex",async()=>{const x=await get("https://api.wallex.ir/v1/markets",5500),r=x.result?.symbols?.[base+"USDT"]?.stats,price=Number(r?.lastPrice);return safeNum(price)?{price,change:Number(r["24h_ch"])||0,market:"CEX"}:null;}),
-  attempt("Bitpin",async()=>{const rows=await get("https://api.bitpin.org/api/v1/mkt/tickers/",5500),r=Array.isArray(rows)?rows.find((v:any)=>(base+"_USDT").equals?.(String(v.symbol||"").toUpperCase())):null,price=Number(r?.price);return safeNum(price)?{price,change:Number(r.daily_change_price)||0,market:"CEX"}:null;})
+  attempt("Bitpin",async()=>{const rows=await get("https://api.bitpin.org/api/v1/mkt/tickers/",5500),r=Array.isArray(rows)?rows.find((v:any)=>String(v.symbol||"").toUpperCase()===(base+"_USDT")):null,price=Number(r?.price);return safeNum(price)?{price,change:Number(r.daily_change_price)||0,market:"CEX"}:null;})
  ]);
  return q;
 }
@@ -278,8 +278,7 @@ export async function searchCexAssets(query:string,dexTokens:Array<{chainId:stri
  if(direct.length){const exact=results.find(x=>x.symbol===nq);if(exact)exact.listings=[...new Map([...direct,...exact.listings].map(x=>[x.exchange+":"+x.pair,x])).values()];else results.unshift({id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:direct});}
  const final=results.filter(x=>x.listings.length>0).sort((a,b)=>(a.symbol===nq?0:1)-(b.symbol===nq?0:1)).slice(0,8);
  if(final.length){cexSearchCache.set(nq,{at:Date.now(),rows:final});return final;}
- // Search Worker is a last-resort catalogue only after handset exchange/CoinGecko discovery returns no listings.
- try{const r=await fetchWorkerFallback("/api/market/search?q="+encodeURIComponent(q),{signal:AbortSignal.timeout(16000)},16000);{const j=await r.json(),items=(j.items||[]) as Array<{id:string;symbol:string;name:string;listings:Array<{exchange:CexListing["exchange"];pair:string}>}>;const remote=items.map(x=>({id:String(x.id),symbol:String(x.symbol).toUpperCase(),name:String(x.name||x.symbol),listings:x.listings.map(v=>({exchange:v.exchange,symbol:String(x.symbol).toUpperCase(),pair:String(v.pair)}))}));if(remote.length){if(/^[A-Z0-9]{2,15}$/i.test(q)){const exact=remote.find(x=>x.symbol===nq),hasVerifiedRareCex=nq==="RARE"&&["Binance","Coinbase","MEXC","KCEX"].every(exchange=>exact?.listings?.some(item=>item.exchange===exchange)),directListings=hasVerifiedRareCex?[]:await findCexListings(nq).catch(()=>[]);if(exact)exact.listings=[...new Map([...exact.listings,...directListings].map(x=>[x.exchange+":"+x.pair,x])).values()];else if(directListings.length)remote.unshift({id:"cex-symbol-"+nq,symbol:nq,name:nq,listings:directListings});}cexSearchCache.set(nq,{at:Date.now(),rows:remote});return remote;}}}catch{/* Direct exchange API fallback below. */}
+
  cexSearchCache.set(nq,{at:Date.now(),rows:final});return final;
 }
 
