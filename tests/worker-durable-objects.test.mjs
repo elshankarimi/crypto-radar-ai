@@ -234,3 +234,17 @@ test("global market quote Durable Object is bound and migrated in production con
   assert.match(wrangler, /name = "MARKET_CACHE"\s+class_name = "MarketQuoteCacheDurableObject"/);
   assert.match(wrangler, /tag = "v3-market-quote-cache"\s+new_sqlite_classes = \["MarketQuoteCacheDurableObject"\]/);
 });
+
+
+test("app updater Worker endpoint enumerates prereleases instead of GitHub stable-only latest", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (url.pathname === "/api/app/latest-release"');
+  const end = worker.indexOf('if (url.pathname === "/api/proxy"', start);
+  const block = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "latest-release route exists");
+  assert.ok(block.includes("/releases?per_page=20"), "route enumerates releases including prereleases");
+  assert.ok(!block.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases/latest"), "route must not use stable-only GitHub latest endpoint");
+  assert.ok(block.includes("Boolean(release.prerelease)"), "prerelease metadata is preserved");
+  assert.ok(block.includes("localeCompare"), "highest semantic version is selected");
+  assert.ok(block.includes("expectedName") && block.includes("asset.size"), "only a valid signed APK asset is returned");
+});
