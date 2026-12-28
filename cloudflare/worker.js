@@ -1986,13 +1986,21 @@ export default {
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
       try {
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases/latest", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 60, cacheEverything: true } });
+        // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
+        // channel uses signed prerelease APKs, so enumerate releases and select the newest
+        // valid APK by semantic version instead of silently returning an older stable tag.
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 30, cacheEverything: true } });
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
-        const release = await upstream.json();
-        if (!release || typeof release.tag_name !== "string" || !Array.isArray(release.assets)) return response({ error: "invalid release metadata" }, 502);
-        const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
-        const assets = release.assets.filter(asset => asset.name === expectedName && Number(asset.size) > 1000000 && typeof asset.browser_download_url === "string" && asset.browser_download_url.startsWith("https://github.com/elshankarimi/crypto-radar-ai/releases/download/")).map(asset => ({ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }));
-        return response({ tag_name: release.tag_name, draft: Boolean(release.draft), prerelease: Boolean(release.prerelease), assets });
+        const releases = await upstream.json();
+        if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
+        const candidates = releases.filter(release => release && !release.draft && typeof release.tag_name === "string" && /^v?\\d+\\.\\d+\\.\\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
+          const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
+          const asset = release.assets.find(item => item.name === expectedName && Number(item.size) > 1000000 && typeof item.browser_download_url === "string" && item.browser_download_url === "https://github.com/elshankarimi/crypto-radar-ai/releases/download/" + release.tag_name + "/" + expectedName);
+          return asset ? { tag_name: release.tag_name, draft: false, prerelease: Boolean(release.prerelease), assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }] } : null;
+        }).filter(Boolean);
+        candidates.sort((a, b) => a.tag_name.replace(/^v/, "").localeCompare(b.tag_name.replace(/^v/, ""), undefined, { numeric: true }));
+        if (!candidates.length) return response({ error: "no signed APK release found" }, 503);
+        return response(candidates[candidates.length - 1]);
       } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
     }
 
