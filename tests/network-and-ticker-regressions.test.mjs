@@ -59,6 +59,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
   assert.match(nativePlugin,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted in Android native HTTP");
+  assert.match(html,/connect-src[^>]*data-api\.binance\.vision/,"Binance Vision must be allowed by app CSP");
+  assert.match(html,/connect-src[^>]*api\.mymemory\.translated\.net/,"direct translation provider must be allowed by app CSP");
   assert.match(app,/lastMarketSuccessAt=useRef\(Date\.now\(\)\)/);
   assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
