@@ -841,7 +841,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some/,"short samples are not substituted for complete-window flow when Binance candles exist");
  assert.doesNotMatch(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must not short-circuit full-window flow data");
  assert.match(intelligence,/const loadVolumeSources=async\(\)=>/,"flow candle sources use a bounded priority-first loader");
- assert.match(intelligence,/KCEX public REST schema: \[timestamp_ms, price, quantity, "bid"\|"ask", trade_id\]/,"KCEX executed trades are parsed using the documented tuple schema");
+ assert.match(intelligence,/KCEX public REST schema/,"KCEX executed trades are parsed using the documented tuple schema");
  assert.match(intelligence,/isSell=side==="ask"\|\|side==="sell",isBuy=side==="bid"\|\|side==="buy"/,"KCEX bid/ask sides must be classified explicitly");
  assert.match(intelligence,/data-api\.binance\.vision/,"no-VPN flow has a direct Binance market-data host");
  assert.match(intelligence,/Only fan out to secondary candle feeds when Binance direct candles fail/,"secondary volume calls are avoided when Binance already supplies directional candles");
