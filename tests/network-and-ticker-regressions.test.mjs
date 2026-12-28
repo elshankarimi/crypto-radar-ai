@@ -263,8 +263,8 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.ok(marketData.includes('fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Nobitex","Bitpin","Tabdeal","Wallex","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
-  assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
+  assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"}'));
+  assert.match(overlay,/private String\[\] autoSpotPriority\(\)\{[\s\S]{0,250}return new String\[\]\{\\"KCEX\\",\\"Binance\\",\\"Coinbase\\",\\"Bybit\\",\\"CoinGecko\\",\\"KuCoin\\",\\"Tabdeal\\",\\"Nobitex\\",\\"Wallex\\",\\"Bitpin\\",\\"Gate\.io\\",\\"OKX\\",\\"Bitget\\"\}/);
   const dexStart=marketData.indexOf("export async function fetchDexQuote");
   const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
   const dex=marketData.slice(dexStart,dexEnd);
