@@ -36,7 +36,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(app,/setStatus\("connecting"\)/,"reconnect attempts must not keep the app stuck in connecting state");
   assert.match(app,/Date\.now\(\)-lastMessageAt>25000/);
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
-  assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;setStatus\("live"\)/,"only real ticker messages count as live WebSocket data");
+  assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;markMarketDataLive\(\)/,"only real ticker messages count as live WebSocket data");
   assert.match(app,/apiv2\.nobitex\.ir\/market\/udf\/history/);
   assert.doesNotMatch(marketData.slice(marketData.indexOf("export async function fetchAggregatedQuote"),marketData.indexOf("\nexport type InstitutionalIndicator")),/CoinMarketCap/,"CMC is outside the configured automatic source priorities");
   assert.doesNotMatch(litPanel,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/api\/market\/candles/);
@@ -60,7 +60,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.47"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.48"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
@@ -720,7 +720,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
   assert.ok(quoteCode.includes("writeStickySpotSource(lockKey,source)"));
-  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?3500:1500"));
+  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:1200"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(quoteCode.includes("fetchWorkerFallback(url"),"CoinGlass must be accessed only through the server-side secret boundary");
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
