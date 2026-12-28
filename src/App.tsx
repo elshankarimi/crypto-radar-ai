@@ -69,7 +69,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
   const kcexTypes:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
   const market=base.toLowerCase()+"_"+quote.toLowerCase(),type=kcexTypes[interval];
   if(type){
-   const r=await fetchMarketDirect("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(market)+"&type="+encodeURIComponent(type)+"&since=0",{cache:"no-store"},4500);
+   const r=await fetchMarketDirect("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(market)+"&type="+encodeURIComponent(type)+"&since=0",{cache:"no-store",headers:{"content-type":"application/x-www-form-urlencoded"}},4500);
    if(r.ok){
     const data=await r.json(),sourceRows=Array.isArray(data?.datas)?data.datas:[];
     let rows=sourceRows.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||Number(x[4])*Number(x[5]),0,0,0]).filter((row:number[])=>row.slice(0,8).every(Number.isFinite));
