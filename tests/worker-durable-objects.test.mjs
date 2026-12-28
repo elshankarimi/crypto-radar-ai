@@ -176,7 +176,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
   const quoteRequest = (networkMode, symbol = "PRIORITYTEST") => new Request("https://market-cache.internal/quotes", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ assets: [{ symbol: "PRIORITYTEST", name: "Priority Test" }], source: "AUTO", networkMode })
+    body: JSON.stringify({ assets: [{ symbol, name: "Priority Test" }], source: "AUTO", networkMode })
   });
   try {
     const vpnObject = new MarketQuoteCacheDurableObject({}, {});
