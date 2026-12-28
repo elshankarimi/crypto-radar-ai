@@ -18,6 +18,18 @@ const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
+test("cloud alert sync requires explicit consent and supports authenticated remote deletion", () => {
+  assert.match(app, /cra-cloud-sync-consent/);
+  assert.match(app, /cloudSyncConsentRef\.current/);
+  assert.match(app, /window\.confirm\("برای اعلان‌های پس‌زمینه/);
+  assert.match(app, /if\(!Capacitor\.isNativePlatform\(\)\|\|!pushToken\|\|!cloudSyncConsent\)return/);
+  assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);
+  assert.match(network, /"\/api\/unregister":\["POST"\]/);
+  assert.match(worker, /url\.pathname === "\/api\/unregister"/);
+  assert.match(worker, /deleteNotificationDevice\(env, device\.id, device\.record\.secretHash\)/);
+  assert.match(worker, /url\.pathname==="\/delete"&&request\.method==="POST"/);
+});
+
 test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/export async function fetchMarketDirect/);
   assert.match(network,/export async function fetchMarket\(/);

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
+import worker, { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
 
 function mockContext() {
   const values = new Map();
@@ -69,6 +69,53 @@ test("SQLite-backed device registry persists unique IDs and answers health check
   const healthAfter = await object.fetch(request("/health"));
   assert.deepEqual(await healthAfter.json(), { ok: true, count: 2 });
   assert.equal((await object.fetch(request("/register", "POST", { deviceIds: ["invalid"] }))).status, 400);
+});
+
+test("device registry only deletes cloud records after matching the per-device secret", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext(), {});
+  const deviceId = "device_identifier_1234567890";
+  const secretHash = "a".repeat(64);
+  await object.fetch(request("/upsertBatch", "POST", {
+    devices: [{ deviceId, token: "f".repeat(120), secretHash, config: { rules: [{ id: "rule-1" }] } }]
+  }));
+  const denied = await object.fetch(request("/delete", "POST", { deviceId, secretHash: "b".repeat(64) }));
+  assert.equal(denied.status, 403, "another secret must not delete this installation's cloud data");
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 1);
+  const removed = await object.fetch(request("/delete", "POST", { deviceId, secretHash }));
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 0);
+});
+
+test("public unregister route authenticates the device and removes its cloud configuration", async () => {
+  const objects = new Map();
+  const registry = {
+    idFromName(name) { return name; },
+    get(id) {
+      if (!objects.has(id)) objects.set(id, new DeviceRegistryDurableObject(mockContext(), {}));
+      const object = objects.get(id);
+      return { fetch(input, init) { return object.fetch(new Request(input, init)); } };
+    }
+  };
+  const env = { DEVICE_REGISTRY: registry, REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
+  const deviceId = "device_identifier_1234567890";
+  const deviceSecret = "S".repeat(43);
+  const token = "f".repeat(120);
+  const headers = { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.10" };
+  const registered = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST", headers, body: JSON.stringify({ deviceId, deviceSecret, token })
+  }), env);
+  assert.equal(registered.status, 200, await registered.clone().text());
+  const authHeaders = { ...headers, "x-device-id": deviceId, "x-device-secret": deviceSecret };
+  const removed = await worker.fetch(new Request("https://worker.test/api/unregister", {
+    method: "POST", headers: authHeaders, body: "{}"
+  }), env);
+  assert.equal(removed.status, 200, await removed.clone().text());
+  assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  const deniedAfterRemoval = await worker.fetch(new Request("https://worker.test/api/test-push", {
+    method: "POST", headers: authHeaders, body: "{}"
+  }), env);
+  assert.equal(deniedAfterRemoval.status, 401, "removed device must no longer authenticate for cloud push");
 });
 
 test("every app market-proxy host is accepted by the Worker proxy allowlist", () => {
