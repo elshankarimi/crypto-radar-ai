@@ -70,7 +70,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  const settled=await loadVolumeSources(),valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
  const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
- // Prefer actual executed trades whenever MEXC supplies fresh prints, even if its public recent-trades window does not span the entire requested period. The UI explicitly labels this as sampled coverage.
+ // Use executed-trade samples for directional flow only when they adequately cover the requested window, or when Binance full-window candles are unavailable. Recent prints remain a separate whale signal.
  const useTradeSample=hasFreshTradeSample&&(useSampled||!valid.some(x=>x.name==="Binance"));
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
  const freshWhaleTrades=sampled.filter(t=>t.time>=now-300000&&t.time<=now);
