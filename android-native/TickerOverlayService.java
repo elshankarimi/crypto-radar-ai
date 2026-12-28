@@ -950,7 +950,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private String[] autoSpotPriority(){
     // Same CEX-first spot order with and without VPN; only transport mode differs.
-    return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"};
+    return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
