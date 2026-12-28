@@ -16,6 +16,42 @@ const CORS = {
 
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
 const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+const PROXY_PATH_RULES = {
+  "api.binance.com": [/^\/api\/v3\/(?:klines|depth|ticker\/24hr|exchangeInfo|aggTrades)$/],
+  "data-api.binance.vision": [/^\/api\/v3\/(?:klines|exchangeInfo)$/],
+  "api.coingecko.com": [/^\/api\/v3\/(?:search|simple\/price|coins\/[A-Za-z0-9_-]+)$/],
+  "api.dexscreener.com": [/^\/(?:latest\/dex\/search|latest\/dex\/tokens\/[A-Za-z0-9]+|token-pairs\/v1\/[A-Za-z0-9]+)$/],
+  "api.geckoterminal.com": [/^\/api\/v2\/networks\/[A-Za-z0-9_-]+(?:\/tokens\/[A-Za-z0-9]+)?$/],
+  "api.kucoin.com": [/^\/api\/v1\/market\/(?:stats|candles|histories)$/,/^\/api\/v2\/symbols$/],
+  "api.bybit.com": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.bybit.eu": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.bytick.com": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.gateio.ws": [/^\/api\/v4\/spot\/(?:tickers|currency_pairs|candlesticks|trades)$/],
+  "api.exchange.coinbase.com": [/^\/products(?:\/[A-Za-z0-9_-]+(?:\/(?:stats|candles|trades))?)?$/],
+  "www.okx.com": [/^\/api\/v5\/(?:market\/(?:ticker|candles|trades)|public\/instruments)$/],
+  "api.bitget.com": [/^\/api\/v2\/spot\/(?:market\/tickers|public\/symbols)$/,/^\/api\/v3\/market\/candles$/],
+  "api.wallex.ir": [/^\/v1\/(?:markets|udf\/history)$/],
+  "apiv2.nobitex.ir": [/^\/market\/(?:stats|udf\/history)$/],
+  "api.bitpin.org": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
+  "api.bitpin.ir": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
+  "api.kkcex.com": [/^\/data\/api\/v1\/(?:getTickers|getTicker|getTrades|getKLine|getMarketConfig)$/],
+  "api.mexc.com": [/^\/api\/v3\/(?:ticker\/24hr|exchangeInfo|trades)$/],
+  "api.coinpaprika.com": [/^\/v1\/(?:search|tickers\/[A-Za-z0-9_-]+)$/],
+  "api.coinmarketcap.com": [/^\/data-api\/v3\/cryptocurrency\/search$/],
+  "api.blockchaincenter.net": [/^\/[A-Za-z0-9_./-]+$/],
+  "api.alternative.me": [/^\/fng\/$/],
+  "api.rugcheck.xyz": [/^\/v1\/tokens\/[A-Za-z0-9]+\/report(?:\/summary)?$/],
+  "api.gopluslabs.io": [/^\/api\/v1\/token_security\/[A-Za-z0-9_-]+$/],
+  "raw.githubusercontent.com": [/^\/iran-market\/iran-market\.github\.io\/main\/data\/latest-toman\.json$/],
+  "cdn.jsdelivr.net": [/^\/gh\/iran-market\/iran-market\.github\.io@main\/data\/latest-toman\.json$/],
+  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/]
+};
+function isAllowedMarketProxyPath(host, pathname) {
+  const rules = PROXY_PATH_RULES[String(host || "").toLowerCase()];
+  return Boolean(rules && rules.some(rule => rule.test(String(pathname || ""))));
+}
+
 const normalizeCoinName = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
@@ -2097,7 +2133,7 @@ export default {
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
       const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
-      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
+      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || !isAllowedMarketProxyPath(upstream.hostname, upstream.pathname) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host, path or credential-bearing URL is not allowed" }, 403);
       try {
         const isKcex=upstream.hostname.toLowerCase()==="api.kkcex.com";
          const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(10000), ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
