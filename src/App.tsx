@@ -373,7 +373,7 @@ export default function App(){
   void hydrateNativeSettings();
   return()=>{active=false;};
  },[]);
- const [pushToken,setPushToken]=useState("");const registrationBusy=useRef(false),registeredToken=useRef("");useEffect(()=>{localStorage.removeItem("cra-fcm-token");},[]); const [pendingFcmToken,setPendingFcmToken]=useState(""); const [testPushBusy,setTestPushBusy]=useState(false); const [enrollmentCode,setEnrollmentCode]=useState(""); const enrollmentCodeRef=useRef(""); useEffect(()=>{enrollmentCodeRef.current=enrollmentCode;},[enrollmentCode]); useEffect(()=>{if(Capacitor.isNativePlatform())return;let secret=localStorage.getItem("cra-ai-device-secret-v1")||"";if(!/^[A-Za-z0-9_-]{43}$/.test(secret)){secret=randomDeviceSecret();localStorage.setItem("cra-ai-device-secret-v1",secret);}enrollmentCodeRef.current=secret;setEnrollmentCode(secret);},[]);
+ const [pushToken,setPushToken]=useState("");const registrationBusy=useRef(false),registeredToken=useRef("");useEffect(()=>{localStorage.removeItem("cra-fcm-token");},[]); const [pendingFcmToken,setPendingFcmToken]=useState(""); const [testPushBusy,setTestPushBusy]=useState(false); const [enrollmentCode,setEnrollmentCode]=useState(""); const enrollmentCodeRef=useRef(""); useEffect(()=>{enrollmentCodeRef.current=enrollmentCode;},[enrollmentCode]);
  const [cloudSync,setCloudSync]=useState<"idle"|"syncing"|"ok"|"error">("idle");
  const [cloudSyncConsent,setCloudSyncConsent]=useState(()=>localStorage.getItem("cra-cloud-sync-consent")==="true");
  const cloudSyncConsentRef=useRef(false);
