@@ -757,6 +757,8 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
  assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
  assert.match(intelligence,/hasFreshKcexTrades/);
  assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
+ assert.match(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must produce a flow snapshot without waiting for candle feeds");
+ assert.match(intelligence,/source:"KCEX",sources:\["KCEX"\]/);
  assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
 });
 
