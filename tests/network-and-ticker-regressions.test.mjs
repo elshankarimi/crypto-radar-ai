@@ -947,11 +947,11 @@ test("manual spot source selection is strict and applies to chart and watchlist 
   assert.match(app,/preferredSpotSource\]\);/);
 });
 
-test("floating radar polls selected CEX assets through a KCEX-first direct route and refreshes native prices",()=>{
-  assert.match(app,/floating radar has its own KCEX-first handset quote route/);
-  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id\.replace\(\/\(USDT\|USDC\|USD\)\$\/,\"\"\),asset\.name,\"KCEX\"\)/);
-  assert.match(app,/watchStructureKey,tickers/);
-  assert.match(app,/exchange:w\.kind===\"cex\"\?\"KCEX\"/);
+test("floating radar uses native KCEX-first priority without resetting the native service on every ticker tick",()=>{
+  assert.match(overlay,/private String\[\] autoSpotPriority\(\)/);
+  assert.match(overlay,/Same CEX-first spot order with and without VPN/);
+  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
+  assert.doesNotMatch(app,/watchStructureKey,tickers/,"ticker updates must not restart the native overlay service");
 });
 
 test("CEX flow has a bounded KCEX KLine volume fallback and correct quote-volume conversion",()=>{
