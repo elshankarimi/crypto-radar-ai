@@ -807,10 +807,10 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
   assert.ok(overlay.includes("private String[] autoSpotPriority()"));
-  assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
+  assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"}'));
+  assert.doesNotMatch(overlay,/if\(isVpnActive\(\)\)return new String\[\]/,"VPN and non-VPN overlay must use one identical priority list");
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
-  assert.ok(overlay.includes("autoSpotSourceLocks.get(lockKey)"),"floating radar must retain its first live provider");
+  assert.doesNotMatch(overlay,/autoSpotSourceLocks/,"automatic overlay routing must recheck KCEX priority on every refresh");
   assert.ok(overlay.includes("private JSONObject readSpotObject(String url)"),"floating radar no-VPN providers must use bounded direct timeouts");
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
