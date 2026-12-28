@@ -84,6 +84,18 @@ async function runLevel(concurrency){
  return {concurrency,requests:requestsPerLevel,completed,durationSeconds:Number(duration.toFixed(2)),rps:Number((completed/duration).toFixed(2)),p50Ms:Number(percentile(samples,.50).toFixed(1)),p95Ms:Number(percentile(samples,.95).toFixed(1)),p99Ms:Number(percentile(samples,.99).toFixed(1)),statuses,cacheStatuses,totalQuotes,validQuotes,cacheHits,cacheMisses,errors};
 }
 
+async function clearMarketQuoteCache(){
+ if(!batchQuotePath)return;
+ const response=await fetch(new URL("/api/loadtest/market-cache/clear",base),{
+  method:"POST",
+  headers:{"x-load-test-token":loadToken},
+  signal:AbortSignal.timeout(10000)
+ });
+ const body=await response.json().catch(()=>({}));
+ if(!response.ok||body.cleared!==true)throw new Error("Could not clear isolated market cache: HTTP "+response.status+" "+JSON.stringify(body).slice(0,200));
+ console.log("COLD CACHE RESET",JSON.stringify({cleared:true,isolatedHost:base.host}));
+}
+
 async function prewarmQuoteCache(){
  if(!quotePath)return;
  for(const symbol of symbols){
@@ -99,6 +111,13 @@ async function prewarmQuoteCache(){
  }
 }
 console.log("STAGING LOAD TEST ONLY",JSON.stringify({host:base.host,path,levels,requestsPerLevel,simulatedSymbols:symbols,quotePath,batchQuotePath,ipPoolSize,requestedSource:requestedSource||"AUTO",authenticated:!quotePath||Boolean(loadToken)}));
+if(batchQuotePath){
+ await clearMarketQuoteCache();
+ const coldConcurrency=Math.max(...levels);
+ const cold=await runLevel(coldConcurrency);
+ console.log("COLD CACHE LOAD",JSON.stringify(cold));
+ if(cold.completed!==requestsPerLevel||cold.statuses["200"]!==requestsPerLevel||cold.errors.length||cold.validQuotes!==cold.totalQuotes)throw new Error("Cold-cache load test failed at concurrency "+coldConcurrency+": "+JSON.stringify(cold));
+}
 await prewarmQuoteCache();
 for(const level of levels){
  const result=await runLevel(level);
