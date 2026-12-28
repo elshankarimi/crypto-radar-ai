@@ -799,9 +799,9 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
-  assert.ok(quoteCode.includes("stickySpotLeaseUntil"));
-  assert.ok(quoteCode.includes("stickyRank<=4"),"only a healthy high-priority source may be held stable");
-  assert.ok(quoteCode.includes("writeStickySpotSource(lockKey,source)"));
+  assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
+  assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
+  assert.ok(quoteCode.includes('source==="KCEX"?2500:15000'),"KCEX is retried quickly after a temporary failure");
   assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:2200"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
