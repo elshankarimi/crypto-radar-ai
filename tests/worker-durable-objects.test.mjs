@@ -133,7 +133,7 @@ test("public unregister route authenticates the device and removes its cloud con
     method: "POST", headers: authHeaders, body: "{}"
   }), env);
   assert.equal(removed.status, 200, await removed.clone().text());
-  assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  assert.deepEqual(await removed.json(), { ok: true, deleted: true, registryDeleted: true, legacyKeysDeleted: 5 });
   const orphanId = "orphan_device_identifier_12345";
   const orphanSecret = "T".repeat(43);
   const orphanDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(orphanSecret));
@@ -154,8 +154,23 @@ test("public unregister route authenticates the device and removes its cloud con
     body: "{}"
   }), env);
   assert.equal(orphanRemoved.status, 200, await orphanRemoved.clone().text());
-  assert.deepEqual(await orphanRemoved.json(), { ok: true, deleted: true });
+  assert.deepEqual(await orphanRemoved.json(), { ok: true, deleted: true, registryDeleted: true, legacyKeysDeleted: 2 });
   assert.equal(values.size, 0, "all legacy per-device KV keys, including orphaned state without a record, must be deleted");
+  const legacyOnlyId = "legacy_only_device_1234567890";
+  const legacyOnlySecret = "U".repeat(43);
+  const legacyOnlyDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(legacyOnlySecret));
+  const legacyOnlyHash = Array.from(new Uint8Array(legacyOnlyDigest), byte => byte.toString(16).padStart(2, "0")).join("");
+  values.set("device:" + legacyOnlyId + ":record", JSON.stringify({ secretHash: legacyOnlyHash }));
+  values.set("device:" + legacyOnlyId + ":config", JSON.stringify({ symbols: ["SOLUSDT"] }));
+  values.set("device:" + legacyOnlyId + ":news_state", "{}");
+  const legacyOnlyRemoved = await worker.fetch(new Request("https://worker.test/api/unregister", {
+    method: "POST",
+    headers: { ...headers, "x-device-id": legacyOnlyId, "x-device-secret": legacyOnlySecret },
+    body: "{}"
+  }), env);
+  assert.equal(legacyOnlyRemoved.status, 200, await legacyOnlyRemoved.clone().text());
+  assert.deepEqual(await legacyOnlyRemoved.json(), { ok: true, deleted: true, registryDeleted: false, legacyKeysDeleted: 3 });
+  assert.equal(values.size, 0, "authenticated tokenless legacy records and all device-prefixed KV state are removed");
   const deniedAfterRemoval = await worker.fetch(new Request("https://worker.test/api/test-push", {
     method: "POST", headers: authHeaders, body: "{}"
   }), env);
