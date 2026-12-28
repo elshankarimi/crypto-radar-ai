@@ -72,7 +72,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    const r=await fetchMarketDirect("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(market)+"&type="+encodeURIComponent(type)+"&since=0",{cache:"no-store"},4500);
    if(r.ok){
     const data=await r.json(),sourceRows=Array.isArray(data?.datas)?data.datas:[];
-    let rows=sourceRows.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||Number(x[4])*Number(x[5]),0,0,0]).filter((x:number)=>Number.isFinite(x));
+    let rows=sourceRows.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||Number(x[4])*Number(x[5]),0,0,0]).filter((row:number[])=>row.slice(0,8).every(Number.isFinite));
     if(interval==="4h"){
      const buckets=new Map<number,number[]>();
      for(const row of rows){const key=Math.floor(row[0]/14400000)*14400000,prev=buckets.get(key);if(!prev)buckets.set(key,[key,row[1],row[2],row[3],row[4],row[5],0,row[7],0,0,0]);else{prev[2]=Math.max(prev[2],row[2]);prev[3]=Math.min(prev[3],row[3]);prev[4]=row[4];prev[5]+=row[5];prev[7]+=row[7];}}
