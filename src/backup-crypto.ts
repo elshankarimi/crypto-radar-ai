@@ -1,4 +1,4 @@
-const ITERATIONS = 310000;
+const ITERATIONS = 600000;
 const MIN_PASSPHRASE_LENGTH = 12;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -23,10 +23,10 @@ function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
+async function deriveKey(passphrase: string, salt: Uint8Array, iterations = ITERATIONS): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", encoder.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt: asArrayBuffer(salt), iterations: ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: asArrayBuffer(salt), iterations, hash: "SHA-256" },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -65,7 +65,7 @@ export async function decryptBackupJson(envelope: unknown, passphrase: string): 
   }
   if (!isEncryptedBackup(envelope)) throw new Error("ساختار فایل رمزگذاری‌شده معتبر نیست.");
   const item = envelope as Record<string, unknown>;
-  if (item.version !== 1 || item.kdf !== "PBKDF2-SHA-256" || item.iterations !== ITERATIONS || item.cipher !== "AES-256-GCM"
+  if (item.version !== 1 || item.kdf !== "PBKDF2-SHA-256" || typeof item.iterations !== "number" || item.iterations < 310000 || item.iterations > 1000000 || item.cipher !== "AES-256-GCM"
     || typeof item.salt !== "string" || typeof item.iv !== "string" || typeof item.ciphertext !== "string") {
     throw new Error("نسخه یا الگوریتم فایل پشتیبان پشتیبانی نمی‌شود.");
   }
@@ -74,7 +74,7 @@ export async function decryptBackupJson(envelope: unknown, passphrase: string): 
     throw new Error("اندازه داده رمزگذاری‌شده معتبر نیست.");
   }
   try {
-    const key = await deriveKey(passphrase, salt);
+    const key = await deriveKey(passphrase, salt, Number(item.iterations));
     const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: asArrayBuffer(iv), tagLength: 128 }, key, asArrayBuffer(ciphertext));
     if (plaintext.byteLength > 5 * 1024 * 1024) throw new Error("backup too large");
     return decoder.decode(plaintext);
