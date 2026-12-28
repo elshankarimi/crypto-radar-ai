@@ -743,6 +743,8 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.ok(candleCode.includes("/data/api/v1/getKLine"));
  assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
  assert.ok(candleCode.includes("fetchEmergencyCexCandles("),"Worker is reached only through the shared emergency fallback after all direct candle sources");
+ assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
+ assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.match(ai,/fetchEmergencyCexCandles\(/);
  assert.match(marketData,/emergencyCandleCache=new Map/);
@@ -757,6 +759,8 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
  assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
  assert.match(intelligence,/hasFreshKcexTrades/);
  assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
+ assert.match(intelligence,/const loadVolumeSources=\(\)=>Promise\.allSettled/,"volume candle providers are deferred until no fresh KCEX trade sample exists");
+ assert.ok(intelligence.indexOf("if(hasFreshKcexTrades)")<intelligence.indexOf("const settled=await loadVolumeSources()"),"fresh KCEX flow must return before fallback candle providers");
  assert.match(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must produce a flow snapshot without waiting for candle feeds");
  assert.match(intelligence,/source:"KCEX",sources:\["KCEX"\]/);
  assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
