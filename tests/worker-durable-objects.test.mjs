@@ -510,6 +510,15 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
     body: JSON.stringify({ deviceId, deviceSecret })
   }), env);
   assert.equal(enrolled.status, 200, await enrolled.clone().text());
+  for (let index = 0; index < 10; index++) {
+    const repeated = await worker.fetch(new Request("https://worker.test/api/ai/enroll", {
+      method: "POST",
+      headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.61" },
+      body: JSON.stringify({ deviceId, deviceSecret })
+    }), env);
+    assert.equal(repeated.status, 200, "re-enrolling the same authenticated identity is idempotent");
+    assert.equal((await repeated.json()).alreadyEnrolled, true);
+  }
 
   const unauthorized = await worker.fetch(new Request("https://worker.test/api/ai/analyze", {
     method: "POST",
