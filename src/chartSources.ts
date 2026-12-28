@@ -103,6 +103,6 @@ export async function fetchChartCandles(rawPair:string,frame:string,limit=600,en
  // Automatic mode always follows the configured network priority; a stale saved lock cannot outrank it.
  const ordered=preferredSource&&preferredSource!=="auto"?[preferredSource]:[...priority];
  let lastError:unknown=null;
- for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock)rememberCache(availabilityCache,"selected:"+mode+":"+pair,{at:Date.now(),sources:[source]},120);return {source,rows};}catch(error){lastError=error;if(preferredSource&&preferredSource!=="auto")break;}}
+ for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);void persistLock;return {source,rows};}catch(error){lastError=error;if(preferredSource&&preferredSource!=="auto")break;}}
  throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
 }
