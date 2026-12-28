@@ -112,7 +112,7 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
   const quoteVolume=(row:any[])=>{const amount=Number(row?.[6]),close=Number(row?.[4]),baseVolume=Number(row?.[5]);return Number.isFinite(amount)&&amount>0?amount:close>0&&baseVolume>0?close*baseVolume:NaN;};
   const history=rows.slice(0,-1).slice(-30).map(quoteVolume).filter((x:number)=>Number.isFinite(x)&&x>0),latest=rows[rows.length-1],volume=latest?quoteVolume(latest):NaN;
   if(!Number.isFinite(volume)||volume<=0)throw new Error("KCEX daily quote volume unavailable");
-  return {name:"KCEX",volume,change:null,baseline:history.length?history.reduce((a:number,b:number)=>a+b,0)/history.length:null};
+  return {name:"KCEX",volume,change:Number.NaN,baseline:history.length?history.reduce((a:number,b:number)=>a+b,0)/history.length:null};
  };
  const bitpinJob=async()=>{
   const [tickerPayload,candles]=await Promise.all([getJson("https://api.bitpin.org/api/v1/mkt/tickers/",9000),fetchBitpinCandles(base+"_USDT","1d",31)]);
