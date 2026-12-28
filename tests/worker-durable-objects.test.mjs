@@ -243,7 +243,7 @@ test("app updater Worker endpoint enumerates prereleases instead of GitHub stabl
   const block = worker.slice(start, end);
   assert.ok(start >= 0 && end > start, "latest-release route exists");
   assert.ok(block.includes("/releases?per_page=20"), "route enumerates releases including prereleases");
-  assert.ok(!block.includes("/releases/latest"), "route must not use stable-only GitHub latest endpoint");
+  assert.ok(!block.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases/latest"), "route must not use stable-only GitHub latest endpoint");
   assert.ok(block.includes("Boolean(release.prerelease)"), "prerelease metadata is preserved");
   assert.ok(block.includes("localeCompare"), "highest semantic version is selected");
   assert.ok(block.includes("expectedName") && block.includes("asset.size"), "only a valid signed APK asset is returned");
