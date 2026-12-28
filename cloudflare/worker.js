@@ -1679,7 +1679,7 @@ async function getTokenUnlocks(symbol, name, env) {
 }
 
 
-async function handleAiAnalysis(request, env) {
+async function handleAiAnalysis(request, env, deviceId = "") {
   const raw = await request.text();
   if (raw.length > 50000) return response({ error: "درخواست تحلیل بیش از حد بزرگ است." }, 413);
   let payload;
@@ -1694,6 +1694,7 @@ async function handleAiAnalysis(request, env) {
   const marketData = payload.marketData && typeof payload.marketData === "object" ? payload.marketData : null;
   const fetchedAt = Number(marketData?.fetchedAt), candleTime = Number(marketData?.candleTime || candles[candles.length-1].time);
   if (!marketData || !Number.isFinite(fetchedAt) || now()-fetchedAt>120000 || fetchedAt>now()+10000 || !Number.isFinite(candleTime) || now()-candleTime>timeframeMs*3) return response({error:"داده بازار تازه نیست یا زمان دریافت آن معتبر نیست؛ دوباره داده‌های بازار را دریافت کن.",staleMarketData:true},409);
+  const aiDailyLimit=await rateLimitGuard(env,request,"ai-analysis-daily",20,86400,"سهمیه روزانه تحلیل هوش مصنوعی این دستگاه تکمیل شده است.",false,deviceId); if(aiDailyLimit)return aiDailyLimit;
   const multiTimeframeData = (Array.isArray(payload.multiTimeframeData) ? payload.multiTimeframeData : []).slice(0,5).filter(frame => frame && ["15m","1h","4h","1d","1w"].includes(frame.timeframe) && Array.isArray(frame.candles)).map(frame => ({ timeframe:frame.timeframe, candles:frame.candles.slice(-40).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume)})).filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)) })).filter(frame=>frame.candles.length>=20 && now()-frame.candles[frame.candles.length-1].time<=timeframeMs[frame.timeframe]*3 && frame.candles[frame.candles.length-1].time<=now()+10000);
   const outputLanguage = payload.language === "en" ? "English" : "Persian";
   const context = { language: payload.language === "en" ? "en" : "fa", symbol, name: String(payload.name || symbol).slice(0,80), market, chain: String(payload.chain || "").slice(0,40), timeframe, price: Number(payload.price) || candles[candles.length-1].close, change24h: Number(payload.change24h) || 0, indicators: payload.indicators || {}, marketData, levels: payload.levels || null, fundamentals: payload.fundamentals || null, flow: payload.flow || null, news: Array.isArray(payload.news) ? payload.news.slice(0,3) : [], security: payload.security || null, learningProfile: payload.learningProfile && typeof payload.learningProfile === "object" ? payload.learningProfile : null, candles, multiTimeframeData, fourYearComparison: payload.fourYearComparison && typeof payload.fourYearComparison === "object" ? payload.fourYearComparison : null };
@@ -2207,8 +2208,7 @@ export default {
     if (url.pathname === "/api/ai/analyze" && request.method === "POST") {
       const device=await authenticateDevice(env,request);
       if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"ai-analysis"});return response({error:"unauthorized AI device"},401);}
-      const dailyLimit=await rateLimitGuard(env,request,"ai-analysis-daily",20,86400,"سهمیه روزانه تحلیل هوش مصنوعی این دستگاه تکمیل شده است.",false,device.id); if(dailyLimit)return dailyLimit;
-      return handleAiAnalysis(request,env);
+      return handleAiAnalysis(request,env,device.id);
     }
 
     if (url.pathname === "/api/market/indicators" && request.method === "GET") {
