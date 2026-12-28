@@ -346,7 +346,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow&&flow\.whaleSampleCount\?\?flow\.tradeCount/,"large-trade card is gated by fresh executed-trade sample availability");
+  assert.match(app,/flow&&\(flow\.whaleSampleCount\?\?flow\.tradeCount\)/,"large-trade card is gated by fresh executed-trade sample availability");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
