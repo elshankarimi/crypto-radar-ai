@@ -132,7 +132,7 @@ test("isolated load-test Worker rejects requests without its ephemeral token",as
   assert.equal(allowed.status,400,"valid staging token reaches the quote handler without requiring production bindings");
 });
 
-test("Coinbase product catalogue fetch is cached and coalesced under concurrent misses",async()=>{
+test("Coinbase product catalogue caches resolved data without sharing in-flight request promises",async()=>{
   const previousFetch=globalThis.fetch;
   let calls=0;
   globalThis.fetch=async()=>{
@@ -142,8 +142,11 @@ test("Coinbase product catalogue fetch is cached and coalesced under concurrent 
   };
   try{
     const rows=await Promise.all(Array.from({length:40},()=>getCoinbaseProducts()));
-    assert.equal(calls,1,"concurrent quote requests must share one product-catalogue fetch");
+    assert.ok(calls>1&&calls<=40,"concurrent misses use independent request-scoped fetches rather than sharing a request-bound Promise");
     assert.ok(rows.every(value=>value.some(row=>row.id==="BTC-USD")));
+    const completedCalls=calls;
+    await getCoinbaseProducts();
+    assert.equal(calls,completedCalls,"the resolved product catalogue is reused for subsequent requests");
   }finally{globalThis.fetch=previousFetch;}
 });
 
