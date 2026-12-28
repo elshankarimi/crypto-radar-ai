@@ -84,7 +84,6 @@ test("device registry only deletes cloud records after matching the per-device s
   const removed = await object.fetch(request("/delete", "POST", { deviceId, secretHash }));
   assert.equal(removed.status, 200);
   assert.deepEqual(await removed.json(), { ok: true, deleted: true });
-  assert.equal(values.size, 0, "all legacy per-device KV keys, including notification state, must be deleted");
   assert.equal((await (await object.fetch(request("/health"))).json()).count, 0);
 });
 
@@ -130,6 +129,7 @@ test("public unregister route authenticates the device and removes its cloud con
   }), env);
   assert.equal(removed.status, 200, await removed.clone().text());
   assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  assert.equal(values.size, 0, "all legacy per-device KV keys, including notification state, must be deleted");
   const deniedAfterRemoval = await worker.fetch(new Request("https://worker.test/api/test-push", {
     method: "POST", headers: authHeaders, body: "{}"
   }), env);
