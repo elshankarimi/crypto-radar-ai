@@ -35,7 +35,8 @@ test("cloud alert sync requires explicit consent and supports authenticated remo
   assert.match(app, /window\.confirm\("برای اعلان‌های پس‌زمینه/);
   assert.match(app, /if\(!Capacitor\.isNativePlatform\(\)\|\|!pushToken\|\|!cloudSyncConsent\)return/);
   assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);
-  assert.match(app, /if\(!response\.ok\)throw Error\("حذف داده ابری ناموفق بود: HTTP "\+response\.status\)/);
+  assert.match(app, /deletion\?\.deleted!==true/);
+  assert.match(app, /تلاش دوباره برای تأیید حذف داده‌های ابری/);
   assert.match(network, /"\/api\/unregister":\["POST"\]/);
   assert.match(worker, /url\.pathname === "\/api\/unregister"/);
   assert.match(worker, /deleteNotificationDevice\(env, device\.id, device\.record\.secretHash\)/);
@@ -87,7 +88,9 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(html,/connect-src[^>]*data-api\.binance\.vision/,"Binance Vision must be allowed by app CSP");
   assert.doesNotMatch(html,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from app CSP");
   assert.match(app,/lastMarketSuccessAt=useRef\(Date\.now\(\)\)/);
-  assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
+  assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>90000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
+  assert.match(app,/if\(rows\.length\)markMarketDataLive\(\)/,"successful direct candle feeds refresh app connection health");
+  assert.match(app,/results\.some\(result=>result\.status==="fulfilled"&&Boolean\(result\.value\)\)\)markMarketDataLive/,"successful direct DEX quotes refresh app connection health");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
@@ -328,9 +331,16 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(nativePlugin,/farside\.co\.uk/,"Android native transport allowlists Farside directly");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
+  assert.match(network,/community-api\.coinmetrics\.io/);
+  assert.match(network,/contract\.mexc\.com/);
+  assert.match(nativePlugin,/community-api\.coinmetrics\.io/);
+  assert.match(nativePlugin,/contract\.mexc\.com/);
   assert.match(marketData,/fetchPublicTextDirect\("https:\/\/farside\.co\.uk\//,"ETF flow uses the public Farside table without an API key");
   assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
   assert.match(marketData,/SplyAct180d%2CSplyCur/,"long-term holder proxy uses 180-day inactive supply and circulating supply");
+  assert.match(marketData,/community-api\.coinmetrics\.io/,"LTH data tries the official Coin Metrics Community API endpoint first");
+  assert.match(marketData,/contract\.mexc\.com\/api\/v1\/contract\/ticker/,"no-VPN derivatives have a direct MEXC fallback for funding and open interest");
+  assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
   assert.match(app,/flow\.tradeCount<3/,"large-trade card must not claim valid data from empty candle-only volume");
