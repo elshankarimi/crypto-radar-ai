@@ -2217,13 +2217,19 @@ export default {
         const deviceEnrollAllowed=await allowDurableRateLimit(env,"ai-device-enroll",id,5,3600);
         if(deviceEnrollAllowed===false)return response({error:"AI device enrollment limit reached; retry later"},429);
         if(deviceEnrollAllowed!==true)return response({error:"device enrollment quota service temporarily unavailable"},503);
+        let legacyToken="",legacyConfig=null;
         if(env.RADAR_KV){
           const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
-          if(legacyRaw){let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
+          if(legacyRaw){
+            let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
             if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))return response({error:"device identity already belongs to another secret"},409);
+            const candidate=String(legacy.token||"");
+            if(candidate.length>=100&&candidate.length<=4096&&/^[A-Za-z0-9:_-]+$/.test(candidate))legacyToken=candidate;
+            const configRaw=await env.RADAR_KV.get("device:"+id+":config");
+            try{const parsed=configRaw?JSON.parse(configRaw):null;legacyConfig=parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null;}catch{legacyConfig=null;}
           }
         }
-        await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:null}]);
+        await upsertNotificationDevices(env,[{deviceId:id,token:legacyToken,secretHash,config:legacyConfig}]);
         return response({ok:true,deviceId:id,identityOnly:true});
       }catch(error){console.error("AI device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"AI device enrollment temporarily unavailable"},503);}
     }
