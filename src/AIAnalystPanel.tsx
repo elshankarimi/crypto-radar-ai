@@ -49,8 +49,8 @@ async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:numb
  if(networkMode==="vpn"){try{const rows=await fetchWallexCandles(pair,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}}
  try{const rows=await fetchBitpinCandles(base+"_"+quote,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
  // Emergency Worker candles are requested only after every phone-direct provider failed.
- try{const rows=await fetchEmergencyCexCandles(base,frame,limit),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
- throw new Error("تمام منابع مستقیم گوشی و مسیر پشتیبان اضطراری کندل ناموفق بودند.");
+ // AI market inputs remain phone-direct; never require Worker candle proxy.
+ throw new Error("منابع عمومی مستقیم گوشی برای کندل در دسترس نیستند؛ مسیر Worker استفاده نمی‌شود.");
 }
 
 function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
