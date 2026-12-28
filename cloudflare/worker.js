@@ -301,7 +301,8 @@ export class DeviceRegistryDurableObject {
       for(const item of items){
         const id=String(item?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))continue;
         const previous=devices[id]||{deviceId:id,token:"",secretHash:"",config:null,state:{}};
-        if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
+        if(item.clearToken===true)previous.token="";
+        else if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
         if(item.pendingFcm===null)delete previous.pendingFcm;
         else if(item.pendingFcm&&typeof item.pendingFcm==="object")previous.pendingFcm=item.pendingFcm;
         if(typeof item.secretHash==="string"&&/^[a-f0-9]{64}$/i.test(item.secretHash))previous.secretHash=item.secretHash;
@@ -425,7 +426,7 @@ async function authenticateDevice(env,request) {
  const hash=await hashDeviceSecret(secret);
  if(env.DEVICE_REGISTRY){
   const registered=await getNotificationDevice(env,id,hash);
-  if(registered.found)return registered.authorized?{id,record:{token:registered.token,secretHash:hash},config:registered.config||null}:null;
+  if(registered.found)return registered.authorized?{id,record:{token:registered.token,secretHash:hash},config:registered.config||null,pendingFcm:registered.pendingFcm||null}:null;
  }
  // Backward-compatible one-time migration path for devices enrolled before the sharded registry became authoritative.
  if(!env.RADAR_KV)return null;
@@ -2446,9 +2447,9 @@ export default {
         }
         const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
         const challengeHash=await hashDeviceSecret(challenge),expiresAt=now()+120000;
-        await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
+        await upsertNotificationDevices(env,[{deviceId:id,clearToken:true,secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
         try{await sendFcmData(env,token,{cra_type:"fcm_token_proof",cra_challenge:challenge});}
-        catch(error){await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
+        catch(error){await upsertNotificationDevices(env,[{deviceId:id,clearToken:true,secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
         return response({ok:true,deviceId:id,proofRequired:true,expiresAt});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
