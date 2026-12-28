@@ -810,6 +810,10 @@ test("chart source picker only offers live candle feeds and keeps a successful p
  assert.match(marketData,/export async function probeSpotSource/,"source health checks must not mutate sticky quote state");
  assert.match(chartSources,/export async function fetchChartCandles/);
  assert.match(chartSources,/writeLock\(pair,mode,source\)/);
+ assert.match(chartSources,/spotProbeInFlight/,"concurrent timeframe analysis should share provider health probes");
+ assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
+ assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
+ assert.match(ai,/fetchChartCandles\(symbol,timeframe/,"AI multi-timeframe inputs must use the shared live candle source");
  assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
  assert.match(chartSources,/fallback:\["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"\]/);
  for(const host of ["api.gateio.ws","www.okx.com","api.bitget.com"])assert.ok(network.includes(host)&&html.includes("https://"+host),"missing allowed direct market host: "+host);
