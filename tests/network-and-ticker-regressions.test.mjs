@@ -102,7 +102,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market indicators must not require Worker");
   assert.match(intelligence,/fetchBitpinCandles/);
-  assert.match(market,/api\/market\/search-dex/);
+  assert.doesNotMatch(market,/fetchWorkerFallback/,"DEX search must not use Worker");
   assert.match(worker,/api\/market\/search-dex/);
   assert.match(research,/\{1,30\}/,"unlock lookups accept one-character valid token symbols");
   assert.doesNotMatch(ai,/api\/market\/(?:quote|candles)\?symbol=/,"AI analyst must not use Worker-only CEX market inputs");
@@ -741,7 +741,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
   assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
-  const quoteEnd=marketData.indexOf("\n// Shared, bounded emergency candle fallback",quoteStart);
+  const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
