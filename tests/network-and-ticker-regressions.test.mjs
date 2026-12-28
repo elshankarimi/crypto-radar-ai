@@ -855,6 +855,8 @@ test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
  assert.match(app,/pageForPanel\("intelligence"\)!==activePage/,"flow windows must not poll while their panel is hidden");
  assert.match(app,/setFlowError/,"flow fetch failures must be surfaced instead of silently leaving blank cards");
+ assert.match(app,/flowResult\.status==="rejected"/,"large-trade feed failures must be visible in the capital-flow panel");
+ assert.match(app,/نمونه کافی از معاملات اجراشده تازه دریافت نشد/,"whale estimates must not be fabricated from candles");
 });
 
 test("chart manual source is strict and spot source selection is independent",()=>{
