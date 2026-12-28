@@ -25,10 +25,10 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/WORKER_METHODS/);
   assert.match(network,/"\/api\/sync":\["POST"\]/);
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
-  assert.match(app,/fetchEmergencyCexCandles\(/,"market candles may use Worker only through the bounded emergency fallback after handset-direct providers fail");
+  assert.doesNotMatch(app,/fetchEmergencyCexCandles/,"market candles must not require Worker");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>/,"CoinGlass is not a handset spot-quote provider");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/candles\?/,"emergency candles use the shared Worker fallback only after direct providers fail");
+  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/candles\?/,"market candle transport must remain handset-direct");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(intelligence,/getJsonViaWorker|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(ai,/fetchMarketEmergencyFallback/);
@@ -95,8 +95,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
-  assert.match(litPanel,/fetchEmergencyCexCandles/,"LIT may use the Worker candle path only after handset-direct providers fail");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators may use Worker only after direct phone sources fail");
+  assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
+  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market indicators must not require Worker");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.match(market,/api\/market\/search-dex/);
   assert.match(worker,/api\/market\/search-dex/);
@@ -763,7 +763,7 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  const candleStart=app.indexOf("async function fetchCexCandles("),candleEnd=app.indexOf("async function fetchCoinbaseCandles(",candleStart),candleCode=app.slice(candleStart,candleEnd);
  assert.ok(candleCode.includes("/data/api/v1/getKLine"));
  assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
- assert.ok(candleCode.includes("fetchEmergencyCexCandles("),"Worker is reached only through the shared emergency fallback after all direct candle sources");
+ assert.ok(!candleCode.includes("fetchEmergencyCexCandles("),"market candle routes remain handset-direct with no Worker dependency");
  assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
  assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
