@@ -2310,74 +2310,20 @@ export default {
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
         const payload = JSON.parse(raw);
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
-        const results = await Promise.all(payload.titles.map(async title => {
-          const source = title.trim();
-          if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
-          let googleError = null;
-          for (const host of ["translate.googleapis.com", "translate.google.com"]) {
-            try {
-              const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.24.29" }, signal: AbortSignal.timeout(9000) });
-              if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
-              const data = await upstream.json();
-              const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
-              if (!translated) throw new Error(host + " returned an empty result");
-              return { text: translated, provider: host === "translate.googleapis.com" ? "Google Translate" : "Google Translate alternate" };
-            } catch (error) {
-              googleError = String(error?.message || error).slice(0, 100);
-            }
-          }
-          const prompt = "Translate this cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks.";
-          const modelErrors = [];
-          const cleanTranslation = value => String(value || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-          if (env.GEMINI_API_KEY) {
-            try {
-              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-              const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-              const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: prompt }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation((data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join(""));
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini returned an empty translation");
-              return { text: translated, provider: "Gemini Flash backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.AI && typeof env.AI.run === "function") {
-            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
-              try {
-                const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
-                const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
-                if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(model + " returned an empty translation");
-                return { text: translated, provider: "Cloudflare Workers AI backup" };
-              } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-            }
-          }
-          if (env.GROQ_API_KEY) {
-            try {
-              const fallback = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Groq HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Groq returned an empty translation");
-              return { text: translated, provider: "Groq backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.OPENROUTER_API_KEY) {
-            try {
-              const fallback = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.OPENROUTER_API_KEY, "content-type": "application/json", "HTTP-Referer": "https://crypto-radar-alerts.love-elshan.workers.dev", "X-Title": "Crypto Radar AI" }, body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("OpenRouter HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("OpenRouter returned an empty translation");
-              return { text: translated, provider: "OpenRouter backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          throw new Error("Google Translate failed (" + googleError + "); AI translation fallbacks unavailable: " + modelErrors.join("; "));
+        const sources = [...new Set(payload.titles.map(title => title.trim()).filter(title => !/[\\u0600-\\u06FF]/.test(title)))];
+        if (sources.length && (!env.AI || typeof env.AI.run !== "function")) return response({ error: "ترجمه ابری در دسترس نیست؛ هیچ سرویس ترجمه شخص ثالث یا مسیر دارای کلید پولی فراخوانی نشد.", code: "translation_provider_unavailable" }, 503);
+        const translated = await Promise.all(sources.map(async source => {
+          const result = await env.AI.run("@cf/meta/m2m100-1.2b", { text: source, source_lang: "en", target_lang: "fa" });
+          const text = String(result?.translated_text || result?.translation || "").trim();
+          if (!text || text.toLowerCase() === source.toLowerCase() || text.length > 4000) throw new Error("Cloudflare translation returned an invalid result");
+          return text;
         }));
-        const providers = [...new Set(results.map(item => item.provider))];
-        return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
+        let cursor = 0;
+        const translations = payload.titles.map(title => /[\\u0600-\\u06FF]/.test(title.trim()) ? title.trim() : translated[cursor++]);
+        return response({ translations, provider: sources.length ? "Cloudflare Workers AI · M2M100" : "Original Persian", providers: sources.length ? ["Cloudflare Workers AI · M2M100"] : ["Original Persian"], target: "fa", translatedAt: now() });
       } catch (error) {
-        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
+        console.warn("News translation unavailable", String(error?.message || error).slice(0, 120));
+        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", code: "translation_unavailable" }, 502);
       }
     }
 
