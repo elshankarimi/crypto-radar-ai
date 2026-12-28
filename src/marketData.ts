@@ -179,7 +179,7 @@ async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIn
  try{
   const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500,{"content-type":"application/x-www-form-urlencoded"});
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data?.records)?payload.data.records:Array.isArray(payload?.data?.trades)?payload.data.trades:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:[];
-  const trades=rows.flatMap((trade:any)=>{
+  const trades:{side:string;usd:number}[]=rows.flatMap((trade:any):{side:string;usd:number}[]=>{
    const side=String(Array.isArray(trade)?trade[3]:trade?.type??trade?.side??"").toLowerCase();
    const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount??trade?.quantity??trade?.size);
    const time=Number(Array.isArray(trade)?trade[0]:trade?.time??trade?.timestamp??trade?.ts);
