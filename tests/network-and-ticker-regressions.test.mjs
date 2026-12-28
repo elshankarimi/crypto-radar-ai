@@ -82,6 +82,11 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"+quote/);
+  assert.match(app,/Math\.min\(10,assets\.length\)/,"watchlist polling must use bounded rotating batches");
+  assert.match(app,/mode==="fallback"\?await fetchAggregatedQuote/,"no-VPN watchlist polling must ignore a Binance-only default and use the local source priority");
+  assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
+  assert.match(ai,/if\(networkMode==="fallback"\)\{/,"AI candle routing must use the no-VPN local priority");
+  assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
   assert.match(intelligence,/fetchBitpinCandles/);
