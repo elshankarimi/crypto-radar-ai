@@ -197,7 +197,7 @@ export class MarketQuoteCacheDurableObject {
       const refreshed=this.quoteCache.get(key);
       if(refreshed&&Date.now()-refreshed.at<=20000)return {...refreshed.row,cacheStatus:"COALESCED"};
     }
-    // A shared Set is only a synchronous lock marker; no request-bound Promise or stream crosses contexts.
+    // This synchronous lock marker carries no request-bound Promise, Response, or stream across request contexts.
     this.inflightKeys.add(key);
     try{
       let result;
