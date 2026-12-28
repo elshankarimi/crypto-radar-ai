@@ -118,18 +118,19 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   directional=summarizeExchangeTrades(sampled,base,tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name).join(" + "));
  }else{
   const binance=valid.find(x=>x.name==="Binance"||x.name==="Binance Vision") as any|undefined;
-  if(!binance)throw new Error("حجم بازار دریافت شد، اما هیچ منبعی تفکیک معتبر خرید و فروش ارائه نکرد.");
-  directional={buyUsd:binance.buy,sellUsd:binance.sell,largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,buyCount:0,sellCount:0,tradeCount:binance.tradeCount};
+  directional=binance
+   ?{buyUsd:binance.buy,sellUsd:binance.sell,largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,buyCount:0,sellCount:0,tradeCount:binance.tradeCount}
+   :{buyUsd:0,sellUsd:0,largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,buyCount:0,sellCount:0,tradeCount:0};
  }
- const directionalNames=useTradeSample?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):[(valid.find(x=>x.name==="Binance"||x.name==="Binance Vision")?.name||"Binance")+" candles"];
+ const directionalNames=useTradeSample?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):valid.some(x=>x.name==="Binance"||x.name==="Binance Vision")?[(valid.find(x=>x.name==="Binance"||x.name==="Binance Vision")?.name||"Binance")+" candles"]:[];
  const directionalSource=directionalNames.join(" + ");
- if(!valid.length&&!useTradeSample)throw new Error("حجم کندلی در دسترس نیست و نمونه معاملات واقعی برای تفکیک خرید و فروش کافی نیست.");
  const volumeSources=valid.length?valid.map(x=>x.name):directionalNames;
  const totalDirectional=directional.buyUsd+directional.sellUsd;
  const tradeCount=directional.tradeCount;
  const coverageNote=useTradeSample
   ?"تفکیک خرید/فروش از معاملات اجراشده اخیر صرافی‌های "+directionalSource+" محاسبه شده است؛ نمونه محدود به تاریخچه عمومی API و فقط پوشش‌دهنده معاملات دریافت‌شده در همین بازه است، نه کل حجم بازه."
-  :"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است.";
+  :directionalSource?"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است."
+  :"داده حجم کندلی دریافت شده، اما منبعی برای تفکیک معتبر خرید و فروش در دسترس نیست؛ هیچ جهت‌گیری از روی کندل حدس زده نشده است.";
  const volumeNote=valid.length?"حجم کل کندلی تجمیعی از "+volumeSources.join(" + "):"حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده "+volumeSources.join(" + ")+" محاسبه شده است";
  return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:whaleDirectional.largeBuyUsd??0,largeSellUsd:whaleDirectional.largeSellUsd??0,largeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),whaleBuyCount:whaleDirectional.whaleBuyCount??0,whaleSellCount:whaleDirectional.whaleSellCount??0,whaleSampleCount:whaleDirectional.tradeCount??0,whaleSource:whaleSource||"No fresh executed-trade sample",whaleSampleNote:"نمونه معاملات اجراشده تازه ۱۵ دقیقه اخیر؛ سفارش بزرگ بر اساس میانه اندازه معاملات نمونه است، نه شناسایی کیف‌پول یا هویت معامله‌گر.",tradeCount,coverage:"sampled",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource};
 }
