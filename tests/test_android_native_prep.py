@@ -117,7 +117,7 @@ android {
         self.assertIn("handler.postDelayed(wakeLockRenewal,8*60_000L)", service)
         self.assertIn("cpuWakeLock.acquire(10*60_000L)", service)
         self.assertIn("stableItemKey(candidate).equals(itemKey)", service)
-        self.assertIn("JSONObject direct=fetchDirectQuote(item);if(direct!=null)return direct;", service)
+        self.assertIn("return fetchDirectQuote(item);", service)
         self.assertIn("return fetchDirectCexQuote(item,false)", service)
         self.assertNotIn("allowLocalFallback", service)
         self.assertIn("private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener)", service)
@@ -127,7 +127,7 @@ android {
         self.assertIn("private JSONObject fetchDirectDexQuote(JSONObject item)", service)
         self.assertIn("api.dexscreener.com/latest/dex/tokens/", service)
         self.assertIn("api.bybit.eu", service)
-        self.assertIn('connection.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
+        self.assertIn('c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0")', service)
 
     def test_android_display_name_has_no_stale_version_suffix(self):
         config = Path(__file__).resolve().parents[1] / "capacitor.config.ts"
@@ -172,7 +172,7 @@ android {
         self.assertIn("rowsContainer.setOnTouchListener(dragTouchListener)", service)
         self.assertIn("cycleOverlayColor()", service)
         self.assertIn("KCEX", service)
-        self.assertIn("source=KCEX", service)
+        self.assertIn('rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX")', service)
         self.assertIn("wss://ws.kkcex.com/websocket", service)
         self.assertIn("ex_single_market", service)
         self.assertIn("ex_last_trade", service)
@@ -183,7 +183,7 @@ android {
         self.assertIn('sym.setMaxWidth', service)
         self.assertIn('price.setGravity(Gravity.START|Gravity.CENTER_VERTICAL)', service)
         self.assertIn('private boolean isVpnActive()', service)
-        self.assertIn('&networkMode=', service)
+        self.assertNotIn('WORKER+\"/api/market/quote?', service)
         self.assertIn('top.addView(pct,new LinearLayout.LayoutParams(-2,-2));', service)
         self.assertIn('pct.setTypeface(null,1);', service)
         self.assertIn('price.setTypeface(null,1);', service)

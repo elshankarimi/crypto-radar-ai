@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {analyze,riskLevels,type Candle} from "./analysis";
-import {fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchAggregatedQuote,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchMarketDirect} from "./network";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
 
@@ -17,6 +18,27 @@ type Props={
 };
 type CachedAIResult={analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}};
 const AI_CACHE_KEY="cra-ai-analysis-cache-v1";
+const CEX_INTERVALS:Record<Frame,{bybit:string;kucoin:string;seconds:number;coinbase:number}>={"5m":{bybit:"5",kucoin:"5min",seconds:300,coinbase:300},"15m":{bybit:"15",kucoin:"15min",seconds:900,coinbase:900},"1h":{bybit:"60",kucoin:"1hour",seconds:3600,coinbase:3600},"4h":{bybit:"240",kucoin:"4hour",seconds:14400,coinbase:21600},"1d":{bybit:"D",kucoin:"1day",seconds:86400,coinbase:86400},"1w":{bybit:"W",kucoin:"1week",seconds:604800,coinbase:86400}};
+function mapCandleRows(rows:any[],kind:string):Candle[]{
+ const mapped=rows.map((r:any[])=>kind==="binance"||kind==="bybit"||kind==="nobitex"?{time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])}:kind==="kucoin"?{time:Number(r[0])*1000,open:Number(r[1]),high:Number(r[3]),low:Number(r[4]),close:Number(r[2]),volume:Number(r[5])}:{time:Number(r[0])*1000,open:Number(r[3]),high:Number(r[2]),low:Number(r[1]),close:Number(r[4]),volume:Number(r[5])}).filter((x:Candle)=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite)&&x.time>0&&x.close>0).sort((a:Candle,b:Candle)=>a.time-b.time);
+ return mapped;
+}
+/** Exhaust handset-accessible CEX candle providers; market candles never use Worker. */
+async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:number,signal:AbortSignal):Promise<Candle[]>{
+ const pair=rawSymbol.toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",spec=CEX_INTERVALS[frame];
+ const directJobs=[
+  (async()=>{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(frame)+"&limit="+Math.min(1000,limit),{cache:"no-store",signal});if(!r.ok)throw Error("Binance "+r.status);const rows=await r.json();const candles=mapCandleRows(rows,"binance");if(candles.length<20)throw Error("Binance candles insufficient");return candles;})(),
+  (async()=>{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+spec.bybit+"&limit="+Math.min(1000,limit),{cache:"no-store",signal});if(!r.ok)throw Error("Bybit "+r.status);const data=await r.json(),rows=data?.retCode===0?data?.result?.list:[];const candles=mapCandleRows(Array.isArray(rows)?rows:[],"bybit");if(candles.length<20)throw Error("Bybit candles insufficient");return candles;})(),
+  (async()=>{const end=Math.floor(Date.now()/1000),start=end-spec.seconds*Math.min(1000,limit),r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(spec.kucoin)+"&startAt="+start+"&endAt="+end,{cache:"no-store",signal});if(!r.ok)throw Error("KuCoin "+r.status);const data=await r.json(),candles=mapCandleRows(Array.isArray(data?.data)?data.data:[],"kucoin");if(candles.length<20)throw Error("KuCoin candles insufficient");return candles;})(),
+  (async()=>{if(frame==="1w")throw Error("Coinbase weekly candles not used");const product=base+"-USD",r=await fetchMarketDirect("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/candles?granularity="+spec.coinbase,{cache:"no-store",signal});if(!r.ok)throw Error("Coinbase "+r.status);const rows=await r.json(),candles=mapCandleRows(Array.isArray(rows)?rows:[],"coinbase");if(candles.length<20)throw Error("Coinbase candles insufficient");return candles;})() ,
+  (async()=>{const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};if(!resolution[frame])throw Error("Nobitex timeframe unavailable");const to=Math.floor(Date.now()/1000),from=to-(seconds[frame]||3600)*Math.min(500,limit),url="https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+resolution[frame]+"&from="+from+"&to="+to+"&countback="+Math.min(500,limit),r=await fetchMarketDirect(url,{cache:"no-store",signal});if(!r.ok)throw Error("Nobitex "+r.status);const data=await r.json();if(data?.s!=="ok"||!Array.isArray(data.t))throw Error("Nobitex candles unavailable");const rows=data.t.map((t:number,i:number)=>[Number(t)*1000,Number(data.o[i]),Number(data.h[i]),Number(data.l[i]),Number(data.c[i]),Number(data.v[i])]);const candles=mapCandleRows(rows,"nobitex");if(candles.length<20)throw Error("Nobitex candles insufficient");return candles;})()
+ ];
+ const direct=await Promise.allSettled(directJobs);
+ const winner=direct.find((result):result is PromiseFulfilledResult<Candle[]>=>result.status==="fulfilled");
+ if(winner)return winner.value.slice(-limit);
+ throw new Error("تمام منابع مستقیم کندل گوشی در دسترس نیستند؛ Worker برای داده بازار استفاده نمی‌شود.");
+}
+
 function readAiCache(key:string):CachedAIResult|null{try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const value=all&&typeof all==="object"?all[key]:null;return value&&value.analysis?value as CachedAIResult:null;}catch{return null;}}
 function saveAiCache(key:string,value:CachedAIResult){try{const all=JSON.parse(localStorage.getItem(AI_CACHE_KEY)||"{}");const next={...(all&&typeof all==="object"?all:{}),[key]:value};const entries=Object.entries(next).sort((x,y)=>Number((y[1] as any)?.generatedAt||0)-Number((x[1] as any)?.generatedAt||0)).slice(0,60);localStorage.setItem(AI_CACHE_KEY,JSON.stringify(Object.fromEntries(entries)));}catch{}}
 const biasLabel=(bias:AIAnalysis["bias"],language:"fa"|"en")=>bias==="bullish"?(language==="en"?"🟢 Bullish":"🟢 صعودی"):bias==="bearish"?(language==="en"?"🔴 Bearish / correction":"🔴 نزولی / اصلاح"):(language==="en"?"🟡 Neutral":"🟡 خنثی");
@@ -28,7 +50,7 @@ export default function AIAnalystPanel(p:Props){
  const latest=useRef(p),requestLock=useRef<string|null>(null),activeController=useRef<AbortController|null>(null),requestRef=useRef<(force?:boolean)=>Promise<void>>(async()=>{});
  latest.current=p;
  useEffect(()=>{activeController.current?.abort();activeController.current=null;requestLock.current=null;setResult(readAiCache(cacheKey));setError("");setFallbackNotice("");setCloudBlocked(false);setBusy(false);},[cacheKey]);
- useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,300000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
+ useEffect(()=>{if(p.hidden)return;let active=true;const load=()=>void fetchAIStatus().then(data=>{if(active)setProviderStatus(data);}).catch(()=>{if(active)setProviderStatus(null);});load();const timer=window.setInterval(load,21600000);return()=>{active=false;window.clearInterval(timer);};},[p.hidden]);
  requestRef.current=async(force=false)=>{
   const current=latest.current,key=[current.language,current.kind,current.symbol.toUpperCase(),current.chain||"",current.address||"",current.pair||"",current.timeframe].join("|");
   if(current.hidden||requestLock.current===key||cloudBlocked&&!force)return;
@@ -45,16 +67,13 @@ export default function AIAnalystPanel(p:Props){
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
     const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-    const [tickerResponse,candleResponse]=await Promise.all([
-     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/quote?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(current.name),{cache:"no-store",signal:controller.signal}),
-     fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+encodeURIComponent(current.timeframe)+"&limit=60",{cache:"no-store",signal:controller.signal})
+    const [ticker,directCandles]=await Promise.all([
+     fetchAggregatedQuote(symbol,current.name),
+     fetchCexCandlesPhoneFirst(symbol,current.timeframe,60,controller.signal)
     ]);
-    if(!tickerResponse.ok||!candleResponse.ok)throw new Error("دریافت قیمت یا کندل زنده از سرویس چندمنبعی بازار ناموفق بود.");
-    const tickerData=await tickerResponse.json(),candleData=await candleResponse.json(),ticker=tickerData?.selected,rows=candleData?.candles;
-    livePrice=Number(ticker?.price);const change=Number(ticker?.change24h);liveChange=Number.isFinite(change)?change:current.change24h;
-    if(!Number.isFinite(livePrice)||livePrice<=0||!Array.isArray(rows))throw new Error("سرویس چندمنبعی پاسخ معتبر قیمت یا کندل برنگرداند.");
-    candles=rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(x=>[x.time,x.open,x.high,x.low,x.close,x.volume].every(Number.isFinite));
-    quoteSource=String(ticker.source||"Worker multi-source CEX");candleSource="Worker Binance / Bybit / KuCoin / Coinbase fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
+    if(!ticker||!Number.isFinite(ticker.price)||ticker.price<=0)throw new Error("تمام منابع مستقیم قیمت و مسیر پشتیبان اضطراری ناموفق بودند.");
+    livePrice=ticker.price;liveChange=Number.isFinite(Number(ticker.change))?Number(ticker.change):current.change24h;
+    candles=directCandles;quoteSource=ticker.source;candleSource="Handset direct Binance / Bybit / KuCoin / Coinbase";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
     const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
    }else{
     if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
@@ -74,10 +93,7 @@ export default function AIAnalystPanel(p:Props){
      if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
      if(current.kind==="cex"){
       const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-      const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/market/candles?symbol="+encodeURIComponent(symbol)+"&interval="+timeframe+"&limit=40",{cache:"no-store",signal:controller.signal});
-      if(!response.ok)throw Error("multi-source candle source unavailable");
-      const data=await response.json(),rows=data?.candles;
-      const frameCandles=Array.isArray(rows)?rows.map((r:any)=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter((c:Candle)=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)):[];
+      const frameCandles=await fetchCexCandlesPhoneFirst(symbol,timeframe,40,controller.signal);
       return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
      }
      if(!current.chain||!current.address)return null;
@@ -95,7 +111,6 @@ export default function AIAnalystPanel(p:Props){
     timeframe:current.timeframe,price:livePrice,change24h:liveChange,
     indicators:snapshot||current.indicators||{},levels:freshLevels,flow:liveFlow,
     news:liveNews,security:current.security||null,marketData,
-    learningProfile:current.learningProfile&&current.learningProfile.stats.trades>=30?{stats:current.learningProfile.stats,byTimeframe:current.learningProfile.byTimeframe}:null,
     candles:candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume})),
     multiTimeframeData:multiTimeframeData.filter(Boolean).map(frame=>({timeframe:frame!.timeframe,candles:frame!.candles.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume}))}))
    },controller.signal);
@@ -110,6 +125,7 @@ export default function AIAnalystPanel(p:Props){
  const a=result?.analysis,uiError=isEn?(error?(error.includes("قدیمی است")||error.includes("تازه نیست")?"Live market data is stale. Refresh the market data and try again.":"AI analysis is unavailable. Check your connection and try again."):""):error;
  return <section data-panel-id="aiAnalyst" className="panel aiAnalystPanel" hidden={p.hidden} style={{order:p.order}}>
   <div className="panelHead"><div><span className="eyebrow">AI QUANT · PREDICTIVE ENSEMBLE</span><h2>{t("تحلیلگر هوش مصنوعی","AI Analyst")} · {p.symbol}</h2></div><div className="aiAnalystControls">{p.controls}<button type="button" className="secondaryButton" onClick={()=>void requestRef.current(true)} disabled={busy}>{t("تحلیل با درخواست من","Analyze now")}</button><span className={"aiBias "+(a?.bias||"neutral")}>{busy?t("در حال تحلیل…","Analyzing…"):a?biasLabel(a.bias,p.language):uiError?t("نیازمند بررسی","Needs attention"):t("در انتظار داده","Waiting for data")}</span></div></div>
+  <small className="aiPrivacyNote">{t("با درخواست تحلیل، داده‌های بازار همین نماد برای پردازش به سرویس هوش مصنوعی ارسال می‌شود؛ شناسه دستگاه، توکن اعلان و آمار عملکرد معاملاتی شخصی ارسال نمی‌شود.","When you request analysis, market data for this asset is sent to the AI service for inference; device ID, push token and personal trading-performance statistics are not sent.")}</small>
   {a?<><div className="aiAnalystSummary"><b>{biasLabel(a.bias,p.language)} · {t("قدرت شواهد","Evidence strength")} {a.confidence}%</b><p>{a.summary}</p>{fallbackNotice&&<small className="aiFallbackNotice">{fallbackNotice}</small>}<small>{result?.provider?result.provider+" · ":""}{result?.model||"AI"} · {t("تحلیل","Analysis")} {result?.generatedAt?new Date(result.generatedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false}):""}</small>{result?.marketData&&<small>{t("داده تازه بازار: ","Fresh market data: ")}{result.marketData.quoteSource} · {t("کندل: ","Candles: ")}{result.marketData.candleSource} · {t("دریافت ","Fetched ")}{new Date(result.marketData.fetchedAt).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})} · {t("آخرین کندل ","Latest candle ")}{new Date(result.marketData.candleTime).toLocaleTimeString("en-GB-u-ca-gregory-nu-latn",{hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false})}</small>}</div>
    <div className="aiAnalystGrid">
     <div><b>{t("🟢 عوامل مثبت","🟢 Bullish factors")}</b>{(a.bullishFactors||[]).map((x,i)=><small key={"p"+i}>{x}</small>)}</div>

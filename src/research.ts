@@ -1,4 +1,4 @@
-import {fetchMarket} from "./network";
+import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback} from "./network";
 import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
@@ -17,6 +17,10 @@ const timeoutFetch=async(url:string,timeout=14000)=>{
  try{const response=await fetchMarket(url,{signal:controller.signal,cache:"no-store",headers:{accept:"application/json"}});
  if(!response.ok)throw new Error("HTTP "+response.status);return await response.json();
  }finally{clearTimeout(timer);}
+};
+const timeoutWorkerFetch=async(url:string,timeout=14000,init:RequestInit={})=>{
+ const parsed=new URL(url);if(parsed.origin!=="https://crypto-radar-alerts.love-elshan.workers.dev")throw new Error("Unexpected Worker service origin");
+ const response=await fetchWorkerFallback(parsed.pathname+parsed.search,init,timeout);return response.json();
 };
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"");
 export async function fetchProjectResearch(symbol:string,name:string):Promise<ProjectResearch|null>{
@@ -74,37 +78,101 @@ function buildNewsDigest(symbol:string,j:any):NewsDigest{
  const score=relevant.length?relevant.reduce((a,x)=>a+x.score,0)/relevant.length:0;
  return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:Number(j?.updatedAt)||Date.now(),source:String(j?.source||"CoinDesk + Cointelegraph + Decrypt + The Block + Blockworks + CryptoSlate + Bitcoin Magazine + CoinJournal")};
 }
+const NEWS_FEEDS=[
+ {source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/"},
+ {source:"Cointelegraph",url:"https://cointelegraph.com/rss"},
+ {source:"Decrypt",url:"https://decrypt.co/feed"},
+ {source:"The Block",url:"https://www.theblock.co/rss.xml"},
+ {source:"Blockworks",url:"https://blockworks.co/feed"},
+ {source:"CryptoSlate",url:"https://cryptoslate.com/feed/"},
+ {source:"Bitcoin Magazine",url:"https://bitcoinmagazine.com/feed"},
+ {source:"CoinJournal",url:"https://coinjournal.net/news/feed"}
+];
+let directNewsCache:{at:number;items:Array<{title:string;description:string;url:string;publishedAt:string;source:string}>}|null=null;
+let directNewsFailureUntil=0;
+let directNewsPending:Promise<Array<{title:string;description:string;url:string;publishedAt:string;source:string}>>|null=null;
+function decodeNewsXml(value:string){
+ const cdata:string[]=[];
+ const protectedValue=value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,(_,content)=>{const index=cdata.push(content)-1;return "\u0000CDATA"+index+"\u0000";});
+ const decoded=protectedValue.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp|ndash|mdash|rsquo|lsquo|rdquo|ldquo|hellip|copy|reg);/gi,(_,entity)=>{
+  const key=String(entity).toLowerCase();
+  if(key==="amp")return "&";if(key==="lt")return "<";if(key==="gt")return ">";if(key==="quot")return '"';if(key==="apos")return "'";
+  if(key==="nbsp")return " ";if(key==="ndash")return "–";if(key==="mdash")return "—";if(key==="rsquo")return "’";if(key==="lsquo")return "‘";if(key==="rdquo")return "”";if(key==="ldquo")return "“";if(key==="hellip")return "…";if(key==="copy")return "©";if(key==="reg")return "®";
+  const code=key.slice(1),number=key[1]==="x"?parseInt(code.slice(1),16):parseInt(code,10);try{return String.fromCodePoint(number);}catch{return "";}
+ });
+ return decoded.replace(/\u0000CDATA(\d+)\u0000/g,(_,index)=>cdata[Number(index)]||"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+}
+function newsXmlField(block:string,key:string){const match=block.match(new RegExp("<"+key+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+key+">","i"));return match?decodeNewsXml(match[1]):"";}
+async function loadDirectNewsFeeds(){
+ if(directNewsCache&&Date.now()-directNewsCache.at<60_000)return directNewsCache.items;
+ if(Date.now()<directNewsFailureUntil)throw new Error("Direct RSS providers are in a short retry backoff");
+ if(directNewsPending)return directNewsPending;
+ directNewsPending=Promise.allSettled(NEWS_FEEDS.map(async feed=>{
+  const xml=await fetchPublicTextDirect(feed.url,{cache:"no-store",headers:{accept:"application/rss+xml, application/xml, text/xml"},signal:AbortSignal.timeout(7000)});
+  const blocks=xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi)||[];
+  return blocks.flatMap(block=>{const title=newsXmlField(block,"title"),description=newsXmlField(block,"description"),url=newsXmlField(block,"link"),publishedAt=newsXmlField(block,"pubDate");try{const parsed=new URL(url);if(parsed.protocol!=="https:"||!title)return [];return [{title,description,url:parsed.toString(),publishedAt,source:feed.source}];}catch{return [];}});
+ })).then(results=>{
+  const successfulFeeds=results.filter(result=>result.status==="fulfilled").length,items=results.flatMap(result=>result.status==="fulfilled"?result.value:[]);
+  if(!successfulFeeds){directNewsFailureUntil=Date.now()+15_000;throw new Error("All handset RSS feeds failed");}
+  directNewsFailureUntil=0;
+  directNewsCache={at:Date.now(),items:[...new Map(items.map(item=>[item.url,item])).values()].sort((a,b)=>Date.parse(b.publishedAt||"")-Date.parse(a.publishedAt||"")).slice(0,800)};
+  return directNewsCache.items;
+ }).finally(()=>{directNewsPending=null;});
+ return directNewsPending;
+}
+const NEWS_ALIASES:Record<string,string[]>={BTC:["bitcoin"],ETH:["ethereum"],SOL:["solana"],BNB:["binance coin"],XRP:["ripple"],ADA:["cardano"],DOGE:["dogecoin"],SUI:["sui"],ONDO:["ondo"],LINK:["chainlink"],AVAX:["avalanche"],DOT:["polkadot"],LTC:["litecoin"],TRX:["tron"],TON:["toncoin"],HYPE:["hyperliquid"],ARB:["arbitrum"],OP:["optimism"],APT:["aptos"],SEI:["sei"],SHIB:["shiba inu"],PEPE:["pepe"]};
+const NEWS_POSITIVE=["surge","rally","gains","gain","approval","inflow","adoption","bullish","rise","rises","record high","partnership","launches","breakthrough","growth","upgrade","recovery"];
+const NEWS_NEGATIVE=["crash","hack","exploit","lawsuit","ban","outflow","selloff","bearish","falls","fall","drops","drop","liquidation","bankruptcy","fraud","rug","breach","investigation"];
+const IMPORTANT_NEWS=["hack","hacked","exploit","exploited","breach","drained","stolen","vulnerability","compromised","rug pull","attack","sec sues","sec charges","sec investigation","lawsuit","charged","indicted","subpoena","ban crypto","regulator","spot etf","etf approved","etf approval","etf rejected","exchange listing","listed on","delisted","bankruptcy","insolvency","mainnet launch","network outage","halt trading","token unlock","large unlock","unlock","unlocks","vesting","vesting cliff","supply unlock","token burn","token buyback","emission schedule","treasury sale","major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","airdrop announced","launch date"];
+function digestFromDirectFeeds(symbol:string,name:string,feedItems:Array<{title:string;description:string;url:string;publishedAt:string;source:string}>):NewsDigest{
+ const normalized=String(symbol||"").toUpperCase(),terms=[...new Set([normalized,String(name||"").toLowerCase(),...(NEWS_ALIASES[normalized]||[])].map(value=>value.toLowerCase()))].filter(value=>value.length>2),items:NewsItem[]=[];
+ for(const item of feedItems){const haystack=(item.title+" "+item.description).toLowerCase();const matches=terms.some(term=>term===normalized.toLowerCase()?haystack.split(/[^a-z0-9]+/).includes(term):haystack.includes(term));if(!matches||!IMPORTANT_NEWS.some(word=>haystack.includes(word)))continue;const p=NEWS_POSITIVE.filter(word=>haystack.includes(word)).length,n=NEWS_NEGATIVE.filter(word=>haystack.includes(word)).length,score=Math.max(-1,Math.min(1,(p-n)/Math.max(2,p+n)));items.push({title:item.title,url:item.url,source:item.source,publishedAt:item.publishedAt,sentiment:score>.15?"positive":score<-.15?"negative":"neutral",score});}
+ const now=Date.now(),relevant=[...new Map(items.map(item=>[item.url,item])).values()].filter(item=>{const date=Date.parse(item.publishedAt||"");return Number.isFinite(date)&&date>=now-86400000&&date<=now+14*86400000;}).sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt)).slice(0,12),score=relevant.length?relevant.reduce((sum,item)=>sum+item.score,0)/relevant.length:0;
+ return {symbol,items:relevant,score,label:score>=.2?"غلبه خبر مثبت":score<=-.2?"غلبه خبر منفی":"احساس خبری خنثی/ترکیبی",updatedAt:now,source:"Handset direct RSS · CoinDesk, Cointelegraph, Decrypt, The Block, Blockworks, CryptoSlate, Bitcoin Magazine, CoinJournal"};
+}
 export async function fetchNewsDigest(symbol:string,name:string):Promise<NewsDigest>{
- const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
- return buildNewsDigest(symbol,await timeoutFetch(url,12000));
+ try{return digestFromDirectFeeds(symbol,name,await loadDirectNewsFeeds());}
+ catch{return buildNewsDigest(symbol,[]);}
 }
 export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:string}>):Promise<NewsDigest[]>{
- const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));
- if(!normalized.length)return [];
- const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/research/news/batch",{method:"POST",headers:{"content-type":"application/json","accept":"application/json"},body:JSON.stringify({assets:normalized}),cache:"no-store",signal:AbortSignal.timeout(25000)});
- const data=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(String(data?.error||"News batch request failed: "+response.status));
- return (Array.isArray(data?.results)?data.results:[]).filter((row:any)=>row?.digest&&typeof row.symbol==="string").map((row:any)=>buildNewsDigest(row.symbol,row.digest));
+ const normalized=assets.slice(0,70).map(asset=>({symbol:String(asset.symbol||""),name:String(asset.name||"")}));if(!normalized.length)return [];
+ try{const feeds=await loadDirectNewsFeeds();return normalized.map(asset=>digestFromDirectFeeds(asset.symbol,asset.name,feeds));}
+ catch{return normalized.map(asset=>buildNewsDigest(asset.symbol,[]));}
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
 export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
- const url="https://crypto-radar-alerts.love-elshan.workers.dev/api/research/unlocks?symbol="+encodeURIComponent(symbol)+"&name="+encodeURIComponent(name);
- let lastError:unknown;
- for(let attempt=0;attempt<3;attempt++){
-  try{
-   const response=await fetch(url,{cache:"no-store",signal:AbortSignal.timeout(15000)});
-   const data=await response.json().catch(()=>({}));
-   if(!response.ok&&data&&typeof data==="object"&&"available" in data)return data as UnlockDigest;
-   if(response.ok)return data as UnlockDigest;
-   const error=new Error(data?.error||"Unlock source request failed: "+response.status);
-   if(response.status!==429&&response.status<500)throw error;
-   lastError=error;
-  }catch(error){lastError=error;}
-  if(attempt<2)await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
+ const normalized=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{2,15}$/.test(normalized))throw new Error("نماد توکن برای بررسی آزادسازی معتبر نیست.");
+ const wantedName=norm(name||""),providers:Array<{provider:string;events:UnlockEvent[];token?:UnlockDigest["token"]}>=[];
+ const now=Date.now(),limit=now+180*86400000;
+ const [eventResult,tokenResult,patternResult]=await Promise.allSettled([
+  fetchMarketDirect("https://tokenunlocks.org/api/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json()),
+  fetchMarketDirect("https://tokenunlocks.org/api/tokens.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json()),
+  fetchMarketDirect("https://pattern.plus/api/v1/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json())
+ ]);
+ const publicAvailable=(eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events))||(patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data));
+ if(!publicAvailable){
+  return {available:false,tokenFound:false,events:[],reason:"منابع عمومی مستقیم آزادسازی توکن در دسترس نیستند.",source:"",sources:[],configuredSources:[],updatedAt:Date.now()};
  }
- throw lastError instanceof Error?lastError:new Error("Unlock source temporarily unavailable");
+ const publicRows=eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?eventResult.value.events:[];
+ const tokenRows=tokenResult.status==="fulfilled"?(Array.isArray(tokenResult.value?.tokens)?tokenResult.value.tokens:Array.isArray(tokenResult.value?.data)?tokenResult.value.data:Array.isArray(tokenResult.value)?tokenResult.value:[]):[];
+ const matches=tokenRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized);
+ const token=matches.find((item:any)=>wantedName&&norm(String(item.name||""))===wantedName)||(matches.length===1?matches[0]:null);
+ const symbolRows=publicRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized);
+ const idRows=token?.id?symbolRows.filter((item:any)=>!item.id||String(item.id)===String(token.id)):[];
+ const nameRows=token?.name?symbolRows.filter((item:any)=>norm(String(item.name||""))===norm(String(token.name||""))):[];
+ const selected=idRows.length?idRows:nameRows.length?nameRows:matches.length===1?symbolRows:[];
+ const tokenEvents=selected.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.usd||0),pctCirc:Number(item.pctCirc||0),allocations:item.streams?[String(item.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);
+ if(token||selected.length)providers.push({provider:"TokenUnlocks.org",events:tokenEvents,token:token?{id:String(token.id||token.slug||""),name:String(token.name||name),symbol:String(token.symbol||normalized)}:selected[0]?{id:String(selected[0].id||""),name:String(selected[0].name||name),symbol:normalized}:undefined});
+ if(patternResult.status==="fulfilled"){
+  const rows=Array.isArray(patternResult.value?.data)?patternResult.value.data:[],symbolMatches=rows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),exact=symbolMatches.filter((item:any)=>!name||norm(String(item.name||""))===wantedName),selectedPattern=exact.length?exact:symbolMatches.length===1?symbolMatches:[];
+  if(selectedPattern.length){const events=selectedPattern.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.value_usd||0),pctCirc:Number(item.pct_circulating||0)/100,allocations:[...(Array.isArray(item.categories)?item.categories:[]),...(Array.isArray(item.basis)?item.basis:[])].map(String).slice(0,8),precision:"PatternPlus"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);providers.push({provider:"PatternPlus",events,token:{id:String(selectedPattern[0].token||""),name:String(selectedPattern[0].name||name),symbol:normalized}});}
+ }
+ const merged=new Map<string,UnlockEvent>();
+ for(const provider of providers)for(const event of provider.events){const timestamp=Date.parse(event.date);if(!Number.isFinite(timestamp)||timestamp<now||timestamp>limit)continue;const key=new Date(timestamp).toISOString().slice(0,16),old=merged.get(key);if(!old||Number(event.usdValue||0)>Number(old.usdValue||0))merged.set(key,{...event,date:new Date(timestamp).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});}
+ const events=[...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)),sources=providers.map(item=>item.provider),configuredSources=[eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?"TokenUnlocks.org":null,patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data)?"PatternPlus":null].filter(Boolean) as string[];
+ return {available:configuredSources.length>0,tokenFound:providers.length>0,token:providers[0]?.token,events,source:sources.join(" + ")||configuredSources.join(" + "),sources,configuredSources,updatedAt:Date.now(),reason:providers.length?(events.length?undefined:"No confirmed event in the next 180 days from direct public providers"):"Direct public unlock feeds responded but no unambiguous token match was found"};
 }
 
 
@@ -133,17 +201,18 @@ export function buildLocalQuantAnalysis(candles:Candle[],price:number,indicators
  return {bias:snapshot.bias,confidence:snapshot.confidence,summary,bullishFactors:bullish,bearishFactors:bearish,entryZone:entry,invalidation,targets,scenarios:[leadConflict?"سناریوی اول: واگرایی سیگنال پیش‌نگر و روند؛ سناریوی پایه انتظار تا رفع تعارض.":snapshot.leadingBias==="bullish"?"سناریوی صعودی: عبور از سقف کوتاه‌مدت با حجم تأییدکننده می‌تواند حرکت را ادامه دهد.":snapshot.leadingBias==="bearish"?"سناریوی نزولی: شکست حمایت نزدیک با افزایش فشار فروش می‌تواند افت را تشدید کند.":"سناریوی پایه: نوسان خنثی تا شکل‌گیری شکست معتبر.","سناریوی جایگزین: برگشت قیمت از EMA20 یا سطح ساختاری نزدیک، حکم روند را تضعیف می‌کند."],risks:["این خروجی موتور کمی محلی است و مدل زبانی ابری در تولید آن دخالت ندارد.","داده دفتر سفارش، فاندینگ، Open Interest و اخبار لحظه‌ای ممکن است برای این دارایی موجود نباشد.","کارمزد، لغزش قیمت و ریسک نقدشوندگی می‌تواند نسبت ریسک به بازده را تغییر دهد."],timeHorizon:"افق کوتاه‌مدت · "+timeframe+" · ۱ تا ۳ کندل بعدی",disclaimer:"قدرت شواهد احتمال برد نیست؛ سیگنال پیش‌نگر قطعی نیست و سود تضمین نمی‌شود."};
 }
 export type AIStatus={configured:boolean;providers:string[]};
+let aiStatusCache:{at:number;value:AIStatus}|null=null;
 export async function fetchAIStatus():Promise<AIStatus>{
- const data=await timeoutFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
- const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label);
- return {configured:Boolean(data?.aiConfigured),providers};
+ if(aiStatusCache&&Date.now()-aiStatusCache.at<6*60*60*1000)return aiStatusCache.value;
+ const data=await timeoutWorkerFetch("https://crypto-radar-alerts.love-elshan.workers.dev/health",8000),labels:Record<string,string>={gemini:"Google Gemini",groq:"Groq",openrouter:"OpenRouter · Free",workersAI:"Cloudflare Workers AI",grok:"xAI Grok",openAI:"OpenAI"};
+ const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label),value={configured:Boolean(data?.aiConfigured),providers};
+ aiStatusCache={at:Date.now(),value};return value;
 }
 export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetch("https://crypto-radar-alerts.love-elshan.workers.dev/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal});
+  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal},120000);
   const data=await response.json().catch(()=>({}));
-  if(!response.ok){const attempts=Array.isArray(data?.providersTried)?data.providersTried.map((x:any)=>String(x.provider||"AI")+": "+String(x.error||"ناموفق")).join(" | "):"";throw new Error(String(data?.error||"سرویس تحلیل هوش مصنوعی در دسترس نیست.")+(attempts?" · "+attempts:""));}
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
   return {analysis:a as AIAnalysis,model:String(data.model||"AI"),provider:typeof data.provider==="string"?data.provider:undefined,generatedAt:Number(data.generatedAt)||Date.now(),marketData:data.marketData&&typeof data.marketData==="object"?data.marketData:undefined};

@@ -80,8 +80,20 @@ jobs:
         run: |
           set -euo pipefail
           sleep 120
-          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/health" -o /tmp/loadtest-health.json
-          curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --fail-with-body --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" -o /tmp/loadtest-quote.json
+          request_json() {
+            local url="$1" output="$2" status
+            status="$(curl --retry 8 --retry-all-errors --retry-delay 1 --retry-max-time 20 --silent --show-error -H "x-load-test-token: $LOAD_TEST_TOKEN" -o "$output" -w "%{http_code}" "$url" || true)"
+            if [ "$status" != "200" ]; then
+              echo "Staging preflight failed: HTTP $status for $url"
+              head -c 1200 "$output" 2>/dev/null || true
+              if grep -q "1027" "$output" 2>/dev/null; then
+                echo "::error::Cloudflare Workers Free daily request quota (Error 1027) is exhausted. No load test was performed and this is not a concurrency result. Retry after the UTC quota reset or use a paid isolated staging account."
+              fi
+              exit 1
+            fi
+          }
+          request_json "$BASE_URL/health" /tmp/loadtest-health.json
+          request_json "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" /tmp/loadtest-quote.json
           node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
         env:
@@ -94,7 +106,7 @@ jobs:
           LOAD_SYMBOLS: "BTC,ETH,SOL,ADA,XRP,AVAX"
           CONCURRENCY_LEVELS: "100,250,500,1000"
           REQUESTS_PER_LEVEL: "1000"
-          IP_POOL_SIZE: "1"
+          IP_POOL_SIZE: "1000"
         shell: bash
         run: |
           set -uo pipefail

@@ -12,6 +12,11 @@ import android.provider.Settings;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import java.nio.charset.StandardCharsets;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -125,6 +130,94 @@ public class RadarNativePlugin extends Plugin {
       if(!editor.commit())throw new java.io.IOException("ذخیره تنظیمات ناموفق بود.");
       call.resolve();
     }catch(Exception e){call.reject("ذخیره تنظیمات امن اندروید ناموفق بود: "+e.getMessage(),e);}
+  }
+  private boolean isAllowedDirectHost(String host) {
+    final java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(
+      "api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com",
+      "api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com",
+      "api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com",
+      "api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir",
+      "api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","tokenunlocks.org","pattern.plus",
+      "www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com",
+      "bitcoinmagazine.com","coinjournal.net"
+    ));
+    return allowed.contains(host.toLowerCase(Locale.ROOT));
+  }
+  private URL validateDirectUrl(String raw) throws Exception {
+    URL url = new URL(raw);
+    if (!"https".equalsIgnoreCase(url.getProtocol()) || url.getUserInfo() != null ||
+        (url.getPort() != -1 && url.getPort() != 443) || url.getRef() != null ||
+        !isAllowedDirectHost(url.getHost())) throw new SecurityException("Direct API host or URL is not allowed");
+    return url;
+  }
+  @PluginMethod public void fetchPublicGet(PluginCall call) {
+    final String rawUrl = call.getString("url", "");
+    final JSObject suppliedHeaders = call.getObject("headers");
+    final int timeoutMs = Math.max(700, Math.min(8000, call.getInt("timeoutMs", 4500)));
+    if (rawUrl == null || rawUrl.length() > 4096) { call.reject("آدرس درخواست مستقیم نامعتبر یا بیش از حد طولانی است."); return; }
+    new Thread(() -> {
+      HttpURLConnection connection = null;
+      try {
+        URL current = validateDirectUrl(rawUrl);
+        String originalHost = current.getHost().toLowerCase(Locale.ROOT);
+        for (int redirect = 0; redirect <= 3; redirect++) {
+          connection = (HttpURLConnection) current.openConnection();
+          connection.setRequestMethod("GET");
+          connection.setInstanceFollowRedirects(false);
+          connection.setConnectTimeout(timeoutMs);
+          connection.setReadTimeout(timeoutMs);
+          connection.setUseCaches(false);
+          // Match the known-good Android overlay transport: several public exchanges reject generic clients.
+          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.48");
+          connection.setRequestProperty("Accept", "application/json, application/rss+xml, application/xml, text/xml, */*");
+          if (suppliedHeaders != null) {
+            java.util.Iterator<String> keys = suppliedHeaders.keys();
+            while (keys.hasNext()) {
+              String key = keys.next();
+              if (!"accept".equalsIgnoreCase(key) && !"x-cg-demo-api-key".equalsIgnoreCase(key)) continue;
+              String value = suppliedHeaders.optString(key, "");
+              if (value.length() > 512 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) throw new SecurityException("Invalid direct request header");
+              if ("x-cg-demo-api-key".equalsIgnoreCase(key) && !current.getHost().equalsIgnoreCase(originalHost)) continue;
+              connection.setRequestProperty(key, value);
+            }
+          }
+          int status = connection.getResponseCode();
+          if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+            String location = connection.getHeaderField("Location");
+            connection.disconnect(); connection = null;
+            if (location == null || redirect == 3) throw new java.io.IOException("Direct API redirect limit exceeded");
+            URL next = validateDirectUrl(new URL(current, location).toString());
+            if (!next.getHost().equalsIgnoreCase(current.getHost())) {
+              String query = current.getQuery();
+              if (query != null && query.matches("(?i).*(api.?key|token|secret|access.?token).*")) throw new SecurityException("Refusing to forward credential-bearing query across hosts");
+              originalHost = "";
+            }
+            current = next;
+            continue;
+          }
+          InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+          ByteArrayOutputStream output = new ByteArrayOutputStream();
+          if (stream != null) {
+            try (InputStream input = stream) {
+              byte[] buffer = new byte[8192]; int read, total = 0;
+              while ((read = input.read(buffer)) != -1) {
+                total += read; if (total > 2 * 1024 * 1024) throw new java.io.IOException("Direct API response exceeds 2 MB");
+                output.write(buffer, 0, read);
+              }
+            }
+          }
+          String body = new String(output.toByteArray(), StandardCharsets.UTF_8);
+          String contentType = connection.getContentType();
+          call.resolve(new JSObject().put("status", status).put("body", body).put("contentType", contentType == null ? "" : contentType));
+          return;
+        }
+        throw new java.io.IOException("Direct API redirect limit exceeded");
+      } catch (Exception error) {
+        call.reject("درخواست مستقیم از گوشی ناموفق بود: " + String.valueOf(error.getMessage()), error);
+      } finally {
+        if (connection != null) connection.disconnect();
+      }
+    }, "CryptoRadar-Direct-HTTP").start();
   }
   @PluginMethod public void networkState(PluginCall call) {
     ConnectivityManager cm=(ConnectivityManager)getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
