@@ -119,10 +119,15 @@ test("public unregister route authenticates the device and removes its cloud con
     }
   };
   const headers = { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.10" };
-  const registered = await worker.fetch(new Request("https://worker.test/api/register", {
-    method: "POST", headers, body: JSON.stringify({ deviceId, deviceSecret, token })
-  }), env);
-  assert.equal(registered.status, 200, await registered.clone().text());
+  let shardHash = 2166136261;
+  for (const char of deviceId) { shardHash ^= char.charCodeAt(0); shardHash = Math.imul(shardHash, 16777619) >>> 0; }
+  const shard = registry.get("notifications:" + (shardHash % 32));
+  const seeded = await shard.fetch("https://registry.internal/upsertBatch", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ devices: [{ deviceId, token, secretHash, config: { symbols: ["BTCUSDT"] } }] })
+  });
+  assert.equal(seeded.status, 200, "test fixture seeds an already verified legacy device");
   const authHeaders = { ...headers, "x-device-id": deviceId, "x-device-secret": deviceSecret };
   const removed = await worker.fetch(new Request("https://worker.test/api/unregister", {
     method: "POST", headers: authHeaders, body: "{}"
