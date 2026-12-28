@@ -25,9 +25,10 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/WORKER_METHODS/);
   assert.match(network,/"\/api\/sync":\["POST"\]/);
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
-  assert.doesNotMatch(app,/fetchWorkerFallback\("\/api\/market\/candles/);
+  assert.match(app,/fetchEmergencyCexCandles\(/,"market candles may use Worker only through the bounded emergency fallback after handset-direct providers fail");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
-  assert.match(marketData,/fetchWorkerFallback\(url/,"only the explicitly ordered CoinGlass server-secret slot may use Worker");
+  assert.match(marketData,/fetchWorkerFallback\(url/,"CoinGlass secret access remains server-side");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/candles\?/,"emergency candles use the shared Worker fallback only after direct providers fail");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(intelligence,/getJsonViaWorker|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(ai,/fetchMarketEmergencyFallback/);
@@ -60,7 +61,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.49"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.50"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
@@ -734,4 +735,38 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
+});
+
+
+test("KCEX-first handset candle routing restores chart, oscillators and AI data with Worker as last resort",()=>{
+ const candleStart=app.indexOf("async function fetchCexCandles("),candleEnd=app.indexOf("async function fetchCoinbaseCandles(",candleStart),candleCode=app.slice(candleStart,candleEnd);
+ assert.ok(candleCode.includes("/data/api/v1/getKLine"));
+ assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
+ assert.ok(candleCode.includes("fetchEmergencyCexCandles("),"Worker is reached only through the shared emergency fallback after all direct candle sources");
+ assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
+ assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
+ assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
+ assert.match(ai,/fetchEmergencyCexCandles\(/);
+ assert.match(marketData,/emergencyCandleCache=new Map/);
+ assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);
+ assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
+});
+
+test("KCEX actual trades are prioritized and intermittent flow refreshes retain last valid samples",()=>{
+ assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
+ assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
+ assert.match(intelligence,/4500,/);
+ assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
+ assert.match(intelligence,/hasFreshKcexTrades/);
+ assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
+ assert.match(intelligence,/const loadVolumeSources=\(\)=>Promise\.allSettled/,"volume candle providers are deferred until no fresh KCEX trade sample exists");
+ assert.ok(intelligence.indexOf("if(hasFreshKcexTrades)")<intelligence.indexOf("const settled=await loadVolumeSources()"),"fresh KCEX flow must return before fallback candle providers");
+ assert.match(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must produce a flow snapshot without waiting for candle feeds");
+ assert.match(intelligence,/source:"KCEX",sources:\["KCEX"\]/);
+ assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
+});
+
+test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
+ assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),10000\)/);
 });
