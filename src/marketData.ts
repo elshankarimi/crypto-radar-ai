@@ -179,7 +179,7 @@ const macroIndicatorCache=new Map<string,{at:number;value:InstitutionalIndicator
 function cacheMacroIndicator(key:string,value:InstitutionalIndicator,ttl:number){macroIndicatorCache.set(key,{at:Date.now(),value});if(macroIndicatorCache.size>24){const oldest=macroIndicatorCache.keys().next().value;if(oldest)macroIndicatorCache.delete(oldest);}return value;}
 function parseFarsideNumber(raw:string):number|null{const text=raw.replace(/<[^>]*>/g,"").replace(/&nbsp;|&#160;/gi," ").replace(/,/g,"").trim();if(!text||/^[-—–n/a]+$/i.test(text))return null;const negative=/^\(.*\)$/.test(text),number=Number(text.replace(/[()$]/g,"").trim());return Number.isFinite(number)?(negative?-number:number):null;}
 function parseFarsideLatestFlow(html:string):{date:string;timestamp:number;flow:number}|null{
- const rows=[...html.matchAll(/<tr\\b[^>]*>([\\s\\S]*?)<\\/tr>/gi)].map(match=>[...match[1].matchAll(/<t[dh]\\b[^>]*>([\\s\\S]*?)<\\/t[dh]>/gi)].map(cell=>cell[1].replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#(\\d+);/g,(_m,n)=>String.fromCharCode(Number(n))).replace(/\\s+/g," ").trim()));
+ const rows=[...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(match=>[...match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>cell[1].replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#(\d+);/g,(_m,n)=>String.fromCharCode(Number(n))).replace(/\s+/g," ").trim()));
  const headerIndex=rows.findIndex(row=>row.some(cell=>/^total$/i.test(cell)));
  if(headerIndex<0)return null;
  const header=rows[headerIndex],dateIndex=Math.max(0,header.findIndex(cell=>/^date$/i.test(cell))),totalIndex=header.findIndex(cell=>/^total$/i.test(cell));
