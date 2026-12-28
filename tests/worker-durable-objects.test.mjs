@@ -489,8 +489,8 @@ test("device registry records authenticated activity and deletes all inactive de
   const processed = await object.fetch(request("/process", "POST"));
   assert.equal(processed.status, 200);
   assert.equal((await processed.json()).expiredTokens, 1, "only expired FCM tokens are counted");
-  assert.equal((await object.fetch(request("/get?deviceId=" + expiredId))).json().then(data => data.found), false);
-  assert.equal((await object.fetch(request("/get?deviceId=" + expiredAiOnlyId))).json().then(data => data.found), false, "expired AI-only identity is deleted too");
+  assert.equal((await (await object.fetch(request("/get?deviceId=" + expiredId))).json()).found, false);
+  assert.equal((await (await object.fetch(request("/get?deviceId=" + expiredAiOnlyId))).json()).found, false, "expired AI-only identity is deleted too");
 });
 
 
