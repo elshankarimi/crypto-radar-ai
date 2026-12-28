@@ -1631,6 +1631,7 @@ async function handleAiAnalysis(request, env) {
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
+  const aiIpLimit=await rateLimitGuard(env,request,"ai-analysis-global",8,60,"برای جلوگیری از مصرف ناخواسته، سقف درخواست تحلیل هوش مصنوعی در هر دقیقه برای این IP تکمیل شده است."); if(aiIpLimit)return aiIpLimit;
   const aiRateLimit=await rateLimitGuard(env,request,"ai-analysis:"+symbol+":"+timeframe+":"+(payload.language==="en"?"en":"fa"),1,20,"برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است."); if(aiRateLimit)return aiRateLimit;
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
@@ -2267,7 +2268,7 @@ export default {
     }
 
     if (url.pathname === "/api/news/translate" && request.method === "POST") {
-      const translateLimit=await rateLimitGuard(env,request,"news-translate",12,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
+      const translateLimit=await rateLimitGuard(env,request,"news-translate",6,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
       try {
         const raw = await request.text();
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
