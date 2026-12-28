@@ -453,7 +453,7 @@ test("news translation uses only first-party Workers AI and preserves Persian he
 });
 
 
-test("device registry records authenticated activity and expires inactive notification tokens", async () => {
+test("device registry records authenticated activity and deletes all inactive device identities", async () => {
   const ctx = mockContext();
   const object = new DeviceRegistryDurableObject(ctx, {});
   const deviceId = "device_identifier_9876543210";
@@ -467,6 +467,7 @@ test("device registry records authenticated activity and expires inactive notifi
   assert.ok(Number(authenticated.device.lastSeenAt) > 0, "successful device authentication refreshes lastSeenAt");
 
   const expiredId = "device_identifier_expired_123";
+  const expiredAiOnlyId = "ai_device_expired_123456789";
   await ctx.storage.put("devices", {
     [expiredId]: {
       deviceId: expiredId,
@@ -475,15 +476,21 @@ test("device registry records authenticated activity and expires inactive notifi
       config: { symbols: ["BTCUSDT"] },
       state: { old: "state" },
       updatedAt: Date.now() - 91 * 86400000
+    },
+    [expiredAiOnlyId]: {
+      deviceId: expiredAiOnlyId,
+      token: "",
+      secretHash,
+      config: null,
+      state: {},
+      updatedAt: Date.now() - 91 * 86400000
     }
   });
   const processed = await object.fetch(request("/process", "POST"));
   assert.equal(processed.status, 200);
-  assert.equal((await processed.json()).expiredTokens, 1);
-  const expired = await (await object.fetch(request("/get?deviceId=" + expiredId))).json();
-  assert.equal(expired.device.token, "");
-  assert.equal(expired.device.secretHash, "");
-  assert.equal(expired.device.config, null);
+  assert.equal((await processed.json()).expiredTokens, 1, "only expired FCM tokens are counted");
+  assert.equal((await object.fetch(request("/get?deviceId=" + expiredId))).json().then(data => data.found), false);
+  assert.equal((await object.fetch(request("/get?deviceId=" + expiredAiOnlyId))).json().then(data => data.found), false, "expired AI-only identity is deleted too");
 });
 
 
