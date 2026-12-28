@@ -121,6 +121,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode();
  if(networkMode==="fallback"){
   // KCEX executed trades are the first no-VPN spot-flow source.
+  let kcexSpotDemand:InstitutionalIndicator|undefined,kcexSmartAccumulation:InstitutionalIndicator|undefined;
   try{
    const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500);
    const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data)?payload.data:[];
@@ -128,7 +129,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    for(const trade of rows){const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase(),amount=price*quantity;if(!Number.isFinite(amount)||amount<=0)continue;if(side==="bid"||side==="buy")buyUsd+=amount;else if(side==="ask"||side==="sell")sellUsd+=amount;notionals.push(amount);}
    const total=buyUsd+sellUsd;
    if(total>0){const ratio=buyUsd/total,median=notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8),largeBuy=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="bid"||side==="buy")&&price*qty>=threshold;}).length,largeSell=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="ask"||side==="sell")&&price*qty>=threshold;}).length;
-    return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در KCEX","KCEX public trades",now),smartAccumulation:largeBuy+largeSell?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuy-largeSell)*12)),largeBuy+" خرید بزرگ / "+largeSell+" فروش بزرگ","نمونه معاملات بزرگ ثبت‌شده در KCEX","KCEX public trades",now):none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+    kcexSpotDemand=scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در KCEX","KCEX public trades",now);kcexSmartAccumulation=largeBuy+largeSell?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuy-largeSell)*12)),largeBuy+" خرید بزرگ / "+largeSell+" فروش بزرگ","نمونه معاملات بزرگ ثبت‌شده در KCEX","KCEX public trades",now):none;
    }
   }catch{}
   const market=base+"_USDT";
@@ -146,7 +147,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    notionals.push(amount);
   }
   const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
-  const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now);
+  const spotDemand=kcexSpotDemand||(buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now));
   let bidUsd=0,askUsd=0;
   const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
   if(Array.isArray(book?.bids)&&Array.isArray(book?.asks)){bidUsd=sumBook(book.bids);askUsd=sumBook(book.asks);}
@@ -155,8 +156,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(25000,median*8);
   const largeBuys=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="buy"||side==="bid")&&Number.isFinite(amount)&&amount>=threshold;}).length;
   const largeSells=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="sell"||side==="ask")&&Number.isFinite(amount)&&amount>=threshold;}).length;
-  const smartAccumulation=largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none;
-  if(total>0||bookTotal>0)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand,smartAccumulation,orderBookImbalance,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+  const smartAccumulation=kcexSmartAccumulation||(largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none);
+  if(total>0||bookTotal>0||kcexSpotDemand)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand,smartAccumulation,orderBookImbalance,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
  }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
