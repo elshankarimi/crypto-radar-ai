@@ -728,7 +728,7 @@ test("CEX search runs independently of DEX discovery and resolves exact DEX cont
 });
 test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
  assert.match(intelligence,/hasFreshTradeSample/);
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/,"short samples are not substituted for complete-window flow when Binance candles exist");
 });
 
 test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
@@ -784,7 +784,7 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
  assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
  assert.match(intelligence,/sell:t\.isBuyerMaker/);
  assert.doesNotMatch(intelligence,/slice\(0,6\)/);
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/,"short samples are not substituted for complete-window flow when Binance candles exist");
 });
 
 
@@ -797,7 +797,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
   assert.ok(quoteCode.includes("writeStickySpotSource(lockKey,source)"));
-  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:1200"));
+  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:2200"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
@@ -838,7 +838,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
  assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
  assert.match(intelligence,/useSampled=hasFreshTradeSample&&sampleCoverage/,"full-window flow only uses sampled prints when coverage is sufficient");
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some/,"short samples are not substituted for complete-window flow when Binance candles exist");
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/,"short samples are not substituted for complete-window flow when Binance candles exist");
  assert.doesNotMatch(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must not short-circuit full-window flow data");
  assert.match(intelligence,/const loadVolumeSources=async\(\)=>/,"flow candle sources use a bounded priority-first loader");
  assert.match(intelligence,/KCEX public REST schema/,"KCEX executed trades are parsed using the documented tuple schema");
