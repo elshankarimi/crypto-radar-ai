@@ -291,7 +291,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.doesNotMatch(marketData,/\/api\/market\/indicators/,"institutional market data must never be routed through Worker");
+  assert.match(marketData,/if\(!directOk\)\{/,"institutional Worker fallback is gated on all direct handset providers failing");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators use the Worker only as a last resort");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
