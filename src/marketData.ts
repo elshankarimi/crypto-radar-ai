@@ -174,6 +174,30 @@ export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHol
 /** Load source-backed ETF, LTH and spot-flow indicators directly from public providers on the handset. */
 const unavailableIndicator=(detail:string,source="Handset direct feeds"):InstitutionalIndicator=>({score:null,signal:"unavailable",value:null,detail,source,updatedAt:null});
 const scoreIndicator=(score:number,value:string,detail:string,source:string,updatedAt=Date.now()):InstitutionalIndicator=>{const bounded=Math.max(0,Math.min(100,score));return {score:bounded,signal:bounded>=58?"bullish":bounded<=42?"bearish":"neutral",value,detail,source,updatedAt};};
+type KcexTradeSignals={spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;whales:InstitutionalIndicator};
+async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIndicator):Promise<KcexTradeSignals>{
+ try{
+  const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500,{"content-type":"application/x-www-form-urlencoded"});
+  const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data?.records)?payload.data.records:Array.isArray(payload?.data?.trades)?payload.data.trades:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:[];
+  const trades=rows.flatMap((trade:any)=>{
+   const side=String(Array.isArray(trade)?trade[3]:trade?.type??trade?.side??"").toLowerCase();
+   const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount??trade?.quantity??trade?.size);
+   const time=Number(Array.isArray(trade)?trade[0]:trade?.time??trade?.timestamp??trade?.ts);
+   if(!(side==="bid"||side==="buy"||side==="ask"||side==="sell")||!Number.isFinite(price)||price<=0||!Number.isFinite(quantity)||quantity<=0)return [];
+   if(Number.isFinite(time)&&time>0&&now-(time>1e12?time:time*1000)>15*60_000)return [];
+   return [{side,usd:price*quantity}];
+  });
+  if(trades.length<3)return {spotDemand:none,smartAccumulation:none,whales:none};
+  const buys=trades.filter(t=>t.side==="bid"||t.side==="buy"),sells=trades.filter(t=>t.side==="ask"||t.side==="sell"),buyUsd=buys.reduce((s,t)=>s+t.usd,0),sellUsd=sells.reduce((s,t)=>s+t.usd,0),total=buyUsd+sellUsd;
+  if(total<=0)return {spotDemand:none,smartAccumulation:none,whales:none};
+  const ratio=buyUsd/total,notionals=trades.map(t=>t.usd).sort((a,b)=>a-b),median=notionals[Math.floor(notionals.length/2)]||0,threshold=Math.max(1000,median*8),largeBuys=buys.filter(t=>t.usd>=threshold),largeSells=sells.filter(t=>t.usd>=threshold),largeBuyUsd=largeBuys.reduce((s,t)=>s+t.usd,0),largeSellUsd=largeSells.reduce((s,t)=>s+t.usd,0),largeTotal=largeBuyUsd+largeSellUsd;
+  const spotDemand=scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید · "+Math.round((1-ratio)*100)+"% فروش","نسبت ارزش معاملات واقعی اجراشده در نمونه تازه؛ نه سفارش‌های باز","KCEX public executed trades",now);
+  const smartAccumulation=scoreIndicator(largeTotal>0?50+Math.max(-40,Math.min(40,(largeBuyUsd-largeSellUsd)/largeTotal*40)):50,(largeBuys.length+largeSells.length)+" معامله درشت · خرید "+largeBuys.length+" / فروش "+largeSells.length,"معاملات درشت بر اساس آستانه تطبیقی ۸ برابر میانه ارزش نمونه و حداقل ۱٬۰۰۰ دلار؛ نمونه محدود به معاملات عمومی اخیر","KCEX public executed trades",now);
+  const whales=scoreIndicator(largeTotal>0?50+Math.max(-40,Math.min(40,(largeBuyUsd-largeSellUsd)/largeTotal*40)):50,"خرید "+largeBuyUsd.toLocaleString("en-US",{maximumFractionDigits:0})+" / فروش "+largeSellUsd.toLocaleString("en-US",{maximumFractionDigits:0}),"برآورد رفتار معاملات بزرگ از معاملات عمومی اجراشده؛ هویت یا کیف‌پول معامله‌گر شناسایی نمی‌شود","KCEX public executed trades",now);
+  return {spotDemand,smartAccumulation,whales};
+ }catch{return {spotDemand:none,smartAccumulation:none,whales:none};}
+}
+
 
 const macroIndicatorCache=new Map<string,{at:number;value:InstitutionalIndicator}>();
 function cacheMacroIndicator(key:string,value:InstitutionalIndicator,ttl:number){macroIndicatorCache.set(key,{at:Date.now(),value});if(macroIndicatorCache.size>24){const oldest=macroIndicatorCache.keys().next().value;if(oldest)macroIndicatorCache.delete(oldest);}return value;}
@@ -257,18 +281,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
  const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null;
  if(networkMode==="fallback"){
-  // KCEX executed trades are the first no-VPN spot-flow source.
-  let kcexSpotDemand:InstitutionalIndicator|undefined,kcexSmartAccumulation:InstitutionalIndicator|undefined;
-  try{
-   const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500);
-   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data)?payload.data:[];
-   let buyUsd=0,sellUsd=0;const notionals:number[]=[];
-   for(const trade of rows){const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase(),amount=price*quantity;if(!Number.isFinite(amount)||amount<=0)continue;if(side==="bid"||side==="buy")buyUsd+=amount;else if(side==="ask"||side==="sell")sellUsd+=amount;notionals.push(amount);}
-   const total=buyUsd+sellUsd;
-   if(total>0){const ratio=buyUsd/total,median=notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8),largeBuy=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="bid"||side==="buy")&&price*qty>=threshold;}).length,largeSell=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="ask"||side==="sell")&&price*qty>=threshold;}).length;
-    kcexSpotDemand=scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در KCEX","KCEX public trades",now);if(largeBuy+largeSell)kcexSmartAccumulation=scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuy-largeSell)*12)),largeBuy+" خرید بزرگ / "+largeSell+" فروش بزرگ","نمونه معاملات بزرگ ثبت‌شده در KCEX","KCEX public trades",now);
-   }
-  }catch{}
+  const kcexSignals=await fetchKcexTradeSignals(base,now,none);
   const market=base+"_USDT";
   const [bookResult,tradesResult]=await Promise.allSettled([
    get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
@@ -293,8 +306,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(25000,median*8);
   const largeBuys=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="buy"||side==="bid")&&Number.isFinite(amount)&&amount>=threshold;}).length;
   const largeSells=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="sell"||side==="ask")&&Number.isFinite(amount)&&amount>=threshold;}).length;
-  const smartAccumulation=kcexSmartAccumulation||(largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none);
-  if(total>0||bookTotal>0||kcexSpotDemand)return {...(await macroFields()),whales:none,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
+  const smartAccumulation=kcexSignals.smartAccumulation.score!==null?kcexSignals.smartAccumulation:(largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none);
+  if(total>0||bookTotal>0||kcexSpotDemand)return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
  }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
@@ -331,7 +344,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
@@ -352,7 +365,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
  const lsIndicator=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance / Bybit",now):none;
  const derivativeScores=[fundingScore.score,lsIndicator.score].filter((x):x is number=>x!==null),derivative=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
- return {...(await macroFields()),whales:none,spotDemand,smartAccumulation:none,orderBookImbalance:orderBook,fundingRate:fundingScore,openInterest:oiIndicator,longShortRatio:lsIndicator,derivativesPositioning:derivative,fetchedAt:now};
+ return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore,openInterest:oiIndicator,longShortRatio:lsIndicator,derivativesPositioning:derivative,fetchedAt:now};
 }
 
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
