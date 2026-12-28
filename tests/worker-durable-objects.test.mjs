@@ -390,8 +390,8 @@ test("market proxy enforces per-host API path allowlists and never fetches block
   globalThis.fetch = async input => {
     upstreamCalls++;
     const url = new URL(typeof input === "string" ? input : input.url);
-    assert.ok(["api.binance.com", "api.geckoterminal.com"].includes(url.hostname));
-    assert.ok(url.pathname === "/api/v3/klines" || url.pathname === "/api/v2/networks/eth/pools/0xabc/ohlcv/hour");
+    assert.ok(["api.binance.com", "api.geckoterminal.com", "api.blockchaincenter.net"].includes(url.hostname));
+    assert.ok(url.pathname === "/api/v3/klines" || url.pathname === "/api/v2/networks/eth/pools/0xabc/ohlcv/hour" || url.pathname === "/api/coin/altcoinseason/");
     return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
   };
   const env = { REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
@@ -406,6 +406,11 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     const approvedGeckoPath = await proxy("https://api.geckoterminal.com/api/v2/networks/eth/pools/0xabc/ohlcv/hour?aggregate=1&limit=100");
     assert.equal(approvedGeckoPath.status, 200);
     assert.equal(upstreamCalls, 2, "approved DEX OHLCV endpoint should remain available");
+    const approvedAltSeason = await proxy("https://api.blockchaincenter.net/api/coin/altcoinseason/");
+    assert.equal(approvedAltSeason.status, 200);
+    assert.equal(upstreamCalls, 3, "the required altcoin-season endpoint remains available");
+    const blockedBlockchainCenterPath = await proxy("https://api.blockchaincenter.net/api/internal/config");
+    assert.equal(blockedBlockchainCenterPath.status, 403, "unrelated BlockchainCenter paths are denied");
 
     const blockedPath = await proxy("https://api.binance.com/api/v3/account?timestamp=1");
     assert.equal(blockedPath.status, 403);
@@ -413,7 +418,7 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     assert.equal(blockedHostPath.status, 403);
     const blockedTraversal = await proxy("https://api.binance.com/api/v3/../account");
     assert.equal(blockedTraversal.status, 403);
-    assert.equal(upstreamCalls, 2, "blocked paths must never reach upstream");
+    assert.equal(upstreamCalls, 3, "blocked paths must never reach upstream");
   } finally {
     globalThis.fetch = previousFetch;
   }
