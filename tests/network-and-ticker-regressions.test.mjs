@@ -478,7 +478,7 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.doesNotMatch(app,/kcexRare\?"—"/);
   assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
-  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
+  assert.match(app,/exchange:w\.kind==="cex"\?"KCEX":w\.exchange\|\|""/);
   assert.doesNotMatch(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
@@ -910,7 +910,7 @@ test("capital-flow indicators and large-trade/whale sampling run independently",
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
-  assert.ok(app.includes('if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
+  assert.ok(app.includes('if(!quote&&!requestedSpot&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
   assert.ok(app.includes("quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name)"));
 });
 
