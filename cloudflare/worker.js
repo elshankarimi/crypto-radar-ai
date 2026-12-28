@@ -1843,19 +1843,23 @@ async function deleteNotificationDevice(env,deviceId,secretHash){
  if(env.RADAR_KV){
   const prefix="device:"+deviceId+":";
   const legacyRaw=await env.RADAR_KV.get(prefix+"record");
+  let mayDeleteLegacy=!legacyRaw;
   if(legacyRaw){
    let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
-   if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash)){
-    let cursor;
-    for(let pageIndex=0;pageIndex<100;pageIndex++){
-     const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
-     const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
-     await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
-     if(page.list_complete===true)break;
-     cursor=page.cursor;
-     if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
-     if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
-    }
+   mayDeleteLegacy=Boolean(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash));
+  }
+  // The caller has already authenticated against the authoritative DO record.
+  // If the legacy record is absent, any remaining keys under this unique device prefix are orphaned.
+  if(mayDeleteLegacy){
+   let cursor;
+   for(let pageIndex=0;pageIndex<100;pageIndex++){
+    const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
+    const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
+    await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
+    if(page.list_complete===true)break;
+    cursor=page.cursor;
+    if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
+    if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
    }
   }
  }
