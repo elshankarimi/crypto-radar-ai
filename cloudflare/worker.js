@@ -1,11 +1,17 @@
+const APP_ORIGIN = "https://localhost";
 const CORS = {
-  "access-control-allow-origin": "*",
+  "access-control-allow-origin": APP_ORIGIN,
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-id,x-device-secret,x-load-test-token,x-load-test-ip",
+  "access-control-allow-headers": "content-type,x-device-id,x-device-secret",
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "strict-transport-security": "max-age=31536000",
   "referrer-policy": "no-referrer",
-  "cache-control": "no-store"
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cache-control": "no-store",
+  "vary": "Origin"
 };
 
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
@@ -220,6 +226,16 @@ export class DeviceRegistryDurableObject {
       const authorized=constantTimeEqual(secretHash,device.secretHash);
       return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
     }
+    if(url.pathname==="/delete"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const id=String(payload?.deviceId||""),secretHash=String(payload?.secretHash||"");
+      if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[a-f0-9]{64}$/i.test(secretHash))return new Response("invalid device identity",{status:400});
+      const devices=await this.loadDevices(),device=devices[id];
+      if(!device)return new Response(JSON.stringify({ok:true,deleted:false}),{headers:{"content-type":"application/json"}});
+      if(!constantTimeEqual(secretHash,device.secretHash))return new Response("forbidden",{status:403});
+      delete devices[id];await this.saveDevices(devices);
+      return new Response(JSON.stringify({ok:true,deleted:true}),{headers:{"content-type":"application/json"}});
+    }
     if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});await this.ctx.storage.delete("migration-state");return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
     if(url.pathname==="/list"&&request.method==="GET"){
       const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
@@ -292,10 +308,20 @@ export class DeviceRegistryDurableObject {
 }
 
 
+function logSecurityEvent(request, event, details = {}) {
+  console.warn(JSON.stringify({
+    type: "security_event",
+    event,
+    route: new URL(request.url).pathname,
+    at: now(),
+    ...details
+  }));
+}
+
 async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false) {
   const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
   if (allowed===true) return null;
-  if (allowed===false) return response({error:message||"request limit reached; retry later"},429);
+  if (allowed===false) { logSecurityEvent(request, "rate_limit_denied", { scope: String(scope).slice(0, 80) }); return response({error:message||"request limit reached; retry later"},429); }
   // Public read-only market feeds may fail open if the native limiter is temporarily unavailable.
   // Cloudflare edge protections and short KV caches still apply; sensitive write routes stay fail-closed.
   if(failOpen){console.error("Market read rate limiter unavailable; allowing bounded public read:",scope);return null;}
@@ -1727,6 +1753,24 @@ async function upsertNotificationDevices(env,entries){
  }));
 }
 
+async function deleteNotificationDevice(env,deviceId,secretHash){
+ if(!env.DEVICE_REGISTRY)throw new Error("DEVICE_REGISTRY binding is unavailable");
+ const shard=notificationShard(deviceId),stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+ const result=await stub.fetch("https://registry.internal/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
+ if(!result.ok)throw new Error("notification device deletion failed: HTTP "+result.status);
+ if(env.RADAR_KV){
+  const legacyRaw=await env.RADAR_KV.get("device:"+deviceId+":record");
+  if(legacyRaw){
+   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
+   if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash)){
+    await env.RADAR_KV.delete("device:"+deviceId+":record");
+    await env.RADAR_KV.delete("device:"+deviceId+":config");
+   }
+  }
+ }
+ return result.json();
+}
+
 async function backfillDeviceRegistry(env){
   if(!env.DEVICE_REGISTRY)return false;
   if(!env.RADAR_KV){console.warn("Legacy KV is unavailable; continuing with the authoritative sharded registry.");return true;}
@@ -1935,6 +1979,35 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
 }
 
 
+async function enforceRequestBodyLimit(request, maxBytes = 1000000) {
+  if (!["POST", "PUT", "PATCH"].includes(request.method)) return { ok: true, request };
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) return { ok: false };
+  if (!request.body) return { ok: true, request };
+  const reader = request.body.getReader(), chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  return { ok: true, request: new Request(request.url, { method: request.method, headers, body: bytes, redirect: request.redirect }) };
+}
+
 export default {
   async fetch(request, env, _ctx) {
     try {
@@ -1942,14 +2015,24 @@ export default {
       const expected=String(env.LOAD_TEST_TOKEN||"");
       if(!expected||request.headers.get("x-load-test-token")!==expected)return new Response("not found",{status:404,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
     }
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("origin");
+      return new Response(null, { status: origin && origin !== APP_ORIGIN ? 403 : 204, headers: CORS });
+    }
     const url = new URL(request.url);
+    const origin = request.headers.get("origin");
+    if (origin && origin !== APP_ORIGIN) { logSecurityEvent(request, "origin_rejected"); return response({ error: "origin not allowed" }, 403); }
+    const boundedBody = await enforceRequestBodyLimit(request);
+    if (!boundedBody.ok) { logSecurityEvent(request, "request_body_too_large"); return response({ error: "request body too large; maximum is 1 MB" }, 413); }
+    request = boundedBody.request;
 
     if (url.pathname === "/health" && request.method === "GET") {
+      const healthLimit = await rateLimitGuard(env, request, "health", 120, 60, undefined, true);
+      if (healthLimit) return healthLimit;
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.53",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.57",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -1985,6 +2068,8 @@ export default {
 
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
+      const releaseLimit = await rateLimitGuard(env, request, "release-metadata", 60, 60, undefined, true);
+      if (releaseLimit) return releaseLimit;
       try {
         // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
         // channel uses signed prerelease APKs, so enumerate releases and select the newest
@@ -2288,7 +2373,7 @@ export default {
         if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
         const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
         const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "sync" }); return response({error:"unauthorized device"},401); }
         const raw = await request.text();
         if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
         let payload;try{payload=JSON.parse(raw);}catch{return response({error:"invalid JSON"},400);}
@@ -2315,12 +2400,27 @@ export default {
       } catch (error) { const detail=String(error?.message||error).slice(0,160);console.error("device sync failed",detail); return response(env.LOAD_TEST_MODE==="true"?{error:"sync temporarily unavailable",debug:detail}:{error:"sync temporarily unavailable"},503); }
     }
 
+    if (url.pathname === "/api/unregister" && request.method === "POST") {
+      try {
+        if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
+        const unregisterLimit = await rateLimitGuard(env, request, "cloud-unregister", 5, 3600, "device removal rate limit reached; retry later");
+        if (unregisterLimit) return unregisterLimit;
+        const device = await authenticateDevice(env, request);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "unregister" }); return response({ error: "unauthorized device" }, 401); }
+        const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
+        return response({ ok: true, deleted: result.deleted === true });
+      } catch (error) {
+        console.error("device unregister failed", String(error?.message || error).slice(0, 120));
+        return response({ error: "device removal temporarily unavailable" }, 503);
+      }
+    }
+
     if (url.pathname === "/api/test-push" && request.method === "POST") {
       try {
         if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
         const pushTestLimit=await rateLimitGuard(env,request,"push-test",3,600,"test notification limit reached; try again in ten minutes"); if(pushTestLimit)return pushTestLimit;
         const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "test-push" }); return response({error:"unauthorized device"},401); }
         const savedConfig = device.config && typeof device.config === "object" ? device.config : {};
         await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
         return response({ ok: true, deliveredToFcm: true });

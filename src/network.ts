@@ -10,7 +10,7 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","data-api.binance.vision","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com","api.mymemory.translated.net"]);
-const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus"]);
+const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus","api.coinmetrics.io"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
 let workerServiceBackoffUntil=0;
@@ -19,7 +19,7 @@ function markWorkerServiceBackoff(status:number,body:string){
  else if(status===429)workerServiceBackoffUntil=Date.now()+5*60_000;
  else if(status>=500)workerServiceBackoffUntil=Date.now()+60_000;
 }
-const WORKER_METHODS:Record<string,string[]>={"/health":["GET"],"/api/proxy":["GET"],"/api/app/latest-release":["GET"],"/api/register":["POST"],"/api/sync":["POST"],"/api/test-push":["POST"],"/api/news/translate":["POST"],"/api/market/quote":["GET"],"/api/market/quotes":["GET","POST"],"/api/market/indicators":["GET"],"/api/market/search":["GET"],"/api/market/search-dex":["GET"],"/api/market/candles":["GET"],"/api/market/trade-flow":["GET"],"/api/market/dex-flow":["GET"],"/api/research/news":["GET"],"/api/research/news/batch":["POST"],"/api/research/unlocks":["GET"],"/api/ai/analyze":["POST"]};
+const WORKER_METHODS:Record<string,string[]>={"/health":["GET"],"/api/proxy":["GET"],"/api/app/latest-release":["GET"],"/api/register":["POST"],"/api/sync":["POST"],"/api/unregister":["POST"],"/api/test-push":["POST"],"/api/news/translate":["POST"],"/api/market/quote":["GET"],"/api/market/quotes":["GET","POST"],"/api/market/indicators":["GET"],"/api/market/search":["GET"],"/api/market/search-dex":["GET"],"/api/market/candles":["GET"],"/api/market/trade-flow":["GET"],"/api/market/dex-flow":["GET"],"/api/research/news":["GET"],"/api/research/news/batch":["POST"],"/api/research/unlocks":["GET"],"/api/ai/analyze":["POST"]};
 /** Allowlisted Worker fallback/service request with account-quota backoff. */
 export async function fetchWorkerFallback(path:string,init:RequestInit={},timeoutMs=15000):Promise<Response>{
  if(!path.startsWith("/")||path.startsWith("//"))throw new Error("Worker path must be relative to the configured service");
@@ -93,7 +93,7 @@ export async function fetchMarketDirect(url:string,init:RequestInit={},timeoutMs
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  return fetchMarketDirect(url,init);
 }
-const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net"]);
+const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk"]);
 /** Direct handset-only RSS text request; no Worker fallback is performed here. */
 export async function fetchPublicTextDirect(url:string,init:RequestInit={}):Promise<string>{
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid public feed URL");}

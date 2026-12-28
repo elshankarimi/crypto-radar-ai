@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
+import worker, { RateLimitDurableObject, DeviceRegistryDurableObject, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
 
 function mockContext() {
   const values = new Map();
@@ -71,6 +71,53 @@ test("SQLite-backed device registry persists unique IDs and answers health check
   assert.equal((await object.fetch(request("/register", "POST", { deviceIds: ["invalid"] }))).status, 400);
 });
 
+test("device registry only deletes cloud records after matching the per-device secret", async () => {
+  const object = new DeviceRegistryDurableObject(mockContext(), {});
+  const deviceId = "device_identifier_1234567890";
+  const secretHash = "a".repeat(64);
+  await object.fetch(request("/upsertBatch", "POST", {
+    devices: [{ deviceId, token: "f".repeat(120), secretHash, config: { rules: [{ id: "rule-1" }] } }]
+  }));
+  const denied = await object.fetch(request("/delete", "POST", { deviceId, secretHash: "b".repeat(64) }));
+  assert.equal(denied.status, 403, "another secret must not delete this installation's cloud data");
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 1);
+  const removed = await object.fetch(request("/delete", "POST", { deviceId, secretHash }));
+  assert.equal(removed.status, 200);
+  assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  assert.equal((await (await object.fetch(request("/health"))).json()).count, 0);
+});
+
+test("public unregister route authenticates the device and removes its cloud configuration", async () => {
+  const objects = new Map();
+  const registry = {
+    idFromName(name) { return name; },
+    get(id) {
+      if (!objects.has(id)) objects.set(id, new DeviceRegistryDurableObject(mockContext(), {}));
+      const object = objects.get(id);
+      return { fetch(input, init) { return object.fetch(new Request(input, init)); } };
+    }
+  };
+  const env = { DEVICE_REGISTRY: registry, REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
+  const deviceId = "device_identifier_1234567890";
+  const deviceSecret = "S".repeat(43);
+  const token = "f".repeat(120);
+  const headers = { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.10" };
+  const registered = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST", headers, body: JSON.stringify({ deviceId, deviceSecret, token })
+  }), env);
+  assert.equal(registered.status, 200, await registered.clone().text());
+  const authHeaders = { ...headers, "x-device-id": deviceId, "x-device-secret": deviceSecret };
+  const removed = await worker.fetch(new Request("https://worker.test/api/unregister", {
+    method: "POST", headers: authHeaders, body: "{}"
+  }), env);
+  assert.equal(removed.status, 200, await removed.clone().text());
+  assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  const deniedAfterRemoval = await worker.fetch(new Request("https://worker.test/api/test-push", {
+    method: "POST", headers: authHeaders, body: "{}"
+  }), env);
+  assert.equal(deniedAfterRemoval.status, 401, "removed device must no longer authenticate for cloud push");
+});
+
 test("every app market-proxy host is accepted by the Worker proxy allowlist", () => {
   const network = readFileSync(new URL("../src/network.ts", import.meta.url), "utf8");
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
@@ -83,9 +130,12 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
     return source.slice(open + 1, end).split(",").map(value => value.trim().replace(/^"|"$/g, "")).filter(Boolean);
   };
   const appHosts = extract(network, "const ALLOWED=new Set(");
+  const directOnlyHosts = extract(network, "const DIRECT_ONLY=new Set(");
+  const allAppHosts = [...appHosts, ...directOnlyHosts];
   const workerHosts = extract(worker, "const allowedHosts = new Set(");
-  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com", "data-api.binance.vision", "api.mymemory.translated.net"]);
-  for (const host of handsetOnlyHosts) assert.ok(appHosts.includes(host), host + " remains enabled for direct handset requests");
+  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com", "data-api.binance.vision", "api.mymemory.translated.net", "api.coinmetrics.io"]);
+  for (const host of handsetOnlyHosts) assert.ok(allAppHosts.includes(host), host + " remains enabled for direct handset requests");
+  assert.ok(directOnlyHosts.includes("api.coinmetrics.io"), "Coin Metrics must never use Worker fallback");
   const missing = appHosts.filter(host => !handsetOnlyHosts.has(host) && !workerHosts.includes(host));
   assert.deepEqual(missing, []);
 });
@@ -247,4 +297,77 @@ test("app updater Worker endpoint enumerates prereleases instead of GitHub stabl
   assert.ok(block.includes("Boolean(release.prerelease)"), "prerelease metadata is preserved");
   assert.ok(block.includes("localeCompare"), "highest semantic version is selected");
   assert.ok(block.includes("expectedName") && block.includes("asset.size"), "only a valid signed APK asset is returned");
+});
+
+
+test("Worker CORS rejects untrusted origins and allows only the Android WebView origin", async () => {
+  const denied = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example", "access-control-request-method": "POST" }
+  }), {});
+  assert.equal(denied.status, 403);
+  const allowed = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "OPTIONS",
+    headers: { origin: "https://localhost", "access-control-request-method": "POST", "access-control-request-headers": "content-type,x-device-secret" }
+  }), {});
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.doesNotMatch(allowed.headers.get("access-control-allow-headers") || "", /x-load-test-token/i);
+});
+
+test("Worker applies strict browser security headers and rejects cross-origin requests", async () => {
+  const blocked = await worker.fetch(new Request("https://worker.test/health", { headers: { origin: "https://attacker.example" } }), {});
+  assert.equal(blocked.status, 403);
+  const health = await worker.fetch(new Request("https://worker.test/health"), {});
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(health.headers.get("x-frame-options"), "DENY");
+  assert.equal(health.headers.get("strict-transport-security"), "max-age=31536000");
+  assert.equal(health.headers.get("referrer-policy"), "no-referrer");
+  assert.match(health.headers.get("content-security-policy") || "", /default-src 'none'/);
+});
+
+test("Worker rejects oversized request bodies before route parsing", async () => {
+  const oversized = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "x".repeat(1000001)
+  }), {});
+  assert.equal(oversized.status, 413);
+  assert.match(await oversized.text(), /request body too large/i);
+});
+
+test("cloud sync remains inaccessible without per-device authentication", async () => {
+  const env = {
+    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: async () => new Response(JSON.stringify({ found: false }), { headers: { "content-type": "application/json" } }) }) },
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) }
+  };
+  const denied = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rules: [], watchlist: [] })
+  }), env);
+  assert.equal(denied.status, 401);
+});
+
+
+test("public health and release metadata endpoints enforce their per-route rate limits", async () => {
+  const env = { REQUEST_LIMITER: { limit: async () => ({ success: false }) } };
+  const health = await worker.fetch(new Request("https://worker.test/health"), env);
+  assert.equal(health.status, 429);
+  const release = await worker.fetch(new Request("https://worker.test/api/app/latest-release"), env);
+  assert.equal(release.status, 429);
+});
+
+test("device enrollment fails closed when the native rate limiter denies the request", async () => {
+  const env = {
+    DEVICE_REGISTRY: {},
+    REQUEST_LIMITER: { limit: async () => ({ success: false }) }
+  };
+  const denied = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device_identifier_1234567890", deviceSecret: "S".repeat(43), token: "f".repeat(120) })
+  }), env);
+  assert.equal(denied.status, 429);
 });
