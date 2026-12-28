@@ -92,7 +92,7 @@ const spotProbeCache=new Map<string,{at:number;available:boolean}>();
 async function hasLiveSpot(pair:string,mode:string,source:ChartCandleSource){const key=mode+":"+pair+":"+source,cached=spotProbeCache.get(key);if(cached&&Date.now()-cached.at<15000)return cached.available;const quote=await probeSpotSource(pair,source),available=Boolean(quote&&quote.source===source);spotProbeCache.set(key,{at:Date.now(),available});return available;}
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
- if(cached&&Date.now()-cached.at<45000)return cached.sources;
+ if(cached&&Date.now()-cached.at<15000)return cached.sources;
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(3200);
  const results=await Promise.allSettled(priority.map(async source=>{const [rows,spotAvailable]=await Promise.all([fromSource(source,pair,frame,24,undefined,signal),hasLiveSpot(pair,mode,source)]);if(!rows.length||!spotAvailable)throw Error("Provider does not have fresh price and candles");return source;}));for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  availabilityCache.set(key,{at:Date.now(),sources:available});return available;
