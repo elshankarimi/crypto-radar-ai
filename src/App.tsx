@@ -10,7 +10,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,searchExternalCoins,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchWallexCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
+import {fetchAggregatedQuote,fetchBitpinCandles,fetchWallexCandles,fetchBinanceVisionCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow,fetchAbnormalCexVolume,fetchAbnormalDexVolume,type FlowSnapshot} from "./intelligence";
 import {fetchTokenSecurity,fetchTokenUnlocks,fetchNewsDigest,fetchNewsDigestBatch,translateNewsTitlesDirect,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
@@ -100,6 +100,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
   try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
   // If the local no-VPN routes fail, continue through the remaining handset-direct CEX providers below. Worker fallback stays last.
  }
+ try{const rows=await fetchBinanceVisionCandles(pair,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
  try{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(interval)+"&limit="+cap+end,{cache:"no-store"});if(r.ok){const rows=filterEnd(await r.json());if(rows.length>=Math.min(60,cap))return rows;if(rows.length>directPartial.length)directPartial=rows;}}catch{}
  const bybitInterval:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
  try{const coinbaseRows=await fetchCoinbaseCandles(base+"-USD",interval,cap,endTime,false);if(Array.isArray(coinbaseRows)&&coinbaseRows.length>=Math.min(60,cap))return coinbaseRows;if(Array.isArray(coinbaseRows)&&coinbaseRows.length>directPartial.length)directPartial=coinbaseRows;}catch{}
