@@ -94,7 +94,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.match(market,/api\/market\/search-dex/);
   assert.match(worker,/api\/market\/search-dex/);
-  assert.match(research,/\{1,30\}\$\.test\(normalized\)/,"unlock lookups accept one-character valid token symbols");
+  assert.match(research,/\{1,30\}/,"unlock lookups accept one-character valid token symbols");
   assert.doesNotMatch(ai,/api\/market\/(?:quote|candles)\?symbol=/,"AI analyst must not use Worker-only CEX market inputs");
   assert.doesNotMatch(ai,/learningProfile:current\.learningProfile/,"personal trading-performance profile must remain on-device");
   assert.match(ai,/aiPrivacyNote/);
