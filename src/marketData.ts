@@ -15,7 +15,7 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
  vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]
+ fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Nobitex","Bitpin","Tabdeal","Wallex","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]
 } as const;
 export const SPOT_SOURCE_OPTIONS:QuoteSource[]=["KCEX","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance","Gate.io","OKX","Bitget","CoinGecko","Coinbase","Bybit","KuCoin"];
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
@@ -47,7 +47,7 @@ async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-ar
 async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource,onlySource=false,persistLock=true):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
- const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey="spot:"+base,legacySticky=readStickySpotSource(mode+":"+base),sticky=readStickySpotSource(lockKey)||legacySticky,first=preferredSource||sticky,ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...priority.filter(source=>source!==preferredSource)]:first?[first,...priority.filter(source=>source!==first)]:[...priority];
+ const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:2200,lockKey="spot:"+base,sticky=readStickySpotSource(lockKey)||readStickySpotSource(mode+":"+base),ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...priority.filter(source=>source!==preferredSource)]:[...priority];
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0,maxAgeMs=120000):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&&(Date.now()-sourceTime>maxAgeMs||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
