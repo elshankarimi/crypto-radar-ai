@@ -84,6 +84,7 @@ test("device registry only deletes cloud records after matching the per-device s
   const removed = await object.fetch(request("/delete", "POST", { deviceId, secretHash }));
   assert.equal(removed.status, 200);
   assert.deepEqual(await removed.json(), { ok: true, deleted: true });
+  assert.equal(values.size, 0, "all legacy per-device KV keys, including notification state, must be deleted");
   assert.equal((await (await object.fetch(request("/health"))).json()).count, 0);
 });
 
@@ -97,10 +98,27 @@ test("public unregister route authenticates the device and removes its cloud con
       return { fetch(input, init) { return object.fetch(new Request(input, init)); } };
     }
   };
-  const env = { DEVICE_REGISTRY: registry, REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
   const deviceId = "device_identifier_1234567890";
   const deviceSecret = "S".repeat(43);
   const token = "f".repeat(120);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(deviceSecret));
+  const secretHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const values = new Map([
+    ["device:" + deviceId + ":record", JSON.stringify({ token, secretHash })],
+    ["device:" + deviceId + ":config", JSON.stringify({ symbols: ["BTCUSDT"] })],
+    ["device:" + deviceId + ":summary_last_sent", "123"],
+    ["device:" + deviceId + ":news_fired_state", "{}"],
+    ["device:" + deviceId + ":flow_fired_state", "{}"]
+  ]);
+  const env = {
+    DEVICE_REGISTRY: registry,
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) },
+    RADAR_KV: {
+      get: async key => values.get(key) || null,
+      delete: async key => values.delete(key),
+      list: async ({ prefix }) => ({ keys: [...values.keys()].filter(name => name.startsWith(prefix)).map(name => ({ name })), list_complete: true })
+    }
+  };
   const headers = { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.10" };
   const registered = await worker.fetch(new Request("https://worker.test/api/register", {
     method: "POST", headers, body: JSON.stringify({ deviceId, deviceSecret, token })
