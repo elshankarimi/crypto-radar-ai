@@ -329,27 +329,6 @@ export default function App(){
  useEffect(() => { if (Capacitor.isNativePlatform()) { RadarNative.networkState().then((state) => setNativeNet(state)).catch(() => undefined); } }, []);
  useEffect(()=>{if(!Capacitor.isNativePlatform())return;let active=true;RadarNative.overlayStatus().then(state=>{if(active)setOverlayOn(Boolean(state?.enabled));}).catch(()=>undefined);return()=>{active=false;};},[]);
  useEffect(()=>{if(!Capacitor.isNativePlatform()||!overlayOn)return;void RadarNative.startOverlay(getOverlayPayload()).catch(()=>undefined);},[overlayOn,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex,watchStructureKey,tickers]);
- // The floating radar has its own KCEX-first handset quote route, independent of the chart/watchlist source preference.
- useEffect(()=>{
-  if(!Capacitor.isNativePlatform()||!overlayOn||!startupReady)return;
-  let active=true,inFlight=false;
-  const refresh=async()=>{
-   if(inFlight||document.visibilityState!=="visible")return;
-   const latest=overlayDataRef.current,ids=latest.overlaySelectedIds.length?latest.overlaySelectedIds:latest.watch.slice(0,latest.overlayCount).map(w=>w.id),assets=latest.watch.filter(w=>w.kind==="cex"&&ids.includes(w.id));
-   if(!assets.length)return;
-   inFlight=true;
-   const results=await Promise.allSettled(assets.map(async asset=>({asset,quote:await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name,"KCEX")})));
-   if(active){
-    const received=results.flatMap(result=>result.status==="fulfilled"&&result.value.quote?[{symbol:result.value.asset.id,price:result.value.quote.price,change:result.value.quote.change||0,high:result.value.quote.price,low:result.value.quote.price,volume:0,receivedAt:Date.now()}]:[]);
-    if(received.length){setTickers(prev=>{const next={...prev};for(const q of received)next[q.symbol]={...prev[q.symbol],...q};return next;});markMarketDataLive();}
-   }
-   inFlight=false;
-  };
-  void refresh();const timer=window.setInterval(()=>void refresh(),10000);
-  const onVisibility=()=>{if(document.visibilityState==="visible")void refresh();};
-  document.addEventListener("visibilitychange",onVisibility);
-  return()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};
- },[overlayOn,startupReady,watchStructureKey,overlaySelectedIds,overlayCount]);
 
  const workerUrl="https://crypto-radar-alerts.love-elshan.workers.dev";
  useEffect(()=>{
