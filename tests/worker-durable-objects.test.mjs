@@ -537,8 +537,10 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
       }
     })
   }), env);
-  const first = await analyze();
-  assert.equal(first.status, 503, "authenticated fresh request reaches provider availability after quota validation");
-  const second = await analyze();
-  assert.equal(second.status, 429, "second valid attempt is denied by the device daily quota");
+  for (let index = 0; index < 20; index++) {
+    const attempt = await analyze();
+    assert.equal(attempt.status, 503, "each authenticated fresh request reaches provider availability within the daily quota");
+  }
+  const denied = await analyze();
+  assert.equal(denied.status, 429, "the 21st valid attempt is denied by the device daily quota");
 });
