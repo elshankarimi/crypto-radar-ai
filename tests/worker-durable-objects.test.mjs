@@ -697,3 +697,31 @@ test("FCM token is promoted only after the authenticated device acknowledges its
   assert.equal(status.status, 200);
   assert.deepEqual(await status.json(), { verified: true, pending: false });
 });
+
+
+test("market cache reset endpoint is staging-only and requires the ephemeral load-test token", async () => {
+  const cache = new MarketQuoteCacheDurableObject(mockContext(), { LOAD_TEST_MODE: "true" });
+  cache.quoteCache.set("fixture", { at: Date.now(), row: { symbol: "BTC" } });
+  const env = {
+    LOAD_TEST_MODE: "true",
+    LOAD_TEST_TOKEN: "load-test-secret",
+    MARKET_CACHE: {
+      idFromName: name => name,
+      get: () => ({ fetch: (input, init) => cache.fetch(input instanceof Request ? input : new Request(input, init)) })
+    }
+  };
+  const clear = token => worker.fetch(new Request("https://worker.test/api/loadtest/market-cache/clear", {
+    method: "POST",
+    headers: token ? { "x-load-test-token": token } : undefined
+  }), env);
+  assert.equal((await clear("wrong-token")).status, 404, "invalid load-test credentials must not clear cache");
+  assert.equal(cache.quoteCache.size, 1);
+  const cleared = await clear("load-test-secret");
+  assert.equal(cleared.status, 200);
+  assert.deepEqual(await cleared.json(), { ok: true, cleared: true });
+  assert.equal(cache.quoteCache.size, 0);
+  assert.equal((await worker.fetch(new Request("https://worker.test/api/loadtest/market-cache/clear", {
+    method: "POST",
+    headers: { "x-load-test-token": "load-test-secret" }
+  }), {})).status, 404, "the route is absent outside isolated load-test mode");
+});
