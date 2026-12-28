@@ -14,10 +14,10 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
- vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Nobitex","Bitpin","Tabdeal","Wallex","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]
+ vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"],
+ fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]
 } as const;
-export const SPOT_SOURCE_OPTIONS:QuoteSource[]=["KCEX","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance","Gate.io","OKX","Bitget","CoinGecko","Coinbase","Bybit","KuCoin"];
+export const SPOT_SOURCE_OPTIONS:QuoteSource[]=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"];
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
 const sourceCooldownUntil=new Map<string,number>();
 const stickySpotLeaseUntil=new Map<string,number>();
