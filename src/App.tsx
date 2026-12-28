@@ -94,9 +94,8 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    }
   }catch{}
   try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
-  try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=20)return filtered;}catch{}
+  // If the local no-VPN routes fail, continue through the remaining handset-direct CEX providers below. Worker fallback stays last.
   if(directPartial.length>1)return directPartial;
-  throw new Error("منابع مستقیم بدون VPN (KCEX، Nobitex و Bitpin) و مسیر پشتیبان اضطراری کندل ناموفق بودند.");
  }
  try{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(interval)+"&limit="+cap+end,{cache:"no-store"});if(r.ok){const rows=filterEnd(await r.json());if(rows.length>=Math.min(60,cap))return rows;if(rows.length>directPartial.length)directPartial=rows;}}catch{}
  const bybitInterval:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
