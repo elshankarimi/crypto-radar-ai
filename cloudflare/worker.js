@@ -267,7 +267,7 @@ export class DeviceRegistryDurableObject {
       if(!device)return new Response(JSON.stringify({found:false}),{headers:{"content-type":"application/json"}});
       const authorized=constantTimeEqual(secretHash,device.secretHash);
       if(authorized){device.lastSeenAt=now();await this.saveDevices(devices);}
-      return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
+      return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null,pendingFcm:authorized?device.pendingFcm||null:null}),{headers:{"content-type":"application/json"}});
     }
     if(url.pathname==="/delete"&&request.method==="POST"){
       let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
@@ -302,6 +302,8 @@ export class DeviceRegistryDurableObject {
         const id=String(item?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))continue;
         const previous=devices[id]||{deviceId:id,token:"",secretHash:"",config:null,state:{}};
         if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
+        if(item.pendingFcm===null)delete previous.pendingFcm;
+        else if(item.pendingFcm&&typeof item.pendingFcm==="object")previous.pendingFcm=item.pendingFcm;
         if(typeof item.secretHash==="string"&&/^[a-f0-9]{64}$/i.test(item.secretHash))previous.secretHash=item.secretHash;
         if(item.config&&typeof item.config==="object")previous.config=item.config;
         if(item.state&&typeof item.state==="object")previous.state=item.state;
@@ -1409,6 +1411,13 @@ async function getAccessToken(sa) {
   return pendingFcmTokenRequest;
 }
 
+async function sendFcmData(env,token,data){
+  if(!env.FCM_SERVICE_ACCOUNT_JSON)throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
+  const sa=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON),accessToken=await getAccessToken(sa);
+  const res=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({message:{token,data,android:{priority:"HIGH",ttl:"120s"}}})});
+  if(!res.ok){const raw=await res.text();let code="";try{const payload=JSON.parse(raw);code=String(payload?.error?.details?.find(item=>item?.["@type"]?.includes("FcmError"))?.errorCode||payload?.error?.status||"");}catch{}const error=new Error("FCM challenge send failed: "+res.status+" "+raw.slice(0,200));error.code=code;throw error;}
+}
+
 async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
   if (!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
@@ -2435,12 +2444,32 @@ export default {
             const legacyConfig=await env.RADAR_KV.get("device:"+id+":config");try{savedConfig=legacyConfig?JSON.parse(legacyConfig):null;}catch{savedConfig=null;}
           }
         }
-        await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig}]);
-        return response({ok:true,deviceId:id,isolated:true,storage:"sharded-durable-objects"});
+        const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+        const challengeHash=await hashDeviceSecret(challenge),expiresAt=now()+120000;
+        await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
+        try{await sendFcmData(env,token,{cra_type:"fcm_token_proof",cra_challenge:challenge});}
+        catch(error){await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
+        return response({ok:true,deviceId:id,proofRequired:true,expiresAt});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
 
-    if (url.pathname === "/api/sync" && request.method === "POST") {
+    if(url.pathname==="/api/fcm/ack"&&request.method==="POST"){
+       try{
+         if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+         const device=await authenticateDevice(env,request);
+         if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"fcm-proof"});return response({error:"unauthorized device"},401);}
+         const raw=await request.text();if(raw.length>1024)return response({error:"request too large"},413);
+         let payload;try{payload=JSON.parse(raw);}catch{return response({error:"invalid JSON"},400);}
+         const challenge=String(payload?.challenge||"");
+         if(!/^[a-f0-9]{64}$/.test(challenge))return response({error:"invalid FCM proof"},400);
+         const pending=device.pendingFcm;
+         if(!pending||Number(pending.expiresAt)<now()||!pending.token||!constantTimeEqual(await hashDeviceSecret(challenge),String(pending.challengeHash||"")))return response({error:"FCM proof expired or invalid"},403);
+         await upsertNotificationDevices(env,[{deviceId:device.id,token:pending.token,secretHash:device.record.secretHash,config:device.config||null,pendingFcm:null}]);
+         return response({ok:true,verified:true});
+       }catch(error){console.error("FCM token proof failed",String(error?.message||error).slice(0,120));return response({error:"FCM token verification temporarily unavailable"},503);}
+     }
+
+     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
         const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
