@@ -36,6 +36,7 @@ test("cloud alert sync requires explicit consent and supports authenticated remo
   assert.match(app, /if\(!Capacitor\.isNativePlatform\(\)\|\|!pushToken\|\|!cloudSyncConsent\)return/);
   assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);
   assert.match(app, /deletion\?\.deleted!==true/);
+  assert.match(app, /deletion\?\.verified!==true/,"the app must reject legacy HTTP-200 deletion responses without a storage verification proof");
   assert.match(app, /تلاش دوباره برای تأیید حذف داده‌های ابری/);
   assert.match(network, /"\/api\/unregister":\["POST"\]/);
   assert.match(worker, /url\.pathname === "\/api\/unregister"/);
