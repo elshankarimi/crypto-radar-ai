@@ -21,64 +21,64 @@ function assertLive(rows:number[][],frame:string,limit:number,endTime?:number){
  if(!latest||Date.now()-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
  return canonical(valid.slice(-limit));
 }
-async function direct(url:string,timeout=6500){const response=await fetchMarketDirect(url,{cache:"no-store",headers:{accept:"application/json"}},timeout);if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
-async function fromSource(source:ChartCandleSource,pair:string,frame:string,limit:number,endTime?:number):Promise<number[][]>{
+async function direct(url:string,timeout=6500,signal?:AbortSignal){const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json"}},timeout);if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
+async function fromSource(source:ChartCandleSource,pair:string,frame:string,limit:number,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
  const base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",count=Math.max(20,Math.min(1000,limit)),end=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000);
  if(source==="KCEX"){
   const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
-  const j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000);
+  const j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal);
   let rows=normalize((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")rows=aggregate(rows,"4h");return assertLive(rows,frame,count,endTime);
  }
- if(source==="Wallex")return assertLive(await fetchWallexCandles(pair,frame,count,endTime),frame,count,endTime);
- if(source==="Bitpin")return assertLive(await fetchBitpinCandles(pair,frame,count,endTime),frame,count,endTime);
+ if(source==="Wallex")return assertLive(await fetchWallexCandles(pair,frame,count,endTime,signal),frame,count,endTime);
+ if(source==="Bitpin")return assertLive(await fetchBitpinCandles(pair,frame,count,endTime,signal),frame,count,endTime);
  if(source==="Nobitex"){
   const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"};
   if(!resolution[frame])throw Error("Unsupported Nobitex timeframe");
   const seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400},to=end,from=to-(seconds[frame]||3600)*count;
-  const j=await direct("https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+resolution[frame]+"&from="+from+"&to="+to+"&countback="+count);
+  const j=await direct("https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+resolution[frame]+"&from="+from+"&to="+to+"&countback="+count,3500,signal);
   if(j?.s!=="ok"||!Array.isArray(j.t))throw Error("Nobitex history unavailable");
   const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i])]);
   return assertLive(rows,frame,count,endTime);
  }
  if(source==="Binance"){
-  try{return assertLive(await fetchBinanceVisionCandles(pair,frame,count,endTime),frame,count,endTime);}catch{}
+  try{return assertLive(await fetchBinanceVisionCandles(pair,frame,count,endTime,signal),frame,count,endTime);}catch{}
   const host=(await getNetworkMode())==="fallback"?"https://data-api.binance.vision":"https://api.binance.com";
-  return assertLive(await direct(host+"/api/v3/klines?symbol="+pair+"&interval="+frame+"&limit="+count),frame,count,endTime);
+  return assertLive(await direct(host+"/api/v3/klines?symbol="+pair+"&interval="+frame+"&limit="+count,3500,signal),frame,count,endTime);
  }
  if(source==="Coinbase"){
   const granularity:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":21600,"1d":86400,"1w":86400,"1M":86400},g=granularity[frame]||3600,rawLimit=frame==="1w"||frame==="1M"?Math.min(1000,count*7):count;
-  let rows:any[]=[];for(const product of [base+"-USD",base+"-USDT"]){try{rows=await direct("https://api.exchange.coinbase.com/products/"+product+"/candles?granularity="+g+(endTime?"&end="+new Date(endTime).toISOString():""));if(Array.isArray(rows)&&rows.length)break;}catch{}}
+  let rows:any[]=[];const endAt=endTime||Date.now(),startAt=endAt-g*1000*rawLimit;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await direct("https://api.exchange.coinbase.com/products/"+product+"/candles?granularity="+g+"&start="+encodeURIComponent(new Date(startAt).toISOString())+"&end="+encodeURIComponent(new Date(endAt).toISOString()),3500,signal);if(Array.isArray(rows)&&rows.length)break;}catch{}}
   let mapped=normalize(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="1w"||frame==="1M")mapped=aggregate(mapped,frame);return assertLive(mapped,frame,count,endTime);
  }
  if(source==="Bybit"){
   const iv:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
-  const j=await direct("https://api.bybit.com/v5/market/kline?category=spot&symbol="+pair+"&interval="+iv[frame]+"&limit="+count);
+  const j=await direct("https://api.bybit.com/v5/market/kline?category=spot&symbol="+pair+"&interval="+iv[frame]+"&limit="+count,3500,signal);
   if(j?.retCode!==0)throw Error("Bybit response invalid");
   return assertLive((j.result?.list||[]).map((r:any[])=>[Number(r[0]),Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),frame,count,endTime);
  }
  if(source==="KuCoin"){
   const iv:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"},seconds=FRAME_MS[frame]/1000||3600;
-  const j=await direct("https://api.kucoin.com/api/v1/market/candles?symbol="+base+"-"+quote+"&type="+iv[frame]+"&startAt="+(end-seconds*count)+"&endAt="+end);
+  const j=await direct("https://api.kucoin.com/api/v1/market/candles?symbol="+base+"-"+quote+"&type="+iv[frame]+"&startAt="+(end-seconds*count)+"&endAt="+end,3500,signal);
   if(j?.code!=="200000"||!Array.isArray(j.data))throw Error("KuCoin response invalid");
   return assertLive(j.data.map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[5])]),frame,count,endTime);
  }
  if(source==="Gate.io"){
   const iv:Record<string,string>={"5m":"5m","15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"7d","1M":"1d"},daily=frame==="1M",seconds=daily?86400:(FRAME_MS[frame]||3600000)/1000;
-  const j=await direct("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_"+quote+"&interval="+iv[frame]+"&limit="+(daily?Math.min(1000,count*31):count));
+  const j=await direct("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_"+quote+"&interval="+iv[frame]+"&limit="+(daily?Math.min(1000,count*31):count),3500,signal);
   let rows=normalize((Array.isArray(j)?j:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[5]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[6]??r[1])]),endTime);
   if(frame==="1M")rows=aggregate(rows,"1M");return assertLive(rows,frame,count,endTime);
  }
  if(source==="OKX"){
   const bar:Record<string,string>={"5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1D","1w":"1W","1M":"1M"};
-  const j=await direct("https://www.okx.com/api/v5/market/candles?instId="+base+"-"+quote+"&bar="+bar[frame]+"&limit="+Math.min(300,count));
+  const j=await direct("https://www.okx.com/api/v5/market/candles?instId="+base+"-"+quote+"&bar="+bar[frame]+"&limit="+Math.min(300,count),3500,signal);
   if(j?.code!=="0"||!Array.isArray(j.data))throw Error("OKX response invalid");
   return assertLive(j.data.map((r:any[])=>[Number(r[0]),Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),frame,count,endTime);
  }
  if(source==="Bitget"){
   const gran:Record<string,string>={"5m":"5m","15m":"15m","1h":"1H","4h":"4H","1d":"1D","1w":"1W","1M":"1M"};
-  const j=await direct("https://api.bitget.com/api/v3/market/candles?category=SPOT&symbol="+pair+"&interval="+gran[frame]+"&limit="+count);
+  const j=await direct("https://api.bitget.com/api/v3/market/candles?category=SPOT&symbol="+pair+"&interval="+gran[frame]+"&limit="+count,3500,signal);
   if(j?.code!=="00000"||!Array.isArray(j.data))throw Error("Bitget response invalid");
   return assertLive(j.data.map((r:any[])=>[Number(r[0]),Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),frame,count,endTime);
  }
@@ -91,8 +91,8 @@ const availabilityCache=new Map<string,{at:number;sources:ChartCandleSource[]}>(
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<45000)return cached.sources;
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[];
- for(let i=0;i<priority.length;i+=3){const batch=priority.slice(i,i+3),results=await Promise.allSettled(batch.map(source=>fromSource(source,pair,frame,24)));for(let j=0;j<results.length;j++)if(results[j].status==="fulfilled")available.push(batch[j]);}
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(3200);
+ const results=await Promise.allSettled(priority.map(source=>fromSource(source,pair,frame,24,undefined,signal)));for(let i=0;i<results.length;i++)if(results[i].status==="fulfilled")available.push(priority[i]);
  availabilityCache.set(key,{at:Date.now(),sources:available});return available;
 }
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto"):Promise<ChartCandleResult>{
