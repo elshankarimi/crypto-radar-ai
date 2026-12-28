@@ -82,7 +82,13 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
-  assert.match(app,/Math\.min\(13,rotated\.length\)/,"watchlist polling must use bounded rotating batches");
+  assert.match(app,/Math\.min\(13,rotated\.length\)/,"watchlist scheduler must use bounded rotating batches");
+  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
+  assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
+  assert.match(research,/translateNewsTitlesDirect/,"news translation must use the direct handset path");
+  assert.match(research,/api\.mymemory\.translated\.net/,"direct translation must use the keyless public provider");
+  assert.match(network,/api\.mymemory\.translated\.net/,"translation host must pass the handset allowlist");
+  assert.match(nativePlugin,/api\.mymemory\.translated\.net/,"translation host must pass the Android native allowlist");
   assert.match(app,/if\(useExchange\)[\s\S]{0,250}else\{[\s\S]{0,100}fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
   assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
   assert.match(ai,/if\(networkMode==="fallback"\)\{/,"AI candle routing must use the no-VPN local priority");
