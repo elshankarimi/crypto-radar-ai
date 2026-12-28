@@ -2204,7 +2204,7 @@ export default {
     }
 
     if (url.pathname === "/api/ai/enroll" && request.method === "POST") {
-      const enrollLimit=await rateLimitGuard(env,request,"ai-device-enroll",5,3600,"AI device enrollment limit reached; retry later"); if(enrollLimit)return enrollLimit;
+      const globalEnrollLimit=await rateLimitGuard(env,request,"ai-device-enroll-ip",60,3600,"AI device enrollment rate limit reached; retry later"); if(globalEnrollLimit)return globalEnrollLimit;
       try{
         if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
         const raw=await request.text();if(raw.length>2000)return response({error:"request too large"},413);
@@ -2212,13 +2212,18 @@ export default {
         if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid AI device identity"},400);
         const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
         if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
-        if(!existing.found&&env.RADAR_KV){
+        // Existing authenticated identities are idempotent: repeated AI analyses do not consume enrollment quota.
+        if(existing.found&&existing.authorized)return response({ok:true,deviceId:id,identityOnly:true,alreadyEnrolled:true});
+        const deviceEnrollAllowed=await allowDurableRateLimit(env,"ai-device-enroll",id,5,3600);
+        if(deviceEnrollAllowed===false)return response({error:"AI device enrollment limit reached; retry later"},429);
+        if(deviceEnrollAllowed!==true)return response({error:"device enrollment quota service temporarily unavailable"},503);
+        if(env.RADAR_KV){
           const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
           if(legacyRaw){let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
             if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))return response({error:"device identity already belongs to another secret"},409);
           }
         }
-        if(!existing.found)await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:null}]);
+        await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:null}]);
         return response({ok:true,deviceId:id,identityOnly:true});
       }catch(error){console.error("AI device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"AI device enrollment temporarily unavailable"},503);}
     }
