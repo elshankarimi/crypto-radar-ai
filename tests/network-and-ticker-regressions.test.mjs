@@ -806,6 +806,8 @@ test("chart source picker only offers live candle feeds and keeps a successful p
  assert.match(app,/fetchChartCandles\(pair,interval,600/);
  assert.match(app,/cra-chart-source-preference-v1/);
  assert.match(chartSources,/export async function probeChartCandleSources/);
+ assert.match(chartSources,/hasLiveSpot\(pair,mode,source\)/,"source options must pass both fresh spot-price and candle checks");
+ assert.match(marketData,/export async function probeSpotSource/,"source health checks must not mutate sticky quote state");
  assert.match(chartSources,/export async function fetchChartCandles/);
  assert.match(chartSources,/writeLock\(pair,mode,source\)/);
  assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
