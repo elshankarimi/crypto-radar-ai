@@ -3,7 +3,7 @@ import {fetchMarket,getNetworkMode} from "./network";
 import {backtestEnsemble,type Candle,type BacktestSummary} from "./analysis";
 import {analyzeLIT,backtestLIT,type LitResult} from "./lit";
 import {buildLitVerdict,getRelatedTimeframes,type SignalEvidence} from "./verdict";
-import {fetchDexCandles,fetchBitpinCandles} from "./marketData";
+import {fetchDexCandles,fetchBitpinCandles,fetchEmergencyCexCandles} from "./marketData";
 import "./lit.css";
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w"|"1M";type Props={symbol:string;kind:"cex"|"dex";chain?:string;pair?:string;address?:string;hidden?:boolean;timeframe:Frame;coreBias:"bullish"|"bearish"|"neutral";order?:number;controls?:ReactNode;onPriorityChange?:(priority:"LIT"|"Quant"|"none")=>void;onVerdictChange?:(verdict:SignalEvidence|null)=>void};
 const frameMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
@@ -33,7 +33,8 @@ async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
  if(await getNetworkMode()==="fallback"){const local=await loadCexFallbackCandles(base,pair,frame);if(local.length>=60)return local;throw Error("داده کندل از KCEX، Nobitex و Bitpin در مسیر مستقیم بدون VPN کافی نبود.");}
  try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
- throw Error("کندل کافی از منابع مستقیم گوشی دریافت نشد؛ Worker برای داده بازار استفاده نمی‌شود.");
+ try{const emergency=await fetchEmergencyCexCandles(base,frame,500),valid=parse(emergency).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}catch{}
+ throw Error("پس از شکست همه منابع مستقیم گوشی، مسیر پشتیبان اضطراری کندل نیز ناموفق بود.");
 }
 type PerformanceComparison={lit:BacktestSummary;quant:BacktestSummary;winner:"LIT"|"Quant"|"none"};
 function chooseWinner(p:PerformanceComparison):PerformanceComparison["winner"]{
