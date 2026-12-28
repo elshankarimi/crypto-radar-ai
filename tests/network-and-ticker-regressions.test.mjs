@@ -958,3 +958,12 @@ test("CEX flow has a bounded KCEX KLine volume fallback and correct quote-volume
   assert.match(intelligence,/Math\.floor\(start\/1000\)-60/);
   assert.match(intelligence,/Number\(r\[2\]\)\|\|0\)\*Math\.max\(0,Number\(r\[6\]\)\|\|0\)/);
 });
+
+
+test("CEX flow keeps verified candle volume visible when no source can provide directional buy/sell data",()=>{
+  assert.match(intelligence,/directional=binance\s*\?/);
+  assert.match(intelligence,/داده حجم کندلی دریافت شده، اما منبعی برای تفکیک معتبر خرید و فروش/);
+  assert.doesNotMatch(intelligence,/if\(!binance\)throw new Error\("حجم بازار دریافت شد، اما هیچ منبعی برای تفکیک معتبر خرید و فروش ارائه نکرد\."/);
+  assert.match(app,/تفکیک جهت خرید\/فروش موجود نیست/);
+  assert.match(app,/حجم کل تجمیعی: \{money\(f\.volumeUsd\?\?0\)\}/);
+});
