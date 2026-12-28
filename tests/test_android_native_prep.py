@@ -67,6 +67,7 @@ android {
             native.mkdir()
             (native / "RadarNativePlugin.java").write_text("// fixture\n", encoding="utf-8")
             (native / "TickerOverlayService.java").write_text("// fixture\n", encoding="utf-8")
+            (native / "FcmProofMessagingService.java").write_text("// fixture\n", encoding="utf-8")
 
             for _ in range(2):
                 result = subprocess.run(
@@ -92,6 +93,10 @@ android {
                 self.assertIn(permission, manifest)
             self.assertNotIn("REQUEST_INSTALL_PACKAGES", manifest)
             self.assertIn("TickerOverlayService", manifest)
+            self.assertIn("FcmProofMessagingService", manifest)
+            self.assertIn('tools:node="remove"', manifest)
+            self.assertIn("com.google.firebase.MESSAGING_EVENT", manifest)
+            self.assertIn('xmlns:tools="http://schemas.android.com/tools"', manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
             self.assertIn('android:icon="@mipmap/ic_launcher_cr_ai"', manifest)
@@ -253,6 +258,22 @@ android {
         self.assertIn("white-space:normal!important", styles)
         self.assertIn("overflow-wrap:anywhere", styles)
         self.assertIn(".marketPulseItem span:not(.marketPulseSymbol){font-size:9.6px!important}", styles)
+
+
+    def test_native_fcm_proof_handler_uses_keystore_secret_and_fixed_https_endpoint(self):
+        root = Path(__file__).resolve().parents[1]
+        service = (root / "android-native" / "FcmProofMessagingService.java").read_text(encoding="utf-8")
+        plugin = (root / "android-native" / "RadarNativePlugin.java").read_text(encoding="utf-8")
+        app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        self.assertIn("extends MessagingService", service)
+        self.assertIn("super.onMessageReceived(message)", service)
+        self.assertIn("crypto_radar_device_secret_v1", service)
+        self.assertIn("device_secret_enc", service)
+        self.assertIn("device_id", service)
+        self.assertIn("https://crypto-radar-alerts.love-elshan.workers.dev/api/fcm/ack", service)
+        self.assertIn('editor.putString("device_id",deviceId)', plugin)
+        self.assertIn('saveEnrollmentCode({code,deviceId})', app)
+        self.assertIn('/api/fcm/status', app)
 
     def test_native_overlay_has_okhttp_dependency_and_silent_channel(self):
         root = Path(__file__).resolve().parents[1]
