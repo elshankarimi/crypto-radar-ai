@@ -22,3 +22,32 @@ test("encrypted backups enforce passphrase and envelope limits", async () => {
   await assert.rejects(() => encryptBackupJson("{}", "short"), /۱۲ تا ۲۵۶/);
   await assert.rejects(() => decryptBackupJson({ format: "crypto-radar-ai-encrypted-backup", version: 2 }, "long enough passphrase"), /پشتیبانی نمی‌شود/);
 });
+
+
+test("decrypt keeps compatibility with the earlier 310k-iteration encrypted backup format", async () => {
+  const plaintext = JSON.stringify({ format: "crypto-radar-ai-backup", version: 3, data: {} });
+  const passphrase = "correct horse battery staple";
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt"]
+  );
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext)));
+  const base64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
+  const legacyEnvelope = {
+    format: "crypto-radar-ai-encrypted-backup",
+    version: 1,
+    kdf: "PBKDF2-SHA-256",
+    iterations: 310000,
+    cipher: "AES-256-GCM",
+    salt: base64(salt),
+    iv: base64(iv),
+    ciphertext: base64(ciphertext)
+  };
+  assert.equal(await decryptBackupJson(legacyEnvelope, passphrase), plaintext);
+});
