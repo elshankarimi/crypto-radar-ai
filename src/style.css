@@ -1242,3 +1242,6 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 .backupPasswordActions button{flex:1;min-height:38px;border:1px solid rgba(126,170,200,.25);border-radius:9px;background:rgba(255,255,255,.06);color:#dbeaf6;font-size:12px}
 .backupPasswordActions .backupPasswordPrimary{border-color:rgba(76,201,232,.55);background:linear-gradient(110deg,#12617a,#174c70);color:#fff;font-weight:700}
 .backupPasswordActions button:disabled,.backupPasswordToggle:disabled{opacity:.55}
+
+
+.chartSourceMenuSectionTitle{padding:9px 10px 5px;color:#75d8ef;font-size:10px;font-weight:800;border-top:1px solid rgba(112,170,202,.2);margin-top:4px}
