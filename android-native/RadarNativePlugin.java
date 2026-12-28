@@ -91,12 +91,12 @@ public class RadarNativePlugin extends Plugin {
     }
   }
   @PluginMethod public void saveEnrollmentCode(PluginCall call) {
-    String code=call.getString("code","");
-    if(code==null||!code.matches("[A-Za-z0-9_-]{43}")){call.reject("شناسه محرمانه دستگاه نامعتبر است.");return;}
+    String code=call.getString("code",""),deviceId=call.getString("deviceId","");
+    if(code==null||!code.matches("[A-Za-z0-9_-]{43}")||(!deviceId.isEmpty()&&!deviceId.matches("[A-Za-z0-9_-]{20,80}"))){call.reject("شناسه محرمانه دستگاه نامعتبر است.");return;}
     android.content.SharedPreferences prefs=getContext().getSharedPreferences("crypto_radar_private",Context.MODE_PRIVATE);
     try {
       String encrypted=encryptDeviceSecret(code);
-      if(!prefs.edit().putString("device_secret_enc",encrypted).remove("enrollment_code").commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
+      android.content.SharedPreferences.Editor editor=prefs.edit().putString("device_secret_enc",encrypted).remove("enrollment_code");if(!deviceId.isEmpty())editor.putString("device_id",deviceId);if(!editor.commit()){call.reject("ذخیره امن شناسه دستگاه ناموفق بود.");return;}
       call.resolve();
     } catch(Exception error){call.reject("رمزگذاری شناسه دستگاه ناموفق بود: "+error.getMessage());}
   }
