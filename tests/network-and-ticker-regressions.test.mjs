@@ -89,6 +89,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
+  assert.match(litPanel,/fetchEmergencyCexCandles/,"LIT may use the Worker candle path only after handset-direct providers fail");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators may use Worker only after direct phone sources fail");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.match(market,/api\/market\/search-dex/);
   assert.match(worker,/api\/market\/search-dex/);
