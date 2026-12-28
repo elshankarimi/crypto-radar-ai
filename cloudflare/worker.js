@@ -1993,7 +1993,7 @@ export default {
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
         const releases = await upstream.json();
         if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
-        const candidates = releases.filter(release => release && !release.draft && typeof release.tag_name === "string" && /^v?\\d+\\.\\d+\\.\\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
+        const candidates = releases.filter(release => release && !release.draft && typeof release.tag_name === "string" && /^v?\d+\.\d+\.\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
           const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
           const asset = release.assets.find(item => item.name === expectedName && Number(item.size) > 1000000 && typeof item.browser_download_url === "string" && item.browser_download_url === "https://github.com/elshankarimi/crypto-radar-ai/releases/download/" + release.tag_name + "/" + expectedName);
           return asset ? { tag_name: release.tag_name, draft: false, prerelease: Boolean(release.prerelease), assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }] } : null;
