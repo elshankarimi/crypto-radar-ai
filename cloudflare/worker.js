@@ -2471,6 +2471,16 @@ export default {
        }catch(error){console.error("FCM token proof failed",String(error?.message||error).slice(0,120));return response({error:"FCM token verification temporarily unavailable"},503);}
      }
 
+     if(url.pathname==="/api/fcm/status"&&request.method==="GET"){
+       try{
+         if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+         const statusLimit=await rateLimitGuard(env,request,"fcm-status",30,60,"FCM status rate limit reached");if(statusLimit)return statusLimit;
+         const device=await authenticateDevice(env,request);
+         if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"fcm-status"});return response({error:"unauthorized device"},401);}
+         return response({verified:Boolean(device.record.token&&!device.pendingFcm),pending:Boolean(device.pendingFcm&&Number(device.pendingFcm.expiresAt)>=now())});
+       }catch(error){console.error("FCM proof status failed",String(error?.message||error).slice(0,120));return response({error:"FCM proof status unavailable"},503);}
+     }
+
      if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
