@@ -301,6 +301,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /نسبت حساب‌های لانگ به شورت/);
   assert.match(marketData, /derivativesPositioning/);
   assert.match(network,/farside\.co\.uk/,"Farside ETF tables are fetched directly from the handset");
+  assert.match(nativePlugin,/farside\.co\.uk/,"Android native transport allowlists Farside directly");
+  assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
   assert.match(marketData,/fetchPublicTextDirect\("https:\/\/farside\.co\.uk\//,"ETF flow uses the public Farside table without an API key");
   assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
