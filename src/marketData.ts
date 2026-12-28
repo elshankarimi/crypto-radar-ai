@@ -90,7 +90,8 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName="",preferr
  const request=fetchAggregatedQuoteUncached(symbol,assetName,selectedSource);
  quoteRequestsInFlight.set(key,request);
  try{return await request;}finally{if(quoteRequestsInFlight.get(key)===request)quoteRequestsInFlight.delete(key);}
-};
+}
+;
  const merged=new Map<number,{time:number;open:number;high:number;low:number;close:number;volume:number}>();
  for(const candle of source){
   const key=factor===1?candle.time:bucketStart(candle.time),old=merged.get(key);
