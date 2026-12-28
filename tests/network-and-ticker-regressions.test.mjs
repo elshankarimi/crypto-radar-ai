@@ -831,14 +831,14 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
 
 test("KCEX recent prints power whale estimates while full-window flow uses adequate coverage",()=>{
  assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
- assert.match(intelligence,/data\\/api\\/v1\\/getTrades\\?market=/);
+ assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/6500,/);
- assert.match(intelligence,/jobs\\.map\\(load=>load\\(\\)\\)/,"alternate exchange trades are deferred until KCEX direct fails");
- assert.match(intelligence,/const freshWhaleTrades=sampled\\.filter/,"whale data is drawn from a separate fresh executed-trade window");
+ assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
+ assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/useSampled=hasFreshTradeSample&&sampleCoverage/,"full-window flow only uses sampled prints when coverage is sufficient");
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\\(useSampled\\|\\|!valid\\.some/,"short samples are not substituted for complete-window flow when Binance candles exist");
- assert.doesNotMatch(intelligence,/if\\(hasFreshKcexTrades\\)/,"fresh KCEX prints must not short-circuit full-window flow data");
- assert.match(intelligence,/const loadVolumeSources=\\(\\)=>Promise\\.allSettled/,"full-window volume sources remain available");
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some/,"short samples are not substituted for complete-window flow when Binance candles exist");
+ assert.doesNotMatch(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must not short-circuit full-window flow data");
+ assert.match(intelligence,/const loadVolumeSources=\(\)=>Promise\.allSettled/,"full-window volume sources remain available");
  assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
 });
 
