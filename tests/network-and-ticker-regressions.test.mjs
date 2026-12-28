@@ -881,21 +881,23 @@ test("DefiLlama credentials stay in Worker-side headers and never enter request 
 });
 
 
+
 test("CSP connect-src includes every exact public host permitted by the handset network client",()=>{
-  const block=network.match(/const ALLOWED=new Set\\(\\[([\\s\\S]*?)\\]\\);/);
-  assert.ok(block,"handset public-host allowlist must exist");
-  const hosts=[...block[1].matchAll(/"([^"]+)"/g)].map(match=>match[1]);
+  const start=network.indexOf("const ALLOWED=new Set([");
+  const end=network.indexOf("]);",start);
+  assert.ok(start>=0&&end>start,"handset public-host allowlist must exist");
+  const hosts=[...network.slice(start,end).matchAll(/"([^"]+)"/g)].map(match=>match[1]);
   const connect=html.match(/connect-src([^;"]*)/);
   assert.ok(connect,"app CSP connect-src must exist");
   for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
 });
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
-  assert.match(app,/Promise\\.allSettled\\(\\[fetchMarketIndicators\\(symbol,interval,\\{kind,chain,address,name\\}\\),largeTradeTask\\]\\)/);
-  assert.match(app,/if\\(flow&&flow\\.tradeCount>=3\\)/);
+  assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
+  assert.ok(app.includes("if(flow&&flow.tradeCount>=3)"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
-  assert.match(app,/if\\(!quote&&asset\\.exchange&&\\["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate\\.io","OKX","Bitget","MEXC"\\]\\.includes\\(asset\\.exchange\\)\\)/);
-  assert.match(app,/quote=await fetchCexTicker\\(asset\\.exchange as Parameters<typeof fetchCexTicker>\\[0\\],pair,asset\\.name\\)/);
+  assert.ok(app.includes('if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
+  assert.ok(app.includes("quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name)"));
 });
