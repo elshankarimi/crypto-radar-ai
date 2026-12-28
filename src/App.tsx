@@ -238,7 +238,7 @@ export default function App(){
  const pulseItems=useMemo(()=>pulseIds.map(id=>pulseAssets.find(item=>item.id===id)).filter((item):item is WatchItem=>!!item),[pulseIds,pulseAssets]);
  const [chartHistoryLoading,setChartHistoryLoading]=useState(false);const chartHistoryRequestRef=useRef(false),chartHistoryDoneRef=useRef(false),chartHistoryKeyRef=useRef("");
  const [status,setStatus]=useState<"connecting"|"live"|"offline">("connecting"),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const lastMarketSuccessAt=useRef(0);
+ const lastMarketSuccessAt=useRef(Date.now());
  const markMarketDataLive=()=>{lastMarketSuccessAt.current=Date.now();setStatus("live");};
  const [overlayCount,setOverlayCount]=useState<number>(()=>read("cra-overlay-count",8)),[overlaySelectedIds,setOverlaySelectedIds]=useState<string[]>(()=>read<string[]>("cra-overlay-selected",[]).slice(0,8)),[overlayOpacity,setOverlayOpacity]=useState<number>(()=>read("cra-overlay-opacity",86)),[overlayScale,setOverlayScale]=useState<number>(()=>read("cra-overlay-scale",100)),[overlayWidth,setOverlayWidth]=useState<number>(()=>read("cra-overlay-width",250)),[overlayColorIndex,setOverlayColorIndex]=useState<number>(()=>Math.max(0,Math.min(11,Number(read("cra-overlay-color",0))||0)));
  const overlayDataRef=useRef({watch,tickers,status,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex});
