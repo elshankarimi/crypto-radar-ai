@@ -92,11 +92,11 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
+async function allowRateLimit(env, request, scope, limit, ttlSeconds, identityOverride = "") {
   try {
     if (!env.REQUEST_LIMITER) return null;
     const testIp=env.LOAD_TEST_MODE==="true"&&request.headers.get("x-load-test-token")===String(env.LOAD_TEST_TOKEN||"")?request.headers.get("x-load-test-ip"):"";
-    const ip = String(testIp || request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
+    const ip = String(identityOverride || testIp || request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
     const identity = await hashDeviceSecret(ip);
     const requestedLimit = Math.max(1, Math.min(10000, Number(limit) || 1));
     const windowSeconds = Math.max(1, Math.min(86400, Number(ttlSeconds) || 60));
@@ -363,8 +363,8 @@ function logSecurityEvent(request, event, details = {}) {
   }));
 }
 
-async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false) {
-  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
+async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false,identityOverride="") {
+  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds,identityOverride);
   if (allowed===true) return null;
   if (allowed===false) { logSecurityEvent(request, "rate_limit_denied", { scope: String(scope).slice(0, 80) }); return response({error:message||"request limit reached; retry later"},429); }
   // Public read-only market feeds may fail open if the native limiter is temporarily unavailable.
@@ -2184,7 +2184,32 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
+    if (url.pathname === "/api/ai/enroll" && request.method === "POST") {
+      const enrollLimit=await rateLimitGuard(env,request,"ai-device-enroll",5,3600,"AI device enrollment limit reached; retry later"); if(enrollLimit)return enrollLimit;
+      try{
+        if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+        const raw=await request.text();if(raw.length>2000)return response({error:"request too large"},413);
+        const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||"");
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid AI device identity"},400);
+        const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
+        if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
+        if(!existing.found&&env.RADAR_KV){
+          const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
+          if(legacyRaw){let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
+            if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))return response({error:"device identity already belongs to another secret"},409);
+          }
+        }
+        if(!existing.found)await upsertNotificationDevices(env,[{deviceId:id,token:"",secretHash,config:null}]);
+        return response({ok:true,deviceId:id,identityOnly:true});
+      }catch(error){console.error("AI device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"AI device enrollment temporarily unavailable"},503);}
+    }
+
+    if (url.pathname === "/api/ai/analyze" && request.method === "POST") {
+      const device=await authenticateDevice(env,request);
+      if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"ai-analysis"});return response({error:"unauthorized AI device"},401);}
+      const dailyLimit=await rateLimitGuard(env,request,"ai-analysis-daily",20,86400,"سهمیه روزانه تحلیل هوش مصنوعی این دستگاه تکمیل شده است.",false,device.id); if(dailyLimit)return dailyLimit;
+      return handleAiAnalysis(request,env);
+    }
 
     if (url.pathname === "/api/market/indicators" && request.method === "GET") {
       const indicatorLimit=await rateLimitGuard(env,request,"market-indicators",60,60,undefined,true); if(indicatorLimit)return indicatorLimit;
