@@ -211,8 +211,8 @@ const CapitalFlowPanel=memo(function CapitalFlowPanel({symbol,interval,kind,chai
  return <section data-panel-id="capitalFlow" className="panel capitalFlowPanel" hidden={hidden} style={{order}}>
   <div className="panelHead"><div className="panelTransferControls">{controls}</div><h2>جریان سرمایه و رفتار بازیگران بزرگ · {symbol}</h2><span className={"capitalFlowVerdictBadge "+(capitalVerdict?.bias||"neutral")}><small>حکم جریان سرمایه و رفتار بازیگران بزرگ</small><strong>{verdictText}</strong></span><button type="button" className="capitalFlowRefresh" onClick={()=>setRefreshToken(v=>v+1)} disabled={institutionalBusy}>↻</button></div>
   <div className="digitalIndicators capitalFlowIndicators" data-indicator-count="8" data-indicator-layout="distinct-eight">
-   {metricCard("جریان سرمایه ETFها",institutionalIndicators?.etfFlow)}
-   {metricCard("رفتار هولدرهای بلندمدت",institutionalIndicators?.longTermHolders)}
+   {metricCard(institutionalIndicators?.etfFlow?.source?.includes("BTC")&&symbol!=="BTC"?"جریان ETFهای BTC · شاخص کلان":institutionalIndicators?.etfFlow?.source?.includes("ETH")&&symbol!=="ETH"?"جریان ETFهای ETH · شاخص کلان":"جریان سرمایه ETFها",institutionalIndicators?.etfFlow)}
+   {metricCard(institutionalIndicators?.longTermHolders?.source?.includes("BTC")&&symbol!=="BTC"?"هولدرهای بلندمدت BTC · شاخص کلان":"رفتار هولدرهای بلندمدت",institutionalIndicators?.longTermHolders)}
    {metricCard(institutionalIndicators?.whales?.source?.includes("Nansen")?"جریان نهنگ‌ها":"معاملات درشت",institutionalIndicators?.whales)}
    {metricCard("تقاضای واقعی بازار اسپات · CVD",institutionalIndicators?.spotDemand)}
    {metricCard(institutionalIndicators?.smartAccumulation?.score!==null&&institutionalIndicators?.smartAccumulation?.score!==undefined?"جریان پول هوشمند · Nansen":"عدم‌تعادل عمق سفارش",institutionalIndicators?.smartAccumulation?.score!==null&&institutionalIndicators?.smartAccumulation?.score!==undefined?institutionalIndicators?.smartAccumulation:institutionalIndicators?.orderBookImbalance)}
