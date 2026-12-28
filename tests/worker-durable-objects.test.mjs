@@ -415,3 +415,36 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     globalThis.fetch = previousFetch;
   }
 });
+
+
+test("news translation uses only first-party Workers AI and preserves Persian headlines", async () => {
+  const workerSource = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const start = workerSource.indexOf('if (url.pathname === "/api/news/translate"');
+  const end = workerSource.indexOf('if (url.pathname === "/api/register"', start);
+  const route = workerSource.slice(start, end);
+  assert.ok(start >= 0 && end > start, "news translation route exists");
+  for (const forbidden of ["translate.googleapis.com", "translate.google.com", "generativelanguage.googleapis.com", "api.groq.com", "openrouter.ai", "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]) {
+    assert.ok(!route.includes(forbidden), "translation route must not call " + forbidden);
+  }
+
+  let modelCalls = 0;
+  const env = {
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) },
+    AI: { run: async (model, input) => {
+      modelCalls++;
+      assert.equal(model, "@cf/meta/m2m100-1.2b");
+      assert.equal(input.source_lang, "en");
+      assert.equal(input.target_lang, "fa");
+      return { translated_text: "قیمت بیت‌کوین افزایش یافت" };
+    } }
+  };
+  const response = await worker.fetch(new Request("https://worker.test/api/news/translate", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.51" },
+    body: JSON.stringify({ titles: ["Bitcoin price rises", "خبر فارسی"] })
+  }), env);
+  assert.equal(response.status, 200, await response.clone().text());
+  const body = await response.json();
+  assert.deepEqual(body.translations, ["قیمت بیت‌کوین افزایش یافت", "خبر فارسی"]);
+  assert.equal(modelCalls, 1, "Persian headlines must not be sent to a translation provider");
+});
