@@ -89,7 +89,8 @@ function readLock(pair:string,mode:string){try{return localStorage.getItem(sourc
 function writeLock(pair:string,mode:string,source:ChartCandleSource|null){try{if(source)localStorage.setItem(sourceKey(pair,mode),source);else localStorage.removeItem(sourceKey(pair,mode));}catch{}}
 const availabilityCache=new Map<string,{at:number;sources:ChartCandleSource[]}>();
 const spotProbeCache=new Map<string,{at:number;available:boolean}>();
-async function hasLiveSpot(pair:string,mode:string,source:ChartCandleSource){const key=mode+":"+pair+":"+source,cached=spotProbeCache.get(key);if(cached&&Date.now()-cached.at<15000)return cached.available;const quote=await probeSpotSource(pair,source),available=Boolean(quote&&quote.source===source);spotProbeCache.set(key,{at:Date.now(),available});return available;}
+const spotProbeInFlight=new Map<string,Promise<boolean>>();
+async function hasLiveSpot(pair:string,mode:string,source:ChartCandleSource){const key=mode+":"+pair+":"+source,cached=spotProbeCache.get(key);if(cached&&Date.now()-cached.at<15000)return cached.available;const existing=spotProbeInFlight.get(key);if(existing)return existing;const pending=probeSpotSource(pair,source).then(quote=>{const available=Boolean(quote&&quote.source===source);spotProbeCache.set(key,{at:Date.now(),available});return available;}).finally(()=>spotProbeInFlight.delete(key));spotProbeInFlight.set(key,pending);return pending;}
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<15000)return cached.sources;
