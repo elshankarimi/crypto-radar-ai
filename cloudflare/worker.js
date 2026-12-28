@@ -1835,12 +1835,21 @@ async function deleteNotificationDevice(env,deviceId,secretHash){
  const result=await stub.fetch("https://registry.internal/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
  if(!result.ok)throw new Error("notification device deletion failed: HTTP "+result.status);
  if(env.RADAR_KV){
-  const legacyRaw=await env.RADAR_KV.get("device:"+deviceId+":record");
+  const prefix="device:"+deviceId+":";
+  const legacyRaw=await env.RADAR_KV.get(prefix+"record");
   if(legacyRaw){
    let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
    if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash)){
-    await env.RADAR_KV.delete("device:"+deviceId+":record");
-    await env.RADAR_KV.delete("device:"+deviceId+":config");
+    let cursor;
+    for(let pageIndex=0;pageIndex<100;pageIndex++){
+     const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
+     const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
+     await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
+     if(page.list_complete===true)break;
+     cursor=page.cursor;
+     if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
+     if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
+    }
    }
   }
  }
