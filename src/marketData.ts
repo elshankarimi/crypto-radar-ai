@@ -77,7 +77,7 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promi
 // Coalesce simultaneous requests for the same asset across the chart, watchlist, and floating radar.
 const quoteRequestsInFlight=new Map<string,Promise<AggregatedQuote|null>>();
 export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
- const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol;
+ const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol+":"+String(assetName||"").trim().toLowerCase();
  const existing=quoteRequestsInFlight.get(key);if(existing)return existing;
  const request=fetchAggregatedQuoteUncached(symbol,assetName);
  quoteRequestsInFlight.set(key,request);
