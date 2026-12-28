@@ -62,6 +62,8 @@ const fmt=(n:number)=>n>=1000?n.toLocaleString("en-US",{maximumFractionDigits:2}
 function parseCandles(rows:unknown):ChartCandle[]{return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),quoteVolume:Number(r[7]),takerBuyQuoteVolume:Number(r[10])}));}
 async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:number):Promise<unknown>{const end=endTime&&Number.isFinite(endTime)?"&endTime="+Math.floor(endTime):"",cap=Math.min(1000,limit),pair=symbol.toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT";
  const filterEnd=(rows:any[])=>endTime?rows.filter(row=>Number(row[0])<=endTime):rows;let directPartial:any[]=[];
+ const networkMode=await getNetworkMode();
+ if(networkMode==="fallback"){
  // KCEX publishes unauthenticated spot K-lines; use the same primary venue as the live quote path.
  // Official API: /data/api/v1/getKLine (market, type, since).
  try{
@@ -82,7 +84,8 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    }
   }
  }catch{}
- const networkMode=await getNetworkMode();
+ }
+
  if(networkMode==="fallback"){
   // No-VPN path: KCEX -> Nobitex -> Bitpin. Do not spend time probing blocked global CEX hosts first.
   try{
