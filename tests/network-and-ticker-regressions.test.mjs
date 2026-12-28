@@ -346,7 +346,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow\.tradeCount<3/,"large-trade card must not claim valid data from empty candle-only volume");
+  assert.match(app,/flow&&flow.tradeCount>=3/,"large-trade card must not claim valid data from empty candle-only volume");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
@@ -878,4 +878,26 @@ test("DefiLlama credentials stay in Worker-side headers and never enter request 
   assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emissions/, "emissions endpoint uses the documented path");
   assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emission\//, "token detail endpoint uses the documented path");
   assert.doesNotMatch(block, /pro-api\.llama\.fi\/.*encodeURIComponent\(env\.DEFILLAMA_API_KEY\)/, "API key must not be embedded in the URL");
+});
+
+
+
+test("CSP connect-src includes every exact public host permitted by the handset network client",()=>{
+  const start=network.indexOf("const ALLOWED=new Set([");
+  const end=network.indexOf("]);",start);
+  assert.ok(start>=0&&end>start,"handset public-host allowlist must exist");
+  const hosts=[...network.slice(start,end).matchAll(/"([^"]+)"/g)].map(match=>match[1]);
+  const connect=html.match(/connect-src([^;"]*)/);
+  assert.ok(connect,"app CSP connect-src must exist");
+  for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
+});
+
+test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
+  assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
+  assert.ok(app.includes("if(flow&&flow.tradeCount>=3)"));
+});
+
+test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
+  assert.ok(app.includes('if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
+  assert.ok(app.includes("quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name)"));
 });
