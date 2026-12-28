@@ -7,8 +7,8 @@ type Candidate = Omit<AggregatedQuote,"ageMs">;
 const CG_IDS:Record<string,string>={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
 const stableQuote=(s:string)=>s.endsWith("USDT")||s.endsWith("USDC")||s.endsWith("USD");
 const safeNum=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
-async function get(url:string,timeout=12000){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
-async function getSpot(url:string,timeoutMs:number){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeoutMs*2+450);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store"},timeoutMs);if(!r.ok)throw Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
+async function get(url:string,timeout=12000,headers:Record<string,string>={}){const c=new AbortController();const t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers});if(!r.ok)throw Error(String(r.status));return await r.json();}finally{clearTimeout(t);}}
+async function getSpot(url:string,timeoutMs:number,headers:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeoutMs*2+450);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers},timeoutMs);if(!r.ok)throw Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset-only read. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
@@ -27,7 +27,7 @@ let kcexTickerCache:{at:number;promise:Promise<any>}|null=null;
 async function getKcexTickers(timeoutMs:number){
  const now=Date.now();
  if(kcexTickerCache&&now-kcexTickerCache.at<1200)return kcexTickerCache.promise;
- const promise=getSpot("https://api.kkcex.com/data/api/v1/getTickers",timeoutMs);
+ const promise=getSpot("https://api.kkcex.com/data/api/v1/getTickers",timeoutMs,{"content-type":"application/x-www-form-urlencoded"});
  kcexTickerCache={at:now,promise};
  try{return await promise;}catch(error){if(kcexTickerCache?.promise===promise)kcexTickerCache=null;throw error;}
 }
@@ -51,7 +51,7 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
  };
  const loaders:Record<string,()=>Promise<SpotQuotePayload|null>>={
-  KCEX:async()=>{let r:any;try{const all=await getKcexTickers(sourceTimeout),rows=all?.data||all;r=rows?.[base.toLowerCase()+"_usdt"];}catch{}if(!r){const one=await getSpot("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),sourceTimeout);r=one?.data||one;}const p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.rate)||0,sourceTime:parseSourceTime(r.timestamp||r.time),market:"CEX"}:null;},
+  KCEX:async()=>{let r:any;try{const all=await getKcexTickers(sourceTimeout),rows=all?.data||all;r=rows?.[base.toLowerCase()+"_usdt"];}catch{}if(!r){const one=await getSpot("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),sourceTimeout,{"content-type":"application/x-www-form-urlencoded"});r=one?.data||one;}const p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.rate)||0,sourceTime:parseSourceTime(r.timestamp||r.time),market:"CEX"}:null;},
   Binance:async()=>{const host=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com",x=await getSpot(host+"/api/v3/ticker/24hr?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),p=Number(x.lastPrice);return safeNum(p)?{price:p,change:Number(x.priceChangePercent)||0,sourceTime:Number(x.closeTime)||null,market:"CEX"}:null;},
   Coinbase:async()=>{let x:any;try{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USD/ticker",sourceTimeout);}catch{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USDT/ticker",sourceTimeout);}const price=Number(x?.price);return safeNum(price)?{price,sourceTime:Date.parse(x.time)||null,market:"CEX"}:null;},
   Bybit:async()=>{let x:any;try{x=await getSpot("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(base+"USDT"),sourceTimeout);}catch{x=await getSpot("https://api.bybit.eu/v5/market/tickers?category=spot&symbol="+encodeURIComponent(base+"USDT"),sourceTimeout);}const r=x.result?.list?.[0],p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r.price24hPcnt)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;},
@@ -396,7 +396,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
    const j=await get("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),12000),x=j.data?.[0],price=safeNum(x?.lastPr),open=safeNum(x?.open24h);
    if(price)return {price,change:open?(price/open-1)*100:0,high:safeNum(x?.high24h)||price,low:safeNum(x?.low24h)||price,volume:Number(x?.usdtVolume)||0,sourceTime:Date.now()};
   }else if(exchange==="KCEX"){
-   const market=pair.replace(/[-_]/g,"").replace(/(USDT|USDC|USD)$/,"_$1").toLowerCase(),payload=await get("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(market),6500),x=payload?.data??payload??{},price=safeNum(x?.price??x?.close??x?.last??x?.lastPrice),open=safeNum(x?.open??x?.openPrice),baseVolume=Number(x?.coinVol??x?.volume??x?.vol)||0,quoteVolume=Number(x?.moneyVol??x?.quoteVolume)||0;
+   const market=pair.replace(/[-_]/g,"").replace(/(USDT|USDC|USD)$/,"_$1").toLowerCase(),payload=await get("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(market),4500,{"content-type":"application/x-www-form-urlencoded"}),x=payload?.data??payload??{},price=safeNum(x?.price??x?.close??x?.last??x?.lastPrice),open=safeNum(x?.open??x?.openPrice),baseVolume=Number(x?.coinVol??x?.volume??x?.vol)||0,quoteVolume=Number(x?.moneyVol??x?.quoteVolume)||0;
    if(price)return {price,change:Number(x?.rate??x?.changePercent??x?.changeRate??x?.change)||(open?(price/open-1)*100:0),high:safeNum(x?.high||x?.high24h)||price,low:safeNum(x?.low||x?.low24h)||price,volume:quoteVolume>0?quoteVolume:baseVolume*price,sourceTime:parseSourceTime(x?.timestamp??x?.time)??Date.now()};
   }else if(exchange==="MEXC"){
    const j=await get("https://api.mexc.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/[-_]/g,"")),12000),price=safeNum(j?.lastPrice);
