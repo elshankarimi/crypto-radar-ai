@@ -260,7 +260,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Nobitex","Bitpin","Tabdeal","Wallex","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
@@ -728,7 +728,7 @@ test("CEX search runs independently of DEX discovery and resolves exact DEX cont
 });
 test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
  assert.match(intelligence,/hasFreshTradeSample/);
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some\(x=>x\.name==="Binance"\)\)/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/);
 });
 
 test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
@@ -784,7 +784,7 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
  assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
  assert.match(intelligence,/sell:t\.isBuyerMaker/);
  assert.doesNotMatch(intelligence,/slice\(0,6\)/);
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some\(x=>x\.name==="Binance"\)\)/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!hasBinanceDirectional\)/);
 });
 
 
