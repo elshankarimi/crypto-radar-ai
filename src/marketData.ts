@@ -119,6 +119,34 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست.");
+ if(await getNetworkMode()==="fallback"){
+  const market=base+"_USDT";
+  const [bookResult,tradesResult]=await Promise.allSettled([
+   get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
+   get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",9000)
+  ]);
+  const book=bookResult.status==="fulfilled"?bookResult.value:null,tradePayload=tradesResult.status==="fulfilled"?tradesResult.value:null;
+  const trades=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];
+  let buyUsd=0,sellUsd=0;const notionals:number[]=[];
+  for(const trade of trades){
+   const price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));
+   if(!Number.isFinite(amount)||amount<=0)continue;
+   const side=String(trade?.side||"").toLowerCase();if(side==="buy"||side==="bid")buyUsd+=amount;else if(side==="sell"||side==="ask")sellUsd+=amount;
+   notionals.push(amount);
+  }
+  const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
+  const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now);
+  let bidUsd=0,askUsd=0;
+  const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
+  if(Array.isArray(book?.bids)&&Array.isArray(book?.asks)){bidUsd=sumBook(book.bids);askUsd=sumBook(book.asks);}
+  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
+  const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش","Bitpin public order book",now);
+  const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(25000,median*8);
+  const largeBuys=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="buy"||side==="bid")&&Number.isFinite(amount)&&amount>=threshold;}).length;
+  const largeSells=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="sell"||side==="ask")&&Number.isFinite(amount)&&amount>=threshold;}).length;
+  const smartAccumulation=largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none;
+  if(total>0||bookTotal>0)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand,smartAccumulation,orderBookImbalance,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
   const [ds,gt]=await Promise.allSettled([
