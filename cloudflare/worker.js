@@ -2457,6 +2457,7 @@ export default {
     if(url.pathname==="/api/fcm/ack"&&request.method==="POST"){
        try{
          if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+         const proofLimit=await rateLimitGuard(env,request,"fcm-proof",20,60,"FCM proof rate limit reached; retry shortly");if(proofLimit)return proofLimit;
          const device=await authenticateDevice(env,request);
          if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"fcm-proof"});return response({error:"unauthorized device"},401);}
          const raw=await request.text();if(raw.length>1024)return response({error:"request too large"},413);
