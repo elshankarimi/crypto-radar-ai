@@ -82,6 +82,33 @@ export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,
  try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
 }
 
+/** Bitpin public OHLCV endpoint. No API key or Worker proxy is used. */
+export async function fetchBitpinCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-/]/g,"_"),base=pair.replace(/_(USDT|USDC|USD)$/,""),quote=pair.slice(base.length+1)||"USDT";
+ const allowed=["5m","15m","30m","1h","3h","4h","6h","1d","1w","1M"];
+ if(!/^[A-Z0-9]{2,15}$/.test(base)||!allowed.includes(interval))throw new Error("Bitpin candle symbol or timeframe is invalid");
+ const seconds:Record<string,number>={"5m":300,"15m":900,"30m":1800,"1h":3600,"3h":10800,"4h":14400,"6h":21600,"1d":86400,"1w":604800,"1M":2592000};
+ const count=Math.max(20,Math.min(1000,Math.floor(limit))),to=Math.floor((endTime&&Number.isFinite(endTime)?endTime:Date.now())/1000),from=to-(seconds[interval]||3600)*count;
+ const query=new URLSearchParams({symbol:base+"_"+quote,res:interval,from:String(from),to:String(to)});
+ let payload:any=null,lastError:unknown=null;
+ for(const origin of ["https://api.bitpin.org","https://api.bitpin.ir"]){
+  try{
+   const response=await fetchMarketDirect(origin+"/api/v1/mkt/candles/?"+query.toString(),{cache:"no-store",signal,headers:{accept:"application/json"}},8500);
+   if(!response.ok)throw new Error("Bitpin candles HTTP "+response.status);
+   payload=await response.json();break;
+  }catch(error){lastError=error;if(signal?.aborted)throw error;}
+ }
+ if(!payload)throw lastError instanceof Error?lastError:new Error("Bitpin candle feed unavailable");
+ const rows=Array.isArray(payload)?payload:Array.isArray(payload.results)?payload.results:Array.isArray(payload.data)?payload.data:[];
+ const mapped=rows.map((row:any)=>{
+  const rawTime=Number(row?.ts??row?.time??row?.timestamp),time=rawTime>1e12?rawTime:rawTime*1000;
+  const open=Number(row?.open),high=Number(row?.high),low=Number(row?.low),close=Number(row?.close),volume=Number(row?.volume);
+  return [time,open,high,low,close,volume,0,close*volume,0,0,0];
+ }).filter((row:number[])=>row.slice(0,6).every(Number.isFinite)&&row[0]>0&&row[4]>0&&(!endTime||row[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+ if(mapped.length<20)throw new Error("Bitpin returned fewer than 20 valid candles");
+ return mapped.slice(-count);
+}
+
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
 export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;orderBookImbalance:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators directly from public providers on the handset. */
