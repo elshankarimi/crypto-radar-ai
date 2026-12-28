@@ -120,6 +120,17 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست.");
  if(await getNetworkMode()==="fallback"){
+  // KCEX executed trades are the first no-VPN spot-flow source.
+  try{
+   const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500);
+   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data)?payload.data:[];
+   let buyUsd=0,sellUsd=0;const notionals:number[]=[];
+   for(const trade of rows){const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase(),amount=price*quantity;if(!Number.isFinite(amount)||amount<=0)continue;if(side==="bid"||side==="buy")buyUsd+=amount;else if(side==="ask"||side==="sell")sellUsd+=amount;notionals.push(amount);}
+   const total=buyUsd+sellUsd;
+   if(total>0){const ratio=buyUsd/total,median=notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8),largeBuy=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="bid"||side==="buy")&&price*qty>=threshold;}).length,largeSell=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="ask"||side==="sell")&&price*qty>=threshold;}).length;
+    return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در KCEX","KCEX public trades",now),smartAccumulation:largeBuy+largeSell?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuy-largeSell)*12)),largeBuy+" خرید بزرگ / "+largeSell+" فروش بزرگ","نمونه معاملات بزرگ ثبت‌شده در KCEX","KCEX public trades",now):none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+   }
+  }catch{}
   const market=base+"_USDT";
   const [bookResult,tradesResult]=await Promise.allSettled([
    get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
