@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
+import {fetchMarketDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Bitpin" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Tabdeal" | "ArzPrice" | "IranMarketData";
@@ -14,7 +14,7 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
- vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Binance","Bitpin"],
+ vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"],
  fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]
 } as const;
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
@@ -83,21 +83,6 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  quoteRequestsInFlight.set(key,request);
  try{return await request;}finally{if(quoteRequestsInFlight.get(key)===request)quoteRequestsInFlight.delete(key);}
 }
-// Shared, bounded emergency candle fallback. Identical app/AI requests coalesce and cache briefly
-// so a regional direct-feed outage cannot fan out dozens of Worker requests per screen refresh.
-const emergencyCandleCache=new Map<string,{at:number;promise:Promise<unknown[]>}>();
-export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,limit=200,endTime?:number):Promise<unknown[]>{
- const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
- if(!/^[A-Z0-9]{2,15}$/.test(symbol))throw new Error("Invalid emergency candle symbol");
- const mode=await getNetworkMode(),key=[mode,symbol,interval,Math.min(1000,Math.max(20,limit)),endTime||"latest"].join(":");
- const cached=emergencyCandleCache.get(key);if(cached&&Date.now()-cached.at<20000)return cached.promise;
- const params=new URLSearchParams({symbol,interval,limit:String(Math.min(1000,Math.max(20,limit))),networkMode:mode});if(endTime)params.set("endTime",String(Math.floor(endTime)));
- const promise=(async()=>{const response=await fetchWorkerFallback("/api/market/candles?"+params.toString(),{cache:"no-store"},12000);const payload=await response.json(),rows=Array.isArray(payload?.candles)?payload.candles:[];if(!rows.length)throw new Error("Emergency candle feed returned no data");return rows;})();
- if(emergencyCandleCache.size>=120){const oldest=emergencyCandleCache.keys().next().value;if(oldest)emergencyCandleCache.delete(oldest);}
- emergencyCandleCache.set(key,{at:Date.now(),promise});
- try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
-}
-
 /** Binance public market-data-only candles; no API key or account is required. */
 export async function fetchBinanceVisionCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,"");
@@ -263,15 +248,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk){
-  // Emergency Worker indicator route is reached only after all direct handset providers failed.
-  try{
-   const params=new URLSearchParams({symbol:base,interval,networkMode,kind:asset.kind||"cex",chain:asset.chain||"",address:asset.address||"",name:asset.name||""});
-   const response=await fetchWorkerFallback("/api/market/indicators?"+params.toString(),{method:"GET",headers:{accept:"application/json"}},12000);
-   if(response.ok){const payload=await response.json(),bundle=payload?.indicators;if(bundle&&typeof bundle==="object")return {...bundle,fetchedAt:Number(payload.updatedAt)||now} as MarketIndicatorsBundle;}
-  }catch{}
-  return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
- }
+ if(!directOk)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
