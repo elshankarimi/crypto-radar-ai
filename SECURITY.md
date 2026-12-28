@@ -25,6 +25,8 @@
 - The optional CoinGecko Demo API key is held in session storage rather than persistent local storage.
 - The floating ticker requires the user's explicit “display over other apps” permission and runs a foreground service while enabled. It stores up to eight ticker rows in app-private SharedPreferences. It requests quotes through the Worker and, if necessary, directly from public CEX or DEX market endpoints. The service uses a binary VPN/fallback mode indicator; it does not transmit the user's network name or location. Shared edge caches store only public market quotes, indicators, RSS/news and unlock-provider data with short provider-appropriate TTLs; live quotes are cached for up to ten seconds per Cloudflare location. Device IDs, FCM tokens, device secrets and per-device notification state are never placed in these shared caches. Public feed caching uses Cloudflare Cache API rather than repeated KV writes.
 
+- The app does not request `REQUEST_INSTALL_PACKAGES` and does not install APKs itself. The in-app updater validates the official GitHub release URL, then opens it in the system browser; the user downloads and manually opens the APK through Android's installer. This avoids granting the app broad sideload-install capability.
+
 ## Isolation model and limitations
 
 - The app has no user account or sign-in identity. Isolation is per installation/device, not per human account. Different installations receive independent device IDs, secrets, FCM tokens and cloud configuration; there is no account-level cross-device sync.
