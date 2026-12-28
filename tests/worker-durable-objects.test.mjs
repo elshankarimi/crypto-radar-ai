@@ -382,3 +382,36 @@ test("device enrollment fails closed when the native rate limiter denies the req
   }), env);
   assert.equal(denied.status, 429);
 });
+
+
+test("market proxy enforces per-host API path allowlists and never fetches blocked paths", async () => {
+  const previousFetch = globalThis.fetch;
+  let upstreamCalls = 0;
+  globalThis.fetch = async input => {
+    upstreamCalls++;
+    const url = new URL(typeof input === "string" ? input : input.url);
+    assert.equal(url.hostname, "api.binance.com");
+    assert.equal(url.pathname, "/api/v3/klines");
+    return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const env = { REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
+  const proxy = target => worker.fetch(new Request(
+    "https://worker.test/api/proxy?url=" + encodeURIComponent(target),
+    { headers: { "CF-Connecting-IP": "192.0.2.50" } }
+  ), env);
+  try {
+    const allowed = await proxy("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=20");
+    assert.equal(allowed.status, 200);
+    assert.equal(upstreamCalls, 1, "approved market endpoint should reach upstream");
+
+    const blockedPath = await proxy("https://api.binance.com/api/v3/account?timestamp=1");
+    assert.equal(blockedPath.status, 403);
+    const blockedHostPath = await proxy("https://api.coinpaprika.com/v1/users/me");
+    assert.equal(blockedHostPath.status, 403);
+    const blockedTraversal = await proxy("https://api.binance.com/api/v3/../account");
+    assert.equal(blockedTraversal.status, 403);
+    assert.equal(upstreamCalls, 1, "blocked paths must never reach upstream");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
