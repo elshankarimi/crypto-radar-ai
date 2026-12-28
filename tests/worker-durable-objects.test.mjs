@@ -521,11 +521,27 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
       "x-device-id": deviceId,
       "x-device-secret": deviceSecret
     },
-    body: "{}"
+    body: JSON.stringify({
+      symbol: "BTC",
+      market: "CEX",
+      timeframe: "1h",
+      price: 100,
+      candles: Array.from({ length: 20 }, (_, index) => ({
+        time: Date.now() - (20 - index) * 3600000,
+        open: 100, high: 102, low: 99, close: 101, volume: 1000
+      })),
+      marketData: {
+        fetchedAt: Date.now(),
+        candleTime: Date.now() - 3600000,
+        quoteTime: Date.now(),
+        quoteSource: "unit-test",
+        candleSource: "unit-test"
+      }
+    })
   }), env);
   const first = await analyze();
-  assert.equal(first.status, 400, "authenticated first attempt reaches analysis payload validation");
+  assert.equal(first.status, 503, "authenticated fresh request reaches provider availability after quota validation");
   const second = await analyze();
-  assert.equal(second.status, 429, "second attempt is denied by the device daily quota");
+  assert.equal(second.status, 429, "second valid attempt is denied by the device daily quota");
   assert.equal(dailyCalls, 2);
 });
