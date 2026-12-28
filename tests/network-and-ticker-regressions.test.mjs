@@ -27,7 +27,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
   assert.match(app,/fetchEmergencyCexCandles\(/,"market candles may use Worker only through the bounded emergency fallback after handset-direct providers fail");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
-  assert.match(marketData,/fetchWorkerFallback\(url/,"CoinGlass secret access remains server-side");
+  assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>/,"CoinGlass is not a handset spot-quote provider");
   assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/candles\?/,"emergency candles use the shared Worker fallback only after direct providers fail");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(intelligence,/getJsonViaWorker|fetchMarketEmergencyFallback/);
@@ -53,8 +53,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
-  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must match the requested order");
-  assert.match(marketData,/fallback:\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must use KCEX, CoinGecko and Iranian direct feeds only");
+  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must match the requested order");
+  assert.match(marketData,/fallback:\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must use KCEX, CoinGecko and Iranian direct feeds only");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(app,/lastMarketSuccessAt=useRef\(Date\.now\(\)\)/);
   assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
@@ -103,8 +103,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/setInterval\(\(\)=>void check\(\),43200000\)/);
   assert.ok(marketData.indexOf("fetchMarketDirect(url")>=0,"aggregated CEX quote providers must use handset-only transport");
   assert.doesNotMatch(marketData,/last-resort quote gateway|fetchMarketEmergencyFallback/,"no emergency Worker proxy is used for spot quotes");
-  assert.equal((marketData.match(/fetchWorkerFallback\(url/g)||[]).length,1,"only the CoinGlass server-side source slot may call Worker");
-  assert.match(marketData,/source=CoinGlass/,"CoinGlass is requested only through the server-side source-specific route");
+  assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset quote routing must not use Worker-backed CoinGlass");
+  assert.doesNotMatch(marketData,/source=CoinGlass/,"handset quote routing must not call the Worker-backed CoinGlass route");
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
   assert.match(marketData,/const directOk=jobs\.some/);
@@ -228,7 +228,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.match(dex,/if\(status==="listed"\)/);
   assert.match(dex,/if\(status!=="not-listed"\)return null/);
   assert.ok(dex.indexOf('if(status!=="not-listed")return null')<dex.indexOf("api.dexscreener.com"),"DexScreener is unreachable unless contract verification confirms a DEX-only asset");
-  assert.match(marketData,/source=CoinGlass/);
+  assert.doesNotMatch(marketData,/source=CoinGlass/);
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/);
   assert.match(marketData,/getSpot\("https:\/\/api\.wallex\.ir\/v1\/markets",sourceTimeout\)/);
   assert.ok(dex.includes('if(status!=="not-listed")return null'),"DexScreener lookup requires an explicit not-listed CEX verification result");
@@ -731,7 +731,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
   assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData"]'));
   const quoteStart=marketData.indexOf("export async function fetchAggregatedQuote");
-  const quoteEnd=marketData.indexOf("\nexport type InstitutionalIndicator",quoteStart);
+  const quoteEnd=marketData.indexOf("\n// Shared, bounded emergency candle fallback",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
