@@ -974,6 +974,7 @@ test("CEX flow keeps verified candle volume visible when no source can provide d
 
 test("KCEX public GET routes send the documented form content-type through Android native HTTP",()=>{
   assert.match(network,/\["accept","content-type","x-cg-demo-api-key"\]/);
+  assert.match(overlay,/if\("api\.kkcex\.com"\.equals\(host\)\)c\.setRequestProperty\("Content-Type","application\/x-www-form-urlencoded"\)/);
   assert.match(marketData,/getSpot\("https:\/\/api\.kkcex\.com\/data\/api\/v1\/getTickers",timeoutMs,\{"content-type":"application\/x-www-form-urlencoded"\}\)/);
   assert.match(marketData,/get\("https:\/\/api\.kkcex\.com\/data\/api\/v1\/getTicker\?market=/);
   assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
