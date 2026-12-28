@@ -1,14 +1,14 @@
 name: Validate Android native code
 on:
   push:
-    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/v3.24.55-capital-flow-data, privacy/v3.24.56-cloud-consent, test/v3.24.56-security-privacy, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data, fix/v3.24.60-flow-whale-source-stability, fix/v3.24.60-flow-whale-source-stability-verified, fix/v3.24.61-chart-flow-watchlist, fix/v3.24.62-market-data-root-causes]
+    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/v3.24.55-capital-flow-data, privacy/v3.24.56-cloud-consent, test/v3.24.56-security-privacy, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data, fix/v3.24.60-flow-whale-source-stability, fix/v3.24.60-flow-whale-source-stability-verified, fix/v3.24.61-chart-flow-watchlist, fix/v3.24.62-market-data-root-causes, fix/v3.24.63-flow-whale-direct]
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
       - "src/App.tsx"
       - ".github/workflows/validate-android-native.yml"
   pull_request:
-    branches: [main, security/v3.24.56-release-hardening, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data, fix/v3.24.60-flow-whale-source-stability-verified, fix/v3.24.61-chart-flow-watchlist]
+    branches: [main, security/v3.24.56-release-hardening, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data, fix/v3.24.60-flow-whale-source-stability-verified, fix/v3.24.61-chart-flow-watchlist, fix/v3.24.62-market-data-root-causes]
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"

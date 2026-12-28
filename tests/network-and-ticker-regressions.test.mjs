@@ -152,7 +152,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
   assert.match(marketData,/const directOk=jobs\.some/);
-  assert.match(marketData,/if\(!directOk\)/);
+  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
   assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
@@ -349,12 +349,12 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow&&\(flow\.whaleSampleCount\?\?flow\.tradeCount\)/,"large-trade card is gated by fresh executed-trade sample availability");
+  assert.match(app,/flow&&\(\(flow\.whaleSampleCount\?\?0\)>=3/,"large-trade card is gated by fresh executed-trade sample availability");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.match(marketData,/if\(!directOk\)return/,"institutional indicators remain direct-only when providers are unavailable");
+  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/,"institutional indicators remain direct-only unless direct KCEX trades supplied a valid spot signal");
   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators remain handset-direct");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
@@ -908,7 +908,7 @@ test("CSP connect-src includes every exact public host permitted by the handset 
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
   assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("if(flow&&(flow.whaleSampleCount??flow.tradeCount)>=3)"));
+  assert.ok(app.includes("if(flow&&((flow.whaleSampleCount??0)>=3"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
@@ -925,7 +925,7 @@ test("KCEX executed-trade parser accepts documented arrays and wrapped public pa
 
 test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
   assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
-  assert.match(app,/flow\.whaleSampleCount\?\?flow\.tradeCount/);
+  assert.match(app,/flow\.whaleSampleCount\?\?0/);
 });
 
 test("KCEX regains first priority immediately when its spot endpoint recovers",()=>{
@@ -980,4 +980,15 @@ test("KCEX public GET routes send the documented form content-type through Andro
   assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
   assert.match(intelligence,/getKLine\?market=[\s\S]{0,300}application\/x-www-form-urlencoded/);
   assert.match(chartSources,/application\/x-www-form-urlencoded/);
+});
+
+
+test("KCEX executed-trade flow and large-player indicators are parsed directly in both VPN modes",()=>{
+  assert.match(marketData,/fetchKcexTradeSignals\(base,now,none\)/);
+  assert.ok(marketData.includes('"content-type":"application/x-www-form-urlencoded"'));
+  assert.match(marketData,/trade\?\.type\?\?trade\?\.side/);
+  assert.match(marketData,/kcexSignals\.whales\.score!==null/);
+  assert.match(marketData,/kcexSignals\.spotDemand\.score!==null/);
+  assert.match(app,/executedTradeFlow=!!flow\.directionalSource/);
+  assert.match(app,/whales:\(flow\.whaleSampleCount\?\?0\)>=3\?whales:next\.whales/);
 });
