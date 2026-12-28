@@ -118,8 +118,8 @@ const scoreIndicator=(score:number,value:string,detail:string,source:string,upda
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
- const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست.");
- if(await getNetworkMode()==="fallback"){
+ const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode();
+ if(networkMode==="fallback"){
   // KCEX executed trades are the first no-VPN spot-flow source.
   try{
    const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500);
@@ -193,7 +193,15 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ if(!directOk){
+  // Emergency Worker indicator route is reached only after all direct handset providers failed.
+  try{
+   const params=new URLSearchParams({symbol:base,interval,networkMode,kind:asset.kind||"cex",chain:asset.chain||"",address:asset.address||"",name:asset.name||""});
+   const response=await fetchWorkerFallback("/api/market/indicators?"+params.toString(),{method:"GET",headers:{accept:"application/json"}},12000);
+   if(response.ok){const payload=await response.json(),bundle=payload?.indicators;if(bundle&&typeof bundle==="object")return {...bundle,fetchedAt:Number(payload.updatedAt)||now} as MarketIndicatorsBundle;}
+  }catch{}
+  return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ }
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
