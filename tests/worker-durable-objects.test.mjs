@@ -560,3 +560,32 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
   const denied = await analyze();
   assert.equal(denied.status, 429, "the 21st valid attempt is denied by the device daily quota");
 });
+
+
+test("AI enrollment preserves an authenticated legacy FCM token and cloud configuration", async () => {
+  const registry = new DeviceRegistryDurableObject(mockContext(), {});
+  const rateLimiter = new RateLimitDurableObject(mockContext());
+  const deviceId = "legacy_ai_device_identifier_123";
+  const deviceSecret = "d".repeat(43);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(deviceSecret));
+  const secretHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const values = new Map([
+    ["device:" + deviceId + ":record", JSON.stringify({ token: "f".repeat(120), secretHash })],
+    ["device:" + deviceId + ":config", JSON.stringify({ symbols: ["BTCUSDT"], rules: [{ id: "legacy-rule" }] })]
+  ]);
+  const env = {
+    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: (input, init) => registry.fetch(input instanceof Request ? input : new Request(input, init)) }) },
+    RATE_LIMITER: { idFromName: name => name, get: () => ({ fetch: (input, init) => rateLimiter.fetch(input instanceof Request ? input : new Request(input, init)) }) },
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) },
+    RADAR_KV: { get: async key => values.get(key) || null }
+  };
+  const enrolled = await worker.fetch(new Request("https://worker.test/api/ai/enroll", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.77" },
+    body: JSON.stringify({ deviceId, deviceSecret })
+  }), env);
+  assert.equal(enrolled.status, 200, await enrolled.clone().text());
+  const stored = await (await registry.fetch(request("/get?deviceId=" + deviceId))).json();
+  assert.equal(stored.device.token, "f".repeat(120), "legacy FCM token must survive AI enrollment");
+  assert.deepEqual(stored.device.config, { symbols: ["BTCUSDT"], rules: [{ id: "legacy-rule" }] });
+});
