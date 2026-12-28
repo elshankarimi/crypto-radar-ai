@@ -260,8 +260,8 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Nobitex","Bitpin","Tabdeal","Wallex","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"}'));
@@ -479,7 +479,7 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.doesNotMatch(app,/kcexRare\?"—"/);
   assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
-  assert.match(app,/exchange:w\.kind==="cex"\?"KCEX":w\.exchange\|\|""/);
+  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
   assert.doesNotMatch(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
