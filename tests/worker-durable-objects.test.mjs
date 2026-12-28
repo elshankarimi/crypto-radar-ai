@@ -140,6 +140,17 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   assert.deepEqual(missing, []);
 });
 
+test("stable updater excludes prereleases and production Worker deploy is main-only", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../.github/workflows/deploy-worker.yml", import.meta.url), "utf8");
+  const releaseStart = worker.indexOf('url.pathname === "/api/app/latest-release"');
+  const releaseEnd = worker.indexOf('url.pathname === "/api/proxy"', releaseStart);
+  const releaseBlock = worker.slice(releaseStart, releaseEnd);
+  assert.ok(releaseBlock.includes("!release.prerelease"), "Worker updater must exclude prerelease releases");
+  assert.ok(workflow.includes("branches: [main]"), "Worker deployment push trigger is restricted to main");
+  assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "manual dispatch cannot deploy a feature branch");
+});
+
 test("production throttling stays native and notifications use bounded sharded Durable Objects", () => {
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
