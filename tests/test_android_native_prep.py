@@ -265,6 +265,8 @@ android {
         service = (root / "android-native" / "FcmProofMessagingService.java").read_text(encoding="utf-8")
         plugin = (root / "android-native" / "RadarNativePlugin.java").read_text(encoding="utf-8")
         app = (root / "src" / "App.tsx").read_text(encoding="utf-8")
+        script = (root / "scripts" / "prepare-android-native.sh").read_text(encoding="utf-8")
+        self.assertIn("com.google.firebase:firebase-messaging:25.0.1", script)
         self.assertIn("extends MessagingService", service)
         self.assertIn("super.onMessageReceived(message)", service)
         self.assertIn("crypto_radar_device_secret_v1", service)
