@@ -22,7 +22,7 @@ const PROXY_PATH_RULES = {
   "data-api.binance.vision": [/^\/api\/v3\/(?:klines|exchangeInfo)$/],
   "api.coingecko.com": [/^\/api\/v3\/(?:search|simple\/price|coins\/[A-Za-z0-9_-]+)$/],
   "api.dexscreener.com": [/^\/(?:latest\/dex\/search|latest\/dex\/tokens\/[A-Za-z0-9]+|token-pairs\/v1\/[A-Za-z0-9]+)$/],
-  "api.geckoterminal.com": [/^\/api\/v2\/networks\/[A-Za-z0-9_-]+(?:\/tokens\/[A-Za-z0-9]+)?$/],
+  "api.geckoterminal.com": [/^\/api\/v2\/networks\/[A-Za-z0-9_-]+(?:\/(?:tokens\/[A-Za-z0-9_-]+(?:\/pools)?|pools\/[A-Za-z0-9_-]+(?:\/ohlcv\/[A-Za-z0-9_-]+|\/trades)?))?$/],
   "api.kucoin.com": [/^\/api\/v1\/market\/(?:stats|candles|histories)$/,/^\/api\/v2\/symbols$/],
   "api.bybit.com": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
   "api.bybit.eu": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
