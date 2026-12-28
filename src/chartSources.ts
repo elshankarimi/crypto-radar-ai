@@ -1,9 +1,9 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
-import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles,probeSpotSource} from "./marketData";
+import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles} from "./marketData";
 
 export type ChartCandleSource="KCEX"|"Wallex"|"Nobitex"|"Bitpin"|"Binance"|"Coinbase"|"Bybit"|"KuCoin"|"Gate.io"|"OKX"|"Bitget";
 export type ChartCandleResult={source:ChartCandleSource;rows:number[][]};
-const PRIORITY={vpn:["KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"]} as const;
+const PRIORITY={vpn:["KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["KCEX","Binance","Coinbase","Bybit","KuCoin","Wallex","Bitpin","Nobitex","OKX","Bitget","Gate.io"]} as const;
 const FRAME_MS:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 const validPair=(pair:string)=>/^[A-Z0-9]{2,20}$/.test(pair);
 const normalize=(rows:any[],endTime?:number)=>rows.map((r:any[])=>r.map(Number)).filter((r:number[])=>r.length>=6&&r.slice(0,6).every(Number.isFinite)&&r[0]>0&&r[4]>0&&(!endTime||r[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
@@ -84,28 +84,25 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  }
  throw Error("Unknown candle provider");
 }
-function sourceKey(pair:string,mode:string){return "cra-chart-source-lock-v1:"+mode+":"+pair;}
-function readLock(pair:string,mode:string){try{return localStorage.getItem(sourceKey(pair,mode)) as ChartCandleSource|null;}catch{return null;}}
-function writeLock(pair:string,mode:string,source:ChartCandleSource|null){try{if(source)localStorage.setItem(sourceKey(pair,mode),source);else localStorage.removeItem(sourceKey(pair,mode));}catch{}}
 const availabilityCache=new Map<string,{at:number;sources:ChartCandleSource[]}>();
+const chartSourceLease=new Map<string,{source:ChartCandleSource;until:number}>();
 const spotProbeCache=new Map<string,{at:number;available:boolean}>();
 function rememberCache<T>(cache:Map<string,T>,key:string,value:T,max=160){if(!cache.has(key)&&cache.size>=max){const oldest=cache.keys().next().value;if(oldest)cache.delete(oldest);}cache.set(key,value);}
-const spotProbeInFlight=new Map<string,Promise<boolean>>();
-async function hasLiveSpot(pair:string,mode:string,source:ChartCandleSource){const key=mode+":"+pair+":"+source,cached=spotProbeCache.get(key);if(cached&&Date.now()-cached.at<15000)return cached.available;const existing=spotProbeInFlight.get(key);if(existing)return existing;const pending=probeSpotSource(pair,source).then(quote=>{const available=Boolean(quote&&quote.source===source);rememberCache(spotProbeCache,key,{at:Date.now(),available},220);return available;}).finally(()=>spotProbeInFlight.delete(key));spotProbeInFlight.set(key,pending);return pending;}
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<15000)return cached.sources;
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(3200);
- const results=await Promise.allSettled(priority.map(async source=>{const [rows,spotAvailable]=await Promise.all([fromSource(source,pair,frame,24,undefined,signal),hasLiveSpot(pair,mode,source)]);if(!rows.length||!spotAvailable)throw Error("Provider does not have fresh price and candles");return source;}));for(const result of results)if(result.status==="fulfilled")available.push(result.value);
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(4200);
+ const results=await Promise.allSettled(priority.map(async source=>{const rows=await fromSource(source,pair,frame,24,undefined,signal);if(rows.length<20)throw Error("Provider returned insufficient candles");return source;}));
+ for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  rememberCache(availabilityCache,key,{at:Date.now(),sources:available},120);return available;
 }
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode();
  if(!validPair(pair))throw Error("Invalid chart pair");
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],sticky=readLock(pair,mode);
- const first=preferredSource&&preferredSource!=="auto"?preferredSource:sticky;
- const ordered=[...(first?[first]:[]),...priority.filter(s=>s!==first)];
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],manual=Boolean(preferredSource&&preferredSource!=="auto"),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),leaseRank=lease?priority.indexOf(lease.source):-1,heldSource=!manual&&lease&&lease.until>Date.now()&&leaseRank>=0&&leaseRank<=4?lease.source:undefined;
+ // Manual choice is strict. Auto mode holds a healthy top-five provider for 60s, but never honors an old low-priority Gate.io lock.
+ const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...priority.filter(s=>s!==heldSource)]:[...priority];
  let lastError:unknown=null;
- for(const source of ordered){try{const [rows,spotAvailable]=await Promise.all([fromSource(source,pair,frame,limit,endTime,signal),endTime?Promise.resolve(true):hasLiveSpot(pair,mode,source)]);if(!spotAvailable)throw Error("Spot price feed unavailable");if(persistLock)writeLock(pair,mode,source);return {source,rows};}catch(error){lastError=error;if(persistLock&&source===sticky)writeLock(pair,mode,null);}}
+ for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+60000});return {source,rows};}catch(error){lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}}
  throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
 }
