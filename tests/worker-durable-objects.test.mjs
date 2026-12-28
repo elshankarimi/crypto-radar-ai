@@ -298,3 +298,54 @@ test("app updater Worker endpoint enumerates prereleases instead of GitHub stabl
   assert.ok(block.includes("localeCompare"), "highest semantic version is selected");
   assert.ok(block.includes("expectedName") && block.includes("asset.size"), "only a valid signed APK asset is returned");
 });
+
+
+test("Worker CORS rejects untrusted origins and allows only the Android WebView origin", async () => {
+  const denied = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "OPTIONS",
+    headers: { origin: "https://attacker.example", "access-control-request-method": "POST" }
+  }), {});
+  assert.equal(denied.status, 403);
+  const allowed = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "OPTIONS",
+    headers: { origin: "https://localhost", "access-control-request-method": "POST", "access-control-request-headers": "content-type,x-device-secret" }
+  }), {});
+  assert.equal(allowed.status, 204);
+  assert.equal(allowed.headers.get("access-control-allow-origin"), "https://localhost");
+  assert.doesNotMatch(allowed.headers.get("access-control-allow-headers") || "", /x-load-test-token/i);
+});
+
+test("Worker applies strict browser security headers and rejects cross-origin requests", async () => {
+  const blocked = await worker.fetch(new Request("https://worker.test/health", { headers: { origin: "https://attacker.example" } }), {});
+  assert.equal(blocked.status, 403);
+  const health = await worker.fetch(new Request("https://worker.test/health"), {});
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(health.headers.get("x-frame-options"), "DENY");
+  assert.equal(health.headers.get("strict-transport-security"), "max-age=31536000");
+  assert.equal(health.headers.get("referrer-policy"), "no-referrer");
+  assert.match(health.headers.get("content-security-policy") || "", /default-src 'none'/);
+});
+
+test("Worker rejects oversized request bodies before route parsing", async () => {
+  const oversized = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "x".repeat(1000001)
+  }), {});
+  assert.equal(oversized.status, 413);
+  assert.match(await oversized.text(), /request body too large/i);
+});
+
+test("cloud sync remains inaccessible without per-device authentication", async () => {
+  const env = {
+    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: async () => new Response(JSON.stringify({ found: false }), { headers: { "content-type": "application/json" } }) }) },
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) }
+  };
+  const denied = await worker.fetch(new Request("https://worker.test/api/sync", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ rules: [], watchlist: [] })
+  }), env);
+  assert.equal(denied.status, 401);
+});
