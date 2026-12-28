@@ -346,7 +346,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow&&flow.tradeCount>=3/,"large-trade card must not claim valid data from empty candle-only volume");
+  assert.match(app,/flow&&\(flow\.whaleSampleCount\?\?flow\.tradeCount\)/,"large-trade card is gated by fresh executed-trade sample availability");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
@@ -726,8 +726,7 @@ test("CEX search runs independently of DEX discovery and resolves exact DEX cont
 });
 test("CEX trade flow retains fresh executed-trade samples when Binance candles are unavailable",()=>{
  assert.match(intelligence,/hasFreshTradeSample/);
- assert.match(intelligence,/hasFreshMexcTrades/);
- assert.match(intelligence,/!valid\.some\(x=>x\.name==="Binance"\)/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some\(x=>x\.name==="Binance"\)\)/);
 });
 
 test("symbol CEX search supplements exchange instruments with exact CoinGecko market tickers",()=>{
@@ -783,8 +782,7 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
  assert.match(intelligence,/typeof t\.isBuyerMaker!==\"boolean\"/);
  assert.match(intelligence,/sell:t\.isBuyerMaker/);
  assert.doesNotMatch(intelligence,/slice\(0,6\)/);
- assert.match(intelligence,/hasFreshMexcTrades/);
- assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|hasFreshMexcTrades/);
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some\(x=>x\.name==="Binance"\)\)/);
 });
 
 
@@ -829,17 +827,18 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
-test("KCEX actual trades are prioritized and intermittent flow refreshes retain last valid samples",()=>{
+test("KCEX recent prints power whale estimates while full-window flow uses adequate coverage",()=>{
  assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
- assert.match(intelligence,/4500,/);
+ assert.match(intelligence,/6500,/);
  assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
- assert.match(intelligence,/hasFreshKcexTrades/);
- assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
- assert.match(intelligence,/const loadVolumeSources=\(\)=>Promise\.allSettled/,"volume candle providers are deferred until no fresh KCEX trade sample exists");
- assert.ok(intelligence.indexOf("if(hasFreshKcexTrades)")<intelligence.indexOf("const settled=await loadVolumeSources()"),"fresh KCEX flow must return before fallback candle providers");
- assert.match(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must produce a flow snapshot without waiting for candle feeds");
- assert.match(intelligence,/source:"KCEX",sources:\["KCEX"\]/);
+ assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
+ assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
+ assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
+ assert.match(intelligence,/useSampled=hasFreshTradeSample&&sampleCoverage/,"full-window flow only uses sampled prints when coverage is sufficient");
+ assert.match(intelligence,/const useTradeSample=hasFreshTradeSample&&\(useSampled\|\|!valid\.some/,"short samples are not substituted for complete-window flow when Binance candles exist");
+ assert.doesNotMatch(intelligence,/if\(hasFreshKcexTrades\)/,"fresh KCEX prints must not short-circuit full-window flow data");
+ assert.match(intelligence,/const loadVolumeSources=\(\)=>Promise\.allSettled/,"full-window volume sources remain available");
  assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
 });
 
@@ -894,10 +893,26 @@ test("CSP connect-src includes every exact public host permitted by the handset 
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
   assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("if(flow&&flow.tradeCount>=3)"));
+  assert.ok(app.includes("if(flow&&(flow.whaleSampleCount??flow.tradeCount)>=3)"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
   assert.ok(app.includes('if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
   assert.ok(app.includes("quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name)"));
+});
+
+
+test("KCEX executed-trade parser accepts documented arrays and wrapped public payloads",()=>{
+  assert.match(intelligence,/Array\.isArray\(payload\?\.datas\)/);
+  assert.match(intelligence,/Array\.isArray\(payload\?\.data\)/);
+  assert.match(intelligence,/whaleSampleCount/);
+});
+
+test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
+  assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
+  assert.match(app,/flow\.whaleSampleCount\?\?flow\.tradeCount/);
+});
+
+test("spot source lock is stable across VPN and non-VPN mode transitions",()=>{
+  assert.match(marketData,/lockKey="spot:"\+base/);
 });

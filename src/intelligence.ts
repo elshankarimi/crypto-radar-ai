@@ -1,7 +1,7 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchBitpinCandles} from "./marketData";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
+export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000,extraHeaders:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json",...extraHeaders}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset retry helper; it never contacts the Worker. */
@@ -14,7 +14,7 @@ export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|n
 type RawTrade={price:number;quantity:number;sell:boolean;time:number};
 function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
  const notionals=trades.map(t=>t.price*t.quantity).filter(Number.isFinite).sort((a,b)=>a-b);
- const median=notionals[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8);
+ const median=notionals[Math.floor(notionals.length/2)]||0,largeTradeFloor=["BTC","ETH","BNB","SOL"].includes(pair.toUpperCase())?25000:1000,threshold=Math.max(largeTradeFloor,median*8);
  let buyUsd=0,sellUsd=0,largeBuyUsd=0,largeSellUsd=0,whaleBuyCount=0,whaleSellCount=0,buyCount=0,sellCount=0;
  for(const t of trades){const usd=t.price*t.quantity;if(!Number.isFinite(usd)||usd<=0)continue;
   if(t.sell){sellUsd+=usd;sellCount++;if(usd>=threshold){largeSellUsd+=usd;whaleSellCount++;}}
@@ -27,7 +27,7 @@ const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTrad
 function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  const cached=recentCexTradeCache.get(base),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
- const kcexJob=(async()=>{const rows=await getJson("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500,{"content-type":"application/x-www-form-urlencoded"});if(!Array.isArray(rows))throw Error("KCEX spot trades unavailable");return {name:"KCEX",trades:rows.map((t:any)=>{const side=String(t[3]||"").toLowerCase();return {price:Number(t[1]),quantity:Number(t[2]),sell:side==="ask"||side==="sell",time:Number(t[0])};})};})();
+ const kcexJob=(async()=>{const payload=await getJson("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500,{"content-type":"application/x-www-form-urlencoded"});const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:[];if(!rows.length)throw Error("KCEX spot trades unavailable or empty");const trades=rows.map((t:any)=>{const side=String(Array.isArray(t)?t[3]:t?.type??t?.side??"").toLowerCase();const rawTime=Number(Array.isArray(t)?t[0]:t?.time??t?.timestamp??t?.ts);return {price:Number(Array.isArray(t)?t[1]:t?.price),quantity:Number(Array.isArray(t)?t[2]:t?.amount??t?.quantity??t?.size),sell:side==="ask"||side==="sell"||side==="0",time:rawTime};}).filter((t:RawTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&Number.isFinite(t.time)&&t.time>0);if(!trades.length)throw Error("KCEX returned no valid executed trades");return {name:"KCEX",trades};})();
  const jobs=[
   ()=> (async()=>{const rows=await getJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(!Array.isArray(rows))throw Error("Binance trades unavailable");return {name:"Binance",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))};})(),
   ()=> (async()=>{const rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/trades?limit=1000",12000);if(!Array.isArray(rows))throw Error("Coinbase trades unavailable");return {name:"Coinbase",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Date.parse(t.time)}))};})(),
@@ -39,7 +39,7 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  ];
  const promise=(async()=>{
    let kcex:ExchangeTradeSample|null=null;
-   try{kcex=await kcexJob;const valid=kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0),latest=valid.reduce((max,t)=>Math.max(max,Number(t.time)||0),0);if(valid.length>=3&&latest>0&&Date.now()-latest<=300000)return [kcex];}catch{}
+   try{kcex=await kcexJob;const valid=kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0),latest=valid.reduce((max,t)=>Math.max(max,Number(t.time)||0),0);if(valid.length>=3&&latest>0&&Date.now()-latest<=900000)return [kcex];}catch{}
    const results=await Promise.allSettled(jobs.map(load=>load()));
    const direct=results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]);
    if(kcex?.trades.length)direct.unshift(kcex);
@@ -68,16 +68,15 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const tradeSources=await tradeSamplePromise;
  const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
- const hasFreshKcexTrades=tradeSources.some(source=>source.name==="KCEX"&&source.trades.filter(t=>{const time=parseTime(t.time);return time>=start&&time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0;}).length>=3);
- if(hasFreshKcexTrades){
-  const kcexTrades=sampled.filter(t=>t.time>=start&&t.time<=now),directional=summarizeExchangeTrades(kcexTrades,base,"KCEX"),total=directional.buyUsd+directional.sellUsd,volumeUsd=kcexTrades.reduce((sum,t)=>sum+t.price*t.quantity,0);
-  return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:total>0?directional.buyUsd/total:0,largeBuyUsd:directional.largeBuyUsd,largeSellUsd:directional.largeSellUsd,largeTradeCount:directional.whaleBuyCount+directional.whaleSellCount,whaleBuyCount:directional.whaleBuyCount,whaleSellCount:directional.whaleSellCount,tradeCount:directional.tradeCount,coverage:"sampled",sampleNote:"تفکیک خرید و فروش از معاملات اجراشده تازه KCEX محاسبه شده است؛ این نمونه فقط معاملات دریافت‌شده از API عمومی را پوشش می‌دهد و نماینده کل حجم بازه نیست.",updatedAt:Date.now(),marketKind:"CEX",source:"KCEX",sources:["KCEX"],sourceCount:1,buyCount:directional.buyCount,sellCount:directional.sellCount,volumeUsd,directionalSource:"KCEX"};
- }
  const settled=await loadVolumeSources(),valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
- const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65),hasFreshMexcTrades=tradeSources.some(source=>source.name==="MEXC"&&source.trades.filter(t=>{const time=parseTime(t.time);return time>=start&&time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0;}).length>=3);
- // Prefer actual executed trades whenever MEXC supplies fresh prints, even if its public recent-trades window does not span the entire requested period. The UI explicitly labels this as sampled coverage.
- const useTradeSample=hasFreshTradeSample&&(useSampled||hasFreshMexcTrades||hasFreshKcexTrades||!valid.some(x=>x.name==="Binance"));
+ const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=900000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
+ // Use executed-trade samples for directional flow only when they adequately cover the requested window, or when Binance full-window candles are unavailable. Recent prints remain a separate whale signal.
+ const useTradeSample=hasFreshTradeSample&&(useSampled||!valid.some(x=>x.name==="Binance"));
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
+ const freshWhaleTrades=sampled.filter(t=>t.time>=now-900000&&t.time<=now);
+ const freshWhaleSources=tradeSources.filter(source=>source.trades.some((t:any)=>{const time=parseTime(t.time);return time>=now-900000&&time<=now;})).map(source=>source.name);
+ const whaleDirectional=freshWhaleTrades.length>=3?summarizeExchangeTrades(freshWhaleTrades,base,freshWhaleSources.join(" + ")+" recent prints"):{largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,tradeCount:0};
+ const whaleSource=freshWhaleSources.join(" + ");
  const sampleVolumeUsd=sampled.reduce((sum,t)=>sum+t.price*t.quantity,0);
  const volumeUsd=valid.length?valid.reduce((sum,x)=>sum+x.volume,0):sampleVolumeUsd;
  let directional:any;
@@ -98,7 +97,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   ?"تفکیک خرید/فروش از معاملات اجراشده اخیر صرافی‌های "+directionalSource+" محاسبه شده است؛ نمونه محدود به تاریخچه عمومی API و فقط پوشش‌دهنده معاملات دریافت‌شده در همین بازه است، نه کل حجم بازه."
   :"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است.";
  const volumeNote=valid.length?"حجم کل کندلی تجمیعی از "+volumeSources.join(" + "):"حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده "+volumeSources.join(" + ")+" محاسبه شده است";
- return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:directional.largeBuyUsd??0,largeSellUsd:directional.largeSellUsd??0,largeTradeCount:(directional.whaleBuyCount??0)+(directional.whaleSellCount??0),whaleBuyCount:directional.whaleBuyCount??0,whaleSellCount:directional.whaleSellCount??0,tradeCount,coverage:"sampled",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource};
+ return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:whaleDirectional.largeBuyUsd??0,largeSellUsd:whaleDirectional.largeSellUsd??0,largeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),whaleBuyCount:whaleDirectional.whaleBuyCount??0,whaleSellCount:whaleDirectional.whaleSellCount??0,whaleSampleCount:whaleDirectional.tradeCount??0,whaleSource:whaleSource||"No fresh executed-trade sample",whaleSampleNote:"نمونه معاملات اجراشده تازه ۱۵ دقیقه اخیر؛ سفارش بزرگ بر اساس میانه اندازه معاملات نمونه است، نه شناسایی کیف‌پول یا هویت معامله‌گر.",tradeCount,coverage:"sampled",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource};
 }
 
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
