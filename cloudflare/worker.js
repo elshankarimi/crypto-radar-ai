@@ -143,14 +143,14 @@ export class MarketQuoteCacheDurableObject {
     }catch(error){return new Response(JSON.stringify({error:"global market cache failed",detail:String(error?.message||error).slice(0,160)}),{status:502,headers:{"content-type":"application/json"}});}
   }
   async getQuote(asset,source,networkMode){
-    const key=[asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
+    const key=["3.24.49",asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
     const cached=this.quoteCache.get(key);
     if(cached&&at-cached.at<=20000)return {...cached.row,cacheStatus:"HIT"};
     const existing=this.pending.get(key);
     if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
     const pending=(async()=>{
       let result;
-      try{result=await getCexQuote(asset.symbol,this.env,asset.name,true,source);}
+      try{result=await getCexQuote(asset.symbol,this.env,asset.name,true,source,false,networkMode);}
       catch(error){result={selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}]};}
       const row={symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[]};
       const receivedAt=Number(row.selected?.receivedAt)||0;
@@ -394,7 +394,7 @@ const DEX_CG_PLATFORM = {ethereum:"ethereum",eth:"ethereum",solana:"solana",sol:
 const dexCexVerificationCache=new Map();
 
 const GECKOTERMINAL_NETWORKS={ethereum:"eth",eth:"eth",bsc:"bsc","56":"bsc",polygon:"polygon_pos","polygon-pos":"polygon_pos",polygon_pos:"polygon_pos",arbitrum:"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism",base:"base",avalanche:"avax",avax:"avax",fantom:"ftm",solana:"solana",sol:"solana",tron:"tron",sui:"sui",ton:"ton",aptos:"aptos",linea:"linea",sei:"sei",mantle:"mantle",cronos:"cronos"};
-async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env={}){
+async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env={},networkMode="fallback"){
  const network=GECKOTERMINAL_NETWORKS[String(chain||"").toLowerCase()];
  if(!network)return {status:"unknown",reason:"GeckoTerminal network mapping unavailable"};
  try{
@@ -402,7 +402,7 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
   const attributes=token?.data?.attributes;
   const norm=value=>String(value||"").toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!attributes||String(attributes.address||"").toLowerCase()!==String(address).toLowerCase()||String(attributes.symbol||"").toUpperCase()!==String(symbol||"").toUpperCase()||norm(attributes.name)!==norm(assetName))return {status:"unknown",reason:"GeckoTerminal contract metadata did not match the requested asset"};
-  const cexQuote=await getCexQuote(symbol,env,assetName,false,"",false).catch(()=>null);
+  const cexQuote=await getCexQuote(symbol,env,assetName,false,"",false,networkMode).catch(()=>null);
   if(cexQuote?.selected&&cexQuote.selected.market==="CEX")return {status:"listed",exchanges:[String(cexQuote.selected.source||"CEX quote provider")],verifiedBy:"live CEX quote"};
   const byName=await searchCexListings(assetName);
   const exact=byName.find(item=>String(item.symbol||"").toUpperCase()===String(symbol||"").toUpperCase()&&norm(item.name)===norm(assetName));
@@ -415,8 +415,8 @@ async function verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetNam
  }catch(error){return {status:"unknown",reason:String(error?.message||error).slice(0,100)};}
 }
 
-async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}){
- const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
+async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={},networkMode="fallback"){
+ const key=String(chain).toLowerCase()+":"+String(address).toLowerCase()+":"+networkMode,cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  const platform=DEX_CG_PLATFORM[String(chain||"").toLowerCase()];
  if(!platform||!address||!symbol||!assetName)return {status:"unknown",reason:"contract identity cannot be verified"};
@@ -424,12 +424,12 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}
  try{
   const search=await fetchJson("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName),{timeoutMs:4500});
   const exact=(search.coins||[]).find(coin=>String(coin.symbol||"").toUpperCase()===String(symbol).toUpperCase()&&norm(coin.name)===norm(assetName));
-  if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+  if(!exact)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env,networkMode);
   const detail=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(exact.id)+"?localization=false&tickers=false&market_data=false&community_data=false&developer_data=false&sparkline=false",{timeoutMs:4500});
   const contract=detail.platforms?.[platform];
-  if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+  if(!contract)return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env,networkMode);
   if(String(contract).toLowerCase()!==String(address).toLowerCase()){
-   return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+   return verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env,networkMode);
   }
   const [assets,tickerData]=await Promise.all([
     searchCexListings(assetName),
@@ -439,24 +439,24 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}
   const cexIds=new Set(["binance","coinbase-exchange","bybit_spot","kucoin","okx","gate","bitget","kcex","kraken","bitfinex","bitstamp","mexc","huobi","htx","bitmart","whitebit","crypto_com"]);
   const cexTicker=(tickerData?.tickers||[]).some(t=>cexIds.has(String(t.market?.identifier||"").toLowerCase())&&["USD","USDT","USDC"].includes(String(t.target||"").toUpperCase()));
   if(listing||cexTicker){const result={status:"listed",exchanges:listing?.listings.map(item=>item.exchange)||["CoinGecko CEX market"]};dexCexVerificationCache.set(key,{...result,at:now()});return result;}
-  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env,networkMode);
   const result=fallback;
   dexCexVerificationCache.set(key,{...result,at:now()});
   if(dexCexVerificationCache.size>2000)dexCexVerificationCache.delete(dexCexVerificationCache.keys().next().value);
   return result;
  }catch(error){
-  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env);
+  const fallback=await verifyDexCexListingViaGeckoTerminal(chain,address,symbol,assetName,env,networkMode);
   return fallback.status==="unknown"?{status:"unknown",reason:"CoinGecko: "+String(error?.message||error).slice(0,70)+"; GeckoTerminal: "+(fallback.reason||"unavailable")}:fallback;
  }
 }
 
 
 const dexCexVerificationPending=new Map();
-async function verifyDexCexListing(chain,address,symbol,assetName,env={}){
- const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
+async function verifyDexCexListing(chain,address,symbol,assetName,env={},networkMode="fallback"){
+ const key=MARKET_ROUTING_VERSION+":"+networkMode+":"+String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  if(dexCexVerificationPending.has(key))return dexCexVerificationPending.get(key);
- const pending=verifyDexCexListingUncached(chain,address,symbol,assetName,env).then(result=>{
+ const pending=verifyDexCexListingUncached(chain,address,symbol,assetName,env,networkMode).then(result=>{
   if(result.status!=="unknown")dexCexVerificationCache.set(key,{...result,at:now()});
   return result;
  }).finally(()=>dexCexVerificationPending.delete(key));
@@ -487,9 +487,9 @@ async function geckoTerminalQuote(chain, address) {
   }).filter(x => validPrice(x.price));
 }
 
-async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null,preferredSource="") {
+async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLocalFallback=true,sharedTickers=null,preferredSource="",networkMode="fallback") {
   if(!chain||!address||String(address).length>128)return {error:"chainId and contract address are required for DEX quotes",market:"DEX",chainId:chain,address,candidates:[],selected:null};
-  const verification=await verifyDexCexListing(chain,address,symbol,assetName,env);
+  const verification=await verifyDexCexListing(chain,address,symbol,assetName,env,networkMode);
   if(verification.status==="listed"){
     const verifiedExchanges=Array.isArray(verification.exchanges)?verification.exchanges:[];
     const shared=(!preferredSource||preferredSource==="Binance")&&verifiedExchanges.some(exchange=>String(exchange).toLowerCase().includes("binance"))?sharedTickers?.get(cleanSymbol(symbol)+"USDT"):null;
@@ -498,7 +498,7 @@ async function getDexQuote(chain,address,env={},symbol="",assetName="",allowLoca
       const selected={source:"Binance",market:"CEX",price:sharedPrice,change24h:Number(shared.change)||0,sourceTime:null,receivedAt:now(),chainId:chain,address};
       return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[selected],selected,checkedAt:now(),errors:[]};
     }
-    const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,preferredSource,false);
+    const ordered=await getCexQuote(symbol,env,assetName,allowLocalFallback,preferredSource,false,networkMode);
     if(ordered.selected)return {...ordered,market:"DEX",chainId:chain,address,cexListingStatus:"listed",selected:{...ordered.selected,chainId:chain,address}};
     return {market:"DEX",chainId:chain,address,cexListingStatus:"listed",candidates:[],selected:null,checkedAt:now(),errors:[...(ordered.errors||[]),{source:preferredSource||"CEX",error:preferredSource?"selected spot source has no fresh quote for this verified contract":"verified CEX listing has no fresh quote; DexScreener intentionally skipped"}]};
   }
@@ -781,7 +781,7 @@ async function proxyBinanceFallback(target,allowLocalFallback=true) {
   return null;
 }
 
-async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = false) {
+async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalFallback = true, _preferredSource = "", includeDexScreener = false, networkMode = "fallback") {
   const errors=[];
   const quoteJson=(url,options={})=>fetchJson(url,{...options,timeoutMs:1800});
   const cgIds={BTC:"bitcoin",ETH:"ethereum",BNB:"binancecoin",SOL:"solana",XRP:"ripple",ADA:"cardano",DOGE:"dogecoin",TRX:"tron",TON:"gram",GRAM:"gram",SUI:"sui",AVAX:"avalanche-2",LINK:"chainlink",DOT:"polkadot",LTC:"litecoin",BCH:"bitcoin-cash",UNI:"uniswap",NEAR:"near",APT:"aptos",ARB:"arbitrum",OP:"optimism",PEPE:"pepe",SHIB:"shiba-inu",WAL:"walrus-2",RARE:"superrare"};
@@ -902,9 +902,9 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"];
+  const sourcePriority=networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
-  const selectedProviders=(_preferredSource?providers.filter(([name])=>name===_preferredSource):providers).filter(([name])=>sourcePriority.includes(name));
+  const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers.filter(([name])=>sourcePriority.includes(name));
   for(const [name,loader] of selectedProviders.filter(([name])=>(includeDexScreener||name!=="DexScreener"))){
     const selected=await attempt(name,loader);
     if(selected)return {market:selected.market,symbol,candidates:[selected],selected,checkedAt:now(),errors};
@@ -959,12 +959,13 @@ export async function withSharedEdgeQuoteCache(request,produce){
  return new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers});
 }
 
+const MARKET_ROUTING_VERSION="3.24.49";
 const cexQuoteCache=new Map(),cexQuotePending=new Map();
-async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false){
- const key=[String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener)].join("|");
+async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false,networkMode="fallback"){
+ const key=[MARKET_ROUTING_VERSION,String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener),networkMode].join("|");
  const cached=cexQuoteCache.get(key);if(cached&&now()-cached.at<5000)return cached.value;
  if(cexQuotePending.has(key))return cexQuotePending.get(key);
- const pending=getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener).then(value=>{
+ const pending=getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener,networkMode).then(value=>{
   if(value?.selected){cexQuoteCache.set(key,{at:now(),value});if(cexQuoteCache.size>2000)cexQuoteCache.delete(cexQuoteCache.keys().next().value);}
   return value;
  }).finally(()=>cexQuotePending.delete(key));
@@ -981,7 +982,7 @@ async function fetchMarketQuoteBatch(env,payload){
   const source=String(payload?.source||"").trim()==="AUTO"?"":String(payload?.source||"").trim();
   const networkMode=payload?.networkMode==="vpn"?"vpn":"fallback";
   const quotes=await Promise.all((payload.assets||[]).map(async asset=>{
-    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",true,source);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
+    try{const result=await getCexQuote(asset.symbol,env,asset.name||"",true,source,false,networkMode);return {symbol:asset.symbol,selected:result?.selected||null,candidates:result?.candidates||[],errors:result?.errors||[],cacheStatus:"BYPASS"};}
     catch(error){return {symbol:asset.symbol,selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}],cacheStatus:"BYPASS"};}
   }));
   return {quotes,cacheHits:0,cacheMisses:0,cacheCoalesced:0,updatedAt:now(),source:source||"AUTO"};
@@ -1948,7 +1949,7 @@ export default {
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.48",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.49",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -2073,7 +2074,7 @@ export default {
           if(requestedSource&&!supportedSources.includes(requestedSource))return response({error:"unsupported spot source"},400);
           if(chainId||address||market==="DEX"){
             if(!chainId||!address||!/^[A-Za-z0-9_-]{1,40}$/.test(chainId)||!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"valid DEX chain and contract address required"},400);
-            const result=await getDexQuote(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource);
+            const result=await getDexQuote(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource,networkMode);
             if(!result.selected)return response({error:"DEX market data unavailable",...result},404);
             return response(result);
           }

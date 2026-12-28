@@ -60,7 +60,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.48"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.49"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
@@ -200,7 +200,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 });
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
-  assert.ok(worker.includes('sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]'));
+  assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
   assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"]'));
   assert.match(marketData,/fetchWorkerFallback\(url/,"CoinGlass uses the server-only secret boundary");
@@ -469,17 +469,17 @@ test("floating radar handset fallback uses direct providers only",()=>{
 
 test("floating radar quote routing enforces the requested live-source priority",()=>{
  const start=worker.indexOf("async function getCexQuoteUncached("),end=worker.indexOf("const cexQuoteCache",start),quote=worker.slice(start,end);
- assert.ok(quote.includes('sourcePriority=["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]'));
+ assert.ok(quote.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
  assert.match(quote,/providers\.sort\(\(a,b\)=>sourcePriority\.indexOf\(a\[0\]\)-sourcePriority\.indexOf\(b\[0\]\)\)/);
  assert.match(quote,/for\s*\(const \[name,loader\] of selectedProviders\.filter/);
  assert.match(quote,/if\(selected\)return/);
  assert.match(quote,/uniqueTokens=new Set/);
  assert.match(quote,/tokenName\.includes\(requestedName\)/);
  const dex=worker.slice(worker.indexOf("async function getDexQuote"),worker.indexOf("async function getCexQuote"));
- assert.match(dex,/getCexQuote\(symbol,env,assetName,allowLocalFallback,preferredSource,false\)/);
+ assert.match(dex,/getCexQuote\(symbol,env,assetName,allowLocalFallback,preferredSource,false,networkMode\)/);
  assert.match(dex,/if\(preferredSource\)return/);
  assert.match(dex,/dexScreenerQuote\(chain,address\)/);
- assert.match(worker,/getDexQuote\(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource\)/);
+ assert.match(worker,/getDexQuote\(chainId,address,env,symbol,assetName,allowLocalFallback,null,requestedSource,networkMode\)/);
  assert.doesNotMatch(dex,/geckoTerminalQuote/);
  assert.match(overlay,/fetchDirectCexQuote\(item,false\)/);
  assert.match(overlay,/address\.equalsIgnoreCase\(base\.optString\("address",""\)\)/);
@@ -523,7 +523,7 @@ test("floating radar price formatting caps decimals according to the token price
 
 test("DexScreener is gated by exact contract identity and CEX listing status",()=>{
   assert.match(worker,/includeDexScreener = false/);
-  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName,env\)/);
+  assert.match(worker,/verifyDexCexListing\(chain,address,symbol,assetName,env,networkMode\)/);
   assert.match(worker,/verification\.status==="listed"/);
   assert.match(worker,/verification\.status!=="not-listed"/);
   assert.match(worker,/getDexQuote\(asset\.chain,asset\.address,env,asset\.symbol,asset\.name,true,tickers\)/);
