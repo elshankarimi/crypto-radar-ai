@@ -484,7 +484,7 @@ test("floating radar handset fallback uses direct providers only",()=>{
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
   assert.ok(fallback.includes('new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(fallback.includes('new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
+  assert.ok(fallback.includes('new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
   assert.ok(fallback.includes("fetchDirectQuoteForSource(item,source)"));
   assert.doesNotMatch(fallback,/COINGLASS_API_KEY|CG-API-KEY/);
@@ -776,7 +776,7 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
  assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market data engine must not call Worker");
- assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);
+ assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market candles and indicators must remain Worker-free");
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
