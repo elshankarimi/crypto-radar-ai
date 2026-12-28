@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
   push:
-    branches: [security/v3.24.57-defense-in-depth, audit/v3.24.36-shared-cache-security-hardening]
+    branches: [security/v3.24.57-defense-in-depth, security/v3.24.58-targeted-hardening, audit/v3.24.36-shared-cache-security-hardening]
     paths:
       - "cloudflare/worker.js"
       - "scripts/security-dast-staging.mjs"
@@ -110,10 +110,10 @@ jobs:
             node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
           fi
       - name: Run isolated staging DAST and API security smoke checks
-        if: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' }}
+        if: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' || github.ref == 'refs/heads/security/v3.24.58-targeted-hardening' }}
         run: node scripts/security-dast-staging.mjs
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
-        if: ${{ github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true) }}
+        if: ${{ github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || github.ref == 'refs/heads/security/v3.24.58-targeted-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true) }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
