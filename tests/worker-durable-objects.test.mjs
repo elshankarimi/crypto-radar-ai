@@ -209,6 +209,9 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     assert.equal((await manualResponse.json()).quotes[0].selected.source, "Nobitex",
       "explicit manual source selection must remain available in either network mode");
 
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: "upstream unavailable" }), {
+      status: 503, headers: { "content-type": "application/json" }
+    });
     const fallbackObject = new MarketQuoteCacheDurableObject({}, {});
     const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback"));
     assert.equal(fallbackResponse.status, 200);
