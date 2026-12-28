@@ -910,7 +910,7 @@ test("KCEX executed-trade parser accepts documented arrays and wrapped public pa
 });
 
 test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
-  assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\\.length>=3\\?summarizeExchangeTrades/);
+  assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
   assert.match(app,/flow\.whaleSampleCount\?\?flow\.tradeCount/);
 });
 
