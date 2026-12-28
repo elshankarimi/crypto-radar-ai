@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {analyze,riskLevels,type Candle} from "./analysis";
-import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchWallexCandles,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
@@ -30,6 +30,7 @@ async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:numb
  const networkMode=await getNetworkMode();
  if(networkMode==="fallback"){
   try{const candles=await kcexJob();if(candles.length>=20)return candles.slice(-limit);}catch{}
+  try{const rows=await fetchWallexCandles(pair,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
   // Preserve the no-VPN local priority before trying international handset endpoints.
   try{const resolution:Partial<Record<Frame,string>>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Partial<Record<Frame,number>>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};if(resolution[frame]){const to=Math.floor(Date.now()/1000),from=to-(seconds[frame]||3600)*Math.min(500,limit),url="https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+resolution[frame]+"&from="+from+"&to="+to+"&countback="+Math.min(500,limit),r=await fetchMarketDirect(url,{cache:"no-store",signal});if(r.ok){const data=await r.json();if(data?.s==="ok"&&Array.isArray(data.t)){const rows=data.t.map((t:number,i:number)=>[Number(t)*1000,Number(data.o[i]),Number(data.h[i]),Number(data.l[i]),Number(data.c[i]),Number(data.v[i])]),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}}}}catch{}
   try{const rows=await fetchBitpinCandles(base+"_"+quote,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
