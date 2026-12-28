@@ -137,7 +137,7 @@ public class RadarNativePlugin extends Plugin {
       "api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com",
       "api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com",
       "api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir",
-      "api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","tokenunlocks.org","pattern.plus",
+      "api.bitpin.org","api.bitpin.ir","api.kkcex.com","api.mexc.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mymemory.translated.net","tokenunlocks.org","pattern.plus",
       "www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com",
       "bitcoinmagazine.com","coinjournal.net"
     ));
