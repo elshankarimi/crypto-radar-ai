@@ -174,6 +174,7 @@ export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHol
 /** Load source-backed ETF, LTH and spot-flow indicators directly from public providers on the handset. */
 const unavailableIndicator=(detail:string,source="Handset direct feeds"):InstitutionalIndicator=>({score:null,signal:"unavailable",value:null,detail,source,updatedAt:null});
 const scoreIndicator=(score:number,value:string,detail:string,source:string,updatedAt=Date.now()):InstitutionalIndicator=>{const bounded=Math.max(0,Math.min(100,score));return {score:bounded,signal:bounded>=58?"bullish":bounded<=42?"bearish":"neutral",value,detail,source,updatedAt};};
+// v3.24.63: shared direct executed-trade signals are available with or without VPN.
 type KcexTradeSignals={spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;whales:InstitutionalIndicator};
 async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIndicator):Promise<KcexTradeSignals>{
  try{
