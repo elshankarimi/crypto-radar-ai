@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type ReactNode} from "react";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {fetchAggregatedQuote,fetchBitpinCandles,fetchWallexCandles,fetchBinanceVisionCandles,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
 import {fetchMarketDirect,getNetworkMode} from "./network";
+import {fetchChartCandles} from "./chartSources";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
 
@@ -81,13 +82,10 @@ export default function AIAnalystPanel(p:Props){
     if(!liveFlow){liveFlow=current.kind==="cex"?await fetchTradeFlow(current.pair||current.symbol,1).catch(()=>null):current.chain&&current.address?await fetchDexTradeFlow(current.chain,current.address,1).catch(()=>null):null;}
    }else if(current.kind==="cex"){
     const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-    const [ticker,directCandles]=await Promise.all([
-     fetchAggregatedQuote(symbol,current.name),
-     fetchCexCandlesPhoneFirst(symbol,current.timeframe,60,controller.signal)
-    ]);
+    const candleResult=await fetchChartCandles(symbol,current.timeframe,60,undefined,undefined,controller.signal,false),ticker=await fetchAggregatedQuote(symbol,current.name,candleResult.source),directCandles=mapCandleRows(candleResult.rows,"binance");
     if(!ticker||!Number.isFinite(ticker.price)||ticker.price<=0)throw new Error("تمام منابع مستقیم قیمت و مسیر پشتیبان اضطراری ناموفق بودند.");
     livePrice=ticker.price;liveChange=Number.isFinite(Number(ticker.change))?Number(ticker.change):current.change24h;
-    candles=directCandles;quoteSource=ticker.source;candleSource="KCEX / Binance / Bybit / KuCoin / Coinbase / Nobitex; Worker emergency fallback";quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
+    candles=directCandles;quoteSource=ticker.source;candleSource=candleResult.source;quoteTime=Number(ticker.sourceTime||ticker.receivedAt)||Date.now();
     const flow=await fetchTradeFlow(current.symbol,1).catch(()=>null);if(flow)liveFlow=flow;
    }else{
     if(!current.chain||!current.address)throw new Error("شبکه و آدرس قرارداد برای دریافت داده زنده DEX مشخص نیست.");
@@ -107,7 +105,7 @@ export default function AIAnalystPanel(p:Props){
      if(timeframe===current.timeframe)return {timeframe,candles:candles.slice(-40)};
      if(current.kind==="cex"){
       const symbol=current.symbol.toUpperCase().replace(/[^A-Z0-9]/g,"");
-      const frameCandles=await fetchCexCandlesPhoneFirst(symbol,timeframe,40,controller.signal);
+      const frameCandles=mapCandleRows((await fetchChartCandles(symbol,timeframe,40,undefined,undefined,controller.signal,false)).rows,"binance");
       return frameCandles.length>=20?{timeframe,candles:frameCandles.slice(-40)}:null;
      }
      if(!current.chain||!current.address)return null;

@@ -8,6 +8,7 @@ const app = read("../src/App.tsx");
 const packageJson = JSON.parse(read("../package.json"));
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
+const chartSources = read("../src/chartSources.ts");
 const research = read("../src/research.ts");
 const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
@@ -53,8 +54,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
-  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must match the requested order");
-  assert.match(marketData,/fallback:\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must retain local providers before Binance public market data");
+  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must match the requested order");
+  assert.match(marketData,/fallback:\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must retain local providers before Binance public market data");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
@@ -228,8 +229,8 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
@@ -740,8 +741,8 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
 
 
 test("spot quote routing enforces separate sequential VPN and no-VPN priorities",()=>{
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
@@ -797,4 +798,23 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
+});
+
+test("chart source picker only offers live candle feeds and keeps a successful provider sticky",()=>{
+ assert.match(app,/chartSourceTrigger/);
+ assert.match(app,/probeChartCandleSources\(pair,interval\)/);
+ assert.match(app,/fetchChartCandles\(pair,interval,600/);
+ assert.match(app,/cra-chart-source-preference-v1/);
+ assert.match(chartSources,/export async function probeChartCandleSources/);
+ assert.match(chartSources,/hasLiveSpot\(pair,mode,source\)/,"source options must pass both fresh spot-price and candle checks");
+ assert.match(marketData,/export async function probeSpotSource/,"source health checks must not mutate sticky quote state");
+ assert.match(chartSources,/export async function fetchChartCandles/);
+ assert.match(chartSources,/writeLock\(pair,mode,source\)/);
+ assert.match(chartSources,/spotProbeInFlight/,"concurrent timeframe analysis should share provider health probes");
+ assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
+ assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
+ assert.match(ai,/fetchChartCandles\(symbol,timeframe/,"AI multi-timeframe inputs must use the shared live candle source");
+ assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
+ assert.match(chartSources,/fallback:\["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"\]/);
+ for(const host of ["api.gateio.ws","www.okx.com","api.bitget.com"])assert.ok(network.includes(host)&&html.includes("https://"+host),"missing allowed direct market host: "+host);
 });
