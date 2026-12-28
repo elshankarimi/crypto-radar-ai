@@ -143,7 +143,7 @@ export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:stri
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
 export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
- const normalized=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{2,15}$/.test(normalized))throw new Error("نماد توکن برای بررسی آزادسازی معتبر نیست.");
+ const normalized=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{1,30}$/.test(normalized))throw new Error("نماد توکن برای بررسی آزادسازی معتبر نیست.");
  const wantedName=norm(name||""),providers:Array<{provider:string;events:UnlockEvent[];token?:UnlockDigest["token"]}>=[];
  const now=Date.now(),limit=now+180*86400000;
  const [eventResult,tokenResult,patternResult]=await Promise.allSettled([
