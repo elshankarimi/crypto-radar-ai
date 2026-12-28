@@ -416,20 +416,66 @@ export default function App(){
    ws.onopen=()=>{if(finished)return;opened=true;if(connectTimeout)window.clearTimeout(connectTimeout);connectTimeout=undefined;lastMessageAt=Date.now();subscribedStreams.current.clear();sync();};
    ws.onmessage=e=>{
     if(finished)return;
-    try{const packet=JSON.parse(e.data) as {data?:{s:string;c:string;P:string;h:string;l:string;q:string};s?:string;c?:string;P?:string;h?:string;l?:string;q?:string};const r=packet.data||packet;if(!r?.s)return;lastMessageAt=Date.now();attempt=0;markMarketDataLive();const value:Ticker={symbol:r.s,price:+r.c!,change:+r.P!,high:+r.h!,low:+r.l!,volume:+r.q!,receivedAt:Date.now()};setTickers(prev=>{const old=prev[r.s!];if(old&&old.price===value.price&&old.change===value.change&&old.high===value.high&&old.low===value.low&&old.volume===value.volume)return prev;return {...prev,[r.s!]:value};});}catch{}
+    lastMessageAt=Date.now();
+    try{const packet=JSON.parse(e.data) as {data?:{s:string;c:string;P:string;h:string;l:string;q:string};s?:string;c?:string;P?:string;h?:string;l?:string;q?:string};const r=packet.data||packet;if(!r?.s)return;attempt=0;markMarketDataLive();const value:Ticker={symbol:r.s,price:+r.c!,change:+r.P!,high:+r.h!,low:+r.l!,volume:+r.q!,receivedAt:Date.now()};setTickers(prev=>{const old=prev[r.s!];if(old&&old.price===value.price&&old.change===value.change&&old.high===value.high&&old.low===value.low&&old.volume===value.volume)return prev;return {...prev,[r.s!]:value};});}catch{}
    };
    ws.onerror=()=>fail();
    ws.onclose=()=>fail();
-   watchdog=window.setInterval(()=>{if(opened&&cexWatchKeyRef.current&&Date.now()-lastMessageAt>25000)fail();},5000);
+   watchdog=window.setInterval(()=>{if(opened&&cexWatchKeyRef.current&&Date.now()-lastMessageAt>90000)fail();},5000);
   };
   connect();
   return()=>{stopped=true;if(retry)window.clearTimeout(retry);if(connectTimeout)window.clearTimeout(connectTimeout);if(watchdog)window.clearInterval(watchdog);subscribedStreams.current.clear();socket.current?.close();socket.current=null;};
  },[]);
  useEffect(()=>{const ws=socket.current;if(ws&&ws.readyState===WebSocket.OPEN){const desired=new Set(cexWatchKey.split("/").filter(Boolean)),current=subscribedStreams.current,remove=[...current].filter(x=>!desired.has(x)),add=[...desired].filter(x=>!current.has(x));if(remove.length){ws.send(JSON.stringify({method:"UNSUBSCRIBE",params:remove.map(x=>x+"@ticker"),id:streamRequestId.current++}));for(const x of remove)current.delete(x);}if(add.length){ws.send(JSON.stringify({method:"SUBSCRIBE",params:add.map(x=>x+"@ticker"),id:streamRequestId.current++}));for(const x of add)current.add(x);}}},[cexWatchKey]);
- // Coinbase products use their own live ticker endpoint; they must not be sent to Binance streams.
- useEffect(()=>{let active=true,inFlight=false,cursor=0;const assets=watch.filter(w=>w.kind==="cex"&&(w.exchange==="Coinbase"||w.exchange==="Bybit"||w.exchange==="KuCoin"||w.exchange==="Gate.io"||w.exchange==="OKX"||w.exchange==="Bitget"||w.exchange==="KCEX"||w.exchange==="MEXC"||(!w.exchange&&w.id.toUpperCase().endsWith("USD"))));const ids=new Set(assets.map(w=>w.id));previousOtherCexIds.current=ids;const poll=async()=>{if(!startupReady||inFlight||!assets.length)return;inFlight=true;const batch=Array.from({length:Math.min(10,assets.length)},(_,i)=>assets[(cursor+i)%assets.length]);cursor=(cursor+batch.length)%assets.length;const mode=await getNetworkMode();const results=await Promise.allSettled(batch.map(async w=>{const pair=w.pair||w.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(w.id.endsWith("USDT")?"USDT":w.id.endsWith("USDC")?"USDC":"USD");const q=mode==="fallback"?await fetchAggregatedQuote(w.id.replace(/(USDT|USDC|USD)$/,""),w.name):await fetchCexTicker(w.exchange==="Bitpin"||w.exchange==="Tabdeal"?"Coinbase":w.exchange||"Coinbase",pair,w.name);if(!q)throw Error((w.exchange||"Coinbase")+" ticker unavailable");return {symbol:w.id,price:q.price,change:q.change||0,high:("high" in q?Number(q.high):q.price)||q.price,low:("low" in q?Number(q.low):q.price)||q.price,volume:("volume" in q?Number(q.volume):0)||0,receivedAt:Date.now()};}));if(active){let received=0;setTickers(prev=>{const next={...prev};for(const result of results)if(result.status==="fulfilled"){const q=result.value,old=prev[q.symbol];next[q.symbol]={...q,high:q.high||old?.high||q.price,low:q.low||old?.low||q.price};received++;}return received?next:prev;});if(received)markMarketDataLive();}inFlight=false;};void poll();const timer=window.setInterval(()=>void poll(),5000);return()=>{active=false;clearInterval(timer);};},[startupReady,watchStructureKey]);
- // Auto-selected CEX quotes use the full handset source chain; only explicitly selected Binance assets use Binance directly.
- useEffect(()=>{let active=true,inFlight=false,cursor=0;const assets=watch.filter(w=>w.kind==="cex"&&(!w.exchange||w.exchange==="Binance"||w.exchange==="Bitpin"||w.exchange==="Tabdeal"));const poll=async()=>{if(!startupReady||inFlight||!assets.length)return;inFlight=true;const batch=Array.from({length:Math.min(10,assets.length)},(_,i)=>assets[(cursor+i)%assets.length]);cursor=(cursor+batch.length)%assets.length;const results=await Promise.allSettled(batch.map(async asset=>{const quote=await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name);if(!quote)throw Error("No valid direct handset quote");return {symbol:asset.id,price:quote.price,change:quote.change||0,high:("high" in quote?Number(quote.high):quote.price)||quote.price,low:("low" in quote?Number(quote.low):quote.price)||quote.price,volume:("volume" in quote?Number(quote.volume):0)||0,receivedAt:Date.now()} as Ticker;}));if(active){let received=0;setTickers(prev=>{const next={...prev};for(const result of results)if(result.status==="fulfilled"){const v=result.value,old=prev[v.symbol];next[v.symbol]={...v,high:v.high||old?.high||v.price,low:v.low||old?.low||v.price};received++;}return received?next:prev;});if(received)markMarketDataLive();}inFlight=false;};void poll();const timer=window.setInterval(()=>void poll(),5000);return()=>{active=false;clearInterval(timer);};},[startupReady,watchStructureKey]);
+ // One adaptive handset scheduler for every CEX watchlist item. The selected asset is refreshed every cycle;
+ // remaining assets are ordered by staleness and rotated fairly, with bounded concurrency and no duplicate pollers.
+ useEffect(()=>{
+  if(!startupReady)return;
+  let active=true,inFlight=false,cursor=0;
+  const poll=async()=>{
+   if(!active||inFlight||document.visibilityState!=="visible")return;
+   const all=watch.filter(w=>w.kind==="cex");
+   if(!all.length)return;
+   const now=Date.now(),selectedAsset=all.find(w=>w.id===selected),rest=all.filter(w=>w.id!==selected).sort((a,b)=>(now-(tickersRef.current[b.id]?.receivedAt||0))-(now-(tickersRef.current[a.id]?.receivedAt||0)));
+   const rotated=rest.length?rest.slice(cursor%rest.length).concat(rest.slice(0,cursor%rest.length)):[];
+   const batch=[...(selectedAsset?[selectedAsset]:[]),...rotated.slice(0,Math.min(13,rotated.length))];
+   if(!batch.length)return;
+   cursor=rest.length?(cursor+Math.min(13,rest.length))%rest.length:0;
+   inFlight=true;
+   try{
+    const mode=await getNetworkMode();
+    const results=await Promise.allSettled(batch.map(async asset=>{
+     const useExchange=mode==="vpn"&&Boolean(asset.exchange)&&!["Binance","Bitpin","Tabdeal"].includes(asset.exchange||"");
+     let quote:any=null;
+     if(useExchange){
+      const pair=asset.pair||asset.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(asset.id.endsWith("USDT")?"USDT":asset.id.endsWith("USDC")?"USDC":"USD");
+      quote=await fetchCexTicker(asset.exchange!,pair,asset.name);
+     }else{
+      quote=await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name);
+     }
+     if(!quote)throw Error("No valid direct handset quote");
+     return {symbol:asset.id,price:quote.price,change:quote.change||0,high:("high" in quote?Number(quote.high):quote.price)||quote.price,low:("low" in quote?Number(quote.low):quote.price)||quote.price,volume:("volume" in quote?Number(quote.volume):0)||0,receivedAt:Date.now()} as Ticker;
+    }));
+    if(active){
+     let received=0;
+     setTickers(prev=>{
+      const next={...prev};
+      for(const result of results)if(result.status==="fulfilled"){
+       const value=result.value,old=prev[value.symbol];
+       next[value.symbol]={...value,high:value.high||old?.high||value.price,low:value.low||old?.low||value.price};
+       received++;
+      }
+      return received?next:prev;
+     });
+     if(received)markMarketDataLive();
+    }
+   }finally{inFlight=false;}
+  };
+  void poll();
+  const timer=window.setInterval(()=>void poll(),2500);
+  document.addEventListener("visibilitychange",poll);
+  return()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
+ },[startupReady,watchStructureKey,selected]);
  const chosen=watch.find(w=>w.id===selected)||pulseItems.find(w=>w.id===selected)||DEFAULT[0];const pair=chosen.kind==="cex"?(chosen.pair||selected).toUpperCase().replace(/[-_/]/g,""):"";
  useEffect(()=>{if(!startupReady)return;let active=true,inFlight=false;const historyKey=chosen.id+"|"+interval;if(chartHistoryKeyRef.current!==historyKey){chartHistoryKeyRef.current=historyKey;chartHistoryDoneRef.current=false;chartHistoryRequestRef.current=false;setChartHistoryLoading(false);}setCandles([]);setBusy(true);setError("");const load=async()=>{if(inFlight)return;inFlight=true;try{const raw=chosen.kind==="cex"?(chosen.exchange==="Coinbase"?await fetchCoinbaseCandles(chosen.pair||chosen.symbol+"-USD",interval,300):await fetchCexCandles(pair,interval,600)):chosen.chain&&chosen.address?await fetchDexCandles(chosen.chain,chosen.pair,chosen.address,interval):[];const rows=chosen.kind==="cex"?parseCandles(raw):raw as ChartCandle[];if(active){setCandles(prev=>{const cutoff=Date.now()-365*86400000,merged=new Map<number,ChartCandle>();for(const candle of prev)if(candle.time>=cutoff)merged.set(candle.time,candle);for(const candle of rows)if(candle.time>=cutoff)merged.set(candle.time,candle);return [...merged.values()].sort((a,b)=>a.time-b.time);});setError(rows.length?"":"کندل این دارایی در منبع بازار موجود نیست.");}}catch(e:any){if(active)setError(e.message||"دریافت کندل ناموفق بود");}finally{inFlight=false;if(active)setBusy(false);}};void load();const timer=window.setInterval(()=>void load(),30000);return()=>{active=false;clearInterval(timer);};},[startupReady,pair,interval,chosen.id,chosen.kind,chosen.exchange,chosen.symbol,chosen.chain,chosen.address,chosen.pair]);
  const loadOlderCandles=useCallback(async()=>{const requestKey=chosen.id+"|"+interval;if((chosen.kind!=="cex"&&chosen.kind!=="dex")||(chosen.kind==="dex"&&(!chosen.chain||!chosen.address))||chartHistoryRequestRef.current||chartHistoryDoneRef.current||!candles.length)return;const oldest=candles[0].time,cutoff=Date.now()-365*86400000;if(oldest<=cutoff){chartHistoryDoneRef.current=true;return;}chartHistoryRequestRef.current=true;setChartHistoryLoading(true);try{const raw=chosen.kind==="dex"?await fetchDexCandles(chosen.chain!,chosen.pair,chosen.address!,interval,Math.floor((oldest-1)/1000)):chosen.exchange==="Coinbase"?await fetchCoinbaseCandles(chosen.pair||chosen.symbol+"-USD",interval,1000,oldest-1):await fetchCexCandles(pair,interval,1000,oldest-1),page=chosen.kind==="cex"?parseCandles(raw):raw as ChartCandle[],older=page.filter(c=>c.time<oldest&&c.time>=cutoff);if(chartHistoryKeyRef.current!==requestKey)return;if(!older.length){chartHistoryDoneRef.current=true;return;}setCandles(prev=>{const known=new Set(prev.map(c=>c.time)),merged=[...older.filter(c=>!known.has(c.time)),...prev];return merged.sort((a,b)=>a.time-b.time);});const pageSize=chosen.exchange==="Coinbase"?300:1000;if(older.length<pageSize||older[0].time<=cutoff)chartHistoryDoneRef.current=true;}catch{/* A failed history request can be retried with the next drag. */}finally{if(chartHistoryKeyRef.current===requestKey){chartHistoryRequestRef.current=false;setChartHistoryLoading(false);}}},[chosen.id,chosen.kind,chosen.exchange,chosen.pair,chosen.symbol,candles,pair,interval]);
