@@ -1,4 +1,5 @@
-import {fetchMarketDirect} from "./network";
+import {fetchMarketDirect,getNetworkMode} from "./network";
+import {fetchBitpinCandles} from "./marketData";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
 export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;};
 const CG="https://api.coingecko.com/api/v3";
@@ -104,22 +105,35 @@ export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple
 export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolumeSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("invalid symbol");
- const pair=base+"USDT",settled=await Promise.allSettled([
+ const pair=base+"USDT",mode=await getNetworkMode();
+ const bitpinJob=async()=>{
+  const [tickerPayload,candles]=await Promise.all([getJson("https://api.bitpin.org/api/v1/mkt/tickers/",9000),fetchBitpinCandles(base+"_USDT","1d",31)]);
+  const rows=Array.isArray(tickerPayload)?tickerPayload:Array.isArray(tickerPayload?.results)?tickerPayload.results:Array.isArray(tickerPayload?.data)?tickerPayload.data:[];
+  const row=rows.find((item:any)=>String(item?.symbol||"").toUpperCase()===base+"_USDT");
+  if(!row)throw new Error("Bitpin 24h ticker missing");
+  const price=Number(row.price??row.last_price??row.last),baseVolume=Number(row.base_volume??row.volume),volume=Number(row.quote_volume??row.quoteVolume??(price>0&&baseVolume>0?price*baseVolume:NaN));
+  const hist=candles.slice(0,-1).slice(-30).map((x:number[])=>Number(x[7]??Number(x[4])*Number(x[5]))).filter((x:number)=>Number.isFinite(x)&&x>0);
+  const baseline=hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null;
+  return {name:"Bitpin",volume,change:Number(row.daily_change_price??row.daily_change_percentage??0)*100,baseline};
+ };
+ const existingJobs=[
+
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.binance.com/api/v3/ticker/24hr?symbol="+pair),getJson("https://api.binance.com/api/v3/klines?symbol="+pair+"&interval=1d&limit=31")]);const rows=Array.isArray(k)?k:[],hist=rows.slice(0,-1).slice(-30).map((x:any)=>Number(x[7])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Binance",volume:Number(t.quoteVolume),change:Number(t.priceChangePercent),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+pair),getJson("https://api.bybit.com/v5/market/kline?category=spot&symbol="+pair+"&interval=D&limit=31")]);const row=t.result?.list?.[0],rows=k.result?.list||[],hist=rows.slice(1).map((x:any)=>Number(x[6])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Bybit",volume:Number(row?.turnover24h),change:Number(row?.price24hPcnt)*100,baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.kucoin.com/api/v1/market/stats?symbol="+base+"-USDT"),getJson("https://api.kucoin.com/api/v1/market/candles?symbol="+base+"-USDT&type=1day")]);const row=t.data||{},rows=k.data||[],hist=rows.slice(1,31).map((x:any)=>Number(x[6])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"KuCoin",volume:Number(row.volValue),change:Number(row.changeRate)*100,baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT"),getJson("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_USDT&interval=1d&limit=31")]);const row=Array.isArray(t)?t[0]:null,rows=Array.isArray(k)?k:[],hist=rows.slice(1,31).map((x:any)=>Number(x[1])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Gate.io",volume:Number(row?.quote_volume),change:Number(row?.change_percentage),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})()
- ]);
+ ];
+ const settled=mode==="fallback"?await Promise.allSettled([bitpinJob()]):await Promise.allSettled([...existingJobs,bitpinJob()]);
  let valid=settled.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&r.value.baseline!==null&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
- if(!valid.length){
-  // All direct CEX volume feeds failed; retry two independent public exchanges directly from the handset.
+ if(valid.length<(mode==="vpn"?2:1)){
+  // All preferred direct feeds failed; retry independent public exchanges directly from the handset.
   const fallback=await Promise.allSettled([
    (async()=>{const [t,k]=await Promise.all([getJsonDirectRetry("https://api.binance.com/api/v3/ticker/24hr?symbol="+pair),getJsonDirectRetry("https://api.binance.com/api/v3/klines?symbol="+pair+"&interval=1d&limit=31")]);const rows=Array.isArray(k)?k:[],hist=rows.slice(0,-1).slice(-30).map((x:any)=>Number(x[7])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Binance · Worker fallback",volume:Number(t.quoteVolume),change:Number(t.priceChangePercent),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
    (async()=>{const [t,k]=await Promise.all([getJsonDirectRetry("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+pair),getJsonDirectRetry("https://api.bybit.com/v5/market/kline?category=spot&symbol="+pair+"&interval=D&limit=31")]);const row=t.result?.list?.[0],rows=k.result?.list||[],hist=rows.slice(1).map((x:any)=>Number(x[6])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Bybit · direct retry",volume:Number(row?.turnover24h),change:Number(row?.price24hPcnt)*100,baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})()
   ]);
   valid=fallback.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&r.value.baseline!==null&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
  }
- if(valid.length<2)throw new Error("at least two exchanges must provide both live and 30-day volume data");
+ if(valid.length<(mode==="vpn"?2:1))throw new Error(mode==="vpn"?"at least two exchanges must provide both live and 30-day volume data":"no direct local exchange supplied valid 24h and 30-day volume data");
  const volumeUsd=valid.reduce((s,x)=>s+x.volume,0)/valid.length,baselineUsd=valid.reduce((s,x)=>s+Number(x.baseline),0)/valid.length,multiple=baselineUsd>0?volumeUsd/baselineUsd:0;
  const changes=valid.map(x=>x.change).filter(Number.isFinite);
  return {volumeUsd,baselineUsd,multiple,change24h:changes.length?changes.reduce((s,x)=>s+x,0)/changes.length:null,sourceCount:valid.length,sources:valid.map(x=>x.name),abnormal:multiple>=2.5};
