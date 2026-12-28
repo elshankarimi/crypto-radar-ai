@@ -117,9 +117,6 @@ public class MainActivity extends BridgeActivity {
 JAVA
 fi
 MANIFEST="$APP/src/main/AndroidManifest.xml"
-if ! grep -q 'REQUEST_INSTALL_PACKAGES' "$MANIFEST"; then
-  sed -i 's#<application#<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <application#' "$MANIFEST"
-fi
 if ! grep -q 'android.permission.WAKE_LOCK' "$MANIFEST"; then
   sed -i 's#<application#<uses-permission android:name="android.permission.WAKE_LOCK" />\\n    <application#' "$MANIFEST"
 fi

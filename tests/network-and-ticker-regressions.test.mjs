@@ -61,7 +61,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.50"\)/,"native direct requests must use an explicit client identity");
+  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.52"\)/,"native direct requests must use an explicit client identity");
   assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);
@@ -80,6 +80,21 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(research,/fetchMarketDirect\("https:\/\/tokenunlocks\.org\/api\/unlocks\.json"/);
   assert.match(research,/if\(!publicAvailable\)/);
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
+  assert.match(marketData,/export async function fetchBitpinCandles/);
+  assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
+  assert.match(app,/Math\.min\(10,assets\.length\)/,"watchlist polling must use bounded rotating batches");
+  assert.match(app,/mode==="fallback"\?await fetchAggregatedQuote/,"no-VPN watchlist polling must ignore a Binance-only default and use the local source priority");
+  assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
+  assert.match(ai,/if\(networkMode==="fallback"\)\{/,"AI candle routing must use the no-VPN local priority");
+  assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
+  assert.match(ai,/fetchBitpinCandles/);
+  assert.match(litPanel,/fetchBitpinCandles/);
+  assert.match(litPanel,/fetchEmergencyCexCandles/,"LIT may use the Worker candle path only after handset-direct providers fail");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators may use Worker only after direct phone sources fail");
+  assert.match(intelligence,/fetchBitpinCandles/);
+  assert.match(market,/api\/market\/search-dex/);
+  assert.match(worker,/api\/market\/search-dex/);
+  assert.match(research,/\{1,30\}/,"unlock lookups accept one-character valid token symbols");
   assert.doesNotMatch(ai,/api\/market\/(?:quote|candles)\?symbol=/,"AI analyst must not use Worker-only CEX market inputs");
   assert.doesNotMatch(ai,/learningProfile:current\.learningProfile/,"personal trading-performance profile must remain on-device");
   assert.match(ai,/aiPrivacyNote/);
@@ -113,8 +128,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
   assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
-  assert.match(intelligence,/if\(!valid\.length\)/,"abnormal CEX volume Worker fallback is gated on all direct feeds failing");
-  assert.match(intelligence,/if\(!valid\.length\)/);
+  assert.match(intelligence,/if\(valid\.length<\(mode==="vpn"\?2:1\)\)/,"abnormal CEX volume accepts one verified local source without VPN and requires two sources with VPN");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
   assert.match(intelligence,/dex\.status==="rejected"&&gecko\.status==="rejected"/);
@@ -277,7 +291,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.doesNotMatch(marketData,/\/api\/market\/indicators/,"institutional market data must never be routed through Worker");
+  assert.match(marketData,/if\(!directOk\)\{/,"institutional Worker fallback is gated on all direct handset providers failing");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators use the Worker only as a last resort");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -768,5 +783,5 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
- assert.match(app,/setInterval\(\(\)=>void poll\(\),10000\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
 });

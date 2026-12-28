@@ -1949,7 +1949,7 @@ export default {
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.50",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.52",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -2062,6 +2062,23 @@ export default {
         const allowLocalFallback=url.searchParams.get("networkMode")!=="vpn";
         const endTime=Number(url.searchParams.get("endTime"))||null,candles=await getSpotKlines(symbol+"USDT",interval,limit,allowLocalFallback,endTime);if(!Array.isArray(candles)||!candles.length)return response({error:"candles unavailable"},502);return response({symbol,interval,candles});
       } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
+    }
+
+    if(url.pathname==="/api/market/search-dex"&&request.method==="GET"){
+      const dexSearchLimit=await rateLimitGuard(env,request,"market-search-dex",60,60);if(dexSearchLimit)return dexSearchLimit;
+      try{
+        const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid DEX search query required"},400);
+        const [dexResult,geckoResult]=await Promise.allSettled([
+          fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(q),{headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)}),
+          fetch("https://api.geckoterminal.com/api/v2/search/pools?query="+encodeURIComponent(q),{headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)})
+        ]);
+        const dexPayload=dexResult.status==="fulfilled"&&dexResult.value.ok?await dexResult.value.json().catch(()=>null):null;
+        const geckoPayload=geckoResult.status==="fulfilled"&&geckoResult.value.ok?await geckoResult.value.json().catch(()=>null):null;
+        const pairs=Array.isArray(dexPayload?.pairs)?dexPayload.pairs:[];
+        const pools=Array.isArray(geckoPayload?.data)?geckoPayload.data:[];
+        if(!pairs.length&&!pools.length)return response({error:"DEX search providers unavailable",query:q,pairs:[],pools:[]},502);
+        return response({query:q,pairs,pools,sources:["DexScreener","GeckoTerminal"],updatedAt:now()});
+      }catch(error){return response({error:"DEX search fallback unavailable",detail:String(error?.message||error).slice(0,120),pairs:[],pools:[]},502);}
     }
 
     if(url.pathname==="/api/market/search"&&request.method==="GET"){

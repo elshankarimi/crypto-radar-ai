@@ -82,6 +82,33 @@ export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,
  try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
 }
 
+/** Bitpin public OHLCV endpoint. No API key or Worker proxy is used. */
+export async function fetchBitpinCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-/]/g,"_"),base=pair.replace(/_(USDT|USDC|USD)$/,""),quote=pair.slice(base.length+1)||"USDT";
+ const allowed=["5m","15m","30m","1h","3h","4h","6h","1d","1w","1M"];
+ if(!/^[A-Z0-9]{2,15}$/.test(base)||!allowed.includes(interval))throw new Error("Bitpin candle symbol or timeframe is invalid");
+ const seconds:Record<string,number>={"5m":300,"15m":900,"30m":1800,"1h":3600,"3h":10800,"4h":14400,"6h":21600,"1d":86400,"1w":604800,"1M":2592000};
+ const count=Math.max(20,Math.min(1000,Math.floor(limit))),to=Math.floor((endTime&&Number.isFinite(endTime)?endTime:Date.now())/1000),from=to-(seconds[interval]||3600)*count;
+ const query=new URLSearchParams({symbol:base+"_"+quote,res:interval,from:String(from),to:String(to)});
+ let payload:any=null,lastError:unknown=null;
+ for(const origin of ["https://api.bitpin.org","https://api.bitpin.ir"]){
+  try{
+   const response=await fetchMarketDirect(origin+"/api/v1/mkt/candles/?"+query.toString(),{cache:"no-store",signal,headers:{accept:"application/json"}},8500);
+   if(!response.ok)throw new Error("Bitpin candles HTTP "+response.status);
+   payload=await response.json();break;
+  }catch(error){lastError=error;if(signal?.aborted)throw error;}
+ }
+ if(!payload)throw lastError instanceof Error?lastError:new Error("Bitpin candle feed unavailable");
+ const rows=Array.isArray(payload)?payload:Array.isArray(payload.results)?payload.results:Array.isArray(payload.data)?payload.data:[];
+ const mapped=rows.map((row:any)=>{
+  const rawTime=Number(row?.ts??row?.time??row?.timestamp),time=rawTime>1e12?rawTime:rawTime*1000;
+  const open=Number(row?.open),high=Number(row?.high),low=Number(row?.low),close=Number(row?.close),volume=Number(row?.volume);
+  return [time,open,high,low,close,volume,0,close*volume,0,0,0];
+ }).filter((row:number[])=>row.slice(0,6).every(Number.isFinite)&&row[0]>0&&row[4]>0&&(!endTime||row[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+ if(mapped.length<20)throw new Error("Bitpin returned fewer than 20 valid candles");
+ return mapped.slice(-count);
+}
+
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
 export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;orderBookImbalance:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators directly from public providers on the handset. */
@@ -91,7 +118,47 @@ const scoreIndicator=(score:number,value:string,detail:string,source:string,upda
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
- const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست.");
+ const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode();
+ if(networkMode==="fallback"){
+  // KCEX executed trades are the first no-VPN spot-flow source.
+  let kcexSpotDemand:InstitutionalIndicator|undefined,kcexSmartAccumulation:InstitutionalIndicator|undefined;
+  try{
+   const payload=await get("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),6500);
+   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data)?payload.data:[];
+   let buyUsd=0,sellUsd=0;const notionals:number[]=[];
+   for(const trade of rows){const price=Number(Array.isArray(trade)?trade[1]:trade?.price),quantity=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase(),amount=price*quantity;if(!Number.isFinite(amount)||amount<=0)continue;if(side==="bid"||side==="buy")buyUsd+=amount;else if(side==="ask"||side==="sell")sellUsd+=amount;notionals.push(amount);}
+   const total=buyUsd+sellUsd;
+   if(total>0){const ratio=buyUsd/total,median=notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8),largeBuy=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="bid"||side==="buy")&&price*qty>=threshold;}).length,largeSell=rows.filter((trade:any)=>{const price=Number(Array.isArray(trade)?trade[1]:trade?.price),qty=Number(Array.isArray(trade)?trade[2]:trade?.amount),side=String(Array.isArray(trade)?trade[3]:trade?.side||"").toLowerCase();return (side==="ask"||side==="sell")&&price*qty>=threshold;}).length;
+    kcexSpotDemand=scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در KCEX","KCEX public trades",now);if(largeBuy+largeSell)kcexSmartAccumulation=scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuy-largeSell)*12)),largeBuy+" خرید بزرگ / "+largeSell+" فروش بزرگ","نمونه معاملات بزرگ ثبت‌شده در KCEX","KCEX public trades",now);
+   }
+  }catch{}
+  const market=base+"_USDT";
+  const [bookResult,tradesResult]=await Promise.allSettled([
+   get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
+   get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",9000)
+  ]);
+  const book=bookResult.status==="fulfilled"?bookResult.value:null,tradePayload=tradesResult.status==="fulfilled"?tradesResult.value:null;
+  const trades=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];
+  let buyUsd=0,sellUsd=0;const notionals:number[]=[];
+  for(const trade of trades){
+   const price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));
+   if(!Number.isFinite(amount)||amount<=0)continue;
+   const side=String(trade?.side||"").toLowerCase();if(side==="buy"||side==="bid")buyUsd+=amount;else if(side==="sell"||side==="ask")sellUsd+=amount;
+   notionals.push(amount);
+  }
+  const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
+  const spotDemand=kcexSpotDemand||(buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now));
+  let bidUsd=0,askUsd=0;
+  const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
+  if(Array.isArray(book?.bids)&&Array.isArray(book?.asks)){bidUsd=sumBook(book.bids);askUsd=sumBook(book.asks);}
+  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
+  const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش","Bitpin public order book",now);
+  const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(25000,median*8);
+  const largeBuys=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="buy"||side==="bid")&&Number.isFinite(amount)&&amount>=threshold;}).length;
+  const largeSells=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="sell"||side==="ask")&&Number.isFinite(amount)&&amount>=threshold;}).length;
+  const smartAccumulation=kcexSmartAccumulation||(largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none);
+  if(total>0||bookTotal>0||kcexSpotDemand)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand,smartAccumulation,orderBookImbalance,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
   const [ds,gt]=await Promise.allSettled([
@@ -127,7 +194,15 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ if(!directOk){
+  // Emergency Worker indicator route is reached only after all direct handset providers failed.
+  try{
+   const params=new URLSearchParams({symbol:base,interval,networkMode,kind:asset.kind||"cex",chain:asset.chain||"",address:asset.address||"",name:asset.name||""});
+   const response=await fetchWorkerFallback("/api/market/indicators?"+params.toString(),{method:"GET",headers:{accept:"application/json"}},12000);
+   if(response.ok){const payload=await response.json(),bundle=payload?.indicators;if(bundle&&typeof bundle==="object")return {...bundle,fetchedAt:Number(payload.updatedAt)||now} as MarketIndicatorsBundle;}
+  }catch{}
+  return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ }
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
