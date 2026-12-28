@@ -115,7 +115,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/rest\.slice\(0,Math\.min\(13,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
   assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
   assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
-  assert.match(research,/translateNewsTitlesDirect/,"news translation must use the direct handset path");
+  assert.match(research,/translateNewsTitlesDirect/,"news translation must use the first-party Worker path");
   assert.match(research,/api\.mymemory\.translated\.net/,"direct translation must use the keyless public provider");
   assert.match(network,/api\.mymemory\.translated\.net/,"translation host must pass the handset allowlist");
   assert.match(nativePlugin,/api\.mymemory\.translated\.net/,"translation host must pass the Android native allowlist");
