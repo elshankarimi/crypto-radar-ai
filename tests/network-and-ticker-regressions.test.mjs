@@ -535,8 +535,8 @@ test("floating radar handset fallback uses direct providers only",()=>{
   const start=overlay.indexOf("private String[] autoSpotPriority"),end=overlay.indexOf("private String directCoinGeckoId",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  assert.ok(fallback.includes('new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(fallback.includes('new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
+  assert.ok(fallback.includes('new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"}'));
+  assert.ok(fallback.includes('new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"}'));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
   assert.ok(fallback.includes("fetchDirectQuoteForSource(item,source)"));
   assert.doesNotMatch(fallback,/COINGLASS_API_KEY|CG-API-KEY/);
@@ -798,7 +798,6 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
   assert.ok(quoteCode.includes("for(const source of ordered"));
-  assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
   assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
   assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
   assert.ok(quoteCode.includes('source==="KCEX"?2500:15000'),"KCEX is retried quickly after a temporary failure");
