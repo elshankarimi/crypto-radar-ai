@@ -43,10 +43,10 @@ async function getWallexMarkets(timeoutMs:number){
  try{return await promise;}catch(error){if(wallexMarketsCache?.promise===promise)wallexMarketsCache=null;throw error;}
 }
 async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-arzPriceCache.at<60_000)return arzPriceCache.rows;const payload=await getSpot("https://ibahoosham.ir/arzprice/w-api/category/crypto",timeoutMs),rows=Array.isArray(payload?.items)?payload.items:Array.isArray(payload?.data?.items)?payload.data.items:[];if(!rows.length)throw Error("ArzPrice crypto feed unavailable");arzPriceCache={at:Date.now(),rows};return rows;}
-async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource):Promise<AggregatedQuote|null>{
+async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource,onlySource=false,persistLock=true):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
- const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey=mode+":"+base,sticky=readStickySpotSource(lockKey),first=preferredSource||sticky,ordered=first?[first,...priority.filter(source=>source!==first)]:[...priority];
+ const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey=mode+":"+base,sticky=readStickySpotSource(lockKey),first=preferredSource||sticky,ordered=onlySource&&preferredSource?[preferredSource]:first?[first,...priority.filter(source=>source!==first)]:[...priority];
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0,maxAgeMs=120000):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&&(Date.now()-sourceTime>maxAgeMs||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
@@ -70,15 +70,18 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
  };
  for(const source of ordered){
   const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
-  if(cooldown!==undefined&&cooldown>Date.now())continue;
+  if(!onlySource&&cooldown!==undefined&&cooldown>Date.now())continue;
   if(!loader)continue;
-  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){sourceCooldownUntil.delete(cooldownKey);writeStickySpotSource(lockKey,source);return quote;}sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky)writeStickySpotSource(lockKey,null);}
-  catch{sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky)writeStickySpotSource(lockKey,null);}
+  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){if(persistLock){sourceCooldownUntil.delete(cooldownKey);writeStickySpotSource(lockKey,source);}return quote;}if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky)writeStickySpotSource(lockKey,null);}}
+  catch{if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky)writeStickySpotSource(lockKey,null);}}
  }
  return null;
 }
 // Coalesce simultaneous requests for the same asset across the chart, watchlist, and floating radar.
 const quoteRequestsInFlight=new Map<string,Promise<AggregatedQuote|null>>();
+export async function probeSpotSource(rawSymbol:string,source:QuoteSource,assetName=""):Promise<AggregatedQuote|null>{
+ return fetchAggregatedQuoteUncached(String(rawSymbol||""),assetName,source,true,false);
+}
 export async function fetchAggregatedQuote(rawSymbol:string,assetName="",preferredSource?:QuoteSource):Promise<AggregatedQuote|null>{
  const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol+":"+String(assetName||"").trim().toLowerCase()+":"+(preferredSource||"auto");
  const existing=quoteRequestsInFlight.get(key);if(existing)return existing;
