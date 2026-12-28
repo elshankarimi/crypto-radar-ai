@@ -1,5 +1,5 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
-import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles} from "./marketData";
+import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles,probeSpotSource} from "./marketData";
 
 export type ChartCandleSource="KCEX"|"Wallex"|"Nobitex"|"Bitpin"|"Binance"|"Coinbase"|"Bybit"|"KuCoin"|"Gate.io"|"OKX"|"Bitget";
 export type ChartCandleResult={source:ChartCandleSource;rows:number[][]};
@@ -92,7 +92,7 @@ export async function probeChartCandleSources(rawPair:string,frame:string):Promi
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<45000)return cached.sources;
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(3200);
- const results=await Promise.allSettled(priority.map(source=>fromSource(source,pair,frame,24,undefined,signal)));for(let i=0;i<results.length;i++)if(results[i].status==="fulfilled")available.push(priority[i]);
+ const results=await Promise.allSettled(priority.map(async source=>{const [rows,quote]=await Promise.all([fromSource(source,pair,frame,24,undefined,signal),probeSpotSource(pair,source)]);if(!rows.length||!quote||quote.source!==source)throw Error("Provider does not have fresh price and candles");return source;}));for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  availabilityCache.set(key,{at:Date.now(),sources:available});return available;
 }
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
