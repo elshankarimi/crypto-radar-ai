@@ -504,7 +504,8 @@ test("overlay updates do not restart the foreground service every 15 seconds",()
 
 test("floating radar refreshes immediately and allows enough time for aggregated quote sources",()=>{
   assert.ok(overlay.includes("requestPublicText(url,1800,2500)"));
-  assert.ok(overlay.includes("c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);"));
+  assert.ok(overlay.includes("c.setConnectTimeout(connectTimeout);"));
+  assert.ok(overlay.includes("c.setReadTimeout(readTimeout);"));
   assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
   assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
 });
