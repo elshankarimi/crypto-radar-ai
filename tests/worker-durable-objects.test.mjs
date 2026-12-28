@@ -215,7 +215,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     const fallbackObject = new MarketQuoteCacheDurableObject({}, {});
     let fallbackCalls = 0;
     globalThis.fetch = async () => { fallbackCalls++; return new Response(JSON.stringify({ error: "upstream unavailable" }), { status: 503, headers: { "content-type": "application/json" } }); };
-    const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback", "PRIORITYFALLBACK"));
+    const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback", "PRIORITY2"));
     assert.equal(fallbackResponse.status, 200);
     const fallbackBody = await fallbackResponse.json();
     assert.ok(fallbackCalls > 0, "fallback mode must actually attempt its configured providers");
