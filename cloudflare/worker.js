@@ -1840,30 +1840,31 @@ async function deleteNotificationDevice(env,deviceId,secretHash){
  const shard=notificationShard(deviceId),stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
  const result=await stub.fetch("https://registry.internal/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
  if(!result.ok)throw new Error("notification device deletion failed: HTTP "+result.status);
+ const registryResult=await result.json();
+ let kvDeleted=0;
  if(env.RADAR_KV){
-  const prefix="device:"+deviceId+":";
-  const legacyRaw=await env.RADAR_KV.get(prefix+"record");
-  let mayDeleteLegacy=!legacyRaw;
+  const prefix="device:"+deviceId+":",legacyRaw=await env.RADAR_KV.get(prefix+"record");
   if(legacyRaw){
-   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
-   mayDeleteLegacy=Boolean(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash));
+   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{throw new Error("legacy device record is corrupt; refusing unverifiable deletion");}
+   if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))throw new Error("legacy device identity does not match; refusing to delete another device's data");
   }
-  // The caller has already authenticated against the authoritative DO record.
-  // If the legacy record is absent, any remaining keys under this unique device prefix are orphaned.
-  if(mayDeleteLegacy){
-   let cursor;
-   for(let pageIndex=0;pageIndex<100;pageIndex++){
-    const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
-    const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
-    await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
-    if(page.list_complete===true)break;
-    cursor=page.cursor;
-    if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
-    if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
-   }
+  let cursor;
+  for(let pageIndex=0;pageIndex<100;pageIndex++){
+   const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
+   const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
+   await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
+   kvDeleted+=names.length;
+   if(page.list_complete===true)break;
+   cursor=page.cursor;
+   if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
+   if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
   }
+  const remaining=await env.RADAR_KV.list({prefix,limit:1000});
+  if((remaining.keys||[]).some(entry=>String(entry.name||"").startsWith(prefix)))throw new Error("legacy device data remains after deletion");
  }
- return result.json();
+ const verify=await getNotificationDevice(env,deviceId,secretHash);
+ if(verify.found)throw new Error("device registry record remains after deletion");
+ return {deleted:true,registryDeleted:registryResult.deleted===true,legacyKeysDeleted:kvDeleted};
 }
 
 async function backfillDeviceRegistry(env){
@@ -2537,10 +2538,17 @@ export default {
         if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
         const unregisterLimit = await rateLimitGuard(env, request, "cloud-unregister", 5, 3600, "device removal rate limit reached; retry later");
         if (unregisterLimit) return unregisterLimit;
-        const device = await authenticateDevice(env, request);
+        let device = await authenticateDevice(env, request);
+        if (!device && env.RADAR_KV) {
+          const id=String(request.headers.get("x-device-id")||""),secret=String(request.headers.get("x-device-secret")||"");
+          if(/^[A-Za-z0-9_-]{20,80}$/.test(id)&&/^[A-Za-z0-9_-]{43}$/.test(secret)){
+            const secretHash=await hashDeviceSecret(secret),legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
+            if(legacyRaw){let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash))device={id,record:{secretHash},config:null};}
+          }
+        }
         if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "unregister" }); return response({ error: "unauthorized device" }, 401); }
         const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
-        return response({ ok: true, deleted: result.deleted === true });
+        return response({ ok: true, deleted: result.deleted === true, registryDeleted: result.registryDeleted, legacyKeysDeleted: result.legacyKeysDeleted });
       } catch (error) {
         console.error("device unregister failed", String(error?.message || error).slice(0, 120));
         return response({ error: "device removal temporarily unavailable" }, 503);
