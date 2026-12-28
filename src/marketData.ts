@@ -14,8 +14,8 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
- vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData"]
+ vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Binance","Bitpin"],
+ fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]
 } as const;
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
 const sourceCooldownUntil=new Map<string,number>();
@@ -53,7 +53,7 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promi
  };
  const loaders:Record<string,()=>Promise<SpotQuotePayload|null>>={
   KCEX:async()=>{let r:any;try{const all=await getKcexTickers(sourceTimeout),rows=all?.data||all;r=rows?.[base.toLowerCase()+"_usdt"];}catch{}if(!r){const one=await getSpot("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),sourceTimeout);r=one?.data||one;}const p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.rate)||0,sourceTime:parseSourceTime(r.timestamp||r.time),market:"CEX"}:null;},
-  Binance:async()=>{const x=await getSpot("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),p=Number(x.lastPrice);return safeNum(p)?{price:p,change:Number(x.priceChangePercent)||0,sourceTime:Number(x.closeTime)||null,market:"CEX"}:null;},
+  Binance:async()=>{const host=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com",x=await getSpot(host+"/api/v3/ticker/24hr?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),p=Number(x.lastPrice);return safeNum(p)?{price:p,change:Number(x.priceChangePercent)||0,sourceTime:Number(x.closeTime)||null,market:"CEX"}:null;},
   Coinbase:async()=>{let x:any;try{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USD/ticker",sourceTimeout);}catch{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USDT/ticker",sourceTimeout);}const price=Number(x?.price);return safeNum(price)?{price,sourceTime:Date.parse(x.time)||null,market:"CEX"}:null;},
   Bybit:async()=>{const x=await getSpot("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),r=x.result?.list?.[0],p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r.price24hPcnt)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;},
   CoinGecko:async()=>{let id=CG_IDS[base];if(!id){const search=await getSpot("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||base),sourceTimeout),rows=(search.coins||[]).filter((x:any)=>String(x.symbol||"").toUpperCase()===base),exact=rows.find((x:any)=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase()),chosen=exact||(rows.length===1?rows[0]:null);id=chosen?.id;}if(!id)return null;const x=await getSpot("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true",sourceTimeout),r=x[id],p=Number(r?.usd),sourceTime=Number(r?.last_updated_at)*1000||null;return safeNum(p)&&sourceTime?{price:p,change:Number(r.usd_24h_change)||0,sourceTime,market:"aggregated"}:null;},
@@ -96,6 +96,21 @@ export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,
  if(emergencyCandleCache.size>=120){const oldest=emergencyCandleCache.keys().next().value;if(oldest)emergencyCandleCache.delete(oldest);}
  emergencyCandleCache.set(key,{at:Date.now(),promise});
  try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
+}
+
+/** Binance public market-data-only candles; no API key or account is required. */
+export async function fetchBinanceVisionCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,"");
+ const allowed=new Set(["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]);
+ if(!/^[A-Z0-9]{2,20}$/.test(base)||!allowed.has(interval))throw new Error("Binance public candle pair or interval is invalid");
+ const count=Math.max(20,Math.min(1000,Math.floor(limit))),params=new URLSearchParams({symbol:pair,interval,limit:String(count)});
+ if(endTime&&Number.isFinite(endTime))params.set("endTime",String(Math.floor(endTime)));
+ const response=await fetchMarketDirect("https://data-api.binance.vision/api/v3/klines?"+params.toString(),{cache:"no-store",signal,headers:{accept:"application/json"}},6500);
+ if(!response.ok)throw new Error("Binance public market-data HTTP "+response.status);
+ const payload=await response.json();if(!Array.isArray(payload))throw new Error("Binance public market-data payload is invalid");
+ const rows=payload.map((row:any[])=>Array.isArray(row)?row.map(Number):[]).filter((row:number[])=>row.length>=11&&Number.isFinite(row[0])&&row[0]>0&&row.slice(1,6).every(Number.isFinite)&&row[4]>0&&(!endTime||row[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+ if(rows.length<20)throw new Error("Binance public market-data returned fewer than 20 valid candles");
+ return rows.slice(-count);
 }
 
 /** Wallex public UDF OHLCV feed. No API key, account, or Worker is used.
