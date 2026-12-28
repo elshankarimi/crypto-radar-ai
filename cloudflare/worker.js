@@ -2450,6 +2450,11 @@ export default {
             const legacyConfig=await env.RADAR_KV.get("device:"+id+":config");try{savedConfig=legacyConfig?JSON.parse(legacyConfig):null;}catch{savedConfig=null;}
           }
         }
+        // Synthetic registration is permitted only on isolated LOAD_TEST_MODE Workers with the ephemeral test token.
+        if(env.LOAD_TEST_MODE==="true"&&constantTimeEqual(request.headers.get("x-load-test-token"),String(env.LOAD_TEST_TOKEN||""))){
+          await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig,pendingFcm:null}]);
+          return response({ok:true,deviceId:id,verified:true,loadTest:true,storage:"sharded-durable-objects"});
+        }
         const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
         const challengeHash=await hashDeviceSecret(challenge),expiresAt=now()+120000;
         await upsertNotificationDevices(env,[{deviceId:id,secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
