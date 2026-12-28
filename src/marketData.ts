@@ -91,13 +91,6 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName="",preferr
  quoteRequestsInFlight.set(key,request);
  try{return await request;}finally{if(quoteRequestsInFlight.get(key)===request)quoteRequestsInFlight.delete(key);}
 }
-;
- const merged=new Map<number,{time:number;open:number;high:number;low:number;close:number;volume:number}>();
- for(const candle of source){
-  const key=factor===1?candle.time:bucketStart(candle.time),old=merged.get(key);
-  if(!old)merged.set(key,{...candle,time:key});
-  else{old.high=Math.max(old.high,candle.high);old.low=Math.min(old.low,candle.low);old.close=candle.close;old.volume+=candle.volume;}
- }
 /** Binance public market-data-only candles; no API key or account is required. */
 export async function fetchBinanceVisionCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,"");
