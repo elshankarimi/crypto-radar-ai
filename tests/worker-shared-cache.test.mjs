@@ -28,7 +28,7 @@ test("shared edge quote cache returns independent responses under concurrency an
     assert.equal(calls,32,"each request owns its response stream; no in-flight Response is shared across request contexts");
     assert.ok(responses.every(response=>response.status===200));
     const hit=await withSharedEdgeQuoteCache(request,produce);
-    assert.equal(calls,1,"fresh shared cache hit does not refetch upstream");
+    assert.equal(calls,32,"fresh shared cache hit does not refetch upstream");
     assert.equal(hit.headers.get("x-price-cache"),"HIT");
     assert.equal(hit.headers.get("cache-control"),"no-store","clients must not retain live quotes beyond Worker cache policy");
     assert.equal((await hit.json()).selected.source,"Binance");
