@@ -220,6 +220,16 @@ export class DeviceRegistryDurableObject {
       const authorized=constantTimeEqual(secretHash,device.secretHash);
       return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
     }
+    if(url.pathname==="/delete"&&request.method==="POST"){
+      let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
+      const id=String(payload?.deviceId||""),secretHash=String(payload?.secretHash||"");
+      if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[a-f0-9]{64}$/i.test(secretHash))return new Response("invalid device identity",{status:400});
+      const devices=await this.loadDevices(),device=devices[id];
+      if(!device)return new Response(JSON.stringify({ok:true,deleted:false}),{headers:{"content-type":"application/json"}});
+      if(!constantTimeEqual(secretHash,device.secretHash))return new Response("forbidden",{status:403});
+      delete devices[id];await this.saveDevices(devices);
+      return new Response(JSON.stringify({ok:true,deleted:true}),{headers:{"content-type":"application/json"}});
+    }
     if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){await this.saveDevices({});await this.ctx.storage.delete("migration-state");return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});}
     if(url.pathname==="/list"&&request.method==="GET"){
       const devices=await this.loadDevices();return new Response(JSON.stringify({devices:Object.keys(devices)}),{headers:{"content-type":"application/json"}});
@@ -1727,6 +1737,24 @@ async function upsertNotificationDevices(env,entries){
  }));
 }
 
+async function deleteNotificationDevice(env,deviceId,secretHash){
+ if(!env.DEVICE_REGISTRY)throw new Error("DEVICE_REGISTRY binding is unavailable");
+ const shard=notificationShard(deviceId),stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
+ const result=await stub.fetch("https://registry.internal/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
+ if(!result.ok)throw new Error("notification device deletion failed: HTTP "+result.status);
+ if(env.RADAR_KV){
+  const legacyRaw=await env.RADAR_KV.get("device:"+deviceId+":record");
+  if(legacyRaw){
+   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
+   if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash)){
+    await env.RADAR_KV.delete("device:"+deviceId+":record");
+    await env.RADAR_KV.delete("device:"+deviceId+":config");
+   }
+  }
+ }
+ return result.json();
+}
+
 async function backfillDeviceRegistry(env){
   if(!env.DEVICE_REGISTRY)return false;
   if(!env.RADAR_KV){console.warn("Legacy KV is unavailable; continuing with the authoritative sharded registry.");return true;}
@@ -2313,6 +2341,21 @@ export default {
         await upsertNotificationDevices(env,[{deviceId:device.id,token:device.record.token,secretHash:device.record.secretHash,config:syncConfig}]);
         return response({ ok: true, rules: rules.length, symbols: symbols.length, newsAlerts, summaryEnabled: Boolean(summary), summaryReason: summaryInput.enabled === true && !summary ? "select one to five valid CEX assets and two timeframes" : undefined });
       } catch (error) { const detail=String(error?.message||error).slice(0,160);console.error("device sync failed",detail); return response(env.LOAD_TEST_MODE==="true"?{error:"sync temporarily unavailable",debug:detail}:{error:"sync temporarily unavailable"},503); }
+    }
+
+    if (url.pathname === "/api/unregister" && request.method === "POST") {
+      try {
+        if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
+        const unregisterLimit = await rateLimitGuard(env, request, "cloud-unregister", 5, 3600, "device removal rate limit reached; retry later");
+        if (unregisterLimit) return unregisterLimit;
+        const device = await authenticateDevice(env, request);
+        if (!device) return response({ error: "unauthorized device" }, 401);
+        const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
+        return response({ ok: true, deleted: result.deleted === true });
+      } catch (error) {
+        console.error("device unregister failed", String(error?.message || error).slice(0, 120));
+        return response({ error: "device removal temporarily unavailable" }, 503);
+      }
     }
 
     if (url.pathname === "/api/test-push" && request.method === "POST") {
