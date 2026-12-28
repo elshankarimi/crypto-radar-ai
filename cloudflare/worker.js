@@ -2064,6 +2064,23 @@ export default {
       } catch(error){return response({error:"Market candles unavailable",detail:String(error?.message||error).slice(0,120)},502);}
     }
 
+    if(url.pathname==="/api/market/search-dex"&&request.method==="GET"){
+      const dexSearchLimit=await rateLimitGuard(env,request,"market-search-dex",60,60);if(dexSearchLimit)return dexSearchLimit;
+      try{
+        const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid DEX search query required"},400);
+        const [dexResult,geckoResult]=await Promise.allSettled([
+          fetch("https://api.dexscreener.com/latest/dex/search?q="+encodeURIComponent(q),{headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)}),
+          fetch("https://api.geckoterminal.com/api/v2/search/pools?query="+encodeURIComponent(q),{headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)})
+        ]);
+        const dexPayload=dexResult.status==="fulfilled"&&dexResult.value.ok?await dexResult.value.json().catch(()=>null):null;
+        const geckoPayload=geckoResult.status==="fulfilled"&&geckoResult.value.ok?await geckoResult.value.json().catch(()=>null):null;
+        const pairs=Array.isArray(dexPayload?.pairs)?dexPayload.pairs:[];
+        const pools=Array.isArray(geckoPayload?.data)?geckoPayload.data:[];
+        if(!pairs.length&&!pools.length)return response({error:"DEX search providers unavailable",query:q,pairs:[],pools:[]},502);
+        return response({query:q,pairs,pools,sources:["DexScreener","GeckoTerminal"],updatedAt:now()});
+      }catch(error){return response({error:"DEX search fallback unavailable",detail:String(error?.message||error).slice(0,120),pairs:[],pools:[]},502);}
+    }
+
     if(url.pathname==="/api/market/search"&&request.method==="GET"){
       const cexSearchLimit=await rateLimitGuard(env,request,"market-search-cex",90,60); if(cexSearchLimit)return cexSearchLimit;
       try{const q=String(url.searchParams.get("q")||"").trim();if(!q||q.length>80)return response({error:"valid search query required"},400);return response({query:q,sources:["Binance","Coinbase","OKX","Gate.io","Bitget","KuCoin","Bybit","MEXC","KCEX","CoinPaprika"],items:await searchCexListings(q),updatedAt:now()});}
