@@ -25,7 +25,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/WORKER_METHODS/);
   assert.match(network,/"\/api\/sync":\["POST"\]/);
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
-  assert.doesNotMatch(app,/fetchWorkerFallback\("\/api\/market\/candles/);
+  assert.match(app,/fetchWorkerFallback\("\/api\/market\/candles\?/,"market candles may use Worker only as an explicit emergency fallback after handset-direct providers fail");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
   assert.match(marketData,/fetchWorkerFallback\(url/,"only the explicitly ordered CoinGlass server-secret slot may use Worker");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
@@ -734,4 +734,32 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(overlay.includes("raw.githubusercontent.com/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"));
   assert.ok(overlay.includes("ibahoosham.ir/arzprice/w-api/category/crypto"));
+});
+
+
+test("KCEX-first handset candle routing restores chart, oscillators and AI data with Worker as last resort",()=>{
+ const candleStart=app.indexOf("async function fetchCexCandles("),candleEnd=app.indexOf("async function fetchCoinbaseCandles(",candleStart),candleCode=app.slice(candleStart,candleEnd);
+ assert.ok(candleCode.includes("/data/api/v1/getKLine"));
+ assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
+ assert.ok(candleCode.includes("getNetworkMode()"));
+ assert.ok(candleCode.includes("fetchWorkerFallback(\"/api/market/candles?\""),"Worker is reached only after all direct candle sources");
+ assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
+ assert.match(ai,/fetchWorkerFallback\("\/api\/market\/candles\?/);
+ assert.match(ai,/getNetworkMode\(\)/);
+ assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
+});
+
+test("KCEX actual trades are prioritized and intermittent flow refreshes retain last valid samples",()=>{
+ assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
+ assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
+ assert.match(intelligence,/4500\)/);
+ assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
+ assert.match(intelligence,/hasFreshKcexTrades/);
+ assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
+ assert.match(app,/retained=new Map<number,FlowSnapshot>/,"failed refreshes must not erase the last valid flow sample");
+});
+
+test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
+ assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),10000\)/);
 });
