@@ -25,7 +25,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/WORKER_METHODS/);
   assert.match(network,/"\/api\/sync":\["POST"\]/);
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
-  assert.match(app,/fetchWorkerFallback\("\/api\/market\/candles\?/,"market candles may use Worker only as an explicit emergency fallback after handset-direct providers fail");
+  assert.match(app,/fetchEmergencyCexCandles\(/,"market candles may use Worker only through the bounded emergency fallback after handset-direct providers fail");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
   assert.match(marketData,/fetchWorkerFallback\(url/,"only the explicitly ordered CoinGlass server-secret slot may use Worker");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
@@ -742,10 +742,10 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.ok(candleCode.includes("/data/api/v1/getKLine"));
  assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
  assert.ok(candleCode.includes("getNetworkMode()"));
- assert.ok(candleCode.includes("fetchWorkerFallback(\"/api/market/candles?\""),"Worker is reached only after all direct candle sources");
+ assert.ok(candleCode.includes("fetchEmergencyCexCandles("),"Worker is reached only through the shared emergency fallback after all direct candle sources");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
- assert.match(ai,/fetchWorkerFallback\("\/api\/market\/candles\?/);
- assert.match(ai,/getNetworkMode\(\)/);
+ assert.match(ai,/fetchEmergencyCexCandles\(/);
+ assert.match(marketData,/emergencyCandleCache=new Map/);\n assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);\n assert.match(ai,/getNetworkMode\(\)/);
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
