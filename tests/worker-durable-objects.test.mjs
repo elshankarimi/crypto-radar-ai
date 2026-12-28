@@ -134,7 +134,28 @@ test("public unregister route authenticates the device and removes its cloud con
   }), env);
   assert.equal(removed.status, 200, await removed.clone().text());
   assert.deepEqual(await removed.json(), { ok: true, deleted: true });
-  assert.equal(values.size, 0, "all legacy per-device KV keys, including notification state, must be deleted");
+  const orphanId = "orphan_device_identifier_12345";
+  const orphanSecret = "T".repeat(43);
+  const orphanDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(orphanSecret));
+  const orphanHash = Array.from(new Uint8Array(orphanDigest), byte => byte.toString(16).padStart(2, "0")).join("");
+  values.set("device:" + orphanId + ":config", JSON.stringify({ symbols: ["ETHUSDT"] }));
+  values.set("device:" + orphanId + ":fired_state", "{}");
+  let orphanShardHash = 2166136261;
+  for (const char of orphanId) { orphanShardHash ^= char.charCodeAt(0); orphanShardHash = Math.imul(orphanShardHash, 16777619) >>> 0; }
+  const orphanShard = registry.get("notifications:" + (orphanShardHash % 32));
+  await orphanShard.fetch("https://registry.internal/upsertBatch", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ devices: [{ deviceId: orphanId, token: "g".repeat(120), secretHash: orphanHash }] })
+  });
+  const orphanRemoved = await worker.fetch(new Request("https://worker.test/api/unregister", {
+    method: "POST",
+    headers: { ...headers, "x-device-id": orphanId, "x-device-secret": orphanSecret },
+    body: "{}"
+  }), env);
+  assert.equal(orphanRemoved.status, 200, await orphanRemoved.clone().text());
+  assert.deepEqual(await orphanRemoved.json(), { ok: true, deleted: true });
+  assert.equal(values.size, 0, "all legacy per-device KV keys, including orphaned state without a record, must be deleted");
   const deniedAfterRemoval = await worker.fetch(new Request("https://worker.test/api/test-push", {
     method: "POST", headers: authHeaders, body: "{}"
   }), env);
