@@ -48,7 +48,7 @@ function validatePublicGet(url:string,init:RequestInit){
 }
 function nativeHeaders(init:RequestInit):Record<string,string>{
  const entries=init.headers instanceof Headers?[...init.headers.entries()]:Array.isArray(init.headers)?init.headers:Object.entries(init.headers||{}),headers:Record<string,string>={};
- for(const [key,value] of entries){const name=String(key).toLowerCase();if(["accept","x-cg-demo-api-key"].includes(name))headers[name]=String(value);}
+ for(const [key,value] of entries){const name=String(key).toLowerCase();if(["accept","content-type","x-cg-demo-api-key"].includes(name))headers[name]=String(value);}
  return headers;
 }
 async function nativeDirectRequest(url:string,init:RequestInit,timeoutMs:number):Promise<Response>{
