@@ -2436,6 +2436,7 @@ export default {
         if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
         const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
         if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
+        if(existing.found&&existing.authorized&&existing.token===token&&!existing.pendingFcm)return response({ok:true,deviceId:id,verified:true,alreadyVerified:true});
         let savedConfig=existing.found?existing.config:null;
         if(!existing.found&&env.RADAR_KV){
           const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
@@ -2447,9 +2448,9 @@ export default {
         }
         const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
         const challengeHash=await hashDeviceSecret(challenge),expiresAt=now()+120000;
-        await upsertNotificationDevices(env,[{deviceId:id,clearToken:true,secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
+        await upsertNotificationDevices(env,[{deviceId:id,secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
         try{await sendFcmData(env,token,{cra_type:"fcm_token_proof",cra_challenge:challenge});}
-        catch(error){await upsertNotificationDevices(env,[{deviceId:id,clearToken:true,secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
+        catch(error){await upsertNotificationDevices(env,[{deviceId:id,secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
         return response({ok:true,deviceId:id,proofRequired:true,expiresAt});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
