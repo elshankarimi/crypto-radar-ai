@@ -50,7 +50,13 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/timeoutMs:number/,"native direct HTTP must receive a bounded provider timeout");
   assert.match(nativePlugin,/call\.getInt\("timeoutMs", 4500\)/,"Android native requests must honor provider timeouts");
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
-  assert.ok(network.indexOf("webResponse=await fetch")<network.indexOf("nativeResponse=await nativeDirectRequest"),"WebView must preserve the v3.20 transport order, with native HTTP as fallback");
+  assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
+  assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
+  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must match the requested order");
+  assert.match(marketData,/fallback:\["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must use KCEX, CoinGecko and Iranian direct feeds only");
+  assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
+  assert.match(app,/lastMarketSuccessAt=useRef\(0\)/);
+  assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);

@@ -2,9 +2,11 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 type NativeNetworkState={connected:boolean;vpn:boolean;wifi:boolean;cellular:boolean};
 type NativeDirectResponse={status:number;body:string;contentType:string};
 const RadarNetwork=registerPlugin<{networkState():Promise<NativeNetworkState>;fetchPublicGet(options:{url:string;headers?:Record<string,string>;timeoutMs?:number}):Promise<NativeDirectResponse>}>("RadarNative");
+let networkModeCache:{value:"vpn"|"fallback";at:number}|null=null;
 export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  if(!Capacitor.isNativePlatform())return "fallback";
- try{const state=await RadarNetwork.networkState();return state.vpn?"vpn":"fallback";}catch{return "fallback";}
+ if(networkModeCache&&Date.now()-networkModeCache.at<2000)return networkModeCache.value;
+ try{const state=await RadarNetwork.networkState(),value=state.vpn?"vpn":"fallback";networkModeCache={value,at:Date.now()};return value;}catch{networkModeCache={value:"fallback",at:Date.now()};return "fallback";}
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
@@ -56,7 +58,15 @@ async function nativeDirectRequest(url:string,init:RequestInit,timeoutMs:number)
 async function directRequest(url:string,init:RequestInit,expectJson=false,timeoutMs=4500):Promise<Response>{
  const isNative=Capacitor.isNativePlatform(),transportTimeout=Math.max(700,Math.min(4500,timeoutMs));
  let webResponse:Response|undefined,webError:unknown,nativeResponse:Response|undefined,nativeError:unknown;
- // Keep WebView-first routing, then use a native request with the same bounded timeout.
+ // Android's native HTTP stack is first: it avoids WebView CORS/preflight and uses the phone's active VPN route.
+ if(isNative){
+  try{
+   nativeResponse=await nativeDirectRequest(url,init,transportTimeout);
+   if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
+  }catch(error){nativeError=error;}
+ }
+ if(init.signal?.aborted)throw nativeError||new DOMException("The operation was aborted","AbortError");
+ // WebView remains a direct-on-device fallback if native HTTP is unavailable or rejected.
  const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),transportTimeout);
  try{
   const signal=init.signal?AbortSignal.any([init.signal,controller.signal]):controller.signal;
@@ -65,14 +75,7 @@ async function directRequest(url:string,init:RequestInit,expectJson=false,timeou
    if(await isUsableDirectResponse(webResponse,expectJson))return webResponse;
   }catch(error){webError=error;}
  }finally{window.clearTimeout(timeout);}
- if(init.signal?.aborted)throw webError||new DOMException("The operation was aborted","AbortError");
- if(isNative){
-  try{
-   nativeResponse=await nativeDirectRequest(url,init,transportTimeout);
-   if(await isUsableDirectResponse(nativeResponse,expectJson))return nativeResponse;
-  }catch(error){nativeError=error;}
- }
- if(init.signal?.aborted)throw webError||nativeError||new DOMException("The operation was aborted","AbortError");
+ if(init.signal?.aborted)throw nativeError||webError||new DOMException("The operation was aborted","AbortError");
  throw nativeError||webError||new Error("Direct handset request failed");
 }
 async function proxyRequest(url:string,signal?:AbortSignal):Promise<Response>{
