@@ -29,7 +29,7 @@
 
 - Candidate source validation: `npm audit` — zero vulnerabilities; TypeScript/Vite build passed; LIT test suite **124/124 passed**.
 - Gitleaks branch scan passed.
-- The latest v3.24.57 signed APK rebuild is still running. An earlier candidate build produced a signed APK and passed certificate verification, but GitHub release creation returned HTTP 403 (Resource not accessible by integration) even with the workflow token. No published release or updater detection is claimed.
+- v3.24.57 APK build completed and passed signature verification. APK signing certificate SHA-256 matches the trusted certificate: `9ba621174b0d341373b5bf6982c041ddce5ad09a955e64dbebdcfe87e1bbcf06`. APK SHA-256: `a5a527617e399a2984448db7105ace8d5353ad740607a886f1699f7ddf20f2ef`. The prerelease was published and the in-app updater successfully detected v3.24.57. An earlier publication attempt returned HTTP 403; the workflow was corrected to use the scoped workflow token and the final run succeeded.
 - Isolated staging DAST/API smoke run **52329058867** passed:
   - security response headers
   - allowed/blocked CORS preflight
@@ -41,6 +41,6 @@
 ## Deployment and release gates
 
 - These Worker hardening changes have been tested in isolated staging only. They have **not** been deployed to the production Worker.
-- The production Worker must be reviewed and deployed separately before claiming the new CORS, request-size, logging and unregister behavior is live for users.
+- The production Worker must be reviewed and deployed separately before claiming the new CORS, request-size, logging and unregister behavior is live for users. Until that deployment, the candidate app's remote cloud-unregister behavior is not guaranteed on production.
 - The candidate PR is draft and must not be merged or promoted to stable until the signed APK, updater visibility, default CodeQL PR scan, device testing and remaining operational controls are verified.
 - v3.24.55 remains the approved stable baseline; v3.24.57 is experimental.
