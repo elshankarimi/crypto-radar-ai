@@ -448,7 +448,7 @@ export default function App(){
      let quote:any=null;
      if(useExchange){
       const pair=asset.pair||asset.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(asset.id.endsWith("USDT")?"USDT":asset.id.endsWith("USDC")?"USDC":"USD");
-      quote=await fetchCexTicker(asset.exchange!,pair,asset.name);
+      quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name);
      }else{
       quote=await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name);
      }
