@@ -83,9 +83,12 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
     return source.slice(open + 1, end).split(",").map(value => value.trim().replace(/^"|"$/g, "")).filter(Boolean);
   };
   const appHosts = extract(network, "const ALLOWED=new Set(");
+  const directOnlyHosts = extract(network, "const DIRECT_ONLY=new Set(");
+  const allAppHosts = [...appHosts, ...directOnlyHosts];
   const workerHosts = extract(worker, "const allowedHosts = new Set(");
-  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com", "data-api.binance.vision", "api.mymemory.translated.net"]);
-  for (const host of handsetOnlyHosts) assert.ok(appHosts.includes(host), host + " remains enabled for direct handset requests");
+  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com", "data-api.binance.vision", "api.mymemory.translated.net", "api.coinmetrics.io"]);
+  for (const host of handsetOnlyHosts) assert.ok(allAppHosts.includes(host), host + " remains enabled for direct handset requests");
+  assert.ok(directOnlyHosts.includes("api.coinmetrics.io"), "Coin Metrics must never use Worker fallback");
   const missing = appHosts.filter(host => !handsetOnlyHosts.has(host) && !workerHosts.includes(host));
   assert.deepEqual(missing, []);
 });
