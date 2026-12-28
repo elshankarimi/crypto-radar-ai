@@ -152,7 +152,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
   assert.match(marketData,/const directOk=jobs\.some/);
-  assert.match(marketData,/if\(!directOk\)/);
+  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
   assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
