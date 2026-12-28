@@ -16,6 +16,42 @@ const CORS = {
 
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
 const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+const PROXY_PATH_RULES = {
+  "api.binance.com": [/^\/api\/v3\/(?:klines|depth|ticker\/24hr|exchangeInfo|aggTrades)$/],
+  "data-api.binance.vision": [/^\/api\/v3\/(?:klines|exchangeInfo)$/],
+  "api.coingecko.com": [/^\/api\/v3\/(?:global|search|simple\/price|coins\/[A-Za-z0-9_-]+)$/],
+  "api.dexscreener.com": [/^\/(?:latest\/dex\/search|latest\/dex\/tokens\/[A-Za-z0-9]+|token-pairs\/v1\/[A-Za-z0-9]+)$/],
+  "api.geckoterminal.com": [/^\/api\/v2\/networks\/[A-Za-z0-9_-]+(?:\/(?:tokens\/[A-Za-z0-9_-]+(?:\/pools)?|pools\/[A-Za-z0-9_-]+(?:\/ohlcv\/[A-Za-z0-9_-]+|\/trades)?))?$/],
+  "api.kucoin.com": [/^\/api\/v1\/market\/(?:stats|candles|histories)$/,/^\/api\/v2\/symbols$/],
+  "api.bybit.com": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.bybit.eu": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.bytick.com": [/^\/v5\/market\/(?:tickers|kline|recent-trade|funding\/history|open-interest|account-ratio|instruments-info)$/],
+  "api.gateio.ws": [/^\/api\/v4\/spot\/(?:tickers|currency_pairs|candlesticks|trades)$/],
+  "api.exchange.coinbase.com": [/^\/products(?:\/[A-Za-z0-9_-]+(?:\/(?:stats|candles|trades))?)?$/],
+  "www.okx.com": [/^\/api\/v5\/(?:market\/(?:ticker|candles|trades)|public\/instruments)$/],
+  "api.bitget.com": [/^\/api\/v2\/spot\/(?:market\/tickers|public\/symbols)$/,/^\/api\/v3\/market\/candles$/],
+  "api.wallex.ir": [/^\/v1\/(?:markets|udf\/history)$/],
+  "apiv2.nobitex.ir": [/^\/market\/(?:stats|udf\/history)$/],
+  "api.bitpin.org": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
+  "api.bitpin.ir": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
+  "api.kkcex.com": [/^\/data\/api\/v1\/(?:getTickers|getTicker|getTrades|getKLine|getMarketConfig)$/],
+  "api.mexc.com": [/^\/api\/v3\/(?:ticker\/24hr|exchangeInfo|trades)$/],
+  "api.coinpaprika.com": [/^\/v1\/(?:global|search\/?|tickers\/[A-Za-z0-9_-]+)$/],
+  "api.coinmarketcap.com": [/^\/data-api\/v3\/cryptocurrency\/search$/],
+  "api.blockchaincenter.net": [/^\/api\/coin\/altcoinseason\/$/],
+  "api.alternative.me": [/^\/fng\/$/],
+  "api.rugcheck.xyz": [/^\/v1\/tokens\/[A-Za-z0-9]+\/report(?:\/summary)?$/],
+  "api.gopluslabs.io": [/^\/api\/v1\/token_security\/[A-Za-z0-9_-]+$/],
+  "raw.githubusercontent.com": [/^\/iran-market\/iran-market\.github\.io\/main\/data\/latest-toman\.json$/],
+  "cdn.jsdelivr.net": [/^\/gh\/iran-market\/iran-market\.github\.io@main\/data\/latest-toman\.json$/],
+  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/]
+};
+function isAllowedMarketProxyPath(host, pathname) {
+  const rules = PROXY_PATH_RULES[String(host || "").toLowerCase()];
+  return Boolean(rules && rules.some(rule => rule.test(String(pathname || ""))));
+}
+
 const normalizeCoinName = value => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
 const now = () => Date.now();
@@ -56,11 +92,11 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
-async function allowRateLimit(env, request, scope, limit, ttlSeconds) {
+async function allowRateLimit(env, request, scope, limit, ttlSeconds, identityOverride = "") {
   try {
     if (!env.REQUEST_LIMITER) return null;
     const testIp=env.LOAD_TEST_MODE==="true"&&request.headers.get("x-load-test-token")===String(env.LOAD_TEST_TOKEN||"")?request.headers.get("x-load-test-ip"):"";
-    const ip = String(testIp || request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
+    const ip = String(identityOverride || testIp || request.headers.get("CF-Connecting-IP") || "unknown").slice(0, 128);
     const identity = await hashDeviceSecret(ip);
     const requestedLimit = Math.max(1, Math.min(10000, Number(limit) || 1));
     const windowSeconds = Math.max(1, Math.min(86400, Number(ttlSeconds) || 60));
@@ -125,11 +161,11 @@ export class RateLimitDurableObject {
 }
 
 export class MarketQuoteCacheDurableObject {
-  constructor(ctx,env){this.ctx=ctx;this.env=env;this.quoteCache=new Map();this.pending=new Map();}
+  constructor(ctx,env){this.ctx=ctx;this.env=env;this.quoteCache=new Map();this.inflightKeys=new Set();}
   async fetch(request){
     const url=new URL(request.url);
     if(url.pathname==="/clear"&&request.method==="POST"&&this.env?.LOAD_TEST_MODE==="true"){
-      this.quoteCache.clear();this.pending.clear();return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});
+      this.quoteCache.clear();this.inflightKeys.clear();return new Response(JSON.stringify({ok:true}),{headers:{"content-type":"application/json"}});
     }
     if(url.pathname!=="/quotes"||request.method!=="POST")return new Response("not found",{status:404});
     try{
@@ -152,9 +188,18 @@ export class MarketQuoteCacheDurableObject {
     const key=["3.24.49",asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
     const cached=this.quoteCache.get(key);
     if(cached&&at-cached.at<=20000)return {...cached.row,cacheStatus:"HIT"};
-    const existing=this.pending.get(key);
-    if(existing){const row=await existing;return {...row,cacheStatus:"COALESCED"};}
-    const pending=(async()=>{
+    if(this.inflightKeys.has(key)){
+      const deadline=Date.now()+12000;
+      while(this.inflightKeys.has(key)&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,75));
+      const coalesced=this.quoteCache.get(key);
+      if(coalesced&&Date.now()-coalesced.at<=20000)return {...coalesced.row,cacheStatus:"COALESCED"};
+      if(this.inflightKeys.has(key))throw new Error("market quote coalescing lock timed out");
+      const refreshed=this.quoteCache.get(key);
+      if(refreshed&&Date.now()-refreshed.at<=20000)return {...refreshed.row,cacheStatus:"COALESCED"};
+    }
+    // This synchronous lock marker carries no request-bound Promise, Response, or stream across request contexts.
+    this.inflightKeys.add(key);
+    try{
       let result;
       try{result=await getCexQuote(asset.symbol,this.env,asset.name,true,source,false,networkMode);}
       catch(error){result={selected:null,candidates:[],errors:[{source:source||"AUTO",error:String(error?.message||error).slice(0,120)}]};}
@@ -164,11 +209,8 @@ export class MarketQuoteCacheDurableObject {
         this.quoteCache.set(key,{at:Date.now(),row});
         if(this.quoteCache.size>5000){let remove=this.quoteCache.size-4000;for(const oldKey of this.quoteCache.keys()){this.quoteCache.delete(oldKey);if(--remove<=0)break;}}
       }
-      return row;
-    })();
-    this.pending.set(key,pending);
-    try{const row=await pending;return {...row,cacheStatus:row.selected?"MISS":"BYPASS"};}
-    finally{this.pending.delete(key);}
+      return {...row,cacheStatus:row.selected?"MISS":"BYPASS"};
+    }finally{this.inflightKeys.delete(key);}
   }
 }
 
@@ -224,7 +266,8 @@ export class DeviceRegistryDurableObject {
       const devices=await this.loadDevices(),device=devices[id];
       if(!device)return new Response(JSON.stringify({found:false}),{headers:{"content-type":"application/json"}});
       const authorized=constantTimeEqual(secretHash,device.secretHash);
-      return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
+      if(authorized){device.lastSeenAt=now();await this.saveDevices(devices);}
+      return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null,pendingFcm:authorized?device.pendingFcm||null:null}),{headers:{"content-type":"application/json"}});
     }
     if(url.pathname==="/delete"&&request.method==="POST"){
       let payload;try{payload=await request.json();}catch{return new Response("invalid payload",{status:400});}
@@ -258,7 +301,10 @@ export class DeviceRegistryDurableObject {
       for(const item of items){
         const id=String(item?.deviceId||"");if(!/^[A-Za-z0-9_-]{20,80}$/.test(id))continue;
         const previous=devices[id]||{deviceId:id,token:"",secretHash:"",config:null,state:{}};
-        if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
+        if(item.clearToken===true)previous.token="";
+        else if(typeof item.token==="string"&&item.token.length>=100&&item.token.length<=4096)previous.token=item.token;
+        if(item.pendingFcm===null)delete previous.pendingFcm;
+        else if(item.pendingFcm&&typeof item.pendingFcm==="object")previous.pendingFcm=item.pendingFcm;
         if(typeof item.secretHash==="string"&&/^[a-f0-9]{64}$/i.test(item.secretHash))previous.secretHash=item.secretHash;
         if(item.config&&typeof item.config==="object")previous.config=item.config;
         if(item.state&&typeof item.state==="object")previous.state=item.state;
@@ -282,6 +328,16 @@ export class DeviceRegistryDurableObject {
     }
     if(url.pathname==="/process"&&request.method==="POST"){
       const devices=await this.loadDevices();
+      const inactiveCutoff=now()-90*86400000;
+      let expiredTokens=0;
+      for(const [deviceId,device] of Object.entries(devices)){
+        const lastSeen=Math.max(Number(device?.lastSeenAt)||0,Number(device?.updatedAt)||0);
+        if(device?.secretHash&&lastSeen>0&&lastSeen<inactiveCutoff){
+          if(device.token)expiredTokens++;
+          // Remove complete inactive identity records, including AI-only enrollments without FCM tokens.
+          delete devices[deviceId];
+        }
+      }
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
       const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
       const symbolsForConfig=config=>[...new Set([...(config.symbols||[]),...(config.dexAssets||[]).map(asset=>cleanSymbol(asset.symbol)).filter(Boolean)])].sort();
@@ -301,7 +357,7 @@ export class DeviceRegistryDurableObject {
       let dirty=false;
       for(const device of Object.values(devices)){if(device?.dirty){delete device.dirty;dirty=true;}}
       if(dirty)await this.saveDevices(devices);
-      return new Response(JSON.stringify({ok:true,activeDevices:active.length,processed,failed,shardStorage:"sqlite"}),{headers:{"content-type":"application/json"}});
+      return new Response(JSON.stringify({ok:true,activeDevices:active.length,processed,failed,expiredTokens,shardStorage:"sqlite"}),{headers:{"content-type":"application/json"}});
     }
     return new Response("not found",{status:404});
   }
@@ -318,8 +374,24 @@ function logSecurityEvent(request, event, details = {}) {
   }));
 }
 
-async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false) {
-  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
+async function allowDurableRateLimit(env,scope,identity,limit,ttlSeconds){
+  try{
+    if(!env.RATE_LIMITER)return null;
+    const digest=await hashDeviceSecret(String(identity||""));
+    const shard=digest.slice(0,1);
+    const stub=env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName("quota:"+String(scope).slice(0,60)+":"+shard));
+    const result=await stub.fetch("https://rate-limiter.internal/check",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({scope:String(scope).slice(0,60),key:digest,limit,ttlSeconds})});
+    if(!result.ok)return null;
+    const payload=await result.json();
+    return payload?.allowed===true?true:payload?.allowed===false?false:null;
+  }catch(error){
+    console.error("Durable device quota unavailable.",String(error?.message||error).slice(0,100));
+    return null;
+  }
+}
+
+async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false,identityOverride="") {
+  const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds,identityOverride);
   if (allowed===true) return null;
   if (allowed===false) { logSecurityEvent(request, "rate_limit_denied", { scope: String(scope).slice(0, 80) }); return response({error:message||"request limit reached; retry later"},429); }
   // Public read-only market feeds may fail open if the native limiter is temporarily unavailable.
@@ -354,7 +426,7 @@ async function authenticateDevice(env,request) {
  const hash=await hashDeviceSecret(secret);
  if(env.DEVICE_REGISTRY){
   const registered=await getNotificationDevice(env,id,hash);
-  if(registered.found)return registered.authorized?{id,record:{token:registered.token,secretHash:hash},config:registered.config||null}:null;
+  if(registered.found)return registered.authorized?{id,record:{token:registered.token,secretHash:hash},config:registered.config||null,pendingFcm:registered.pendingFcm||null}:null;
  }
  // Backward-compatible one-time migration path for devices enrolled before the sharded registry became authoritative.
  if(!env.RADAR_KV)return null;
@@ -562,18 +634,15 @@ async function getKucoinSpotTickers() {
       openPrice: last / Math.max(0.000001, 1 + changeRate), closeTime: now() };
   }).filter(x => validPrice(x.lastPrice));
 }
-let coinbaseProductsCache = null, coinbaseProductsCachedAt = 0, coinbaseProductsPending = null;
+let coinbaseProductsCache = null, coinbaseProductsCachedAt = 0;
 export async function getCoinbaseProducts() {
   if (coinbaseProductsCache && now() - coinbaseProductsCachedAt < 600000) return coinbaseProductsCache;
-  if (coinbaseProductsPending) return coinbaseProductsPending;
-  const load = fetchJson("https://api.exchange.coinbase.com/products",{timeoutMs:4500,cf:{cacheTtl:600,cacheEverything:true}}).then(data => {
-    if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
-    coinbaseProductsCache = data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
-    coinbaseProductsCachedAt = now();
-    return coinbaseProductsCache;
-  }).finally(() => { coinbaseProductsPending = null; });
-  coinbaseProductsPending = load;
-  return load;
+  // Cloudflare's edge cache handles duplicate catalogue reads; never share an in-flight fetch Promise across requests.
+  const data = await fetchJson("https://api.exchange.coinbase.com/products",{timeoutMs:4500,cf:{cacheTtl:600,cacheEverything:true}});
+  if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
+  coinbaseProductsCache = data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
+  coinbaseProductsCachedAt = now();
+  return coinbaseProductsCache;
 }
 async function findCoinbaseProduct(symbol) {
   const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
@@ -940,62 +1009,55 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
 
 
 
-const sharedEdgeQuotePending=new Map();
 const SHARED_EDGE_QUOTE_TTL_MS=10000;
 export async function withSharedEdgeQuoteCache(request,produce){
  const cache=globalThis.caches?.default;
  const keyUrl=new URL(request.url);keyUrl.searchParams.sort();
  const cacheKey=new Request(keyUrl.toString(),{method:"GET"});
- const key=cacheKey.url;
  if(cache){
   try{
    const cached=await cache.match(cacheKey);
    if(cached){
     const storedAt=Number(cached.headers.get("x-price-cache-stored-at")||0);
     if(storedAt>0&&now()-storedAt<=SHARED_EDGE_QUOTE_TTL_MS){
+     const payload=await cached.json();
      const headers=new Headers(cached.headers);headers.set("cache-control","no-store");headers.set("x-price-cache","HIT");
-     return new Response(cached.body,{status:cached.status,statusText:cached.statusText,headers});
+     headers.set("content-type","application/json");
+     return new Response(JSON.stringify(payload),{status:cached.status,statusText:cached.statusText,headers});
     }
     await cache.delete(cacheKey).catch(()=>{});
    }
   }catch(error){console.warn("Shared market quote cache read skipped",String(error?.message||error).slice(0,100));}
  }
- if(sharedEdgeQuotePending.has(key)){
-  const coalesced=await sharedEdgeQuotePending.get(key);
-  const headers=new Headers(coalesced.headers);headers.set("cache-control","no-store");headers.set("x-price-cache","COALESCED");
-  return new Response(coalesced.clone().body,{status:coalesced.status,statusText:coalesced.statusText,headers});
+ // Never share an in-flight Response, stream, or fetch Promise between Worker request contexts.
+ // The MarketQuoteCache Durable Object performs per-symbol lock/poll coalescing instead.
+ const result=await produce();
+ let payload;
+ try{payload=await result.json();}
+ catch(error){return result;}
+ if(cache&&result.ok){
+  try{
+   const selected=payload?.selected,receivedAt=Number(selected?.receivedAt)||0;
+   const batchRows=Array.isArray(payload?.quotes)?payload.quotes:[];
+   const batchFresh=batchRows.length>0&&batchRows.every(row=>{const quote=row?.selected,stamp=Number(quote?.receivedAt)||0;return validPrice(quote?.price)&&stamp>0&&now()-stamp<=15000;});
+   if((validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000)||batchFresh){
+    const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=10");headers.set("x-price-cache-stored-at",String(now()));headers.set("content-type","application/json");
+    await cache.put(cacheKey,new Response(JSON.stringify(payload),{status:result.status,statusText:result.statusText,headers}));
+   }
+  }catch(error){console.warn("Shared market quote cache write skipped",String(error?.message||error).slice(0,100));}
  }
- const pending=(async()=>{
-  const result=await produce();
-  if(cache&&result?.ok){
-   try{
-    const payload=await result.clone().json(),selected=payload?.selected,receivedAt=Number(selected?.receivedAt)||0;
-    const batchRows=Array.isArray(payload?.quotes)?payload.quotes:[];
-    const batchFresh=batchRows.length>0&&batchRows.every(row=>{const quote=row?.selected,stamp=Number(quote?.receivedAt)||0;return validPrice(quote?.price)&&stamp>0&&now()-stamp<=15000;});
-    if((validPrice(selected?.price)&&receivedAt>0&&now()-receivedAt<=15000)||batchFresh){
-     const headers=new Headers(result.headers);headers.set("cache-control","public, max-age=10");headers.set("x-price-cache-stored-at",String(now()));
-     await cache.put(cacheKey,new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers}));
-    }
-   }catch(error){console.warn("Shared market quote cache write skipped",String(error?.message||error).slice(0,100));}
-  }
-  return result;
- })().finally(()=>sharedEdgeQuotePending.delete(key));
- sharedEdgeQuotePending.set(key,pending);
- const result=await pending,headers=new Headers(result.headers);headers.set("cache-control","no-store");headers.set("x-price-cache",result.ok?"MISS":"BYPASS");
- return new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers});
+ const headers=new Headers(result.headers);headers.set("cache-control","no-store");headers.set("x-price-cache",result.ok?"MISS":"BYPASS");headers.set("content-type","application/json");
+ return new Response(JSON.stringify(payload),{status:result.status,statusText:result.statusText,headers});
 }
 
 const MARKET_ROUTING_VERSION="3.24.49";
-const cexQuoteCache=new Map(),cexQuotePending=new Map();
+const cexQuoteCache=new Map();
 async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false,networkMode="fallback"){
  const key=[MARKET_ROUTING_VERSION,String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener),networkMode].join("|");
  const cached=cexQuoteCache.get(key);if(cached&&now()-cached.at<5000)return cached.value;
- if(cexQuotePending.has(key))return cexQuotePending.get(key);
- const pending=getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener,networkMode).then(value=>{
-  if(value?.selected){cexQuoteCache.set(key,{at:now(),value});if(cexQuoteCache.size>2000)cexQuoteCache.delete(cexQuoteCache.keys().next().value);}
-  return value;
- }).finally(()=>cexQuotePending.delete(key));
- cexQuotePending.set(key,pending);return pending;
+ const value=await getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener,networkMode);
+ if(value?.selected){cexQuoteCache.set(key,{at:now(),value});if(cexQuoteCache.size>2000)cexQuoteCache.delete(cexQuoteCache.keys().next().value);}
+ return value;
 }
 
 async function fetchMarketQuoteBatch(env,payload){
@@ -1350,6 +1412,13 @@ async function getAccessToken(sa) {
   return pendingFcmTokenRequest;
 }
 
+async function sendFcmData(env,token,data){
+  if(!env.FCM_SERVICE_ACCOUNT_JSON)throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
+  const sa=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON),accessToken=await getAccessToken(sa);
+  const res=await fetch("https://fcm.googleapis.com/v1/projects/"+sa.project_id+"/messages:send",{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({message:{token,data,android:{priority:"HIGH",ttl:"120s"}}})});
+  if(!res.ok){const raw=await res.text();let code="";try{const payload=JSON.parse(raw);code=String(payload?.error?.details?.find(item=>item?.["@type"]?.includes("FcmError"))?.errorCode||payload?.error?.status||"");}catch{}const error=new Error("FCM challenge send failed: "+res.status+" "+raw.slice(0,200));error.code=code;throw error;}
+}
+
 async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
   if (!env.FCM_SERVICE_ACCOUNT_JSON) throw new Error("FCM_SERVICE_ACCOUNT_JSON is not configured");
   const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
@@ -1358,7 +1427,17 @@ async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
     method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
     body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH", notification: { channel_id: /^[a-z0-9_]{3,80}$/.test(String(channelId)) ? String(channelId) : "radar_s1_v1" } } } })
   });
-  if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
+  if (!res.ok) {
+    const raw = await res.text();
+    let code = "";
+    try {
+      const payload = JSON.parse(raw);
+      code = String(payload?.error?.details?.find(item => item?.["@type"]?.includes("FcmError"))?.errorCode || payload?.error?.status || "");
+    } catch {}
+    const error = new Error("FCM send failed: " + res.status + " " + raw.slice(0, 250));
+    error.code = code;
+    throw error;
+  }
 }
 
 
@@ -1592,14 +1671,15 @@ async function getTokenUnlocks(symbol, name, env) {
   }
   if (env.DEFILLAMA_API_KEY) {
     try {
-      const list = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emissions");
+      const defillamaHeaders = { "x-api-key": String(env.DEFILLAMA_API_KEY), accept: "application/json" };
+      const list = await fetchJson("https://pro-api.llama.fi/api/emissions", { headers: defillamaHeaders, timeoutMs: 12000 });
       const rows = Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : [];
       const matches = rows.filter(x => String(x.token || x.symbol || "").toUpperCase() === symbol || String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
       const match = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase()) || (matches.length === 1 ? matches[0] : null);
       if (match) {
         const protocol = String(match.protocolId || match.slug || match.token || "").toLowerCase();
         if (protocol) {
-          const detail = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emission/" + encodeURIComponent(protocol));
+          const detail = await fetchJson("https://pro-api.llama.fi/api/emission/" + encodeURIComponent(protocol), { headers: defillamaHeaders, timeoutMs: 12000 });
           const sourceEvents = detail?.events || detail?.documentedData || match.events || [];
           const events = (Array.isArray(sourceEvents) ? sourceEvents : []).map(x => ({date:x.date || x.timestamp || x.unlockDate,tokenAmount:Number(x.amount || x.tokens || x.tokenAmount || 0),usdValue:Number(x.value || x.usdValue || 0),allocations:Array.isArray(x.allocations)?x.allocations.slice(0,8):[],precision:"DefiLlama"})).filter(x => x.date && Number.isFinite(Date.parse(String(x.date))) && Date.parse(String(x.date)) >= Date.now() && Date.parse(String(x.date)) <= Date.now()+180*86400000);
           if (events.length) providers.push({provider:"DefiLlama",events,token:{id:protocol,name:match.name || name,symbol}});
@@ -1624,13 +1704,14 @@ async function getTokenUnlocks(symbol, name, env) {
 }
 
 
-async function handleAiAnalysis(request, env) {
+async function handleAiAnalysis(request, env, deviceId = "") {
   const raw = await request.text();
   if (raw.length > 50000) return response({ error: "درخواست تحلیل بیش از حد بزرگ است." }, 413);
   let payload;
   try { payload = JSON.parse(raw); } catch (_) { return response({ error: "درخواست JSON معتبر نیست." }, 400); }
   const symbol = cleanSymbol(payload.symbol), market = String(payload.market || "").toUpperCase(), timeframe = String(payload.timeframe || "");
   if (!/^[A-Z0-9]{2,15}$/.test(symbol) || !["CEX", "DEX"].includes(market) || !["5m", "15m", "1h", "4h", "1d", "1w"].includes(timeframe) || !Array.isArray(payload.candles) || payload.candles.length < 20 || payload.candles.length > 60) return response({ error: "اطلاعات دارایی یا کندل‌ها معتبر نیستند." }, 400);
+  const aiIpLimit=await rateLimitGuard(env,request,"ai-analysis-global",8,60,"برای جلوگیری از مصرف ناخواسته، سقف درخواست تحلیل هوش مصنوعی در هر دقیقه برای این IP تکمیل شده است."); if(aiIpLimit)return aiIpLimit;
   const aiRateLimit=await rateLimitGuard(env,request,"ai-analysis:"+symbol+":"+timeframe+":"+(payload.language==="en"?"en":"fa"),1,20,"برای جلوگیری از مصرف ناخواسته، هر ۲۰ ثانیه یک تحلیل برای همین دارایی و تایم‌فریم مجاز است."); if(aiRateLimit)return aiRateLimit;
   const candles = payload.candles.map(c => ({ time: Number(c.time), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter(c => [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if (candles.length < 20) return response({ error: "داده کندل معتبر کافی نیست." }, 400);
@@ -1638,6 +1719,7 @@ async function handleAiAnalysis(request, env) {
   const marketData = payload.marketData && typeof payload.marketData === "object" ? payload.marketData : null;
   const fetchedAt = Number(marketData?.fetchedAt), candleTime = Number(marketData?.candleTime || candles[candles.length-1].time);
   if (!marketData || !Number.isFinite(fetchedAt) || now()-fetchedAt>120000 || fetchedAt>now()+10000 || !Number.isFinite(candleTime) || now()-candleTime>timeframeMs*3) return response({error:"داده بازار تازه نیست یا زمان دریافت آن معتبر نیست؛ دوباره داده‌های بازار را دریافت کن.",staleMarketData:true},409);
+  const aiDailyAllowed=await allowDurableRateLimit(env,"ai-analysis-daily",deviceId,20,86400); if(aiDailyAllowed===false)return response({error:"سهمیه روزانه تحلیل هوش مصنوعی این دستگاه تکمیل شده است."},429); if(aiDailyAllowed!==true)return response({error:"سامانه سهمیه‌بندی تحلیل هوش مصنوعی موقتاً در دسترس نیست."},503);
   const multiTimeframeData = (Array.isArray(payload.multiTimeframeData) ? payload.multiTimeframeData : []).slice(0,5).filter(frame => frame && ["15m","1h","4h","1d","1w"].includes(frame.timeframe) && Array.isArray(frame.candles)).map(frame => ({ timeframe:frame.timeframe, candles:frame.candles.slice(-40).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume)})).filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)) })).filter(frame=>frame.candles.length>=20 && now()-frame.candles[frame.candles.length-1].time<=timeframeMs[frame.timeframe]*3 && frame.candles[frame.candles.length-1].time<=now()+10000);
   const outputLanguage = payload.language === "en" ? "English" : "Persian";
   const context = { language: payload.language === "en" ? "en" : "fa", symbol, name: String(payload.name || symbol).slice(0,80), market, chain: String(payload.chain || "").slice(0,40), timeframe, price: Number(payload.price) || candles[candles.length-1].close, change24h: Number(payload.change24h) || 0, indicators: payload.indicators || {}, marketData, levels: payload.levels || null, fundamentals: payload.fundamentals || null, flow: payload.flow || null, news: Array.isArray(payload.news) ? payload.news.slice(0,3) : [], security: payload.security || null, learningProfile: payload.learningProfile && typeof payload.learningProfile === "object" ? payload.learningProfile : null, candles, multiTimeframeData, fourYearComparison: payload.fourYearComparison && typeof payload.fourYearComparison === "object" ? payload.fourYearComparison : null };
@@ -1758,17 +1840,31 @@ async function deleteNotificationDevice(env,deviceId,secretHash){
  const shard=notificationShard(deviceId),stub=env.DEVICE_REGISTRY.get(env.DEVICE_REGISTRY.idFromName("notifications:"+shard));
  const result=await stub.fetch("https://registry.internal/delete",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId,secretHash})});
  if(!result.ok)throw new Error("notification device deletion failed: HTTP "+result.status);
+ const registryResult=await result.json();
+ let kvDeleted=0;
  if(env.RADAR_KV){
-  const legacyRaw=await env.RADAR_KV.get("device:"+deviceId+":record");
+  const prefix="device:"+deviceId+":",legacyRaw=await env.RADAR_KV.get(prefix+"record");
   if(legacyRaw){
-   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}
-   if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash)){
-    await env.RADAR_KV.delete("device:"+deviceId+":record");
-    await env.RADAR_KV.delete("device:"+deviceId+":config");
-   }
+   let legacy;try{legacy=JSON.parse(legacyRaw);}catch{throw new Error("legacy device record is corrupt; refusing unverifiable deletion");}
+   if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))throw new Error("legacy device identity does not match; refusing to delete another device's data");
   }
+  let cursor;
+  for(let pageIndex=0;pageIndex<100;pageIndex++){
+   const page=await env.RADAR_KV.list({prefix,limit:1000,...(cursor?{cursor}:{})});
+   const names=(page.keys||[]).map(entry=>String(entry.name||"")).filter(name=>name.startsWith(prefix));
+   await Promise.all(names.map(name=>env.RADAR_KV.delete(name)));
+   kvDeleted+=names.length;
+   if(page.list_complete===true)break;
+   cursor=page.cursor;
+   if(!cursor)throw new Error("legacy device data deletion pagination incomplete");
+   if(pageIndex===99)throw new Error("legacy device data deletion exceeded page safety limit");
+  }
+  const remaining=await env.RADAR_KV.list({prefix,limit:1000});
+  if((remaining.keys||[]).some(entry=>String(entry.name||"").startsWith(prefix)))throw new Error("legacy device data remains after deletion");
  }
- return result.json();
+ const verify=await getNotificationDevice(env,deviceId,secretHash);
+ if(verify.found)throw new Error("device registry record remains after deletion");
+ return {deleted:true,registryDeleted:registryResult.deleted===true,legacyKeysDeleted:kvDeleted};
 }
 
 async function backfillDeviceRegistry(env){
@@ -1832,6 +1928,16 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
     const raw = storedDevice ? JSON.stringify(storedDevice.config||{}) : await scopedEnv.RADAR_KV.get("config");
     const token = deviceRecord.token;
     if (!raw || !token) return;
+    const sendDevicePush=async(...args)=>{
+      try{return await sendPush(...args);}
+      catch(error){
+        if(storedDevice&&(error?.code==="UNREGISTERED"||/UNREGISTERED|registration-token-not-registered/i.test(String(error?.message||error)))){
+          storedDevice.token="";storedDevice.secretHash="";storedDevice.config=null;storedDevice.state={};storedDevice.invalidTokenAt=now();storedDevice.dirty=true;
+          console.warn("Invalid FCM registration token removed from device registry",String(deviceId).slice(0,60));
+        }
+        throw error;
+      }
+    };
     const config = JSON.parse(raw);
     if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
@@ -1878,7 +1984,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           }
         }
         if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
+          await sendDevicePush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
           await scopedEnv.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
@@ -1893,7 +1999,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
       if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
       try {
         const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
-        await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
+        await sendDevicePush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
           `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`, config.notificationChannelId);
         fired[rule.id] = timestamp;
         firedChanged = true;
@@ -1929,7 +2035,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
-            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
+            await sendDevicePush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
             newsState[fingerprint] = timestamp;
             pushed++;
           } catch (error) {
@@ -1971,7 +2077,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
         const signal = check.value, last = Number(flowState[signal.pair] || 0);
         if (timestamp - last < 30 * 60 * 1000) continue;
         const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
-        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
+        try { await sendDevicePush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
         catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
       }
       await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
@@ -2032,7 +2138,7 @@ export default {
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.57",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.58",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -2078,7 +2184,7 @@ export default {
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
         const releases = await upstream.json();
         if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
-        const candidates = releases.filter(release => release && !release.draft && typeof release.tag_name === "string" && /^v?\d+\.\d+\.\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
+        const candidates = releases.filter(release => release && !release.draft && !release.prerelease && typeof release.tag_name === "string" && /^v?\d+\.\d+\.\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
           const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
           const asset = release.assets.find(item => item.name === expectedName && Number(item.size) > 1000000 && typeof item.browser_download_url === "string" && item.browser_download_url === "https://github.com/elshankarimi/crypto-radar-ai/releases/download/" + release.tag_name + "/" + expectedName);
           return asset ? { tag_name: release.tag_name, draft: false, prerelease: Boolean(release.prerelease), assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }] } : null;
@@ -2096,7 +2202,7 @@ export default {
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
       const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
-      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host or credential-bearing URL is not allowed" }, 403);
+      if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || !isAllowedMarketProxyPath(upstream.hostname, upstream.pathname) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host, path or credential-bearing URL is not allowed" }, 403);
       try {
         const isKcex=upstream.hostname.toLowerCase()==="api.kkcex.com";
          const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(10000), ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
@@ -2118,7 +2224,42 @@ export default {
       }
     }
 
-    if (url.pathname === "/api/ai/analyze" && request.method === "POST") return handleAiAnalysis(request, env);
+    if (url.pathname === "/api/ai/enroll" && request.method === "POST") {
+      const globalEnrollLimit=await rateLimitGuard(env,request,"ai-device-enroll-ip",60,3600,"AI device enrollment rate limit reached; retry later"); if(globalEnrollLimit)return globalEnrollLimit;
+      try{
+        if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+        const raw=await request.text();if(raw.length>2000)return response({error:"request too large"},413);
+        const payload=JSON.parse(raw),id=String(payload?.deviceId||""),secret=String(payload?.deviceSecret||"");
+        if(!/^[A-Za-z0-9_-]{20,80}$/.test(id)||!/^[A-Za-z0-9_-]{43}$/.test(secret))return response({error:"invalid AI device identity"},400);
+        const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
+        if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
+        // Existing authenticated identities are idempotent: repeated AI analyses do not consume enrollment quota.
+        if(existing.found&&existing.authorized)return response({ok:true,deviceId:id,identityOnly:true,alreadyEnrolled:true});
+        const deviceEnrollAllowed=await allowDurableRateLimit(env,"ai-device-enroll",id,5,3600);
+        if(deviceEnrollAllowed===false)return response({error:"AI device enrollment limit reached; retry later"},429);
+        if(deviceEnrollAllowed!==true)return response({error:"device enrollment quota service temporarily unavailable"},503);
+        let legacyToken="",legacyConfig=null;
+        if(env.RADAR_KV){
+          const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
+          if(legacyRaw){
+            let legacy;try{legacy=JSON.parse(legacyRaw);}catch{return response({error:"legacy device record is corrupt"},503);}
+            if(!legacy?.secretHash||!constantTimeEqual(secretHash,legacy.secretHash))return response({error:"device identity already belongs to another secret"},409);
+            const candidate=String(legacy.token||"");
+            if(candidate.length>=100&&candidate.length<=4096&&/^[A-Za-z0-9:_-]+$/.test(candidate))legacyToken=candidate;
+            const configRaw=await env.RADAR_KV.get("device:"+id+":config");
+            try{const parsed=configRaw?JSON.parse(configRaw):null;legacyConfig=parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null;}catch{legacyConfig=null;}
+          }
+        }
+        await upsertNotificationDevices(env,[{deviceId:id,token:legacyToken,secretHash,config:legacyConfig}]);
+        return response({ok:true,deviceId:id,identityOnly:true});
+      }catch(error){console.error("AI device enrollment failed",String(error?.message||error).slice(0,120));return response({error:"AI device enrollment temporarily unavailable"},503);}
+    }
+
+    if (url.pathname === "/api/ai/analyze" && request.method === "POST") {
+      const device=await authenticateDevice(env,request);
+      if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"ai-analysis"});return response({error:"unauthorized AI device"},401);}
+      return handleAiAnalysis(request,env,device.id);
+    }
 
     if (url.pathname === "/api/market/indicators" && request.method === "GET") {
       const indicatorLimit=await rateLimitGuard(env,request,"market-indicators",60,60,undefined,true); if(indicatorLimit)return indicatorLimit;
@@ -2267,80 +2408,26 @@ export default {
     }
 
     if (url.pathname === "/api/news/translate" && request.method === "POST") {
-      const translateLimit=await rateLimitGuard(env,request,"news-translate",12,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
+      const translateLimit=await rateLimitGuard(env,request,"news-translate",6,60,"تعداد درخواست ترجمه زیاد است؛ یک دقیقه دیگر تلاش کن."); if(translateLimit)return translateLimit;
       try {
         const raw = await request.text();
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
         const payload = JSON.parse(raw);
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
-        const results = await Promise.all(payload.titles.map(async title => {
-          const source = title.trim();
-          if (/[\u0600-\u06FF]/.test(source)) return { text: source, provider: "Original Persian" };
-          let googleError = null;
-          for (const host of ["translate.googleapis.com", "translate.google.com"]) {
-            try {
-              const endpoint = "https://" + host + "/translate_a/single?client=gtx&sl=auto&tl=fa&dt=t&q=" + encodeURIComponent(source);
-              const upstream = await fetch(endpoint, { headers: { accept: "application/json", "user-agent": "Mozilla/5.0 CryptoRadarAI/3.24.29" }, signal: AbortSignal.timeout(9000) });
-              if (!upstream.ok) throw new Error(host + " HTTP " + upstream.status);
-              const data = await upstream.json();
-              const translated = Array.isArray(data?.[0]) ? data[0].map(part => String(part?.[0] || "")).join("").trim() : "";
-              if (!translated) throw new Error(host + " returned an empty result");
-              return { text: translated, provider: host === "translate.googleapis.com" ? "Google Translate" : "Google Translate alternate" };
-            } catch (error) {
-              googleError = String(error?.message || error).slice(0, 100);
-            }
-          }
-          const prompt = "Translate this cryptocurrency news headline into natural, concise Persian. Preserve tickers, names, numbers, dates and technical terms. Return only the Persian translation, without explanation or quotation marks.";
-          const modelErrors = [];
-          const cleanTranslation = value => String(value || "").trim().replace(/^["'“”]+|["'“”]+$/g, "");
-          if (env.GEMINI_API_KEY) {
-            try {
-              const model = env.GEMINI_MODEL || "gemini-3.8-flash";
-              const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
-              const fallback = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY }, body: JSON.stringify({ systemInstruction: { parts: [{ text: prompt }] }, contents: [{ role: "user", parts: [{ text: source }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 256 } }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Gemini HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation((data?.candidates?.[0]?.content?.parts || []).map(part => String(part?.text || "")).join(""));
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Gemini returned an empty translation");
-              return { text: translated, provider: "Gemini Flash backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.AI && typeof env.AI.run === "function") {
-            for (const model of ["@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/qwen/qwen3.8-27b"]) {
-              try {
-                const result = await env.AI.run(model, { messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_completion_tokens: 256, temperature: 0.1 });
-                const translated = cleanTranslation(result?.response || result?.result?.response || result?.text || result?.choices?.[0]?.message?.content);
-                if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error(model + " returned an empty translation");
-                return { text: translated, provider: "Cloudflare Workers AI backup" };
-              } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-            }
-          }
-          if (env.GROQ_API_KEY) {
-            try {
-              const fallback = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.GROQ_API_KEY, "content-type": "application/json" }, body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("Groq HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("Groq returned an empty translation");
-              return { text: translated, provider: "Groq backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          if (env.OPENROUTER_API_KEY) {
-            try {
-              const fallback = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { authorization: "Bearer " + env.OPENROUTER_API_KEY, "content-type": "application/json", "HTTP-Referer": "https://crypto-radar-alerts.love-elshan.workers.dev", "X-Title": "Crypto Radar AI" }, body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "system", content: prompt }, { role: "user", content: source }], max_tokens: 256, temperature: 0.1 }), signal: AbortSignal.timeout(16000) });
-              const data = await fallback.json();
-              if (!fallback.ok) throw new Error("OpenRouter HTTP " + fallback.status + ": " + String(data?.error?.message || "").slice(0, 100));
-              const translated = cleanTranslation(data?.choices?.[0]?.message?.content);
-              if (!translated || translated.toLowerCase() === source.toLowerCase()) throw new Error("OpenRouter returned an empty translation");
-              return { text: translated, provider: "OpenRouter backup" };
-            } catch (error) { modelErrors.push(String(error?.message || error).slice(0, 100)); }
-          }
-          throw new Error("Google Translate failed (" + googleError + "); AI translation fallbacks unavailable: " + modelErrors.join("; "));
+        const sources = [...new Set(payload.titles.map(title => title.trim()).filter(title => !/[\u0600-\u06FF]/.test(title)))];
+        if (sources.length && (!env.AI || typeof env.AI.run !== "function")) return response({ error: "ترجمه ابری در دسترس نیست؛ هیچ سرویس ترجمه شخص ثالث یا مسیر دارای کلید پولی فراخوانی نشد.", code: "translation_provider_unavailable" }, 503);
+        const translated = await Promise.all(sources.map(async source => {
+          const result = await env.AI.run("@cf/meta/m2m100-1.2b", { text: source, source_lang: "en", target_lang: "fa" });
+          const text = String(result?.translated_text || result?.translation || "").trim();
+          if (!text || text.toLowerCase() === source.toLowerCase() || text.length > 4000) throw new Error("Cloudflare translation returned an invalid result");
+          return text;
         }));
-        const providers = [...new Set(results.map(item => item.provider))];
-        return response({ translations: results.map(item => item.text), provider: providers.join(" + "), providers, target: "fa", translatedAt: now() });
+        let cursor = 0;
+        const translations = payload.titles.map(title => /[\u0600-\u06FF]/.test(title.trim()) ? title.trim() : translated[cursor++]);
+        return response({ translations, provider: sources.length ? "Cloudflare Workers AI · M2M100" : "Original Persian", providers: sources.length ? ["Cloudflare Workers AI · M2M100"] : ["Original Persian"], target: "fa", translatedAt: now() });
       } catch (error) {
-        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", detail: String(error?.message || error).slice(0, 120) }, 502);
+        console.warn("News translation unavailable", String(error?.message || error).slice(0, 120));
+        return response({ error: "ترجمه اخبار موقتاً در دسترس نیست.", code: "translation_unavailable" }, 502);
       }
     }
 
@@ -2354,6 +2441,7 @@ export default {
         if(typeof token!=="string"||token.length<100||token.length>4096||!/^[A-Za-z0-9:_-]+$/.test(token))return response({error:"invalid FCM token"},400);
         const secretHash=await hashDeviceSecret(secret),existing=await getNotificationDevice(env,id,secretHash);
         if(existing.found&&!existing.authorized)return response({error:"device identity already belongs to another secret"},409);
+        if(existing.found&&existing.authorized&&existing.token===token&&!existing.pendingFcm)return response({ok:true,deviceId:id,verified:true,alreadyVerified:true});
         let savedConfig=existing.found?existing.config:null;
         if(!existing.found&&env.RADAR_KV){
           const legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
@@ -2363,12 +2451,57 @@ export default {
             const legacyConfig=await env.RADAR_KV.get("device:"+id+":config");try{savedConfig=legacyConfig?JSON.parse(legacyConfig):null;}catch{savedConfig=null;}
           }
         }
-        await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig}]);
-        return response({ok:true,deviceId:id,isolated:true,storage:"sharded-durable-objects"});
+        // Synthetic registration is permitted only on isolated LOAD_TEST_MODE Workers with the ephemeral test token.
+        if(env.LOAD_TEST_MODE==="true"&&constantTimeEqual(request.headers.get("x-load-test-token"),String(env.LOAD_TEST_TOKEN||""))){
+          await upsertNotificationDevices(env,[{deviceId:id,token,secretHash,config:savedConfig,pendingFcm:null}]);
+          return response({ok:true,deviceId:id,verified:true,loadTest:true,storage:"sharded-durable-objects"});
+        }
+        const challenge=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+        const challengeHash=await hashDeviceSecret(challenge),expiresAt=now()+120000;
+        await upsertNotificationDevices(env,[{deviceId:id,secretHash,config:savedConfig,pendingFcm:{token,challengeHash,expiresAt}}]);
+        try{await sendFcmData(env,token,{cra_type:"fcm_token_proof",cra_challenge:challenge});}
+        catch(error){await upsertNotificationDevices(env,[{deviceId:id,secretHash,config:savedConfig,pendingFcm:null}]);throw error;}
+        return response({ok:true,deviceId:id,proofRequired:true,expiresAt});
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
 
-    if (url.pathname === "/api/sync" && request.method === "POST") {
+    if(url.pathname==="/api/loadtest/market-cache/clear"&&request.method==="POST"){
+       if(env.LOAD_TEST_MODE!=="true"||!constantTimeEqual(request.headers.get("x-load-test-token"),String(env.LOAD_TEST_TOKEN||"")))return response({error:"not found"},404);
+       if(!env.MARKET_CACHE)return response({error:"market cache unavailable"},503);
+       const stub=env.MARKET_CACHE.get(env.MARKET_CACHE.idFromName("market-cache:global"));
+       const cleared=await stub.fetch("https://market-cache.internal/clear",{method:"POST"});
+       if(!cleared.ok)return response({error:"market cache clear failed"},503);
+       return response({ok:true,cleared:true});
+     }
+
+     if(url.pathname==="/api/fcm/ack"&&request.method==="POST"){
+       try{
+         if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+         const proofLimit=await rateLimitGuard(env,request,"fcm-proof",20,60,"FCM proof rate limit reached; retry shortly");if(proofLimit)return proofLimit;
+         const device=await authenticateDevice(env,request);
+         if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"fcm-proof"});return response({error:"unauthorized device"},401);}
+         const raw=await request.text();if(raw.length>1024)return response({error:"request too large"},413);
+         let payload;try{payload=JSON.parse(raw);}catch{return response({error:"invalid JSON"},400);}
+         const challenge=String(payload?.challenge||"");
+         if(!/^[a-f0-9]{64}$/.test(challenge))return response({error:"invalid FCM proof"},400);
+         const pending=device.pendingFcm;
+         if(!pending||Number(pending.expiresAt)<now()||!pending.token||!constantTimeEqual(await hashDeviceSecret(challenge),String(pending.challengeHash||"")))return response({error:"FCM proof expired or invalid"},403);
+         await upsertNotificationDevices(env,[{deviceId:device.id,token:pending.token,secretHash:device.record.secretHash,config:device.config||null,pendingFcm:null}]);
+         return response({ok:true,verified:true});
+       }catch(error){console.error("FCM token proof failed",String(error?.message||error).slice(0,120));return response({error:"FCM token verification temporarily unavailable"},503);}
+     }
+
+     if(url.pathname==="/api/fcm/status"&&request.method==="GET"){
+       try{
+         if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
+         const statusLimit=await rateLimitGuard(env,request,"fcm-status",30,60,"FCM status rate limit reached");if(statusLimit)return statusLimit;
+         const device=await authenticateDevice(env,request);
+         if(!device){logSecurityEvent(request,"device_auth_failed",{operation:"fcm-status"});return response({error:"unauthorized device"},401);}
+         return response({verified:Boolean(device.record.token&&!device.pendingFcm),pending:Boolean(device.pendingFcm&&Number(device.pendingFcm.expiresAt)>=now())});
+       }catch(error){console.error("FCM proof status failed",String(error?.message||error).slice(0,120));return response({error:"FCM proof status unavailable"},503);}
+     }
+
+     if (url.pathname === "/api/sync" && request.method === "POST") {
       try {
         if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
         const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
@@ -2405,10 +2538,17 @@ export default {
         if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
         const unregisterLimit = await rateLimitGuard(env, request, "cloud-unregister", 5, 3600, "device removal rate limit reached; retry later");
         if (unregisterLimit) return unregisterLimit;
-        const device = await authenticateDevice(env, request);
+        let device = await authenticateDevice(env, request);
+        if (!device && env.RADAR_KV) {
+          const id=String(request.headers.get("x-device-id")||""),secret=String(request.headers.get("x-device-secret")||"");
+          if(/^[A-Za-z0-9_-]{20,80}$/.test(id)&&/^[A-Za-z0-9_-]{43}$/.test(secret)){
+            const secretHash=await hashDeviceSecret(secret),legacyRaw=await env.RADAR_KV.get("device:"+id+":record");
+            if(legacyRaw){let legacy;try{legacy=JSON.parse(legacyRaw);}catch{legacy=null;}if(legacy?.secretHash&&constantTimeEqual(secretHash,legacy.secretHash))device={id,record:{secretHash},config:null};}
+          }
+        }
         if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "unregister" }); return response({ error: "unauthorized device" }, 401); }
         const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
-        return response({ ok: true, deleted: result.deleted === true });
+        return response({ ok: true, deleted: result.deleted === true, verified: result.deleted === true, registryDeleted: result.registryDeleted, legacyKeysDeleted: result.legacyKeysDeleted });
       } catch (error) {
         console.error("device unregister failed", String(error?.message || error).slice(0, 120));
         return response({ error: "device removal temporarily unavailable" }, 503);

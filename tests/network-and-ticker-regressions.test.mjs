@@ -18,13 +18,26 @@ const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
+test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
+  const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
+  const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
+  const end = source.indexOf("private boolean isVpnActive()", start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes('"https".equalsIgnoreCase(target.getProtocol())'), "HTTPS is mandatory");
+  assert.ok(block.includes('allowed.contains("|"+host+"|")'), "exact host allowlist is enforced");
+  assert.ok(block.includes("setInstanceFollowRedirects(false)"), "redirects are disabled");
+  assert.ok(block.includes("total>1_000_000"), "response body is capped at one megabyte");
+});
+
 test("cloud alert sync requires explicit consent and supports authenticated remote deletion", () => {
   assert.match(app, /cra-cloud-sync-consent/);
   assert.match(app, /cloudSyncConsentRef\.current/);
   assert.match(app, /window\.confirm\("برای اعلان‌های پس‌زمینه/);
   assert.match(app, /if\(!Capacitor\.isNativePlatform\(\)\|\|!pushToken\|\|!cloudSyncConsent\)return/);
   assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);
-  assert.match(app, /if\(!response\.ok\)throw Error\("حذف داده ابری ناموفق بود: HTTP "\+response\.status\)/);
+  assert.match(app, /deletion\?\.deleted!==true/);
+  assert.match(app, /deletion\?\.verified!==true/,"the app must reject legacy HTTP-200 deletion responses without a storage verification proof");
+  assert.match(app, /تلاش دوباره برای تأیید حذف داده‌های ابری/);
   assert.match(network, /"\/api\/unregister":\["POST"\]/);
   assert.match(worker, /url\.pathname === "\/api\/unregister"/);
   assert.match(worker, /deleteNotificationDevice\(env, device\.id, device\.record\.secretHash\)/);
@@ -74,9 +87,11 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
   assert.match(nativePlugin,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted in Android native HTTP");
   assert.match(html,/connect-src[^>]*data-api\.binance\.vision/,"Binance Vision must be allowed by app CSP");
-  assert.match(html,/connect-src[^>]*api\.mymemory\.translated\.net/,"direct translation provider must be allowed by app CSP");
+  assert.doesNotMatch(html,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from app CSP");
   assert.match(app,/lastMarketSuccessAt=useRef\(Date\.now\(\)\)/);
-  assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
+  assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>90000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
+  assert.match(app,/if\(rows\.length\)markMarketDataLive\(\)/,"successful direct candle feeds refresh app connection health");
+  assert.match(app,/results\.some\(result=>result\.status==="fulfilled"&&Boolean\(result\.value\)\)\)markMarketDataLive/,"successful direct DEX quotes refresh app connection health");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
@@ -104,10 +119,10 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/rest\.slice\(0,Math\.min\(13,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
   assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
   assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
-  assert.match(research,/translateNewsTitlesDirect/,"news translation must use the direct handset path");
-  assert.match(research,/api\.mymemory\.translated\.net/,"direct translation must use the keyless public provider");
-  assert.match(network,/api\.mymemory\.translated\.net/,"translation host must pass the handset allowlist");
-  assert.match(nativePlugin,/api\.mymemory\.translated\.net/,"translation host must pass the Android native allowlist");
+  assert.match(research,/translateNewsTitlesDirect/,"news translation must use the first-party Worker path");
+  assert.match(research,/fetchWorkerFallback\("\/api\/news\/translate"/,"news translation must use the first-party Worker translation endpoint");
+  assert.doesNotMatch(network,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from handset allowlist");
+  assert.doesNotMatch(nativePlugin,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from Android native allowlist");
   assert.match(app,/if\(useExchange\)/,"VPN-selected exchange sources retain their direct route");
   assert.match(app,/quote=await fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
   assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
@@ -317,9 +332,18 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(nativePlugin,/farside\.co\.uk/,"Android native transport allowlists Farside directly");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
+  assert.match(network,/community-api\.coinmetrics\.io/);
+  assert.match(network,/contract\.mexc\.com/);
+  assert.match(nativePlugin,/community-api\.coinmetrics\.io/);
+  assert.match(nativePlugin,/contract\.mexc\.com/);
   assert.match(marketData,/fetchPublicTextDirect\("https:\/\/farside\.co\.uk\//,"ETF flow uses the public Farside table without an API key");
   assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
   assert.match(marketData,/SplyAct180d%2CSplyCur/,"long-term holder proxy uses 180-day inactive supply and circulating supply");
+  assert.match(marketData,/community-api\.coinmetrics\.io/,"LTH data tries the official Coin Metrics Community API endpoint first");
+  assert.match(marketData,/contract\.mexc\.com\/api\/v1\/contract\/ticker/,"no-VPN derivatives have a direct MEXC fallback for funding and open interest");
+  assert.match(marketData,/api\.bybit\.eu/,"Bybit EU is tried when the global host is region-blocked");
+  assert.match(marketData,/open-interest\?category=linear[\s\S]{0,100}limit=24/,"no-VPN open-interest trend uses hourly history rather than a single snapshot");
+  assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
   assert.match(app,/flow\.tradeCount<3/,"large-trade card must not claim valid data from empty candle-only volume");
@@ -493,7 +517,8 @@ test("overlay updates do not restart the foreground service every 15 seconds",()
 
 test("floating radar refreshes immediately and allows enough time for aggregated quote sources",()=>{
   assert.ok(overlay.includes("requestPublicText(url,1800,2500)"));
-  assert.ok(overlay.includes("c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);"));
+  assert.ok(overlay.includes("c.setConnectTimeout(connectTimeout);"));
+  assert.ok(overlay.includes("c.setReadTimeout(readTimeout);"));
   assert.ok(overlay.includes("handler.removeCallbacks(refreshTask);"));
   assert.ok(overlay.includes("handler.postDelayed(refreshTask,500);"));
 });
@@ -840,4 +865,17 @@ test("chart source picker only offers live candle feeds and keeps a successful p
  assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
  assert.match(chartSources,/fallback:\["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"\]/);
  for(const host of ["api.gateio.ws","www.okx.com","api.bitget.com"])assert.ok(network.includes(host)&&html.includes("https://"+host),"missing allowed direct market host: "+host);
+});
+
+
+test("DefiLlama credentials stay in Worker-side headers and never enter request URLs", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const start = worker.indexOf("if (env.DEFILLAMA_API_KEY)");
+  const end = worker.indexOf("const nowMs = Date.now()", start);
+  const block = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "DefiLlama unlock integration exists");
+  assert.match(block, /"x-api-key": String\(env\.DEFILLAMA_API_KEY\)/, "API key is sent only in the HTTPS header");
+  assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emissions/, "emissions endpoint uses the documented path");
+  assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emission\//, "token detail endpoint uses the documented path");
+  assert.doesNotMatch(block, /pro-api\.llama\.fi\/.*encodeURIComponent\(env\.DEFILLAMA_API_KEY\)/, "API key must not be embedded in the URL");
 });

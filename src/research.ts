@@ -13,23 +13,30 @@ const directNewsTranslationCache=new Map<string,string>();
 export async function translateNewsTitlesDirect(titles:string[],targetLanguage="fa"):Promise<string[]>{
  const normalized=titles.slice(0,5).map(title=>String(title||"").trim().slice(0,420));
  if(!normalized.length)return [];
+ if(targetLanguage!=="fa")throw new Error("Only Persian news translation is supported.");
  const cacheKey=(title:string)=>targetLanguage+":"+title;
- const translate=async(title:string):Promise<string>=>{
-  const key=cacheKey(title),memory=directNewsTranslationCache.get(key);
-  if(memory)return memory;
-  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");if(typeof saved?.[key]==="string"&&saved[key]){directNewsTranslationCache.set(key,saved[key]);return saved[key];}}catch{}
-  const params=new URLSearchParams({q:title,langpair:"en|"+targetLanguage});
-  const response=await fetchMarketDirect("https://api.mymemory.translated.net/get?"+params.toString(),{cache:"no-store",headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)},9000);
-  const payload=await response.json(),translated=String(payload?.responseData?.translatedText||"").trim();
-  if(!response.ok||Number(payload?.responseStatus)!==200||!translated||payload?.quotaFinished)throw new Error(String(payload?.responseDetails||"Direct translation provider unavailable or quota exhausted"));
-  directNewsTranslationCache.set(key,translated);
-  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");saved[key]=translated;const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-120)))delete saved[old];localStorage.setItem("cra-news-translation-v1",JSON.stringify(saved));}catch{}
-  return translated;
- };
- const output=new Array<string>(normalized.length),failures:string[]=[];let cursor=0;
- const workers=Array.from({length:Math.min(2,normalized.length)},async()=>{while(cursor<normalized.length){const index=cursor++;try{output[index]=await translate(normalized[index]);}catch(error){failures.push(String((error as Error)?.message||error));}}});
- await Promise.all(workers);
- if(failures.length)throw new Error(failures[0]||"ترجمه مستقیم در دسترس نیست");
+ const saved:Record<string,string>={};
+ try{const parsed=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");if(parsed&&typeof parsed==="object")Object.assign(saved,parsed);}catch{}
+ const output=new Array<string>(normalized.length),missing:string[]=[],indices=new Map<string,number[]>();
+ normalized.forEach((title,index)=>{
+  if(/[\u0600-\u06FF]/.test(title)){output[index]=title;return;}
+  const cached=directNewsTranslationCache.get(cacheKey(title))||saved[cacheKey(title)];
+  if(cached){output[index]=cached;directNewsTranslationCache.set(cacheKey(title),cached);return;}
+  const slots=indices.get(title)||[];slots.push(index);indices.set(title,slots);
+  if(slots.length===1)missing.push(title);
+ });
+ if(missing.length){
+  const response=await fetchWorkerFallback("/api/news/translate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({titles:missing})},20000);
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!Array.isArray(payload?.translations)||payload.translations.length!==missing.length)throw new Error(String(payload?.error||"First-party translation service unavailable"));
+  missing.forEach((title,index)=>{
+   const translated=String(payload.translations[index]||"").trim();
+   if(!translated||translated.toLowerCase()===title.toLowerCase()||translated.length>4000)throw new Error("Translation provider returned an invalid result");
+   directNewsTranslationCache.set(cacheKey(title),translated);saved[cacheKey(title)]=translated;
+   for(const slot of indices.get(title)||[])output[slot]=translated;
+  });
+  try{const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-120)))delete saved[old];localStorage.setItem("cra-news-translation-v1",JSON.stringify(saved));}catch{}
+ }
  return output;
 }
 export type NewsItem = {title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral";score:number};
@@ -231,10 +238,14 @@ export async function fetchAIStatus():Promise<AIStatus>{
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label),value={configured:Boolean(data?.aiConfigured),providers};
  aiStatusCache={at:Date.now(),value};return value;
 }
-export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
+export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal,deviceAuth?:{deviceId:string;deviceSecret:string}):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal},120000);
+  if(!deviceAuth||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceAuth.deviceId)||!/^[A-Za-z0-9_-]{43}$/.test(deviceAuth.deviceSecret))throw new Error("شناسه امن دستگاه برای تحلیل هوش مصنوعی آماده نیست.");
+  const authHeaders={"content-type":"application/json","x-device-id":deviceAuth.deviceId,"x-device-secret":deviceAuth.deviceSecret};
+  const enrollment=await fetchWorkerFallback("/api/ai/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId:deviceAuth.deviceId,deviceSecret:deviceAuth.deviceSecret}),signal},12000);
+  if(!enrollment.ok){const detail=await enrollment.json().catch(()=>({}));throw new Error(String(detail?.error||"ثبت هویت امن دستگاه برای تحلیل ناموفق بود."));}
+  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:authHeaders,body:JSON.stringify(payload),signal},120000);
   const data=await response.json().catch(()=>({}));
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");

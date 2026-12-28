@@ -1,4 +1,4 @@
-const SENSITIVE_KEYS=new Set(["cra-fcm-token","cra-cg-key"]);
+const SENSITIVE_KEYS=new Set(["cra-fcm-token","cra-cg-key","cra-device-id-v1"]);
 const validObject=(value:unknown):value is Record<string,any>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const cleanSymbol=(value:unknown)=>String(value??"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"").slice(0,32);
 

@@ -1031,11 +1031,30 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private String requestPublicText(String url,int connectTimeout,int readTimeout){
     HttpURLConnection c=null;
     try{
-      c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);
-      c.setRequestProperty("Accept","application/json");c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.53");
+      URL target=new URL(url);
+      String host=target.getHost()==null?"":target.getHost().toLowerCase(Locale.ROOT);
+      String allowed="|crypto-radar-alerts.love-elshan.workers.dev|api.kkcex.com|api.binance.com|data-api.binance.vision|api.exchange.coinbase.com|api.bybit.com|api.bybit.eu|api.coingecko.com|pro-api.coinmarketcap.com|api.kucoin.com|api.tabdeal.org|apiv2.nobitex.ir|api.wallex.ir|api.bitpin.org|ibahoosham.ir|raw.githubusercontent.com|cdn.jsdelivr.net|api.geckoterminal.com|api.coinpaprika.com|www.okx.com|api.mexc.com|api.gateio.ws|api.bitget.com|api.dexscreener.com|";
+      if(!"https".equalsIgnoreCase(target.getProtocol())||!allowed.contains("|"+host+"|")||target.getUserInfo()!=null||(target.getPort()!=-1&&target.getPort()!=443)||target.getRef()!=null)return null;
+      c=(HttpURLConnection)target.openConnection();
+      c.setRequestMethod("GET");
+      c.setInstanceFollowRedirects(false);
+      c.setConnectTimeout(connectTimeout);
+      c.setReadTimeout(readTimeout);
+      c.setRequestProperty("Accept","application/json");
+      c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
       if(c.getResponseCode()!=200)return null;
-      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
-      return body.toString();
+      int declared=c.getContentLength();
+      if(declared>1_000_000)return null;
+      try(InputStream input=c.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+        byte[] buffer=new byte[8192];int count,total=0;
+        while((count=input.read(buffer))!=-1){
+          total+=count;
+          if(total>1_000_000)return null;
+          output.write(buffer,0,count);
+        }
+        return output.toString("UTF-8");
+      }
     }catch(Exception ignored){return null;}finally{if(c!=null)c.disconnect();}
   }
 

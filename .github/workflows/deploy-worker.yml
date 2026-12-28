@@ -2,7 +2,7 @@ name: Deploy Cloudflare Worker
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/flow-pulse-page-reorder-v3.24.10, fix/network-routing-overlay-derivatives-v3.24.9, feature/lit-analysis, fix/crypto-radar-ai-v3.23.4-gram-alerts-logo, fix/rare-overlay-alert-grid-verdict-fusion-v3.24.21, fix/live-capital-flow-rare-overlay-v3.24.23, fix/watch-unlocks-refresh-overlay-eight-v3.24.25, audit/hardening-v3.24.26, feature/v3.24.30-priority-swipe-pinch, feature/v3.24.30-dex-gating-scale-audit, feature/v3.24.35-live-flow-chart-kcex, fix/v3.24.35-trade-flow-rare-cex-search, fix/v3.24.35-root-cause-tradeflow-cex, fix/v3.24.35-case-insensitive-rare-cex-search, audit/v3.24.36-shared-cache-security-hardening]
+    branches: [main]
     paths:
       - "cloudflare/worker.js"
       - "wrangler.toml"
@@ -14,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

@@ -130,3 +130,22 @@ test("chart pan follows the finger smoothly and two-finger pinch changes candle 
  assert.match(app,/onTouchStart=\{e=>\{e\.stopPropagation\(\)/);
  assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
 });
+
+
+test("encrypted backup passwords are masked and can only be revealed by the user",()=>{
+  assert.match(app,/type=\{backupPasswordVisible\?"text":"password"\}/);
+  assert.match(app,/className="backupPasswordToggle"/);
+  assert.match(app,/backupPasswordVisible\?<EyeOff size=\{15\}\/>:<Eye size=\{15\}\/>/);
+  assert.match(app,/backupPasswordDialog&&<div className="backupPasswordBackdrop"/);
+  assert.doesNotMatch(app,/window\.prompt\("برای رمزگذاری فایل پشتیبان/);
+  assert.doesNotMatch(app,/window\.prompt\("گذرواژه فایل پشتیبان/);
+  assert.match(css,/\.backupPasswordToggle/);
+});
+
+test("global spot-source chooser includes local Iranian feeds without mislabeling them as candle feeds",()=>{
+  assert.match(app,/منبع قیمت اسپات · کل برنامه/);
+  assert.match(app,/SPOT_SOURCE_OPTIONS\.map\(source/);
+  assert.match(app,/source==="IranMarketData"\|\|source==="ArzPrice"/);
+  assert.match(app,/منبع کندل نمودار/);
+  assert.match(css,/\.chartSourceMenuSectionTitle/);
+});

@@ -6,6 +6,7 @@ PKG="$APP/src/main/java/com/cryptoradar/ai"
 mkdir -p "$PKG"
 cp "$ROOT/android-native/RadarNativePlugin.java" "$PKG/"
 cp "$ROOT/android-native/TickerOverlayService.java" "$PKG/"
+cp "$ROOT/android-native/FcmProofMessagingService.java" "$PKG/"
 # Generate density-specific legacy, round, and Android adaptive launcher artwork.
 RES="$APP/src/main/res"
 mkdir -p "$RES/drawable" "$RES/drawable-nodpi" "$RES/mipmap-mdpi" "$RES/mipmap-hdpi" "$RES/mipmap-xhdpi" "$RES/mipmap-xxhdpi" "$RES/mipmap-xxxhdpi" "$RES/mipmap-anydpi-v26" "$RES/values"
@@ -95,6 +96,9 @@ fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.squareup.okhttp3:okhttp' "$APP_GRADLE"; then
   sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation "com.squareup.okhttp3:okhttp:4.12.0"' "$APP_GRADLE"
 fi
+if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.firebase:firebase-messaging' "$APP_GRADLE"; then
+  sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation "com.google.firebase:firebase-messaging:25.0.1"' "$APP_GRADLE"
+fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
   printf '\napply plugin: "com.google.gms.google-services"\n' >> "$APP_GRADLE"
 fi
@@ -139,6 +143,27 @@ else
 fi
 if ! grep -q 'TickerOverlayService' "$MANIFEST"; then
   sed -i 's#</application>#<service android:name=".TickerOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-enabled floating cryptocurrency price ticker" /></service>\n    </application>#' "$MANIFEST"
+fi
+if ! grep -q 'xmlns:tools=' "$MANIFEST"; then
+  sed -i 's#<manifest #<manifest xmlns:tools="http://schemas.android.com/tools" #' "$MANIFEST"
+fi
+if ! grep -q 'FcmProofMessagingService' "$MANIFEST"; then
+  python3 - "$MANIFEST" <<'PYFCM'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+service = """
+    <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
+    <service android:name=".FcmProofMessagingService" android:exported="false">
+      <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+    </service>
+"""
+if "</application>" not in source:
+    raise SystemExit("AndroidManifest.xml has no application closing element")
+source = source.replace("</application>", service + "    </application>", 1)
+path.write_text(source, encoding="utf-8")
+PYFCM
 fi
 # Explicitly bind the installed Android application and round launcher icons.
 python3 - "$MANIFEST" <<'PYICON'
