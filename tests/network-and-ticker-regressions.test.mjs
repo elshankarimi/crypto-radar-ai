@@ -227,7 +227,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
   assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
@@ -301,7 +301,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.match(marketData,/if\(!directOk\)\{/,"institutional Worker fallback is gated on all direct handset providers failing");
+  assert.match(marketData,/if\(!directOk\)return/,"institutional indicators remain direct-only when providers are unavailable");
   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators remain handset-direct");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
@@ -772,7 +772,8 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
- assert.match(marketData,/emergencyCandleCache=new Map/);
+ assert.match(marketData,/fetchBinanceVisionCandles/);
+ assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market data engine must not call Worker");
  assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
