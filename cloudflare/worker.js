@@ -631,18 +631,15 @@ async function getKucoinSpotTickers() {
       openPrice: last / Math.max(0.000001, 1 + changeRate), closeTime: now() };
   }).filter(x => validPrice(x.lastPrice));
 }
-let coinbaseProductsCache = null, coinbaseProductsCachedAt = 0, coinbaseProductsPending = null;
+let coinbaseProductsCache = null, coinbaseProductsCachedAt = 0;
 export async function getCoinbaseProducts() {
   if (coinbaseProductsCache && now() - coinbaseProductsCachedAt < 600000) return coinbaseProductsCache;
-  if (coinbaseProductsPending) return coinbaseProductsPending;
-  const load = fetchJson("https://api.exchange.coinbase.com/products",{timeoutMs:4500,cf:{cacheTtl:600,cacheEverything:true}}).then(data => {
-    if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
-    coinbaseProductsCache = data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
-    coinbaseProductsCachedAt = now();
-    return coinbaseProductsCache;
-  }).finally(() => { coinbaseProductsPending = null; });
-  coinbaseProductsPending = load;
-  return load;
+  // Cloudflare's edge cache handles duplicate catalogue reads; never share an in-flight fetch Promise across requests.
+  const data = await fetchJson("https://api.exchange.coinbase.com/products",{timeoutMs:4500,cf:{cacheTtl:600,cacheEverything:true}});
+  if (!Array.isArray(data)) throw new Error("Coinbase product list unavailable");
+  coinbaseProductsCache = data.filter(x => x.status === "online" && !x.trading_disabled && ["USDT","USD","USDC"].includes(x.quote_currency));
+  coinbaseProductsCachedAt = now();
+  return coinbaseProductsCache;
 }
 async function findCoinbaseProduct(symbol) {
   const base = String(symbol).replace(/(USDT|USDC|USD)$/, "");
