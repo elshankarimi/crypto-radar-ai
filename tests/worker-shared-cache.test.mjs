@@ -184,7 +184,7 @@ test("watchlist news batch shares one RSS fetch across all requested symbols", a
 });
 
 
-test("market cache Durable Object coalesces 32 concurrent batches without sharing request-bound promises",async()=>{
+test("market cache Durable Object coalesces 64 concurrent batches without sharing request-bound promises",async()=>{
   const previousCache=globalThis.caches,previousFetch=globalThis.fetch;
   const cache=mockCache();globalThis.caches={default:cache};
   let upstreamCalls=0;
@@ -204,7 +204,7 @@ test("market cache Durable Object coalesces 32 concurrent batches without sharin
       REQUEST_LIMITER:{limit:async()=>({success:true})}
     };
     const request=()=>new Request("https://worker.test/api/market/quotes",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.44"},body:JSON.stringify({assets:[{symbol:"ADA"},{symbol:"SOL"}],source:"Binance",networkMode:"fallback"})});
-    const responses=await Promise.all(Array.from({length:32},()=>worker.fetch(request(),env)));
+    const responses=await Promise.all(Array.from({length:64},()=>worker.fetch(request(),env)));
     assert.ok(responses.every(response=>response.status===200),"all concurrent market batches must succeed");
     const bodies=await Promise.all(responses.map(response=>response.json()));
     assert.ok(bodies.every(body=>body.quotes.length===2&&body.quotes.every(row=>Number(row.selected?.price)>0)));
