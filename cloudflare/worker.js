@@ -20,7 +20,7 @@ const cleanSymbol = value => String(value || "").toUpperCase().replace(/[^A-Z0-9
 const PROXY_PATH_RULES = {
   "api.binance.com": [/^\/api\/v3\/(?:klines|depth|ticker\/24hr|exchangeInfo|aggTrades)$/],
   "data-api.binance.vision": [/^\/api\/v3\/(?:klines|exchangeInfo)$/],
-  "api.coingecko.com": [/^\/api\/v3\/(?:search|simple\/price|coins\/[A-Za-z0-9_-]+)$/],
+  "api.coingecko.com": [/^\/api\/v3\/(?:global|search|simple\/price|coins\/[A-Za-z0-9_-]+)$/],
   "api.dexscreener.com": [/^\/(?:latest\/dex\/search|latest\/dex\/tokens\/[A-Za-z0-9]+|token-pairs\/v1\/[A-Za-z0-9]+)$/],
   "api.geckoterminal.com": [/^\/api\/v2\/networks\/[A-Za-z0-9_-]+(?:\/(?:tokens\/[A-Za-z0-9_-]+(?:\/pools)?|pools\/[A-Za-z0-9_-]+(?:\/ohlcv\/[A-Za-z0-9_-]+|\/trades)?))?$/],
   "api.kucoin.com": [/^\/api\/v1\/market\/(?:stats|candles|histories)$/,/^\/api\/v2\/symbols$/],
@@ -37,7 +37,7 @@ const PROXY_PATH_RULES = {
   "api.bitpin.ir": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
   "api.kkcex.com": [/^\/data\/api\/v1\/(?:getTickers|getTicker|getTrades|getKLine|getMarketConfig)$/],
   "api.mexc.com": [/^\/api\/v3\/(?:ticker\/24hr|exchangeInfo|trades)$/],
-  "api.coinpaprika.com": [/^\/v1\/(?:search|tickers\/[A-Za-z0-9_-]+)$/],
+  "api.coinpaprika.com": [/^\/v1\/(?:global|search\/?|tickers\/[A-Za-z0-9_-]+)$/],
   "api.coinmarketcap.com": [/^\/data-api\/v3\/cryptocurrency\/search$/],
   "api.blockchaincenter.net": [/^\/api\/coin\/altcoinseason\/$/],
   "api.alternative.me": [/^\/fng\/$/],
