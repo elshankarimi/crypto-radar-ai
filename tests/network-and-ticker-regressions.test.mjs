@@ -23,7 +23,8 @@ test("cloud alert sync requires explicit consent and supports authenticated remo
   assert.match(app, /cloudSyncConsentRef\.current/);
   assert.match(app, /window\.confirm\("برای اعلان‌های پس‌زمینه/);
   assert.match(app, /if\(!Capacitor\.isNativePlatform\(\)\|\|!pushToken\|\|!cloudSyncConsent\)return/);
-  assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);\n  assert.match(app, /if\(!response\.ok\)throw Error\("حذف داده ابری ناموفق بود: HTTP "\+response\.status\)/);
+  assert.match(app, /fetch\(workerUrl\+"\/api\/unregister"/);
+  assert.match(app, /if\(!response\.ok\)throw Error\("حذف داده ابری ناموفق بود: HTTP "\+response\.status\)/);
   assert.match(network, /"\/api\/unregister":\["POST"\]/);
   assert.match(worker, /url\.pathname === "\/api\/unregister"/);
   assert.match(worker, /deleteNotificationDevice\(env, device\.id, device\.record\.secretHash\)/);
