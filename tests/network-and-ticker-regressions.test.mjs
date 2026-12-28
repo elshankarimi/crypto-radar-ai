@@ -85,7 +85,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
   assert.match(nativePlugin,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted in Android native HTTP");
   assert.match(html,/connect-src[^>]*data-api\.binance\.vision/,"Binance Vision must be allowed by app CSP");
-  assert.match(html,/connect-src[^>]*api\.mymemory\.translated\.net/,"direct translation provider must be allowed by app CSP");
+  assert.doesNotMatch(html,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from app CSP");
   assert.match(app,/lastMarketSuccessAt=useRef\(Date\.now\(\)\)/);
   assert.match(app,/if\(Date\.now\(\)-lastMarketSuccessAt\.current>45000\)setStatus\("offline"\)/,"a Binance WebSocket failure must not mark the whole app offline while recent REST market data is still live");
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
@@ -116,9 +116,9 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
   assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
   assert.match(research,/translateNewsTitlesDirect/,"news translation must use the first-party Worker path");
-  assert.match(research,/api\.mymemory\.translated\.net/,"direct translation must use the keyless public provider");
-  assert.match(network,/api\.mymemory\.translated\.net/,"translation host must pass the handset allowlist");
-  assert.match(nativePlugin,/api\.mymemory\.translated\.net/,"translation host must pass the Android native allowlist");
+  assert.match(research,/fetchWorkerFallback\("\/api\/news\/translate"/,"news translation must use the first-party Worker translation endpoint");
+  assert.doesNotMatch(network,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from handset allowlist");
+  assert.doesNotMatch(nativePlugin,/api\.mymemory\.translated\.net/,"third-party translation host must be absent from Android native allowlist");
   assert.match(app,/if\(useExchange\)/,"VPN-selected exchange sources retain their direct route");
   assert.match(app,/quote=await fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
   assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
