@@ -10,7 +10,7 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
 const ALLOWED=new Set(["api.binance.com","data-api.binance.vision","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com","contract.mexc.com","community-api.coinmetrics.io",]);
-const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus","api.coinmetrics.io","community-api.coinmetrics.io"]);
+const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus","api.coinmetrics.io","community-api.coinmetrics.io","contract.mexc.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
 let workerServiceBackoffUntil=0;
