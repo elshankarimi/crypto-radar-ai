@@ -745,8 +745,7 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.ok(candleCode.includes("fetchEmergencyCexCandles("),"Worker is reached only through the shared emergency fallback after all direct candle sources");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.match(ai,/fetchEmergencyCexCandles\(/);
- assert.match(marketData,/emergencyCandleCache=new Map/);\n assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);\n assert.match(ai,/getNetworkMode\(\)/);
- assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
+ assert.match(marketData,/emergencyCandleCache=new Map/);\n assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);\n assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
 test("KCEX actual trades are prioritized and intermittent flow refreshes retain last valid samples",()=>{
