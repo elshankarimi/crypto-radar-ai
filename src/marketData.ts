@@ -14,8 +14,8 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
- vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]
+ vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"],
+ fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]
 } as const;
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
 const sourceCooldownUntil=new Map<string,number>();
@@ -43,10 +43,10 @@ async function getWallexMarkets(timeoutMs:number){
  try{return await promise;}catch(error){if(wallexMarketsCache?.promise===promise)wallexMarketsCache=null;throw error;}
 }
 async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-arzPriceCache.at<60_000)return arzPriceCache.rows;const payload=await getSpot("https://ibahoosham.ir/arzprice/w-api/category/crypto",timeoutMs),rows=Array.isArray(payload?.items)?payload.items:Array.isArray(payload?.data?.items)?payload.data.items:[];if(!rows.length)throw Error("ArzPrice crypto feed unavailable");arzPriceCache={at:Date.now(),rows};return rows;}
-async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
+async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
- const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey=mode+":"+base,sticky=readStickySpotSource(lockKey),ordered=sticky?[sticky,...priority.filter(source=>source!==sticky)]:[...priority];
+ const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey=mode+":"+base,sticky=readStickySpotSource(lockKey),first=preferredSource||sticky,ordered=first?[first,...priority.filter(source=>source!==first)]:[...priority];
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0,maxAgeMs=120000):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&&(Date.now()-sourceTime>maxAgeMs||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
@@ -58,6 +58,9 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promi
   Bybit:async()=>{const x=await getSpot("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),r=x.result?.list?.[0],p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r.price24hPcnt)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;},
   CoinGecko:async()=>{let id=CG_IDS[base];if(!id){const search=await getSpot("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||base),sourceTimeout),rows=(search.coins||[]).filter((x:any)=>String(x.symbol||"").toUpperCase()===base),exact=rows.find((x:any)=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase()),chosen=exact||(rows.length===1?rows[0]:null);id=chosen?.id;}if(!id)return null;const x=await getSpot("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true",sourceTimeout),r=x[id],p=Number(r?.usd),sourceTime=Number(r?.last_updated_at)*1000||null;return safeNum(p)&&sourceTime?{price:p,change:Number(r.usd_24h_change)||0,sourceTime,market:"aggregated"}:null;},
   KuCoin:async()=>{const x=await getSpot("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(base+"-USDT"),sourceTimeout),r=x.data,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r.changeRate)*100||0,sourceTime:parseSourceTime(x.time),market:"CEX"}:null;},
+  "Gate.io":async()=>{const rows=await getSpot("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+encodeURIComponent(base+"_"+(base==="BTC"||base==="ETH"?"USDT":"USDT")),sourceTimeout),r=Array.isArray(rows)?rows[0]:null,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r?.change_percentage)||0,market:"CEX"}:null;},
+  OKX:async()=>{const x=await getSpot("https://www.okx.com/api/v5/market/ticker?instId="+encodeURIComponent(base+"-USDT"),sourceTimeout),r=x.data?.[0],p=Number(r?.last),open=Number(r?.open24h);return safeNum(p)?{price:p,change:open>0?(p/open-1)*100:0,sourceTime:parseSourceTime(r?.ts),market:"CEX"}:null;},
+  Bitget:async()=>{const x=await getSpot("https://api.bitget.com/api/v2/spot/market/tickers?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),r=x.data?.[0],p=Number(r?.lastPr);return safeNum(p)?{price:p,change:Number(r?.change24h)*100||0,sourceTime:parseSourceTime(x.requestTime),market:"CEX"}:null;},
   Tabdeal:async()=>{const x=await getSpot("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT"),sourceTimeout),r=x.data||x.result||x,bid=Number(Array.isArray(r.bids?.[0])?r.bids[0][0]:r.bids?.[0]?.price),ask=Number(Array.isArray(r.asks?.[0])?r.asks[0][0]:r.asks[0]?.price),price=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(price)?{price,market:"CEX"}:null;},
   Nobitex:async()=>{const x=await getSpot("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(base.toLowerCase())+"&dstCurrency=usdt",sourceTimeout),r=x.stats?.[base.toLowerCase()+"-usdt"],price=Number(r?.latest);return safeNum(price)?{price,change:Number(r.dayChange)||0,market:"CEX"}:null;},
   Wallex:async()=>{const x=await getWallexMarkets(sourceTimeout),r=x.result?.symbols?.[base+"USDT"]?.stats,price=Number(r?.lastPrice);return safeNum(price)?{price,change:Number(r?.["24h_ch"])||0,market:"CEX"}:null;},
@@ -76,10 +79,10 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promi
 }
 // Coalesce simultaneous requests for the same asset across the chart, watchlist, and floating radar.
 const quoteRequestsInFlight=new Map<string,Promise<AggregatedQuote|null>>();
-export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
- const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol+":"+String(assetName||"").trim().toLowerCase();
+export async function fetchAggregatedQuote(rawSymbol:string,assetName="",preferredSource?:QuoteSource):Promise<AggregatedQuote|null>{
+ const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol+":"+String(assetName||"").trim().toLowerCase()+":"+(preferredSource||"auto");
  const existing=quoteRequestsInFlight.get(key);if(existing)return existing;
- const request=fetchAggregatedQuoteUncached(symbol,assetName);
+ const request=fetchAggregatedQuoteUncached(symbol,assetName,preferredSource);
  quoteRequestsInFlight.set(key,request);
  try{return await request;}finally{if(quoteRequestsInFlight.get(key)===request)quoteRequestsInFlight.delete(key);}
 }
