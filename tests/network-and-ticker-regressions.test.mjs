@@ -233,7 +233,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
+  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
   const dexStart=marketData.indexOf("export async function fetchDexQuote");
   const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
   const dex=marketData.slice(dexStart,dexEnd);
@@ -755,7 +755,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
   assert.ok(overlay.includes("private String[] autoSpotPriority()"));
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"}'));
+  assert.ok(overlay.includes('return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"}'));
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
   assert.ok(overlay.includes("autoSpotSourceLocks.get(lockKey)"),"floating radar must retain its first live provider");
   assert.ok(overlay.includes("private JSONObject readSpotObject(String url)"),"floating radar no-VPN providers must use bounded direct timeouts");
