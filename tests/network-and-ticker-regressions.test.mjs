@@ -8,6 +8,7 @@ const app = read("../src/App.tsx");
 const packageJson = JSON.parse(read("../package.json"));
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
+const chartSources = read("../src/chartSources.ts");
 const research = read("../src/research.ts");
 const market = read("../src/market.ts");
 const intelligence = read("../src/intelligence.ts");
@@ -228,8 +229,8 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"}'));
@@ -740,8 +741,8 @@ test("MEXC public executed trades are included as a real buy/sell flow source",(
 
 
 test("spot quote routing enforces separate sequential VPN and no-VPN priorities",()=>{
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"]'));
-  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]'));
+  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Gate.io","OKX","Bitget","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"]'));
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
@@ -797,4 +798,17 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
+});
+
+test("chart source picker only offers live candle feeds and keeps a successful provider sticky",()=>{
+ assert.match(app,/chartSourceTrigger/);
+ assert.match(app,/probeChartCandleSources\(pair,interval\)/);
+ assert.match(app,/fetchChartCandles\(pair,interval,600/);
+ assert.match(app,/cra-chart-source-preference-v1/);
+ assert.match(chartSources,/export async function probeChartCandleSources/);
+ assert.match(chartSources,/export async function fetchChartCandles/);
+ assert.match(chartSources,/writeLock\(pair,mode,source\)/);
+ assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
+ assert.match(chartSources,/fallback:\["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"\]/);
+ for(const host of ["api.gateio.ws","www.okx.com","api.bitget.com"])assert.ok(network.includes(host)&&html.includes("https://"+host),"missing allowed direct market host: "+host);
 });
