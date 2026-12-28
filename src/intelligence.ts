@@ -26,8 +26,8 @@ const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTrad
 function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  const cached=recentCexTradeCache.get(base),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
+ const kcexJob=(async()=>{const rows=await getJson("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500);if(!Array.isArray(rows))throw Error("KCEX spot trades unavailable");return {name:"KCEX",trades:rows.map((t:any)=>{const side=String(t[3]||"").toLowerCase();return {price:Number(t[1]),quantity:Number(t[2]),sell:side==="ask"||side==="sell",time:Number(t[0])};})};})();
  const jobs=[
-  (async()=>{const rows=await getJson("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),12000);if(!Array.isArray(rows))throw Error("KCEX spot trades unavailable");return {name:"KCEX",trades:rows.map((t:any)=>{const side=String(t[3]||"").toLowerCase();return {price:Number(t[1]),quantity:Number(t[2]),sell:side==="ask"||side==="sell",time:Number(t[0])};})};})(),
   (async()=>{const rows=await getJson("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(!Array.isArray(rows))throw Error("Binance trades unavailable");return {name:"Binance",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))};})(),
   (async()=>{const rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(coinbasePair)+"/trades?limit=1000",12000);if(!Array.isArray(rows))throw Error("Coinbase trades unavailable");return {name:"Coinbase",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Date.parse(t.time)}))};})(),
   (async()=>{const j=await getJson("https://api.bybit.com/v5/market/recent-trade?category=spot&symbol="+encodeURIComponent(pair)+"&limit=1000",12000);const rows=j.result?.list||[];if(!rows.length)throw Error("Bybit trades unavailable");return {name:"Bybit",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)}))};})(),
@@ -36,13 +36,17 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   (async()=>{const rows=await getJson("https://api.mexc.com/api/v3/trades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(!Array.isArray(rows)||!rows.length)throw Error("MEXC trades unavailable");return {name:"MEXC",trades:rows.map((t:any)=>{if(typeof t.isBuyerMaker!=="boolean")throw Error("MEXC trade side unavailable");return {price:Number(t.price),quantity:Number(t.qty),sell:t.isBuyerMaker,time:Number(t.time)};})};})(),
   (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",12000);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})()
  ];
- const promise=Promise.allSettled(jobs).then(async results=>{
+ const promise=(async()=>{
+   let kcex:ExchangeTradeSample|null=null;
+   try{kcex=await kcexJob;if(kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0).length>=3)return [kcex];}catch{}
+   const results=await Promise.allSettled(jobs);
    const direct=results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]);
+   if(kcex?.trades.length)direct.unshift(kcex);
    if(direct.length)return direct;
-   // All eight handset trade feeds failed; retry one public trade feed directly from the handset.
-   try{const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",12000);if(Array.isArray(rows)&&rows.length)return [{name:"Binance · direct retry",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))}];}catch{}
+   // Only after KCEX and all alternate handset feeds fail, make one bounded direct retry.
+   try{const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",8000);if(Array.isArray(rows)&&rows.length)return [{name:"Binance · direct retry",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))}];}catch{}
    return [];
-  });
+  })();
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
  recentCexTradeCache.set(base,{at:now,promise});
  return promise;
@@ -64,9 +68,9 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const tradeSources=await tradeSamplePromise;
  const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
- const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65),hasFreshMexcTrades=tradeSources.some(source=>source.name==="MEXC"&&source.trades.filter(t=>{const time=parseTime(t.time);return time>=start&&time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0;}).length>=3);
+ const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65),hasFreshMexcTrades=tradeSources.some(source=>source.name==="MEXC"&&source.trades.filter(t=>{const time=parseTime(t.time);return time>=start&&time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0;}).length>=3),hasFreshKcexTrades=tradeSources.some(source=>source.name==="KCEX"&&source.trades.filter(t=>{const time=parseTime(t.time);return time>=start&&time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0;}).length>=3);
  // Prefer actual executed trades whenever MEXC supplies fresh prints, even if its public recent-trades window does not span the entire requested period. The UI explicitly labels this as sampled coverage.
- const useTradeSample=hasFreshTradeSample&&(useSampled||hasFreshMexcTrades||!valid.some(x=>x.name==="Binance"));
+ const useTradeSample=hasFreshTradeSample&&(useSampled||hasFreshMexcTrades||hasFreshKcexTrades||!valid.some(x=>x.name==="Binance"));
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
  const sampleVolumeUsd=sampled.reduce((sum,t)=>sum+t.price*t.quantity,0);
  const volumeUsd=valid.length?valid.reduce((sum,x)=>sum+x.volume,0):sampleVolumeUsd;
