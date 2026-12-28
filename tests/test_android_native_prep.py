@@ -84,7 +84,6 @@ android {
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
-                "REQUEST_INSTALL_PACKAGES",
                 "POST_NOTIFICATIONS",
                 "SYSTEM_ALERT_WINDOW",
                 "FOREGROUND_SERVICE_SPECIAL_USE",
@@ -92,6 +91,9 @@ android {
             ):
                 self.assertIn(permission, manifest)
             self.assertIn("TickerOverlayService", manifest)
+            self.assertNotIn("REQUEST_INSTALL_PACKAGES", manifest)
+            prep_script = script.read_text(encoding="utf-8")
+            self.assertNotIn("REQUEST_INSTALL_PACKAGES", prep_script)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
             self.assertIn('android:icon="@mipmap/ic_launcher_cr_ai"', manifest)
@@ -223,6 +225,11 @@ android {
         self.assertIn("/elshankarimi/crypto-radar-ai/releases/download/", plugin)
         self.assertNotIn("/elshankarimi/revoker/releases/download/", plugin)
         self.assertIn("releasePath.group(1).equals(releasePath.group(2))", plugin)
+        self.assertIn("openReleaseDownload", plugin)
+        self.assertIn("Intent.ACTION_VIEW,uri", plugin)
+        self.assertNotIn("installDownloadedApk", plugin)
+        self.assertNotIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", plugin)
+        self.assertNotIn("DownloadManager", plugin)
         self.assertIn("overlayStatus", plugin)
 
     def test_overlay_survives_app_task_removal_and_recovers_after_service_recreation(self):
