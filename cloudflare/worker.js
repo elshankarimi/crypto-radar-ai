@@ -2310,7 +2310,7 @@ export default {
         if (raw.length > 12000) return response({ error: "متن خبرها بیش از حد مجاز است." }, 413);
         const payload = JSON.parse(raw);
         if (!Array.isArray(payload?.titles) || payload.titles.length < 1 || payload.titles.length > 5 || payload.titles.some(x => typeof x !== "string" || !x.trim() || x.length > 1000)) return response({ error: "حداکثر پنج عنوان خبر معتبر ارسال کن." }, 400);
-        const sources = [...new Set(payload.titles.map(title => title.trim()).filter(title => !/[\\u0600-\\u06FF]/.test(title)))];
+        const sources = [...new Set(payload.titles.map(title => title.trim()).filter(title => !/[\u0600-\u06FF]/.test(title)))];
         if (sources.length && (!env.AI || typeof env.AI.run !== "function")) return response({ error: "ترجمه ابری در دسترس نیست؛ هیچ سرویس ترجمه شخص ثالث یا مسیر دارای کلید پولی فراخوانی نشد.", code: "translation_provider_unavailable" }, 503);
         const translated = await Promise.all(sources.map(async source => {
           const result = await env.AI.run("@cf/meta/m2m100-1.2b", { text: source, source_lang: "en", target_lang: "fa" });
@@ -2319,7 +2319,7 @@ export default {
           return text;
         }));
         let cursor = 0;
-        const translations = payload.titles.map(title => /[\\u0600-\\u06FF]/.test(title.trim()) ? title.trim() : translated[cursor++]);
+        const translations = payload.titles.map(title => /[\u0600-\u06FF]/.test(title.trim()) ? title.trim() : translated[cursor++]);
         return response({ translations, provider: sources.length ? "Cloudflare Workers AI · M2M100" : "Original Persian", providers: sources.length ? ["Cloudflare Workers AI · M2M100"] : ["Original Persian"], target: "fa", translatedAt: now() });
       } catch (error) {
         console.warn("News translation unavailable", String(error?.message || error).slice(0, 120));
