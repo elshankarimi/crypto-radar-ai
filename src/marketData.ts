@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
+import {fetchMarketDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Bitpin" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Tabdeal" | "ArzPrice" | "IranMarketData";
@@ -14,8 +14,8 @@ async function getDirect(url:string,timeout=12000){return get(url,timeout);}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
- vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"]
+ vpn:["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"],
+ fallback:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","Binance","ArzPrice","IranMarketData"]
 } as const;
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
 const sourceCooldownUntil=new Map<string,number>();
@@ -34,8 +34,16 @@ async function getKcexTickers(timeoutMs:number){
 }
 const parseSourceTime=(value:unknown)=>{const n=Number(value);if(Number.isFinite(n)&&n>0)return n>1e12?n:n*1000;const parsed=Date.parse(String(value||""));return Number.isFinite(parsed)?parsed:null;};
 async function getIranMarketRows(timeoutMs:number){if(iranMarketCache&&Date.now()-iranMarketCache.at<25*60_000)return iranMarketCache.payload;let payload:any;try{payload=await getSpot("https://raw.githubusercontent.com/iran-market/iran-market.github.io/main/data/latest-toman.json",timeoutMs);}catch{payload=await getSpot("https://cdn.jsdelivr.net/gh/iran-market/iran-market.github.io@main/data/latest-toman.json",timeoutMs);}if(!payload?.data?.categories)throw Error("Iran Market Data feed unavailable");iranMarketCache={at:Date.now(),payload};return payload;}
+let wallexMarketsCache:{at:number;promise:Promise<any>}|null=null;
+async function getWallexMarkets(timeoutMs:number){
+ const now=Date.now();
+ if(wallexMarketsCache&&now-wallexMarketsCache.at<30000)return wallexMarketsCache.promise;
+ const promise=getSpot("https://api.wallex.ir/v1/markets",Math.max(timeoutMs,2500));
+ wallexMarketsCache={at:now,promise};
+ try{return await promise;}catch(error){if(wallexMarketsCache?.promise===promise)wallexMarketsCache=null;throw error;}
+}
 async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-arzPriceCache.at<60_000)return arzPriceCache.rows;const payload=await getSpot("https://ibahoosham.ir/arzprice/w-api/category/crypto",timeoutMs),rows=Array.isArray(payload?.items)?payload.items:Array.isArray(payload?.data?.items)?payload.data.items:[];if(!rows.length)throw Error("ArzPrice crypto feed unavailable");arzPriceCache={at:Date.now(),rows};return rows;}
-export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
+async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
  const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1200,lockKey=mode+":"+base,sticky=readStickySpotSource(lockKey),ordered=sticky?[sticky,...priority.filter(source=>source!==sticky)]:[...priority];
@@ -45,15 +53,14 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  };
  const loaders:Record<string,()=>Promise<SpotQuotePayload|null>>={
   KCEX:async()=>{let r:any;try{const all=await getKcexTickers(sourceTimeout),rows=all?.data||all;r=rows?.[base.toLowerCase()+"_usdt"];}catch{}if(!r){const one=await getSpot("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),sourceTimeout);r=one?.data||one;}const p=Number(r?.price);return safeNum(p)?{price:p,change:Number(r.rate)||0,sourceTime:parseSourceTime(r.timestamp||r.time),market:"CEX"}:null;},
-  Binance:async()=>{const x=await getSpot("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),p=Number(x.lastPrice);return safeNum(p)?{price:p,change:Number(x.priceChangePercent)||0,sourceTime:Number(x.closeTime)||null,market:"CEX"}:null;},
+  Binance:async()=>{const host=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com",x=await getSpot(host+"/api/v3/ticker/24hr?symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),p=Number(x.lastPrice);return safeNum(p)?{price:p,change:Number(x.priceChangePercent)||0,sourceTime:Number(x.closeTime)||null,market:"CEX"}:null;},
   Coinbase:async()=>{let x:any;try{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USD/ticker",sourceTimeout);}catch{x=await getSpot("https://api.exchange.coinbase.com/products/"+base+"-USDT/ticker",sourceTimeout);}const price=Number(x?.price);return safeNum(price)?{price,sourceTime:Date.parse(x.time)||null,market:"CEX"}:null;},
   Bybit:async()=>{const x=await getSpot("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(base+"USDT"),sourceTimeout),r=x.result?.list?.[0],p=Number(r?.lastPrice);return safeNum(p)?{price:p,change:Number(r.price24hPcnt)*100||0,sourceTime:Number(x.time)||null,market:"CEX"}:null;},
   CoinGecko:async()=>{let id=CG_IDS[base];if(!id){const search=await getSpot("https://api.coingecko.com/api/v3/search?query="+encodeURIComponent(assetName||base),sourceTimeout),rows=(search.coins||[]).filter((x:any)=>String(x.symbol||"").toUpperCase()===base),exact=rows.find((x:any)=>assetName&&String(x.name||"").toLowerCase()===assetName.toLowerCase()),chosen=exact||(rows.length===1?rows[0]:null);id=chosen?.id;}if(!id)return null;const x=await getSpot("https://api.coingecko.com/api/v3/simple/price?ids="+encodeURIComponent(id)+"&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true",sourceTimeout),r=x[id],p=Number(r?.usd),sourceTime=Number(r?.last_updated_at)*1000||null;return safeNum(p)&&sourceTime?{price:p,change:Number(r.usd_24h_change)||0,sourceTime,market:"aggregated"}:null;},
-  CoinGlass:async()=>{const url="/api/market/quote?symbol="+encodeURIComponent(base)+"&name="+encodeURIComponent(assetName)+"&source=CoinGlass&networkMode=vpn",response=await fetchWorkerFallback(url,{method:"GET",headers:{accept:"application/json"}},5500),payload=await response.json(),row=payload?.selected;if(String(row?.source||"")!=="CoinGlass"||!safeNum(row?.price))return null;return {price:Number(row.price),change:Number(row.change24h)||0,sourceTime:parseSourceTime(row.sourceTime),market:"CEX"};},
   KuCoin:async()=>{const x=await getSpot("https://api.kucoin.com/api/v1/market/stats?symbol="+encodeURIComponent(base+"-USDT"),sourceTimeout),r=x.data,p=Number(r?.last);return safeNum(p)?{price:p,change:Number(r.changeRate)*100||0,sourceTime:parseSourceTime(x.time),market:"CEX"}:null;},
   Tabdeal:async()=>{const x=await getSpot("https://api.tabdeal.org/r/api/v1/depth?tabdealSymbol="+encodeURIComponent(base+"_USDT"),sourceTimeout),r=x.data||x.result||x,bid=Number(Array.isArray(r.bids?.[0])?r.bids[0][0]:r.bids?.[0]?.price),ask=Number(Array.isArray(r.asks?.[0])?r.asks[0][0]:r.asks[0]?.price),price=bid>0&&ask>=bid?(bid+ask)/2:NaN;return safeNum(price)?{price,market:"CEX"}:null;},
   Nobitex:async()=>{const x=await getSpot("https://apiv2.nobitex.ir/market/stats?srcCurrency="+encodeURIComponent(base.toLowerCase())+"&dstCurrency=usdt",sourceTimeout),r=x.stats?.[base.toLowerCase()+"-usdt"],price=Number(r?.latest);return safeNum(price)?{price,change:Number(r.dayChange)||0,market:"CEX"}:null;},
-  Wallex:async()=>{const x=await getSpot("https://api.wallex.ir/v1/markets",sourceTimeout),r=x.result?.symbols?.[base+"USDT"]?.stats,price=Number(r?.lastPrice);return safeNum(price)?{price,change:Number(r?.["24h_ch"])||0,market:"CEX"}:null;},
+  Wallex:async()=>{const x=await getWallexMarkets(sourceTimeout),r=x.result?.symbols?.[base+"USDT"]?.stats,price=Number(r?.lastPrice);return safeNum(price)?{price,change:Number(r?.["24h_ch"])||0,market:"CEX"}:null;},
   Bitpin:async()=>{const payload=await getSpot("https://api.bitpin.org/api/v1/mkt/tickers/",sourceTimeout),rows=Array.isArray(payload)?payload:payload.results||payload.data||[],r=rows.find((v:any)=>String(v.symbol||"").toUpperCase()===(base+"_USDT")),price=Number(r?.price??r?.last_price??r?.last);return safeNum(price)?{price,change:Number(r?.daily_change_percentage??r?.change_percent)||0,market:"CEX"}:null;},
   ArzPrice:async()=>{const rows=await getArzPriceRows(sourceTimeout),matches=rows.filter((r:any)=>{const s=String(r.symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");return [base,base+"USD",base+"USDT"].includes(s)&&String(r.unit||r.currency||"").toLowerCase()==="usd";}),row=matches.length===1?matches[0]:matches.find((r:any)=>String(r.symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"")===base),price=Number(row?.price),sourceTime=parseSourceTime(row?.timestamp);return safeNum(price)&&sourceTime?{price,change:Number(row.changePercent)||0,sourceTime,market:"aggregated",maxAgeMs:5*60_000}:null;},
   IranMarketData:async()=>{const payload=await getIranMarketRows(sourceTimeout),categories=payload?.data?.categories||{},rows=Object.values(categories).flatMap((v:any)=>Array.isArray(v)?v:[]),valid=(r:any)=>r&&!r.stale&&!((r.quality||[]).some((q:any)=>["stale","spike"].includes(String(q))))&&parseSourceTime(r.timestamp),direct=rows.find((r:any)=>r.symbol===base+"_USD"&&r.currency==="USD"&&valid(r)),local=rows.find((r:any)=>r.symbol===base+"_IRR"&&valid(r)),usdt=rows.find((r:any)=>r.symbol==="USDT_IRR"&&valid(r));if(direct){const sourceTime=parseSourceTime(direct.timestamp);return {price:Number(direct.price),change:Number(direct.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}if(local&&usdt&&Number(usdt.price)>0){const sourceTime=parseSourceTime(local.timestamp);return {price:Number(local.price)/Number(usdt.price),change:Number(local.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}return null;}
@@ -67,19 +74,66 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  }
  return null;
 }
-// Shared, bounded emergency candle fallback. Identical app/AI requests coalesce and cache briefly
-// so a regional direct-feed outage cannot fan out dozens of Worker requests per screen refresh.
-const emergencyCandleCache=new Map<string,{at:number;promise:Promise<unknown[]>}>();
-export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,limit=200,endTime?:number):Promise<unknown[]>{
- const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
- if(!/^[A-Z0-9]{2,15}$/.test(symbol))throw new Error("Invalid emergency candle symbol");
- const mode=await getNetworkMode(),key=[mode,symbol,interval,Math.min(1000,Math.max(20,limit)),endTime||"latest"].join(":");
- const cached=emergencyCandleCache.get(key);if(cached&&Date.now()-cached.at<20000)return cached.promise;
- const params=new URLSearchParams({symbol,interval,limit:String(Math.min(1000,Math.max(20,limit))),networkMode:mode});if(endTime)params.set("endTime",String(Math.floor(endTime)));
- const promise=(async()=>{const response=await fetchWorkerFallback("/api/market/candles?"+params.toString(),{cache:"no-store"},12000);const payload=await response.json(),rows=Array.isArray(payload?.candles)?payload.candles:[];if(!rows.length)throw new Error("Emergency candle feed returned no data");return rows;})();
- if(emergencyCandleCache.size>=120){const oldest=emergencyCandleCache.keys().next().value;if(oldest)emergencyCandleCache.delete(oldest);}
- emergencyCandleCache.set(key,{at:Date.now(),promise});
- try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
+// Coalesce simultaneous requests for the same asset across the chart, watchlist, and floating radar.
+const quoteRequestsInFlight=new Map<string,Promise<AggregatedQuote|null>>();
+export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promise<AggregatedQuote|null>{
+ const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,""),mode=await getNetworkMode(),key=mode+":"+symbol+":"+String(assetName||"").trim().toLowerCase();
+ const existing=quoteRequestsInFlight.get(key);if(existing)return existing;
+ const request=fetchAggregatedQuoteUncached(symbol,assetName);
+ quoteRequestsInFlight.set(key,request);
+ try{return await request;}finally{if(quoteRequestsInFlight.get(key)===request)quoteRequestsInFlight.delete(key);}
+}
+/** Binance public market-data-only candles; no API key or account is required. */
+export async function fetchBinanceVisionCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,"");
+ const allowed=new Set(["1m","3m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]);
+ if(!/^[A-Z0-9]{2,20}$/.test(base)||!allowed.has(interval))throw new Error("Binance public candle pair or interval is invalid");
+ const count=Math.max(20,Math.min(1000,Math.floor(limit))),params=new URLSearchParams({symbol:pair,interval,limit:String(count)});
+ if(endTime&&Number.isFinite(endTime))params.set("endTime",String(Math.floor(endTime)));
+ const response=await fetchMarketDirect("https://data-api.binance.vision/api/v3/klines?"+params.toString(),{cache:"no-store",signal,headers:{accept:"application/json"}},6500);
+ if(!response.ok)throw new Error("Binance public market-data HTTP "+response.status);
+ const payload=await response.json();if(!Array.isArray(payload))throw new Error("Binance public market-data payload is invalid");
+ const rows=payload.map((row:any[])=>Array.isArray(row)?row.map(Number):[]).filter((row:number[])=>row.length>=11&&Number.isFinite(row[0])&&row[0]>0&&row.slice(1,6).every(Number.isFinite)&&row[4]>0&&(!endTime||row[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+ if(rows.length<20)throw new Error("Binance public market-data returned fewer than 20 valid candles");
+ return rows.slice(-count);
+}
+
+/** Wallex public UDF OHLCV feed. No API key, account, or Worker is used.
+ * Wallex currently serves real 1-minute, 1-hour and 1-day bars. Higher/lower
+ * requested frames are resampled locally; unsupported server resolutions are never mislabeled.
+ */
+export async function fetchWallexCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD|TMN|IRT)$/,""),quote=pair.slice(base.length)||"USDT";
+ const frameSeconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800,"1M":2592000};
+ const baseResolution:Record<string,string>={"5m":"1","15m":"1","1h":"60","4h":"60","1d":"1D","1w":"1D","1M":"1D"};
+ const baseSeconds:Record<string,number>={"1":60,"60":3600,"1D":86400};
+ if(!/^[A-Z0-9]{2,15}$/.test(base)||!frameSeconds[interval])throw new Error("Wallex candle pair or timeframe is invalid");
+ const count=Math.max(20,Math.min(interval==="1M"?450:1000,Math.floor(limit))),resolution=baseResolution[interval],factor=Math.max(1,Math.ceil(frameSeconds[interval]/baseSeconds[resolution]));
+ const to=Math.floor((endTime&&Number.isFinite(endTime)?endTime:Date.now())/1000),from=to-baseSeconds[resolution]*(count*factor+3);
+ const url="https://api.wallex.ir/v1/udf/history?symbol="+encodeURIComponent(base+quote)+"&resolution="+encodeURIComponent(resolution)+"&from="+from+"&to="+to;
+ const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json"}},6500);
+ if(!response.ok)throw new Error("Wallex candles HTTP "+response.status);
+ const payload=await response.json();
+ if(payload?.s!=="ok"||!Array.isArray(payload.t)||!Array.isArray(payload.o)||!Array.isArray(payload.h)||!Array.isArray(payload.l)||!Array.isArray(payload.c)||!Array.isArray(payload.v))throw new Error("Wallex candle history unavailable");
+ const length=Math.min(payload.t.length,payload.o.length,payload.h.length,payload.l.length,payload.c.length,payload.v.length);
+ const source=Array.from({length},(_,i)=>({time:Number(payload.t[i])*1000,open:Number(payload.o[i]),high:Number(payload.h[i]),low:Number(payload.l[i]),close:Number(payload.c[i]),volume:Number(payload.v[i])}))
+  .filter(row=>[row.time,row.open,row.high,row.low,row.close,row.volume].every(Number.isFinite)&&row.time>0&&row.close>0&&(!endTime||row.time<=endTime))
+  .sort((a,b)=>a.time-b.time);
+ const bucketStart=(time:number)=>{
+  const d=new Date(time);
+  if(interval==="1w"){const day=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-day);d.setUTCHours(0,0,0,0);return d.getTime();}
+  if(interval==="1M"){d.setUTCDate(1);d.setUTCHours(0,0,0,0);return d.getTime();}
+  const width=frameSeconds[interval]*1000;return Math.floor(time/width)*width;
+ };
+ const merged=new Map<number,{time:number;open:number;high:number;low:number;close:number;volume:number}>();
+ for(const candle of source){
+  const key=factor===1?candle.time:bucketStart(candle.time),old=merged.get(key);
+  if(!old)merged.set(key,{...candle,time:key});
+  else{old.high=Math.max(old.high,candle.high);old.low=Math.min(old.low,candle.low);old.close=candle.close;old.volume+=candle.volume;}
+ }
+ const rows=[...merged.values()].sort((a,b)=>a.time-b.time).map(row=>[row.time,row.open,row.high,row.low,row.close,row.volume,0,row.close*row.volume,0,0,0]);
+ if(rows.length<20)throw new Error("Wallex returned fewer than 20 valid candles");
+ return rows.slice(-count);
 }
 
 /** Bitpin public OHLCV endpoint. No API key or Worker proxy is used. */
@@ -194,15 +248,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk){
-  // Emergency Worker indicator route is reached only after all direct handset providers failed.
-  try{
-   const params=new URLSearchParams({symbol:base,interval,networkMode,kind:asset.kind||"cex",chain:asset.chain||"",address:asset.address||"",name:asset.name||""});
-   const response=await fetchWorkerFallback("/api/market/indicators?"+params.toString(),{method:"GET",headers:{accept:"application/json"}},12000);
-   if(response.ok){const payload=await response.json(),bundle=payload?.indicators;if(bundle&&typeof bundle==="object")return {...bundle,fetchedAt:Number(payload.updatedAt)||now} as MarketIndicatorsBundle;}
-  }catch{}
-  return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
- }
+ if(!directOk)return {etfFlow:none,longTermHolders:none,whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
