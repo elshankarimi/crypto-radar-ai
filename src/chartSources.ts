@@ -95,13 +95,13 @@ export async function probeChartCandleSources(rawPair:string,frame:string):Promi
  const results=await Promise.allSettled(priority.map(source=>fromSource(source,pair,frame,24,undefined,signal)));for(let i=0;i<results.length;i++)if(results[i].status==="fulfilled")available.push(priority[i]);
  availabilityCache.set(key,{at:Date.now(),sources:available});return available;
 }
-export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto"):Promise<ChartCandleResult>{
+export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode();
  if(!validPair(pair))throw Error("Invalid chart pair");
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],sticky=readLock(pair,mode);
  const first=preferredSource&&preferredSource!=="auto"?preferredSource:sticky;
  const ordered=[...(first?[first]:[]),...priority.filter(s=>s!==first)];
  let lastError:unknown=null;
- for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime);writeLock(pair,mode,source);return {source,rows};}catch(error){lastError=error;if(source===sticky)writeLock(pair,mode,null);}}
+ for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock)writeLock(pair,mode,source);return {source,rows};}catch(error){lastError=error;if(persistLock&&source===sticky)writeLock(pair,mode,null);}}
  throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
 }
