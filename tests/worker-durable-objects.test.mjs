@@ -649,7 +649,8 @@ test("FCM token is promoted only after the authenticated device acknowledges its
     DEVICE_REGISTRY: {
       idFromName: name => name,
       get: () => ({ fetch: (input, init) => registry.fetch(input instanceof Request ? input : new Request(input, init)) })
-    }
+    },
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) }
   };
   const ack = value => worker.fetch(new Request("https://worker.test/api/fcm/ack", {
     method: "POST",
