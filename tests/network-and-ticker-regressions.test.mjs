@@ -796,6 +796,8 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("readStickySpotSource(lockKey)"));
+  assert.ok(quoteCode.includes("stickySpotLeaseUntil"));
+  assert.ok(quoteCode.includes("stickyRank<=4"),"only a healthy high-priority source may be held stable");
   assert.ok(quoteCode.includes("writeStickySpotSource(lockKey,source)"));
   assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:2200"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
@@ -864,7 +866,9 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.doesNotMatch(app,/setPreferredChartSource\(result\.source\)/,"automatic fallback must not overwrite a manual chart source");
  assert.match(chartSources,/export async function probeChartCandleSources/);
  assert.doesNotMatch(chartSources,/hasLiveSpot/,"candle availability must not depend on a separate spot ticker");
- assert.match(chartSources,/const ordered=preferredSource&&preferredSource!=="auto"\?\[preferredSource\]:\[\.\.\.priority\]/,"manual candle selection must never silently fall through to another exchange");
+ assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:heldSource\?\[heldSource,\.\.\.priority\.filter/,"manual candle selection must never silently fall through to another exchange");
+ assert.match(chartSources,/chartSourceLease/);
+ assert.match(chartSources,/leaseRank<=4/,"only top-priority chart sources may be held stable");
  assert.match(chartSources,/fallback:\["KCEX","Binance","Coinbase","Bybit","KuCoin","Wallex","Bitpin","Nobitex","OKX","Bitget","Gate.io"\]/,"no-VPN chart candles must follow CEX-first priority");
  assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
  assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
