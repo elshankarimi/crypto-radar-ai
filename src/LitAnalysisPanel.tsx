@@ -1,15 +1,22 @@
 import {useEffect,useState,type ReactNode} from "react";
-import {fetchMarket} from "./network";
+import {fetchMarket,getNetworkMode} from "./network";
 import {backtestEnsemble,type Candle,type BacktestSummary} from "./analysis";
 import {analyzeLIT,backtestLIT,type LitResult} from "./lit";
 import {buildLitVerdict,getRelatedTimeframes,type SignalEvidence} from "./verdict";
-import {fetchDexCandles} from "./marketData";
+import {fetchDexCandles,fetchBitpinCandles} from "./marketData";
 import "./lit.css";
 type Frame="5m"|"15m"|"1h"|"4h"|"1d"|"1w"|"1M";type Props={symbol:string;kind:"cex"|"dex";chain?:string;pair?:string;address?:string;hidden?:boolean;timeframe:Frame;coreBias:"bullish"|"bearish"|"neutral";order?:number;controls?:ReactNode;onPriorityChange?:(priority:"LIT"|"Quant"|"none")=>void;onVerdictChange?:(verdict:SignalEvidence|null)=>void};
 const frameMs:Record<Frame,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 function isClosed(c:Candle,frame:Frame){if(frame==="1M"){const end=new Date(c.time);end.setUTCMonth(end.getUTCMonth()+1);return end.getTime()<=Date.now();}return c.time+frameMs[frame]<=Date.now();}
 function parse(rows:unknown):Candle[]{if(!Array.isArray(rows))return [];return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5])})).filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)).sort((a,b)=>a.time-b.time);}
 async function loadCexFallbackCandles(base:string,pair:string,frame:Frame):Promise<Candle[]>{
+ if(await getNetworkMode()==="fallback"){
+  // Local no-VPN sources only; do not probe global CEX hosts before these routes.
+  if(frame!=="1w"&&frame!=="1M"){try{const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};const to=Math.floor(Date.now()/1000),from=to-(seconds[frame]||3600)*500,response=await fetchMarket("https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+resolution[frame]+"&from="+from+"&to="+to+"&countback=500",{cache:"no-store"});if(response.ok){const j=await response.json();if(j?.s==="ok"&&Array.isArray(j.t)&&Array.isArray(j.o)&&Array.isArray(j.h)&&Array.isArray(j.l)&&Array.isArray(j.c)&&Array.isArray(j.v)){const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i])]);const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}}
+  try{const rows=await fetchBitpinCandles(pair,frame,500),valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}catch{}
+  return [];
+ }
+
  const bybitInterval:Record<Frame,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
  try{const response=await fetchMarket("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+bybitInterval[frame]+"&limit=500",{cache:"no-store"});if(response.ok){const data=await response.json(),rows=data?.result?.list;if(Array.isArray(rows)&&rows.length){const candles=rows.map((r:unknown[])=>[Number(r[0]),Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]).sort((a:number[],b:number[])=>a[0]-b[0]);const valid=parse(candles).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const kucoinInterval:Record<Frame,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"};
@@ -21,6 +28,7 @@ async function loadCexFallbackCandles(base:string,pair:string,frame:Frame):Promi
 async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
  if(p.kind==="dex"){if(!p.chain||!p.address)throw Error("شناسه شبکه یا قرارداد DEX موجود نیست.");return (await fetchDexCandles(p.chain,p.pair,p.address,frame)).filter(c=>isClosed(c,frame));}
  const base=p.symbol.toUpperCase().replace(/(USDT|USDC|USD)$/,""),pair=p.pair?p.pair.toUpperCase().replace(/[-_/]/g,""):p.symbol.toUpperCase().endsWith("USDT")||p.symbol.toUpperCase().endsWith("USDC")?p.symbol.toUpperCase():p.symbol.toUpperCase()+"USDT";
+ if(await getNetworkMode()==="fallback"){const local=await loadCexFallbackCandles(base,pair,frame);if(local.length>=60)return local;throw Error("داده کندل از KCEX، Nobitex و Bitpin در مسیر مستقیم بدون VPN کافی نبود.");}
  try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
  throw Error("کندل کافی از منابع مستقیم گوشی دریافت نشد؛ Worker برای داده بازار استفاده نمی‌شود.");
