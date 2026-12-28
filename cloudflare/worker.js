@@ -2459,7 +2459,16 @@ export default {
       } catch(error){const detail=String(error?.message||error).slice(0,120);console.error("device enrollment failed",detail);return response(env.LOAD_TEST_MODE==="true"?{error:"device registration temporarily unavailable",debug:detail}:{error:"device registration temporarily unavailable"},503);}
     }
 
-    if(url.pathname==="/api/fcm/ack"&&request.method==="POST"){
+    if(url.pathname==="/api/loadtest/market-cache/clear"&&request.method==="POST"){
+       if(env.LOAD_TEST_MODE!=="true"||!constantTimeEqual(request.headers.get("x-load-test-token"),String(env.LOAD_TEST_TOKEN||"")))return response({error:"not found"},404);
+       if(!env.MARKET_CACHE)return response({error:"market cache unavailable"},503);
+       const stub=env.MARKET_CACHE.get(env.MARKET_CACHE.idFromName("market-cache:global"));
+       const cleared=await stub.fetch("https://market-cache.internal/clear",{method:"POST"});
+       if(!cleared.ok)return response({error:"market cache clear failed"},503);
+       return response({ok:true,cleared:true});
+     }
+
+     if(url.pathname==="/api/fcm/ack"&&request.method==="POST"){
        try{
          if(!env.DEVICE_REGISTRY)return response({error:"device registry unavailable"},503);
          const proofLimit=await rateLimitGuard(env,request,"fcm-proof",20,60,"FCM proof rate limit reached; retry shortly");if(proofLimit)return proofLimit;
