@@ -1989,7 +1989,7 @@ export default {
         // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
         // channel uses signed prerelease APKs, so enumerate releases and select the newest
         // valid APK by semantic version instead of silently returning an older stable tag.
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 30, cacheEverything: true } });
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 0, cacheEverything: false } });
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
         const releases = await upstream.json();
         if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
