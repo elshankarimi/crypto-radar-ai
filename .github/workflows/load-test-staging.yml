@@ -6,7 +6,7 @@ on:
         description: "Run isolated DAST checks without the 1,000-user load test"
         required: false
         type: boolean
-        default: false
+        default: true
   push:
     branches: [audit/v3.24.36-shared-cache-security-hardening]
     paths:
