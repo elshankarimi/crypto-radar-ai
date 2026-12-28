@@ -292,6 +292,27 @@ export default function App(){
  const [overlayCount,setOverlayCount]=useState<number>(()=>read("cra-overlay-count",8)),[overlaySelectedIds,setOverlaySelectedIds]=useState<string[]>(()=>read<string[]>("cra-overlay-selected",[]).slice(0,8)),[overlayOpacity,setOverlayOpacity]=useState<number>(()=>read("cra-overlay-opacity",86)),[overlayScale,setOverlayScale]=useState<number>(()=>read("cra-overlay-scale",100)),[overlayWidth,setOverlayWidth]=useState<number>(()=>read("cra-overlay-width",250)),[overlayColorIndex,setOverlayColorIndex]=useState<number>(()=>Math.max(0,Math.min(11,Number(read("cra-overlay-color",0))||0)));
  const overlayDataRef=useRef({watch,tickers,status,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex});
  useEffect(()=>{overlayDataRef.current={watch,tickers,status,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex};},[watch,tickers,status,overlayCount,overlaySelectedIds,overlayOpacity,overlayScale,overlayWidth,overlayColorIndex]);
+ // The floating radar has its own KCEX-first handset quote route, independent of the chart/watchlist source preference.
+ useEffect(()=>{
+  if(!Capacitor.isNativePlatform()||!overlayOn||!startupReady)return;
+  let active=true,inFlight=false;
+  const refresh=async()=>{
+   if(inFlight||document.visibilityState!=="visible")return;
+   const latest=overlayDataRef.current,ids=latest.overlaySelectedIds.length?latest.overlaySelectedIds:latest.watch.slice(0,latest.overlayCount).map(w=>w.id),assets=latest.watch.filter(w=>w.kind==="cex"&&ids.includes(w.id));
+   if(!assets.length)return;
+   inFlight=true;
+   const results=await Promise.allSettled(assets.map(async asset=>({asset,quote:await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name,"KCEX")})));
+   if(active){
+    const received=results.flatMap(result=>result.status==="fulfilled"&&result.value.quote?[{symbol:result.value.asset.id,price:result.value.quote.price,change:result.value.quote.change||0,high:result.value.quote.price,low:result.value.quote.price,volume:0,receivedAt:Date.now()}]:[]);
+    if(received.length){setTickers(prev=>{const next={...prev};for(const q of received)next[q.symbol]={...prev[q.symbol],...q};return next;});markMarketDataLive();}
+   }
+   inFlight=false;
+  };
+  void refresh();const timer=window.setInterval(()=>void refresh(),10000);
+  const onVisibility=()=>{if(document.visibilityState==="visible")void refresh();};
+  document.addEventListener("visibilitychange",onVisibility);
+  return()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",onVisibility);};
+ },[overlayOn,startupReady,watchStructureKey,overlaySelectedIds,overlayCount]);
  const getOverlayPayload=()=>{const latest=overlayDataRef.current,ids=latest.overlaySelectedIds.length?latest.overlaySelectedIds:latest.watch.slice(0,latest.overlayCount).map(w=>w.id),items=latest.watch.filter(w=>ids.includes(w.id)).map(w=>{const q=w.kind==="cex"?latest.tickers[w.id]:undefined,rareCex=w.kind==="cex"&&w.symbol.toUpperCase()==="RARE",price=q?.price??(rareCex?undefined:w.price);return {id:w.id,symbol:w.symbol,name:w.name,price:price&&price>0?fmt(price):"—",change:String(q?.change??(rareCex?0:w.change??0)),kind:w.kind,chain:w.chain,address:w.address,exchange:w.kind==="cex"?"KCEX":w.exchange||"",updatedAt:q?.receivedAt??(!rareCex&&latest.status==="live"?Date.now():0)};}).sort((a,b)=>Number(b.change)-Number(a.change)).slice(0,latest.overlayCount);return {items,settings:{opacity:latest.overlayOpacity,scale:latest.overlayScale/100,width:latest.overlayWidth,colorIndex:latest.overlayColorIndex}};};
  const [rules,setRules]=useState<AlertRule[]>(()=>read<AlertRule[]>("cra-alert-rules",[]).map(r=>r.kind==="change"&&r.direction==="below"?{...r,value:-Math.abs(r.value)}:r)),[alertKind,setAlertKind]=useState<"price"|"change">("price"),[alertDirection,setAlertDirection]=useState<"above"|"below">("above"),[alertValue,setAlertValue]=useState(""),[notify,setNotify]=useState(false),[alertModal,setAlertModal]=useState(false);
  const [flowSnapshots,setFlowSnapshots]=useState<Array<FlowSnapshot|null>>([]),[flowBusy,setFlowBusy]=useState(false),[flowError,setFlowError]=useState(""),[smartSignals,setSmartSignals]=useState<WatchVolumeRow[]>(()=>read("cra-smart-volume-cache",[])),[smartBusy,setSmartBusy]=useState(false);
