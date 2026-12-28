@@ -485,3 +485,47 @@ test("device registry records authenticated activity and expires inactive notifi
   assert.equal(expired.device.secretHash, "");
   assert.equal(expired.device.config, null);
 });
+
+
+test("AI analysis requires enrolled device identity and enforces a per-device daily quota", async () => {
+  const registry = new DeviceRegistryDurableObject(mockContext(), {});
+  let dailyCalls = 0;
+  const env = {
+    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: request => registry.fetch(request) }) },
+    REQUEST_LIMITER: { limit: async ({ key }) => {
+      if (String(key).startsWith("ai-analysis-daily:")) return { success: ++dailyCalls <= 1 };
+      return { success: true };
+    } }
+  };
+  const deviceId = "ai_device_identifier_123456";
+  const deviceSecret = "c".repeat(43);
+  const enrolled = await worker.fetch(new Request("https://worker.test/api/ai/enroll", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.61" },
+    body: JSON.stringify({ deviceId, deviceSecret })
+  }), env);
+  assert.equal(enrolled.status, 200, await enrolled.clone().text());
+
+  const unauthorized = await worker.fetch(new Request("https://worker.test/api/ai/analyze", {
+    method: "POST",
+    headers: { "content-type": "application/json", "CF-Connecting-IP": "192.0.2.62" },
+    body: "{}"
+  }), env);
+  assert.equal(unauthorized.status, 401);
+
+  const analyze = () => worker.fetch(new Request("https://worker.test/api/ai/analyze", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "CF-Connecting-IP": "192.0.2.61",
+      "x-device-id": deviceId,
+      "x-device-secret": deviceSecret
+    },
+    body: "{}"
+  }), env);
+  const first = await analyze();
+  assert.equal(first.status, 400, "authenticated first attempt reaches analysis payload validation");
+  const second = await analyze();
+  assert.equal(second.status, 429, "second attempt is denied by the device daily quota");
+  assert.equal(dailyCalls, 2);
+});
