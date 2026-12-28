@@ -193,7 +193,7 @@ async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIn
   const ratio=buyUsd/total,notionals=trades.map(t=>t.usd).sort((a,b)=>a-b),median=notionals[Math.floor(notionals.length/2)]||0,threshold=Math.max(1000,median*8),largeBuys=buys.filter(t=>t.usd>=threshold),largeSells=sells.filter(t=>t.usd>=threshold),largeBuyUsd=largeBuys.reduce((s,t)=>s+t.usd,0),largeSellUsd=largeSells.reduce((s,t)=>s+t.usd,0),largeTotal=largeBuyUsd+largeSellUsd;
   const spotDemand=scoreIndicator(50+(ratio-.5)*160,Math.round(ratio*100)+"% خرید · "+Math.round((1-ratio)*100)+"% فروش","نسبت ارزش معاملات واقعی اجراشده در نمونه تازه؛ نه سفارش‌های باز","KCEX public executed trades",now);
   const smartAccumulation=scoreIndicator(largeTotal>0?50+Math.max(-40,Math.min(40,(largeBuyUsd-largeSellUsd)/largeTotal*40)):50,(largeBuys.length+largeSells.length)+" معامله درشت · خرید "+largeBuys.length+" / فروش "+largeSells.length,"معاملات درشت بر اساس آستانه تطبیقی ۸ برابر میانه ارزش نمونه و حداقل ۱٬۰۰۰ دلار؛ نمونه محدود به معاملات عمومی اخیر","KCEX public executed trades",now);
-  const whales=scoreIndicator(largeTotal>0?50+Math.max(-40,Math.min(40,(largeBuyUsd-largeSellUsd)/largeTotal*40)):50,"خرید "+largeBuyUsd.toLocaleString("en-US",{maximumFractionDigits:0})+" / فروش "+largeSellUsd.toLocaleString("en-US",{maximumFractionDigits:0}),"برآورد رفتار معاملات بزرگ از معاملات عمومی اجراشده؛ هویت یا کیف‌پول معامله‌گر شناسایی نمی‌شود","KCEX public executed trades",now);
+  const whales=largeTotal>0?scoreIndicator(50+Math.max(-40,Math.min(40,(largeBuyUsd-largeSellUsd)/largeTotal*40)),"خرید "+largeBuyUsd.toLocaleString("en-US",{maximumFractionDigits:0})+" / فروش "+largeSellUsd.toLocaleString("en-US",{maximumFractionDigits:0}),"برآورد رفتار معاملات بزرگ از معاملات عمومی اجراشده؛ هویت یا کیف‌پول معامله‌گر شناسایی نمی‌شود","KCEX public executed trades",now):none;
   return {spotDemand,smartAccumulation,whales};
  }catch{return {spotDemand:none,smartAccumulation:none,whales:none};}
 }
@@ -279,7 +279,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
- const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,kcexSignals=await fetchKcexTradeSignals(base,now,none);
+ const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,kcexSignals=asset.kind==="dex"?{spotDemand:none,smartAccumulation:none,whales:none}:await fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT";
   const [bookResult,tradesResult]=await Promise.allSettled([
