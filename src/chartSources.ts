@@ -88,11 +88,13 @@ function sourceKey(pair:string,mode:string){return "cra-chart-source-lock-v1:"+m
 function readLock(pair:string,mode:string){try{return localStorage.getItem(sourceKey(pair,mode)) as ChartCandleSource|null;}catch{return null;}}
 function writeLock(pair:string,mode:string,source:ChartCandleSource|null){try{if(source)localStorage.setItem(sourceKey(pair,mode),source);else localStorage.removeItem(sourceKey(pair,mode));}catch{}}
 const availabilityCache=new Map<string,{at:number;sources:ChartCandleSource[]}>();
+const spotProbeCache=new Map<string,{at:number;available:boolean}>();
+async function hasLiveSpot(pair:string,mode:string,source:ChartCandleSource){const key=mode+":"+pair+":"+source,cached=spotProbeCache.get(key);if(cached&&Date.now()-cached.at<15000)return cached.available;const quote=await probeSpotSource(pair,source),available=Boolean(quote&&quote.source===source);spotProbeCache.set(key,{at:Date.now(),available});return available;}
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<45000)return cached.sources;
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(3200);
- const results=await Promise.allSettled(priority.map(async source=>{const [rows,quote]=await Promise.all([fromSource(source,pair,frame,24,undefined,signal),probeSpotSource(pair,source)]);if(!rows.length||!quote||quote.source!==source)throw Error("Provider does not have fresh price and candles");return source;}));for(const result of results)if(result.status==="fulfilled")available.push(result.value);
+ const results=await Promise.allSettled(priority.map(async source=>{const [rows,spotAvailable]=await Promise.all([fromSource(source,pair,frame,24,undefined,signal),hasLiveSpot(pair,mode,source)]);if(!rows.length||!spotAvailable)throw Error("Provider does not have fresh price and candles");return source;}));for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  availabilityCache.set(key,{at:Date.now(),sources:available});return available;
 }
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
@@ -102,6 +104,6 @@ export async function fetchChartCandles(rawPair:string,frame:string,limit=600,en
  const first=preferredSource&&preferredSource!=="auto"?preferredSource:sticky;
  const ordered=[...(first?[first]:[]),...priority.filter(s=>s!==first)];
  let lastError:unknown=null;
- for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock)writeLock(pair,mode,source);return {source,rows};}catch(error){lastError=error;if(persistLock&&source===sticky)writeLock(pair,mode,null);}}
+ for(const source of ordered){try{const [rows,spotAvailable]=await Promise.all([fromSource(source,pair,frame,limit,endTime,signal),endTime?Promise.resolve(true):hasLiveSpot(pair,mode,source)]);if(!spotAvailable)throw Error("Spot price feed unavailable");if(persistLock)writeLock(pair,mode,source);return {source,rows};}catch(error){lastError=error;if(persistLock&&source===sticky)writeLock(pair,mode,null);}}
  throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
 }
