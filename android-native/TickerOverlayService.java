@@ -684,7 +684,7 @@ public class TickerOverlayService extends Service {
         return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
       }
       if("Binance".equals(source)){
-        JSONObject x=readPublicObject("https://api.binance.com/api/v3/ticker/24hr?symbol="+symbol+"USDT");
+        String host=isVpnActive()?"https://api.binance.com":"https://data-api.binance.vision";JSONObject x=readPublicObject(host+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");
         return rareQuote(x==null?Double.NaN:x.optDouble("lastPrice",Double.NaN),x==null?0:x.optDouble("priceChangePercent",0),source);
       }
       if("Coinbase".equals(source)){
@@ -951,7 +951,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private String[] autoSpotPriority(){
     if(isVpnActive())return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
-    return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","ArzPrice","IranMarketData"};
+    return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
