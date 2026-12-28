@@ -260,6 +260,7 @@ export class DeviceRegistryDurableObject {
       const devices=await this.loadDevices(),device=devices[id];
       if(!device)return new Response(JSON.stringify({found:false}),{headers:{"content-type":"application/json"}});
       const authorized=constantTimeEqual(secretHash,device.secretHash);
+      if(authorized){device.lastSeenAt=now();await this.saveDevices(devices);}
       return new Response(JSON.stringify({found:true,authorized,token:authorized?device.token:null,config:authorized?device.config||null:null}),{headers:{"content-type":"application/json"}});
     }
     if(url.pathname==="/delete"&&request.method==="POST"){
@@ -318,6 +319,14 @@ export class DeviceRegistryDurableObject {
     }
     if(url.pathname==="/process"&&request.method==="POST"){
       const devices=await this.loadDevices();
+      const inactiveCutoff=now()-90*86400000;
+      let expiredTokens=0;
+      for(const device of Object.values(devices)){
+        const lastSeen=Number(device?.lastSeenAt||device?.updatedAt||0);
+        if(device?.token&&device?.secretHash&&lastSeen>0&&lastSeen<inactiveCutoff){
+          device.token="";device.secretHash="";device.config=null;device.state={};device.expiredAt=now();expiredTokens++;
+        }
+      }
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
       const cache={spotTickers:new Map(),dexQuotes:new Map(),candles:new Map(),flowTrades:new Map()};
       const symbolsForConfig=config=>[...new Set([...(config.symbols||[]),...(config.dexAssets||[]).map(asset=>cleanSymbol(asset.symbol)).filter(Boolean)])].sort();
@@ -337,7 +346,7 @@ export class DeviceRegistryDurableObject {
       let dirty=false;
       for(const device of Object.values(devices)){if(device?.dirty){delete device.dirty;dirty=true;}}
       if(dirty)await this.saveDevices(devices);
-      return new Response(JSON.stringify({ok:true,activeDevices:active.length,processed,failed,shardStorage:"sqlite"}),{headers:{"content-type":"application/json"}});
+      return new Response(JSON.stringify({ok:true,activeDevices:active.length,processed,failed,expiredTokens,shardStorage:"sqlite"}),{headers:{"content-type":"application/json"}});
     }
     return new Response("not found",{status:404});
   }
@@ -1394,7 +1403,17 @@ async function sendPush(env, token, title, body, channelId = "radar_s1_v1") {
     method: "POST", headers: { authorization: "Bearer " + accessToken, "content-type": "application/json" },
     body: JSON.stringify({ message: { token, notification: { title, body }, android: { priority: "HIGH", notification: { channel_id: /^[a-z0-9_]{3,80}$/.test(String(channelId)) ? String(channelId) : "radar_s1_v1" } } } })
   });
-  if (!res.ok) throw new Error("FCM send failed: " + res.status + " " + (await res.text()).slice(0, 250));
+  if (!res.ok) {
+    const raw = await res.text();
+    let code = "";
+    try {
+      const payload = JSON.parse(raw);
+      code = String(payload?.error?.details?.find(item => item?.["@type"]?.includes("FcmError"))?.errorCode || payload?.error?.status || "");
+    } catch {}
+    const error = new Error("FCM send failed: " + res.status + " " + raw.slice(0, 250));
+    error.code = code;
+    throw error;
+  }
 }
 
 
@@ -1869,6 +1888,16 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
     const raw = storedDevice ? JSON.stringify(storedDevice.config||{}) : await scopedEnv.RADAR_KV.get("config");
     const token = deviceRecord.token;
     if (!raw || !token) return;
+    const sendDevicePush=async(...args)=>{
+      try{return await sendPush(...args);}
+      catch(error){
+        if(storedDevice&&(error?.code==="UNREGISTERED"||/UNREGISTERED|registration-token-not-registered/i.test(String(error?.message||error)))){
+          storedDevice.token="";storedDevice.secretHash="";storedDevice.config=null;storedDevice.state={};storedDevice.invalidTokenAt=now();storedDevice.dirty=true;
+          console.warn("Invalid FCM registration token removed from device registry",String(deviceId).slice(0,60));
+        }
+        throw error;
+      }
+    };
     const config = JSON.parse(raw);
     if (!config.rules?.length && !config.symbols?.length && !config.newsAssets?.length && !config.summary?.enabled) return;
     let tickers = new Map();
@@ -1915,7 +1944,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           }
         }
         if (lines.length) {
-          await sendPush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
+          await sendDevicePush(env, token, "Crypto Radar AI · وضعیت واچ‌لیست", lines.join("\n"), config.notificationChannelId);
           await scopedEnv.RADAR_KV.put("summary_last_sent", String(timestamp));
         }
       }
@@ -1930,7 +1959,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
       if (timestamp - (fired[rule.id] || 0) < 6 * 60 * 60 * 1000) continue;
       try {
         const label = rule.kind === "change" ? actual.toFixed(2) + "%" : actual + " USD";
-        await sendPush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
+        await sendDevicePush(env, token, rule.kind === "change" ? "Crypto Radar AI · هشدار تغییر" : "Crypto Radar AI · هشدار قیمت",
           `${rule.symbol}: ${label} (شرط: ${rule.direction === "above" ? "بالاتر از" : "پایین‌تر از"} ${rule.value}${rule.kind === "change" ? "%" : " USD"})`, config.notificationChannelId);
         fired[rule.id] = timestamp;
         firedChanged = true;
@@ -1966,7 +1995,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
-            await sendPush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
+            await sendDevicePush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
             newsState[fingerprint] = timestamp;
             pushed++;
           } catch (error) {
@@ -2008,7 +2037,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
         const signal = check.value, last = Number(flowState[signal.pair] || 0);
         if (timestamp - last < 30 * 60 * 1000) continue;
         const body = `${signal.pair}: عدم‌تعادل شدید جریان ${signal.side} در معاملات نمونه‌برداری‌شده؛ سهم خریدار ${(signal.ratio * 100).toFixed(0)}٪، حجم نمونه ${Math.round(signal.total).toLocaleString("en-US")} USDT.`;
-        try { await sendPush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
+        try { await sendDevicePush(env, token, "Crypto Radar AI · هشدار جریان سفارش", body, config.notificationChannelId); flowState[signal.pair] = timestamp; }
         catch (error) { console.error("Flow push failed", signal.pair, String(error?.message || error)); }
       }
       await scopedEnv.RADAR_KV.put("flow_fired_state", JSON.stringify(flowState));
