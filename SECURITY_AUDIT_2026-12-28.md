@@ -29,7 +29,7 @@
 
 - Candidate source validation: `npm audit` — zero vulnerabilities; TypeScript/Vite build passed; LIT test suite **124/124 passed**.
 - Gitleaks branch scan passed.
-- Android APK build produced a signed APK and signature verification passed in the build workflow; release publication is being revalidated with the short-lived workflow token.
+- The latest v3.24.57 signed APK rebuild is still running. An earlier candidate build produced a signed APK and passed certificate verification, but GitHub release creation returned HTTP 403 (Resource not accessible by integration) even with the workflow token. No published release or updater detection is claimed.
 - Isolated staging DAST/API smoke run **52329058867** passed:
   - security response headers
   - allowed/blocked CORS preflight
