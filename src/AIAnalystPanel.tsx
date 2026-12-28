@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import {analyze,riskLevels,type Candle} from "./analysis";
-import {fetchAggregatedQuote,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
-import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
+import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchDexCandles,fetchDexQuote,fetchDexChange24h} from "./marketData";
+import {fetchMarketDirect} from "./network";
 import {fetchTradeFlow,fetchDexTradeFlow} from "./intelligence";
 import {fetchNewsDigest} from "./research";
 
@@ -38,12 +38,7 @@ async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:numb
  const winner=direct.find((result):result is PromiseFulfilledResult<Candle[]>=>result.status==="fulfilled");
  if(winner)return winner.value.slice(-limit);
  // Emergency Worker candles are requested only after every phone-direct provider failed.
- try{
-  const mode=await getNetworkMode(),params=new URLSearchParams({symbol:base,interval:frame,limit:String(limit),networkMode:mode});
-  const response=await fetchWorkerFallback("/api/market/candles?"+params.toString(),{cache:"no-store",signal},12000);
-  const payload=await response.json(),rows=Array.isArray(payload?.candles)?payload.candles:[];
-  const candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);
- }catch{}
+ try{const rows=await fetchEmergencyCexCandles(base,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
  throw new Error("تمام منابع مستقیم گوشی و مسیر پشتیبان اضطراری کندل ناموفق بودند.");
 }
 
