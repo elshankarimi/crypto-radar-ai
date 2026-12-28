@@ -725,3 +725,45 @@ test("market cache reset endpoint is staging-only and requires the ephemeral loa
     headers: { "x-load-test-token": "load-test-secret" }
   }), {})).status, 404, "the route is absent outside isolated load-test mode");
 });
+
+
+test("synthetic FCM enrollment is accepted only with the ephemeral staging token", async () => {
+  const objects = new Map();
+  const registry = {
+    idFromName: name => name,
+    get(id) {
+      if (!objects.has(id)) objects.set(id, new DeviceRegistryDurableObject(mockContext(), {}));
+      const object = objects.get(id);
+      return { fetch: (input, init) => object.fetch(input instanceof Request ? input : new Request(input, init)) };
+    }
+  };
+  const env = {
+    LOAD_TEST_MODE: "true",
+    LOAD_TEST_TOKEN: "ephemeral-load-secret",
+    DEVICE_REGISTRY: registry,
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) }
+  };
+  const deviceId = "synthetic_load_device_123456";
+  const deviceSecret = "L".repeat(43);
+  const token = "z".repeat(140);
+  const response = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-load-test-token": "ephemeral-load-secret",
+      "x-load-test-ip": "synthetic-user-1"
+    },
+    body: JSON.stringify({ deviceId, deviceSecret, token })
+  }), env);
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.deepEqual(await response.json(), {
+    ok: true, deviceId, verified: true, loadTest: true, storage: "sharded-durable-objects"
+  });
+  const deniedEnv = { ...env, LOAD_TEST_MODE: "false" };
+  const denied = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "production_like_device_123456", deviceSecret, token })
+  }), deniedEnv);
+  assert.equal(denied.status, 503, "without staging mode, registration must require real FCM configuration");
+});
