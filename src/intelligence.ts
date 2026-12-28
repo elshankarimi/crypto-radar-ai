@@ -14,7 +14,7 @@ export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|n
 type RawTrade={price:number;quantity:number;sell:boolean;time:number};
 function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
  const notionals=trades.map(t=>t.price*t.quantity).filter(Number.isFinite).sort((a,b)=>a-b);
- const median=notionals[Math.floor(notionals.length/2)]||0,threshold=Math.max(25000,median*8);
+ const median=notionals[Math.floor(notionals.length/2)]||0,largeTradeFloor=["BTC","ETH","BNB","SOL"].includes(pair.toUpperCase())?25000:1000,threshold=Math.max(largeTradeFloor,median*8);
  let buyUsd=0,sellUsd=0,largeBuyUsd=0,largeSellUsd=0,whaleBuyCount=0,whaleSellCount=0,buyCount=0,sellCount=0;
  for(const t of trades){const usd=t.price*t.quantity;if(!Number.isFinite(usd)||usd<=0)continue;
   if(t.sell){sellUsd+=usd;sellCount++;if(usd>=threshold){largeSellUsd+=usd;whaleSellCount++;}}
@@ -39,7 +39,7 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  ];
  const promise=(async()=>{
    let kcex:ExchangeTradeSample|null=null;
-   try{kcex=await kcexJob;const valid=kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0),latest=valid.reduce((max,t)=>Math.max(max,Number(t.time)||0),0);if(valid.length>=3&&latest>0&&Date.now()-latest<=300000)return [kcex];}catch{}
+   try{kcex=await kcexJob;const valid=kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0),latest=valid.reduce((max,t)=>Math.max(max,Number(t.time)||0),0);if(valid.length>=3&&latest>0&&Date.now()-latest<=900000)return [kcex];}catch{}
    const results=await Promise.allSettled(jobs.map(load=>load()));
    const direct=results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]);
    if(kcex?.trades.length)direct.unshift(kcex);
@@ -69,12 +69,12 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  const settled=await loadVolumeSources(),valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
- const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=300000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
+ const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=900000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
  // Use executed-trade samples for directional flow only when they adequately cover the requested window, or when Binance full-window candles are unavailable. Recent prints remain a separate whale signal.
  const useTradeSample=hasFreshTradeSample&&(useSampled||!valid.some(x=>x.name==="Binance"));
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
- const freshWhaleTrades=sampled.filter(t=>t.time>=now-300000&&t.time<=now);
- const freshWhaleSources=tradeSources.filter(source=>source.trades.some((t:any)=>{const time=parseTime(t.time);return time>=now-300000&&time<=now;})).map(source=>source.name);
+ const freshWhaleTrades=sampled.filter(t=>t.time>=now-900000&&t.time<=now);
+ const freshWhaleSources=tradeSources.filter(source=>source.trades.some((t:any)=>{const time=parseTime(t.time);return time>=now-900000&&time<=now;})).map(source=>source.name);
  const whaleDirectional=freshWhaleTrades.length>=3?summarizeExchangeTrades(freshWhaleTrades,base,freshWhaleSources.join(" + ")+" recent prints"):{largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,tradeCount:0};
  const whaleSource=freshWhaleSources.join(" + ");
  const sampleVolumeUsd=sampled.reduce((sum,t)=>sum+t.price*t.quantity,0);
