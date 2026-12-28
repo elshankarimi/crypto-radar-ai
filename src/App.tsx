@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchWorkerFallback} from "./network";
+import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import {translateDom,type AppLanguage} from "./i18n";
 import {normalizeBackupPayload} from "./backup";
 // v3.24.26: per-install Android Keystore identity, device-scoped Worker sync and resilient live market routing.
@@ -10,7 +10,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,searchExternalCoins,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
+import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow,fetchAbnormalCexVolume,fetchAbnormalDexVolume,type FlowSnapshot} from "./intelligence";
 import {fetchTokenSecurity,fetchTokenUnlocks,fetchNewsDigest,fetchNewsDigestBatch,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
@@ -83,6 +83,22 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    }
   }
  }catch{}
+ const networkMode=await getNetworkMode();
+ if(networkMode==="fallback"){
+  // No-VPN path: KCEX -> Nobitex -> Bitpin. Do not spend time probing blocked global CEX hosts first.
+  try{
+   const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};
+   if(resolution[interval]){
+    const to=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),from=to-(seconds[interval]||3600)*cap,url="https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+encodeURIComponent(resolution[interval])+"&from="+from+"&to="+to+"&countback="+cap;
+    const r=await fetchMarketDirect(url,{cache:"no-store"});
+    if(r.ok){const j=await r.json();if(j?.s==="ok"&&Array.isArray(j.t)&&Array.isArray(j.o)&&Array.isArray(j.h)&&Array.isArray(j.l)&&Array.isArray(j.c)&&Array.isArray(j.v)){const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i]),0,Number(j.c[i])*Number(j.v[i]),0,0,0]).filter((row:number[])=>row.slice(0,6).every(Number.isFinite));const filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}
+   }
+  }catch{}
+  try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
+  try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=20)return filtered;}catch{}
+  if(directPartial.length>1)return directPartial;
+  throw new Error("منابع مستقیم بدون VPN (KCEX، Nobitex و Bitpin) و مسیر پشتیبان اضطراری کندل ناموفق بودند.");
+ }
  try{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(interval)+"&limit="+cap+end,{cache:"no-store"});if(r.ok){const rows=filterEnd(await r.json());if(rows.length>=Math.min(60,cap))return rows;if(rows.length>directPartial.length)directPartial=rows;}}catch{}
  const bybitInterval:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
  try{const coinbaseRows=await fetchCoinbaseCandles(base+"-USD",interval,cap,endTime,false);if(Array.isArray(coinbaseRows)&&coinbaseRows.length>=Math.min(60,cap))return coinbaseRows;if(Array.isArray(coinbaseRows)&&coinbaseRows.length>directPartial.length)directPartial=coinbaseRows;}catch{}
@@ -99,6 +115,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    if(r.ok){const j=await r.json();if(j?.s==="ok"&&Array.isArray(j.t)&&Array.isArray(j.o)&&Array.isArray(j.h)&&Array.isArray(j.l)&&Array.isArray(j.c)&&Array.isArray(j.v)){const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i]),0,Number(j.c[i])*Number(j.v[i]),0,0,0]).filter((row:number[])=>row.slice(0,6).every(Number.isFinite));const filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}
   }
  }catch{}
+ try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
  // Emergency fallback is reached only after every handset-direct candle source above failed.
  try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
  if(directPartial.length>1)return directPartial;
