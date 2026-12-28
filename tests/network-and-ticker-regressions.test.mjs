@@ -879,3 +879,23 @@ test("DefiLlama credentials stay in Worker-side headers and never enter request 
   assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emission\//, "token detail endpoint uses the documented path");
   assert.doesNotMatch(block, /pro-api\.llama\.fi\/.*encodeURIComponent\(env\.DEFILLAMA_API_KEY\)/, "API key must not be embedded in the URL");
 });
+
+
+test("CSP connect-src includes every exact public host permitted by the handset network client",()=>{
+  const block=network.match(/const ALLOWED=new Set\\(\\[([\\s\\S]*?)\\]\\);/);
+  assert.ok(block,"handset public-host allowlist must exist");
+  const hosts=[...block[1].matchAll(/"([^"]+)"/g)].map(match=>match[1]);
+  const connect=html.match(/connect-src([^;"]*)/);
+  assert.ok(connect,"app CSP connect-src must exist");
+  for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
+});
+
+test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
+  assert.match(app,/Promise\\.allSettled\\(\\[fetchMarketIndicators\\(symbol,interval,\\{kind,chain,address,name\\}\\),largeTradeTask\\]\\)/);
+  assert.match(app,/if\\(flow&&flow\\.tradeCount>=3\\)/);
+});
+
+test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
+  assert.match(app,/if\\(!quote&&asset\\.exchange&&\\["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate\\.io","OKX","Bitget","MEXC"\\]\\.includes\\(asset\\.exchange\\)\\)/);
+  assert.match(app,/quote=await fetchCexTicker\\(asset\\.exchange as Parameters<typeof fetchCexTicker>\\[0\\],pair,asset\\.name\\)/);
+});
