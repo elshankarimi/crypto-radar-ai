@@ -21,12 +21,12 @@ function assertLive(rows:number[][],frame:string,limit:number,endTime?:number){
  const referenceTime=endTime&&Number.isFinite(endTime)?endTime:Date.now();if(!latest||referenceTime-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
  return canonical(valid.slice(-limit));
 }
-async function direct(url:string,timeout=6500,signal?:AbortSignal){const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json"}},timeout);if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
+async function direct(url:string,timeout=6500,signal?:AbortSignal,extraHeaders:Record<string,string>={}){const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json",...extraHeaders}},timeout);if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
 async function fromSource(source:ChartCandleSource,pair:string,frame:string,limit:number,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
  const base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",count=Math.max(20,Math.min(1000,limit)),end=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000);
  if(source==="KCEX"){
   const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
-  const j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal);
+  const j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});
   let rows=normalize((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")rows=aggregate(rows,"4h");return assertLive(rows,frame,count,endTime);
  }
