@@ -451,3 +451,37 @@ test("news translation uses only first-party Workers AI and preserves Persian he
   assert.deepEqual(body.translations, ["قیمت بیت‌کوین افزایش یافت", "خبر فارسی"]);
   assert.equal(modelCalls, 1, "Persian headlines must not be sent to a translation provider");
 });
+
+
+test("device registry records authenticated activity and expires inactive notification tokens", async () => {
+  const ctx = mockContext();
+  const object = new DeviceRegistryDurableObject(ctx, {});
+  const deviceId = "device_identifier_9876543210";
+  const secretHash = "b".repeat(64);
+  await object.fetch(request("/upsertBatch", "POST", {
+    devices: [{ deviceId, token: "f".repeat(120), secretHash, config: { symbols: ["BTCUSDT"] } }]
+  }));
+  const auth = await object.fetch(request("/auth", "POST", { deviceId, secretHash }));
+  assert.equal(auth.status, 200);
+  const authenticated = await (await object.fetch(request("/get?deviceId=" + deviceId))).json();
+  assert.ok(Number(authenticated.device.lastSeenAt) > 0, "successful device authentication refreshes lastSeenAt");
+
+  const expiredId = "device_identifier_expired_123";
+  await ctx.storage.put("devices", {
+    [expiredId]: {
+      deviceId: expiredId,
+      token: "g".repeat(120),
+      secretHash,
+      config: { symbols: ["BTCUSDT"] },
+      state: { old: "state" },
+      updatedAt: Date.now() - 91 * 86400000
+    }
+  });
+  const processed = await object.fetch(request("/process", "POST"));
+  assert.equal(processed.status, 200);
+  assert.equal((await processed.json()).expiredTokens, 1);
+  const expired = await (await object.fetch(request("/get?deviceId=" + expiredId))).json();
+  assert.equal(expired.device.token, "");
+  assert.equal(expired.device.secretHash, "");
+  assert.equal(expired.device.config, null);
+});
