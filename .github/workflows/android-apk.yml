@@ -1,4 +1,5 @@
 name: Build Android APK
+# v3.24.54 is an experimental branch release; stable main remains v3.24.53.
 on:
   workflow_dispatch:
   push:
