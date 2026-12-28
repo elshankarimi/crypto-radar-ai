@@ -308,10 +308,20 @@ export class DeviceRegistryDurableObject {
 }
 
 
+function logSecurityEvent(request, event, details = {}) {
+  console.warn(JSON.stringify({
+    type: "security_event",
+    event,
+    route: new URL(request.url).pathname,
+    at: now(),
+    ...details
+  }));
+}
+
 async function rateLimitGuard(env,request,scope,limit,ttlSeconds,message,failOpen=false) {
   const allowed=await allowRateLimit(env,request,scope,limit,ttlSeconds);
   if (allowed===true) return null;
-  if (allowed===false) return response({error:message||"request limit reached; retry later"},429);
+  if (allowed===false) { logSecurityEvent(request, "rate_limit_denied", { scope: String(scope).slice(0, 80) }); return response({error:message||"request limit reached; retry later"},429); }
   // Public read-only market feeds may fail open if the native limiter is temporarily unavailable.
   // Cloudflare edge protections and short KV caches still apply; sensitive write routes stay fail-closed.
   if(failOpen){console.error("Market read rate limiter unavailable; allowing bounded public read:",scope);return null;}
@@ -2011,9 +2021,9 @@ export default {
     }
     const url = new URL(request.url);
     const origin = request.headers.get("origin");
-    if (origin && origin !== APP_ORIGIN) return response({ error: "origin not allowed" }, 403);
+    if (origin && origin !== APP_ORIGIN) { logSecurityEvent(request, "origin_rejected"); return response({ error: "origin not allowed" }, 403); }
     const boundedBody = await enforceRequestBodyLimit(request);
-    if (!boundedBody.ok) return response({ error: "request body too large; maximum is 1 MB" }, 413);
+    if (!boundedBody.ok) { logSecurityEvent(request, "request_body_too_large"); return response({ error: "request body too large; maximum is 1 MB" }, 413); }
     request = boundedBody.request;
 
     if (url.pathname === "/health" && request.method === "GET") {
@@ -2363,7 +2373,7 @@ export default {
         if (!env.DEVICE_REGISTRY) return response({ error: "sync registry unavailable" }, 503);
         const syncLimit=await rateLimitGuard(env,request,"cloud-sync",120,60,"sync request limit reached; retry later"); if(syncLimit)return syncLimit;
         const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "sync" }); return response({error:"unauthorized device"},401); }
         const raw = await request.text();
         if (raw.length > 50000) return response({ error: "sync request too large" }, 413);
         let payload;try{payload=JSON.parse(raw);}catch{return response({error:"invalid JSON"},400);}
@@ -2396,7 +2406,7 @@ export default {
         const unregisterLimit = await rateLimitGuard(env, request, "cloud-unregister", 5, 3600, "device removal rate limit reached; retry later");
         if (unregisterLimit) return unregisterLimit;
         const device = await authenticateDevice(env, request);
-        if (!device) return response({ error: "unauthorized device" }, 401);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "unregister" }); return response({ error: "unauthorized device" }, 401); }
         const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
         return response({ ok: true, deleted: result.deleted === true });
       } catch (error) {
@@ -2410,7 +2420,7 @@ export default {
         if (!env.DEVICE_REGISTRY) return response({ error: "device registry unavailable" }, 503);
         const pushTestLimit=await rateLimitGuard(env,request,"push-test",3,600,"test notification limit reached; try again in ten minutes"); if(pushTestLimit)return pushTestLimit;
         const device = await authenticateDevice(env,request);
-        if (!device) return response({error:"unauthorized device"},401);
+        if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "test-push" }); return response({error:"unauthorized device"},401); }
         const savedConfig = device.config && typeof device.config === "object" ? device.config : {};
         await sendPush(env, device.record.token, "Crypto Radar AI · اعلان آزمایشی", "اتصال Firebase و ارسال اعلان به دستگاه شما برقرار است.", savedConfig.notificationChannelId);
         return response({ ok: true, deliveredToFcm: true });
