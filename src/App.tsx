@@ -10,7 +10,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,searchExternalCoins,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
+import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchBitpinCandles,fetchWallexCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow,fetchAbnormalCexVolume,fetchAbnormalDexVolume,type FlowSnapshot} from "./intelligence";
 import {fetchTokenSecurity,fetchTokenUnlocks,fetchNewsDigest,fetchNewsDigestBatch,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
@@ -89,6 +89,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
  if(networkMode==="fallback"){
   // No-VPN path: KCEX -> Nobitex -> Bitpin. Do not spend time probing blocked global CEX hosts first.
   try{
+   try{const rows=await fetchWallexCandles(base+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
    const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};
    if(resolution[interval]){
     const to=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),from=to-(seconds[interval]||3600)*cap,url="https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+encodeURIComponent(resolution[interval])+"&from="+from+"&to="+to+"&countback="+cap;
