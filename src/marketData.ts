@@ -203,9 +203,10 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
  if(cached&&now-cached.at<6*3600_000)return cached.value;
  const load=async(asset:string)=>get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&page_size=5",9000);
  try{
-  let asset=requested,payload:any;
-  try{payload=await load(asset);}catch(error){if(asset==="btc")throw error;asset="btc";payload=await load(asset);}
-  const rows=(Array.isArray(payload?.data)?payload.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
+  let asset=requested,payload:any,rows:any[]=[];
+  const validRows=(value:any)=> (Array.isArray(value?.data)?value.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
+  try{payload=await load(asset);rows=validRows(payload);}catch(error){if(asset==="btc")throw error;}
+  if(rows.length<2&&asset!=="btc"){asset="btc";payload=await load(asset);rows=validRows(payload);}
   if(rows.length<2)throw new Error("Coin Metrics returned insufficient daily supply history");
   const latest=rows[rows.length-1],previous=rows[rows.length-2],timestamp=Date.parse(latest.time),current=Number(latest.SplyCur)-Number(latest.SplyAct180d),prior=Number(previous.SplyCur)-Number(previous.SplyAct180d),supply=Number(latest.SplyCur);
   if(!Number.isFinite(current)||!Number.isFinite(prior)||current<0||prior<0||supply<=0||now-timestamp>4*86400_000)throw new Error("Coin Metrics long-term supply data is stale or invalid");
