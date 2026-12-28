@@ -1039,6 +1039,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setConnectTimeout(connectTimeout);
       c.setReadTimeout(readTimeout);
       c.setRequestProperty("Accept","application/json");
+      if("api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
       if(c.getResponseCode()!=200)return null;
