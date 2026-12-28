@@ -390,8 +390,8 @@ test("market proxy enforces per-host API path allowlists and never fetches block
   globalThis.fetch = async input => {
     upstreamCalls++;
     const url = new URL(typeof input === "string" ? input : input.url);
-    assert.ok(["api.binance.com", "api.geckoterminal.com", "api.blockchaincenter.net"].includes(url.hostname));
-    assert.ok(url.pathname === "/api/v3/klines" || url.pathname === "/api/v2/networks/eth/pools/0xabc/ohlcv/hour" || url.pathname === "/api/coin/altcoinseason/");
+    assert.ok(["api.binance.com", "api.geckoterminal.com", "api.blockchaincenter.net", "api.coingecko.com", "api.coinpaprika.com"].includes(url.hostname));
+    assert.ok(url.pathname === "/api/v3/klines" || url.pathname === "/api/v2/networks/eth/pools/0xabc/ohlcv/hour" || url.pathname === "/api/coin/altcoinseason/" || url.pathname === "/api/v3/global" || url.pathname === "/v1/global");
     return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
   };
   const env = { REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
@@ -409,6 +409,11 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     const approvedAltSeason = await proxy("https://api.blockchaincenter.net/api/coin/altcoinseason/");
     assert.equal(approvedAltSeason.status, 200);
     assert.equal(upstreamCalls, 3, "the required altcoin-season endpoint remains available");
+    const approvedCoinGeckoGlobal = await proxy("https://api.coingecko.com/api/v3/global");
+    assert.equal(approvedCoinGeckoGlobal.status, 200);
+    const approvedCoinPaprikaGlobal = await proxy("https://api.coinpaprika.com/v1/global");
+    assert.equal(approvedCoinPaprikaGlobal.status, 200);
+    assert.equal(upstreamCalls, 5, "required global market metrics endpoints remain available");
     const blockedBlockchainCenterPath = await proxy("https://api.blockchaincenter.net/api/internal/config");
     assert.equal(blockedBlockchainCenterPath.status, 403, "unrelated BlockchainCenter paths are denied");
 
@@ -418,7 +423,7 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     assert.equal(blockedHostPath.status, 403);
     const blockedTraversal = await proxy("https://api.binance.com/api/v3/../account");
     assert.equal(blockedTraversal.status, 403);
-    assert.equal(upstreamCalls, 3, "blocked paths must never reach upstream");
+    assert.equal(upstreamCalls, 5, "blocked paths must never reach upstream");
   } finally {
     globalThis.fetch = previousFetch;
   }
