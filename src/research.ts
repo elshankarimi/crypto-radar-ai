@@ -9,6 +9,29 @@ export type ProjectResearch = {
 };
 export type SecurityFinding = {label:string;value:string;level:"risk"|"warning"|"good"|"info"};
 export type SecurityReport = {provider:string;chain:string;address:string;score:number|null;verdict:string;findings:SecurityFinding[];updatedAt:number};
+const directNewsTranslationCache=new Map<string,string>();
+export async function translateNewsTitlesDirect(titles:string[],targetLanguage="fa"):Promise<string[]>{
+ const normalized=titles.slice(0,5).map(title=>String(title||"").trim().slice(0,420));
+ if(!normalized.length)return [];
+ const cacheKey=(title:string)=>targetLanguage+":"+title;
+ const translate=async(title:string):Promise<string>=>{
+  const key=cacheKey(title),memory=directNewsTranslationCache.get(key);
+  if(memory)return memory;
+  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");if(typeof saved?.[key]==="string"&&saved[key]){directNewsTranslationCache.set(key,saved[key]);return saved[key];}}catch{}
+  const params=new URLSearchParams({q:title,langpair:"en|"+targetLanguage});
+  const response=await fetchMarketDirect("https://api.mymemory.translated.net/get?"+params.toString(),{cache:"no-store",headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)},9000);
+  const payload=await response.json(),translated=String(payload?.responseData?.translatedText||"").trim();
+  if(!response.ok||Number(payload?.responseStatus)!==200||!translated||payload?.quotaFinished)throw new Error(String(payload?.responseDetails||"Direct translation provider unavailable or quota exhausted"));
+  directNewsTranslationCache.set(key,translated);
+  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");saved[key]=translated;const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-120)))delete saved[old];localStorage.setItem("cra-news-translation-v1",JSON.stringify(saved));}catch{}
+  return translated;
+ };
+ const output=new Array<string>(normalized.length),failures:string[]=[];let cursor=0;
+ const workers=Array.from({length:Math.min(2,normalized.length)},async()=>{while(cursor<normalized.length){const index=cursor++;try{output[index]=await translate(normalized[index]);}catch(error){failures.push(String((error as Error)?.message||error));}}});
+ await Promise.all(workers);
+ if(failures.length)throw new Error(failures[0]||"ترجمه مستقیم در دسترس نیست");
+ return output;
+}
 export type NewsItem = {title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral";score:number};
 export type NewsDigest = {symbol:string;items:NewsItem[];score:number;label:string;updatedAt:number;source:string};
 
