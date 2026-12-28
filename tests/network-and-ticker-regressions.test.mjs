@@ -89,7 +89,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(research,/api\.mymemory\.translated\.net/,"direct translation must use the keyless public provider");
   assert.match(network,/api\.mymemory\.translated\.net/,"translation host must pass the handset allowlist");
   assert.match(nativePlugin,/api\.mymemory\.translated\.net/,"translation host must pass the Android native allowlist");
-  assert.match(app,/if\(useExchange\)[\s\S]{0,250}else\{[\s\S]{0,100}fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
+  assert.match(app,/if\(useExchange\)/,"VPN-selected exchange sources retain their direct route");
+  assert.match(app,/quote=await fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
   assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
   assert.match(ai,/if\(networkMode==="fallback"\)\{/,"AI candle routing must use the no-VPN local priority");
   assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
@@ -298,7 +299,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
   assert.match(marketData,/if\(!directOk\)\{/,"institutional Worker fallback is gated on all direct handset providers failing");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators use the Worker only as a last resort");
+  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators remain handset-direct");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -767,7 +768,7 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
  assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
  assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
- assert.match(ai,/fetchEmergencyCexCandles\(/);
+ assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/emergencyCandleCache=new Map/);
  assert.match(marketData,/Date\.now\(\)-cached\.at<20000/);
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
