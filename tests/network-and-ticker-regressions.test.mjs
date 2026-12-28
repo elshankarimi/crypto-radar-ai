@@ -985,7 +985,7 @@ test("KCEX public GET routes send the documented form content-type through Andro
 
 test("KCEX executed-trade flow and large-player indicators are parsed directly in both VPN modes",()=>{
   assert.match(marketData,/fetchKcexTradeSignals\(base,now,none\)/);
-  assert.match(marketData,/content-type\":\"application\\/x-www-form-urlencoded\"/);
+  assert.ok(marketData.includes('"content-type":"application/x-www-form-urlencoded"'));
   assert.match(marketData,/trade\?\.type\?\?trade\?\.side/);
   assert.match(marketData,/kcexSignals\.whales\.score!==null/);
   assert.match(marketData,/kcexSignals\.spotDemand\.score!==null/);
