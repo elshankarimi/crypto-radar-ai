@@ -151,7 +151,7 @@ test("global market quote Durable Object coalesces users onto one fresh provider
     const request = () => new Request("https://market-cache.internal/quotes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ assets: [{ symbol: "PRIORITYTEST", name: "Priority Test" }], source: "AUTO", networkMode: "fallback" })
+      body: JSON.stringify({ assets: [{ symbol, name: "Priority Test" }], source: "AUTO", networkMode: "fallback" })
     });
     const concurrent = await Promise.all(Array.from({ length: 1000 }, () => object.fetch(request())));
     const bodies = await Promise.all(concurrent.map(response => response.json()));
@@ -173,7 +173,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
   globalThis.fetch = async () => new Response(JSON.stringify({ error: "upstream unavailable" }), {
     status: 503, headers: { "content-type": "application/json" }
   });
-  const quoteRequest = networkMode => new Request("https://market-cache.internal/quotes", {
+  const quoteRequest = (networkMode, symbol = "PRIORITYTEST") => new Request("https://market-cache.internal/quotes", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ assets: [{ symbol: "PRIORITYTEST", name: "Priority Test" }], source: "AUTO", networkMode })
@@ -213,9 +213,13 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
       status: 503, headers: { "content-type": "application/json" }
     });
     const fallbackObject = new MarketQuoteCacheDurableObject({}, {});
-    const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback"));
+    let fallbackCalls = 0;
+    globalThis.fetch = async () => { fallbackCalls++; return new Response(JSON.stringify({ error: "upstream unavailable" }), { status: 503, headers: { "content-type": "application/json" } }); };
+    const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback", "PRIORITYFALLBACK"));
     assert.equal(fallbackResponse.status, 200);
     const fallbackBody = await fallbackResponse.json();
+    assert.ok(fallbackCalls > 0, "fallback mode must actually attempt its configured providers");
+    assert.equal(fallbackBody.quotes[0].selected, null, JSON.stringify(fallbackBody));
     assert.deepEqual(fallbackBody.quotes[0].errors.map(item => item.source), [
       "KCEX", "CoinGecko", "Nobitex", "Bitpin", "Tabdeal", "Wallex",
       "CoinPaprika", "CoinMarketCap", "CoinGlass"
