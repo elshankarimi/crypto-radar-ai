@@ -300,6 +300,14 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(app, /نرخ فاندینگ مشتقات/);
   assert.match(app, /نسبت حساب‌های لانگ به شورت/);
   assert.match(marketData, /derivativesPositioning/);
+  assert.match(network,/farside\\.co\\.uk/,"Farside ETF tables are fetched directly from the handset");
+  assert.match(network,/api\\.coinmetrics\\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
+  assert.match(marketData,/fetchPublicTextDirect\\("https:\\/\\/farside\\.co\\.uk\\//,"ETF flow uses the public Farside table without an API key");
+  assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
+  assert.match(marketData,/SplyAct180d%2CSplyCur/,"long-term holder proxy uses 180-day inactive supply and circulating supply");
+  assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
+  assert.match(app,/largeTradeTask=kind==="cex"\\?fetchTradeFlow\\(symbol,24\\):chain&&address\\?fetchDexTradeFlow\\(chain,address,24\\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
+  assert.match(app,/flow\\.tradeCount<3/,"large-trade card must not claim valid data from empty candle-only volume");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
