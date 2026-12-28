@@ -95,6 +95,11 @@ jobs:
           request_json "$BASE_URL/health" /tmp/loadtest-health.json
           request_json "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" /tmp/loadtest-quote.json
           node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
+      - name: Run isolated staging DAST and API security smoke checks
+        env:
+          BASE_URL: ${{ env.BASE_URL }}
+          LOAD_TEST_TOKEN: ${{ env.LOAD_TEST_TOKEN }}
+        run: node scripts/security-dast-staging.mjs
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
