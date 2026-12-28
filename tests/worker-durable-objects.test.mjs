@@ -617,3 +617,51 @@ test("AI enrollment preserves an authenticated legacy FCM token and cloud config
   assert.equal(stored.device.token, "f".repeat(120), "legacy FCM token must survive AI enrollment");
   assert.deepEqual(stored.device.config, { symbols: ["BTCUSDT"], rules: [{ id: "legacy-rule" }] });
 });
+
+
+test("FCM token is promoted only after the authenticated device acknowledges its one-time challenge", async () => {
+  const registry = new DeviceRegistryDurableObject(mockContext(), {});
+  const deviceId = "fcm_proof_device_identifier_123";
+  const deviceSecret = "e".repeat(43);
+  const challenge = "a".repeat(64);
+  const digest = async value => {
+    const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+  };
+  const secretHash = await digest(deviceSecret);
+  const challengeHash = await digest(challenge);
+  const candidateToken = "f".repeat(140);
+  await registry.fetch(request("/upsertBatch", "POST", {
+    devices: [{
+      deviceId,
+      clearToken: true,
+      secretHash,
+      config: { rules: [{ id: "proof-rule" }] },
+      pendingFcm: { token: candidateToken, challengeHash, expiresAt: Date.now() + 120000 }
+    }]
+  }));
+  const env = {
+    DEVICE_REGISTRY: {
+      idFromName: name => name,
+      get: () => ({ fetch: (input, init) => registry.fetch(input instanceof Request ? input : new Request(input, init)) })
+    }
+  };
+  const ack = value => worker.fetch(new Request("https://worker.test/api/fcm/ack", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-device-id": deviceId,
+      "x-device-secret": deviceSecret
+    },
+    body: JSON.stringify({ challenge: value })
+  }), env);
+  const denied = await ack("b".repeat(64));
+  assert.equal(denied.status, 403, "an incorrect challenge must not activate the candidate token");
+  assert.equal((await (await registry.fetch(request("/get?deviceId=" + deviceId))).json()).device.token, "");
+  const accepted = await ack(challenge);
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await accepted.json(), { ok: true, verified: true });
+  const stored = (await (await registry.fetch(request("/get?deviceId=" + deviceId))).json()).device;
+  assert.equal(stored.token, candidateToken, "the token is promoted only after proof");
+  assert.equal(stored.pendingFcm, undefined, "the one-time challenge is cleared after acknowledgement");
+});
