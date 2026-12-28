@@ -349,3 +349,25 @@ test("cloud sync remains inaccessible without per-device authentication", async 
   }), env);
   assert.equal(denied.status, 401);
 });
+
+
+test("public health and release metadata endpoints enforce their per-route rate limits", async () => {
+  const env = { REQUEST_LIMITER: { limit: async () => ({ success: false }) } };
+  const health = await worker.fetch(new Request("https://worker.test/health"), env);
+  assert.equal(health.status, 429);
+  const release = await worker.fetch(new Request("https://worker.test/api/app/latest-release"), env);
+  assert.equal(release.status, 429);
+});
+
+test("device enrollment fails closed when the native rate limiter denies the request", async () => {
+  const env = {
+    DEVICE_REGISTRY: {},
+    REQUEST_LIMITER: { limit: async () => ({ success: false }) }
+  };
+  const denied = await worker.fetch(new Request("https://worker.test/api/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: "device_identifier_1234567890", deviceSecret: "S".repeat(43), token: "f".repeat(120) })
+  }), env);
+  assert.equal(denied.status, 429);
+});
