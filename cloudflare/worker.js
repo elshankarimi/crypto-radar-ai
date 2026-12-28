@@ -1,11 +1,17 @@
+const APP_ORIGIN = "https://localhost";
 const CORS = {
-  "access-control-allow-origin": "*",
+  "access-control-allow-origin": APP_ORIGIN,
   "access-control-allow-methods": "GET,POST,OPTIONS",
-  "access-control-allow-headers": "content-type,x-device-id,x-device-secret,x-load-test-token,x-load-test-ip",
+  "access-control-allow-headers": "content-type,x-device-id,x-device-secret",
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "strict-transport-security": "max-age=31536000",
   "referrer-policy": "no-referrer",
-  "cache-control": "no-store"
+  "permissions-policy": "camera=(), microphone=(), geolocation=()",
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "cache-control": "no-store",
+  "vary": "Origin"
 };
 
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: CORS });
@@ -1963,6 +1969,35 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
 }
 
 
+async function enforceRequestBodyLimit(request, maxBytes = 1000000) {
+  if (!["POST", "PUT", "PATCH"].includes(request.method)) return { ok: true, request };
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > maxBytes) return { ok: false };
+  if (!request.body) return { ok: true, request };
+  const reader = request.body.getReader(), chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false };
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  const headers = new Headers(request.headers);
+  headers.delete("content-length");
+  return { ok: true, request: new Request(request.url, { method: request.method, headers, body: bytes, redirect: request.redirect }) };
+}
+
 export default {
   async fetch(request, env, _ctx) {
     try {
@@ -1970,10 +2005,20 @@ export default {
       const expected=String(env.LOAD_TEST_TOKEN||"");
       if(!expected||request.headers.get("x-load-test-token")!==expected)return new Response("not found",{status:404,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
     }
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+    if (request.method === "OPTIONS") {
+      const origin = request.headers.get("origin");
+      return new Response(null, { status: origin && origin !== APP_ORIGIN ? 403 : 204, headers: CORS });
+    }
     const url = new URL(request.url);
+    const origin = request.headers.get("origin");
+    if (origin && origin !== APP_ORIGIN) return response({ error: "origin not allowed" }, 403);
+    const boundedBody = await enforceRequestBodyLimit(request);
+    if (!boundedBody.ok) return response({ error: "request body too large; maximum is 1 MB" }, 413);
+    request = boundedBody.request;
 
     if (url.pathname === "/health" && request.method === "GET") {
+      const healthLimit = await rateLimitGuard(env, request, "health", 120, 60, undefined, true);
+      if (healthLimit) return healthLimit;
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
@@ -2013,6 +2058,8 @@ export default {
 
 
     if (url.pathname === "/api/app/latest-release" && request.method === "GET") {
+      const releaseLimit = await rateLimitGuard(env, request, "release-metadata", 60, 60, undefined, true);
+      if (releaseLimit) return releaseLimit;
       try {
         // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
         // channel uses signed prerelease APKs, so enumerate releases and select the newest
