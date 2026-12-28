@@ -755,7 +755,7 @@ test("CEX trade flow falls back to fresh executed trades when every candle venue
  assert.match(flow,/const sampleVolumeUsd=sampled\.reduce/);
  assert.match(flow,/if\(!valid\.length&&!hasFreshTradeSample\)/);
  assert.match(flow,/valid\.length\?valid\.reduce\(\(sum,x\)=>sum\+x\.volume,0\):sampleVolumeUsd/);
- assert.match(flow,/if\(!valid\.length&&!useTradeSample\)/);
+ assert.match(flow,/directional=binance\s*\?/);\n assert.match(flow,/داده حجم کندلی دریافت شده، اما منبعی برای تفکیک معتبر خرید و فروش/);\n assert.doesNotMatch(flow,/if\(!valid\.length&&!useTradeSample\)/);
  assert.match(flow,/حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده/);
 });
 
