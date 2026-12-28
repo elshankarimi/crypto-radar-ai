@@ -102,7 +102,8 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const settled=await loadVolumeSources(),valid=settled.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
  const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=900000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
  // Use executed-trade samples for directional flow only when they adequately cover the requested window, or when Binance full-window candles are unavailable. Recent prints remain a separate whale signal.
- const useTradeSample=hasFreshTradeSample&&(useSampled||!valid.some(x=>x.name==="Binance"));
+ const hasBinanceDirectional=valid.some(x=>x.name==="Binance"||x.name==="Binance Vision");
+ const useTradeSample=hasFreshTradeSample&&(useSampled||!hasBinanceDirectional);
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
  const freshWhaleTrades=sampled.filter(t=>t.time>=now-900000&&t.time<=now);
  const freshWhaleSources=tradeSources.filter(source=>source.trades.some((t:any)=>{const time=parseTime(t.time);return time>=now-900000&&time<=now;})).map(source=>source.name);
@@ -114,11 +115,11 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  if(useTradeSample){
   directional=summarizeExchangeTrades(sampled,base,tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name).join(" + "));
  }else{
-  const binance=valid.find(x=>x.name==="Binance") as any|undefined;
+  const binance=valid.find(x=>x.name==="Binance"||x.name==="Binance Vision") as any|undefined;
   if(!binance)throw new Error("حجم بازار دریافت شد، اما هیچ منبعی تفکیک معتبر خرید و فروش ارائه نکرد.");
   directional={buyUsd:binance.buy,sellUsd:binance.sell,largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,buyCount:0,sellCount:0,tradeCount:binance.tradeCount};
  }
- const directionalNames=useTradeSample?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):["Binance candles"];
+ const directionalNames=useTradeSample?tradeSources.filter(source=>source.trades.some((t:any)=>parseTime(t.time)>=start&&parseTime(t.time)<=now)).map(source=>source.name):[(valid.find(x=>x.name==="Binance"||x.name==="Binance Vision")?.name||"Binance")+" candles"];
  const directionalSource=directionalNames.join(" + ");
  if(!valid.length&&!useTradeSample)throw new Error("حجم کندلی در دسترس نیست و نمونه معاملات واقعی برای تفکیک خرید و فروش کافی نیست.");
  const volumeSources=valid.length?valid.map(x=>x.name):directionalNames;
