@@ -105,6 +105,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
  try{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(bybitInterval[interval]||"60")+"&limit="+Math.min(1000,cap),{cache:"no-store"});if(r.ok){const j=await r.json(),rows=j?.retCode===0?j.result?.list:[];if(Array.isArray(rows)&&rows.length){const mapped=rows.map((x:any[])=>[Number(x[0]),Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]),filtered=filterEnd(mapped);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}}catch{}
  const kucoinType:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800,"1M":2592000};
  try{const endAt=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),startAt=endAt-(seconds[interval]||3600)*cap,r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(kucoinType[interval]||"1hour")+"&startAt="+startAt+"&endAt="+endAt,{cache:"no-store"});if(r.ok){const j=await r.json(),rows=Array.isArray(j?.data)?j.data.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[3]),Number(x[4]),Number(x[2]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]):[],filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}catch{}
+ if(networkMode==="vpn"){
  try{
   const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"};
   const seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};
@@ -116,6 +117,8 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
   }
  }catch{}
  try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
+ }
+
  // Emergency fallback is reached only after every handset-direct candle source above failed.
  try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
  if(directPartial.length>1)return directPartial;
