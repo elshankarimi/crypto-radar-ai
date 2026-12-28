@@ -238,10 +238,14 @@ export async function fetchAIStatus():Promise<AIStatus>{
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label),value={configured:Boolean(data?.aiConfigured),providers};
  aiStatusCache={at:Date.now(),value};return value;
 }
-export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
+export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal,deviceAuth?:{deviceId:string;deviceSecret:string}):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal},120000);
+  if(!deviceAuth||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceAuth.deviceId)||!/^[A-Za-z0-9_-]{43}$/.test(deviceAuth.deviceSecret))throw new Error("شناسه امن دستگاه برای تحلیل هوش مصنوعی آماده نیست.");
+  const authHeaders={"content-type":"application/json","x-device-id":deviceAuth.deviceId,"x-device-secret":deviceAuth.deviceSecret};
+  const enrollment=await fetchWorkerFallback("/api/ai/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId:deviceAuth.deviceId,deviceSecret:deviceAuth.deviceSecret}),signal},12000);
+  if(!enrollment.ok){const detail=await enrollment.json().catch(()=>({}));throw new Error(String(detail?.error||"ثبت هویت امن دستگاه برای تحلیل ناموفق بود."));}
+  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:authHeaders,body:JSON.stringify(payload),signal},120000);
   const data=await response.json().catch(()=>({}));
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
