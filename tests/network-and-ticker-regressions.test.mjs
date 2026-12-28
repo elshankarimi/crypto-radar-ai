@@ -340,6 +340,8 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/SplyAct180d%2CSplyCur/,"long-term holder proxy uses 180-day inactive supply and circulating supply");
   assert.match(marketData,/community-api\.coinmetrics\.io/,"LTH data tries the official Coin Metrics Community API endpoint first");
   assert.match(marketData,/contract\.mexc\.com\/api\/v1\/contract\/ticker/,"no-VPN derivatives have a direct MEXC fallback for funding and open interest");
+  assert.match(marketData,/api\.bybit\.eu/,"Bybit EU is tried when the global host is region-blocked");
+  assert.match(marketData,/open-interest\?category=linear[\s\S]{0,100}limit=24/,"no-VPN open-interest trend uses hourly history rather than a single snapshot");
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
