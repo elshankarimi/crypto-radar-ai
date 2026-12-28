@@ -118,6 +118,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
   }
  }catch{}
  try{const rows=await fetchBitpinCandles(base+"_"+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
+ try{const rows=await fetchWallexCandles(base+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
  }
 
  // Emergency fallback is reached only after every handset-direct candle source above failed.
