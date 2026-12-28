@@ -84,13 +84,13 @@ android {
 
             manifest = (manifest_dir / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
-                "REQUEST_INSTALL_PACKAGES",
                 "POST_NOTIFICATIONS",
                 "SYSTEM_ALERT_WINDOW",
                 "FOREGROUND_SERVICE_SPECIAL_USE",
                 "WAKE_LOCK",
             ):
                 self.assertIn(permission, manifest)
+            self.assertNotIn("REQUEST_INSTALL_PACKAGES", manifest)
             self.assertIn("TickerOverlayService", manifest)
             self.assertIn('android:allowBackup="false"', manifest)
             self.assertIn('android:usesCleartextTraffic="false"', manifest)
@@ -223,6 +223,12 @@ android {
         self.assertIn("/elshankarimi/crypto-radar-ai/releases/download/", plugin)
         self.assertNotIn("/elshankarimi/revoker/releases/download/", plugin)
         self.assertIn("releasePath.group(1).equals(releasePath.group(2))", plugin)
+        self.assertIn("openReleaseDownload", plugin)
+        self.assertNotIn("downloadApk", plugin)
+        self.assertNotIn("getApkDownloadStatus", plugin)
+        self.assertNotIn("installDownloadedApk", plugin)
+        self.assertNotIn("ACTION_MANAGE_UNKNOWN_APP_SOURCES", plugin)
+        self.assertNotIn("DownloadManager", plugin)
         self.assertIn("overlayStatus", plugin)
 
     def test_overlay_survives_app_task_removal_and_recovers_after_service_recreation(self):
@@ -253,6 +259,7 @@ android {
         script = (root / "scripts" / "prepare-android-native.sh").read_text(encoding="utf-8")
         service = (root / "android-native" / "TickerOverlayService.java").read_text(encoding="utf-8")
         self.assertIn("com.squareup.okhttp3:okhttp:4.12.0", script)
+        self.assertNotIn("REQUEST_INSTALL_PACKAGES", script)
         self.assertIn("wss://ws.kkcex.com/websocket", service)
         self.assertIn("radar_overlay_silent_v2", service)
         self.assertIn("setOnlyAlertOnce(true)", service)
