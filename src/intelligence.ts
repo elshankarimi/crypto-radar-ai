@@ -106,6 +106,14 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("invalid symbol");
  const pair=base+"USDT",mode=await getNetworkMode();
+ const kcexJob=async()=>{
+  const payload=await getJson("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type=1day&since=0",6500,{"content-type":"application/x-www-form-urlencoded"});
+  const rows=Array.isArray(payload?.datas)?payload.datas:[];
+  const quoteVolume=(row:any[])=>{const amount=Number(row?.[6]),close=Number(row?.[4]),baseVolume=Number(row?.[5]);return Number.isFinite(amount)&&amount>0?amount:close>0&&baseVolume>0?close*baseVolume:NaN;};
+  const history=rows.slice(0,-1).slice(-30).map(quoteVolume).filter((x:number)=>Number.isFinite(x)&&x>0),latest=rows[rows.length-1],volume=latest?quoteVolume(latest):NaN;
+  if(!Number.isFinite(volume)||volume<=0)throw new Error("KCEX daily quote volume unavailable");
+  return {name:"KCEX",volume,change:null,baseline:history.length?history.reduce((a:number,b:number)=>a+b,0)/history.length:null};
+ };
  const bitpinJob=async()=>{
   const [tickerPayload,candles]=await Promise.all([getJson("https://api.bitpin.org/api/v1/mkt/tickers/",9000),fetchBitpinCandles(base+"_USDT","1d",31)]);
   const rows=Array.isArray(tickerPayload)?tickerPayload:Array.isArray(tickerPayload?.results)?tickerPayload.results:Array.isArray(tickerPayload?.data)?tickerPayload.data:[];
@@ -123,7 +131,7 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.kucoin.com/api/v1/market/stats?symbol="+base+"-USDT"),getJson("https://api.kucoin.com/api/v1/market/candles?symbol="+base+"-USDT&type=1day")]);const row=t.data||{},rows=k.data||[],hist=rows.slice(1,31).map((x:any)=>Number(x[6])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"KuCoin",volume:Number(row.volValue),change:Number(row.changeRate)*100,baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})(),
   (async()=>{const [t,k]=await Promise.all([getJson("https://api.gateio.ws/api/v4/spot/tickers?currency_pair="+base+"_USDT"),getJson("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_USDT&interval=1d&limit=31")]);const row=Array.isArray(t)?t[0]:null,rows=Array.isArray(k)?k:[],hist=rows.slice(1,31).map((x:any)=>Number(x[1])).filter((x:number)=>Number.isFinite(x)&&x>0);return {name:"Gate.io",volume:Number(row?.quote_volume),change:Number(row?.change_percentage),baseline:hist.length?hist.reduce((a:number,b:number)=>a+b,0)/hist.length:null};})()
  ];
- const settled=mode==="fallback"?await Promise.allSettled([bitpinJob()]):await Promise.allSettled([...existingJobs,bitpinJob()]);
+ const settled=mode==="fallback"?await Promise.allSettled([kcexJob(),bitpinJob()]):await Promise.allSettled([...existingJobs,kcexJob(),bitpinJob()]);
  let valid=settled.flatMap(r=>r.status==="fulfilled"&&Number.isFinite(r.value.volume)&&r.value.volume>0&&r.value.baseline!==null&&Number.isFinite(r.value.baseline)&&r.value.baseline>0?[r.value]:[]);
  if(valid.length<(mode==="vpn"?2:1)){
   // All preferred direct feeds failed; retry independent public exchanges directly from the handset.
