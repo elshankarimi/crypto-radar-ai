@@ -431,16 +431,15 @@ export default function App(){
  // remaining assets are ordered by staleness and rotated fairly, with bounded concurrency and no duplicate pollers.
  useEffect(()=>{
   if(!startupReady)return;
-  let active=true,inFlight=false,cursor=0;
+  let active=true,inFlight=false;const lastPolled=new Map<string,number>();
   const poll=async()=>{
    if(!active||inFlight||document.visibilityState!=="visible")return;
    const all=watch.filter(w=>w.kind==="cex");
    if(!all.length)return;
-   const now=Date.now(),selectedAsset=all.find(w=>w.id===selected),rest=all.filter(w=>w.id!==selected).sort((a,b)=>(now-(tickersRef.current[b.id]?.receivedAt||0))-(now-(tickersRef.current[a.id]?.receivedAt||0)));
-   const rotated=rest.length?rest.slice(cursor%rest.length).concat(rest.slice(0,cursor%rest.length)):[];
-   const batch=[...(selectedAsset?[selectedAsset]:[]),...rotated.slice(0,Math.min(13,rotated.length))];
+   const now=Date.now(),selectedAsset=all.find(w=>w.id===selected),rest=all.filter(w=>w.id!==selected).sort((a,b)=>(lastPolled.get(a.id)||0)-(lastPolled.get(b.id)||0)||(now-(tickersRef.current[b.id]?.receivedAt||0))-(now-(tickersRef.current[a.id]?.receivedAt||0)));
+   const batch=[...(selectedAsset?[selectedAsset]:[]),...rest.slice(0,Math.min(13,rest.length))];
    if(!batch.length)return;
-   cursor=rest.length?(cursor+Math.min(13,rest.length))%rest.length:0;
+   const attemptAt=Date.now();for(const asset of batch)lastPolled.set(asset.id,attemptAt);
    inFlight=true;
    try{
     const mode=await getNetworkMode();
