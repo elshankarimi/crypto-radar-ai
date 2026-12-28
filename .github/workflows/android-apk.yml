@@ -215,7 +215,7 @@ jobs:
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
             gh release edit "$TAG" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.55." --prerelease
           else
-            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.54." --prerelease
+            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.55." --prerelease
           fi
       - name: Verify published APK is visible to the in-app updater
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/v3.24.54-chart-source-selector' || github.ref == 'refs/heads/fix/v3.24.55-capital-flow-data' || github.ref == 'refs/heads/test/v3.24.56-security-privacy')
