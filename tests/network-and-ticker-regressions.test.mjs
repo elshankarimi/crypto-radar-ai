@@ -853,3 +853,16 @@ test("chart source picker only offers live candle feeds and keeps a successful p
  assert.match(chartSources,/fallback:\["KCEX","Wallex","Nobitex","Bitpin","Binance","Gate.io","OKX","Bitget","Coinbase","Bybit","KuCoin"\]/);
  for(const host of ["api.gateio.ws","www.okx.com","api.bitget.com"])assert.ok(network.includes(host)&&html.includes("https://"+host),"missing allowed direct market host: "+host);
 });
+
+
+test("DefiLlama credentials stay in Worker-side headers and never enter request URLs", () => {
+  const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
+  const start = worker.indexOf("if (env.DEFILLAMA_API_KEY)");
+  const end = worker.indexOf("const nowMs = Date.now()", start);
+  const block = worker.slice(start, end);
+  assert.ok(start >= 0 && end > start, "DefiLlama unlock integration exists");
+  assert.match(block, /"x-api-key": String\(env\.DEFILLAMA_API_KEY\)/, "API key is sent only in the HTTPS header");
+  assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emissions/, "emissions endpoint uses the documented path");
+  assert.match(block, /https:\/\/pro-api\.llama\.fi\/api\/emission\//, "token detail endpoint uses the documented path");
+  assert.doesNotMatch(block, /pro-api\.llama\.fi\/.*encodeURIComponent\(env\.DEFILLAMA_API_KEY\)/, "API key must not be embedded in the URL");
+});
