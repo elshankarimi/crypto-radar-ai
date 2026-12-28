@@ -832,7 +832,7 @@ test("KCEX-first handset candle routing restores chart, oscillators and AI data 
 test("KCEX actual trades are prioritized and intermittent flow refreshes retain last valid samples",()=>{
  assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
- assert.match(intelligence,/4500,/);
+ assert.match(intelligence,/6500,/);
  assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
  assert.match(intelligence,/hasFreshKcexTrades/);
  assert.match(intelligence,/hasFreshKcexTrades\|\|!valid\.some/);
