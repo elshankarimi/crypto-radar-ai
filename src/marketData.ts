@@ -67,6 +67,21 @@ export async function fetchAggregatedQuote(rawSymbol:string,assetName=""):Promis
  }
  return null;
 }
+// Shared, bounded emergency candle fallback. Identical app/AI requests coalesce and cache briefly
+// so a regional direct-feed outage cannot fan out dozens of Worker requests per screen refresh.
+const emergencyCandleCache=new Map<string,{at:number;promise:Promise<unknown[]>}>();
+export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,limit=200,endTime?:number,signal?:AbortSignal):Promise<unknown[]>{
+ const symbol=String(rawSymbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
+ if(!/^[A-Z0-9]{2,15}$/.test(symbol))throw new Error("Invalid emergency candle symbol");
+ const mode=await getNetworkMode(),key=[mode,symbol,interval,Math.min(1000,Math.max(20,limit)),endTime||"latest"].join(":");
+ const cached=emergencyCandleCache.get(key);if(cached&&Date.now()-cached.at<20000)return cached.promise;
+ const params=new URLSearchParams({symbol,interval,limit:String(Math.min(1000,Math.max(20,limit))),networkMode:mode});if(endTime)params.set("endTime",String(Math.floor(endTime)));
+ const promise=(async()=>{const response=await fetchWorkerFallback("/api/market/candles?"+params.toString(),{cache:"no-store",signal},12000);const payload=await response.json(),rows=Array.isArray(payload?.candles)?payload.candles:[];if(!rows.length)throw new Error("Emergency candle feed returned no data");return rows;})();
+ if(emergencyCandleCache.size>=120){const oldest=emergencyCandleCache.keys().next().value;if(oldest)emergencyCandleCache.delete(oldest);}
+ emergencyCandleCache.set(key,{at:Date.now(),promise});
+ try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
+}
+
 export type InstitutionalIndicator = {score:number|null;signal:"bullish"|"bearish"|"neutral"|"unavailable";value:string|null;detail:string;source:string;updatedAt:number|null};
 export type MarketIndicatorsBundle = {etfFlow:InstitutionalIndicator;longTermHolders:InstitutionalIndicator;whales:InstitutionalIndicator;spotDemand:InstitutionalIndicator;smartAccumulation:InstitutionalIndicator;orderBookImbalance:InstitutionalIndicator;fundingRate:InstitutionalIndicator;openInterest:InstitutionalIndicator;longShortRatio:InstitutionalIndicator;derivativesPositioning:InstitutionalIndicator;fetchedAt:number};
 /** Load source-backed ETF, LTH and spot-flow indicators directly from public providers on the handset. */
