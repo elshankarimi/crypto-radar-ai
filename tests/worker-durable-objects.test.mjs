@@ -491,7 +491,7 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
   const registry = new DeviceRegistryDurableObject(mockContext(), {});
   let dailyCalls = 0;
   const env = {
-    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: request => registry.fetch(request) }) },
+    DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: (input, init) => registry.fetch(input instanceof Request ? input : new Request(input, init)) }) },
     REQUEST_LIMITER: { limit: async ({ key }) => {
       if (String(key).startsWith("ai-analysis-daily:")) return { success: ++dailyCalls <= 1 };
       return { success: true };
