@@ -279,9 +279,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
- const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null;
+ const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,kcexSignals=await fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
-  const kcexSignals=await fetchKcexTradeSignals(base,now,none);
   const market=base+"_USDT";
   const [bookResult,tradesResult]=await Promise.allSettled([
    get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
