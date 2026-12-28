@@ -20,10 +20,7 @@ export const SPOT_SOURCE_PRIORITY={
 export const SPOT_SOURCE_OPTIONS:QuoteSource[]=["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"];
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
 const sourceCooldownUntil=new Map<string,number>();
-const stickySpotLeaseUntil=new Map<string,number>();
-const stickySpotSource=new Map<string,string>();
-function readStickySpotSource(key:string){const cached=stickySpotSource.get(key);if(cached)return cached;try{const saved=JSON.parse(localStorage.getItem("cra-spot-source-lock-v1")||"{}");const source=typeof saved?.[key]==="string"?saved[key]:null;if(source)stickySpotSource.set(key,source);return source;}catch{return null;}}
-function writeStickySpotSource(key:string,source:string|null){if(source)stickySpotSource.set(key,source);else stickySpotSource.delete(key);try{const saved=JSON.parse(localStorage.getItem("cra-spot-source-lock-v1")||"{}");if(source)saved[key]=source;else delete saved[key];const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-300)))delete saved[old];localStorage.setItem("cra-spot-source-lock-v1",JSON.stringify(saved));}catch{}}
+
 let iranMarketCache:{at:number;payload:any}|null=null;
 let arzPriceCache:{at:number;rows:any[]}|null=null;
 let kcexTickerCache:{at:number;promise:Promise<any>}|null=null;
@@ -48,7 +45,7 @@ async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-ar
 async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource,onlySource=false,persistLock=true):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
- const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:2200,lockKey="spot:"+base,legacyKey=mode+":"+base,ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...priority.filter(source=>source!==preferredSource)]:[...priority];
+ const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:2200,ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...priority.filter(source=>source!==preferredSource)]:[...priority];
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0,maxAgeMs=120000):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&&(Date.now()-sourceTime>maxAgeMs||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
@@ -74,8 +71,8 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
   const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
   if(!onlySource&&cooldown!==undefined&&cooldown>Date.now())continue;
   if(!loader)continue;
-  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){if(persistLock){sourceCooldownUntil.delete(cooldownKey);writeStickySpotSource(lockKey,source);if(!preferredSource&&priority.findIndex(item=>String(item)===String(source))<=4)stickySpotLeaseUntil.set(lockKey,Date.now()+60000);}return quote;}if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:15000));if(source===sticky){writeStickySpotSource(lockKey,null);writeStickySpotSource(legacyKey,null);stickySpotLeaseUntil.delete(lockKey);}}}
-  catch{if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky){writeStickySpotSource(lockKey,null);writeStickySpotSource(legacyKey,null);stickySpotLeaseUntil.delete(lockKey);}}}
+  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){if(persistLock)sourceCooldownUntil.delete(cooldownKey);return quote;}if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:15000));}
+  catch{if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:15000));}
  }
  return null;
 }
