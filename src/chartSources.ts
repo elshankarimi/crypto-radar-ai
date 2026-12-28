@@ -18,7 +18,7 @@ function aggregate(rows:number[][],frame:"4h"|"1w"|"1M"){
 function assertLive(rows:number[][],frame:string,limit:number,endTime?:number){
  const valid=normalize(rows,endTime),latest=valid[valid.length-1],frameMs=FRAME_MS[frame]||3600000;
  if(valid.length<Math.min(20,limit))throw Error("Insufficient candles");
- if(!latest||Date.now()-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
+ const referenceTime=endTime&&Number.isFinite(endTime)?endTime:Date.now();if(!latest||referenceTime-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
  return canonical(valid.slice(-limit));
 }
 async function direct(url:string,timeout=6500,signal?:AbortSignal){const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json"}},timeout);if(!response.ok)throw Error("HTTP "+response.status);return response.json();}
@@ -47,10 +47,10 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
   return assertLive(await direct(host+"/api/v3/klines?symbol="+pair+"&interval="+frame+"&limit="+count,3500,signal),frame,count,endTime);
  }
  if(source==="Coinbase"){
-  const granularity:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":21600,"1d":86400,"1w":86400,"1M":86400},g=granularity[frame]||3600,rawLimit=frame==="1w"||frame==="1M"?Math.min(1000,count*7):count;
+  const granularity:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":3600,"1d":86400,"1w":86400,"1M":86400},g=granularity[frame]||3600,rawLimit=frame==="4h"?Math.min(1000,count*4):frame==="1w"||frame==="1M"?Math.min(1000,count*7):count;
   let rows:any[]=[];const endAt=endTime||Date.now(),startAt=endAt-g*1000*rawLimit;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await direct("https://api.exchange.coinbase.com/products/"+product+"/candles?granularity="+g+"&start="+encodeURIComponent(new Date(startAt).toISOString())+"&end="+encodeURIComponent(new Date(endAt).toISOString()),3500,signal);if(Array.isArray(rows)&&rows.length)break;}catch{}}
   let mapped=normalize(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
-  if(frame==="1w"||frame==="1M")mapped=aggregate(mapped,frame);return assertLive(mapped,frame,count,endTime);
+  if(frame==="4h")mapped=aggregate(mapped,"4h");else if(frame==="1w"||frame==="1M")mapped=aggregate(mapped,frame);return assertLive(mapped,frame,count,endTime);
  }
  if(source==="Bybit"){
   const iv:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
