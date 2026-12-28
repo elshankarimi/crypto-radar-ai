@@ -1,7 +1,7 @@
 name: Validate Android native code
 on:
   push:
-    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/v3.24.55-capital-flow-data, privacy/v3.24.56-cloud-consent, test/v3.24.56-security-privacy, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data]
+    branches: [audit/v3.24.36-shared-cache-security-hardening, fix/v3.24.55-capital-flow-data, privacy/v3.24.56-cloud-consent, test/v3.24.56-security-privacy, security/v3.24.57-defense-in-depth, fix/v3.24.59-flow-watchlist-live-data, fix/v3.24.60-flow-whale-source-stability]
     paths:
       - "android-native/**"
       - "scripts/prepare-android-native.sh"
