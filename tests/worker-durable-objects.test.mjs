@@ -168,6 +168,39 @@ test("global market quote Durable Object coalesces users onto one fresh provider
   }
 });
 
+test("global market quote Durable Object follows the exact VPN and no-VPN provider priorities", async () => {
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ error: "upstream unavailable" }), {
+    status: 503, headers: { "content-type": "application/json" }
+  });
+  const quoteRequest = networkMode => new Request("https://market-cache.internal/quotes", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode })
+  });
+  try {
+    const vpnObject = new MarketQuoteCacheDurableObject({}, {});
+    const vpnResponse = await vpnObject.fetch(quoteRequest("vpn"));
+    assert.equal(vpnResponse.status, 200);
+    const vpnBody = await vpnResponse.json();
+    assert.deepEqual(vpnBody.quotes[0].errors.map(item => item.source), [
+      "KCEX", "Binance", "Coinbase", "Bybit", "CoinGecko", "CoinGlass", "KuCoin",
+      "Tabdeal", "Nobitex", "Wallex", "Bitpin"
+    ]);
+
+    const fallbackObject = new MarketQuoteCacheDurableObject({}, {});
+    const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback"));
+    assert.equal(fallbackResponse.status, 200);
+    const fallbackBody = await fallbackResponse.json();
+    assert.deepEqual(fallbackBody.quotes[0].errors.map(item => item.source), [
+      "KCEX", "CoinGecko", "Nobitex", "Bitpin", "Tabdeal", "Wallex",
+      "CoinPaprika", "CoinMarketCap", "CoinGlass"
+    ]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("global market quote Durable Object is bound and migrated in production config", async () => {
   const wrangler = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
   assert.match(wrangler, /name = "MARKET_CACHE"\s+class_name = "MarketQuoteCacheDurableObject"/);
