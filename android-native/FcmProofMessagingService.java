@@ -49,7 +49,7 @@ public final class FcmProofMessagingService extends MessagingService {
           connection.setRequestProperty("Content-Type", "application/json");
           connection.setRequestProperty("X-Device-Id", deviceId);
           connection.setRequestProperty("X-Device-Secret", secret);
-          byte[] body = ("{\\"challenge\\":\\""+challenge+"\\"}").getBytes(StandardCharsets.UTF_8);
+          byte[] body = ("{\"challenge\":\""+challenge+"\"}").getBytes(StandardCharsets.UTF_8);
           connection.setFixedLengthStreamingMode(body.length);
           try (OutputStream output = connection.getOutputStream()) { output.write(body); }
           int status = connection.getResponseCode();
