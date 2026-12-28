@@ -96,6 +96,9 @@ fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.squareup.okhttp3:okhttp' "$APP_GRADLE"; then
   sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation "com.squareup.okhttp3:okhttp:4.12.0"' "$APP_GRADLE"
 fi
+if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.firebase:firebase-messaging' "$APP_GRADLE"; then
+  sed -i '/^[[:space:]]*dependencies[[:space:]]*{/a\    implementation "com.google.firebase:firebase-messaging:25.0.1"' "$APP_GRADLE"
+fi
 if [ -f "$APP_GRADLE" ] && ! grep -q 'com.google.gms.google-services' "$APP_GRADLE"; then
   printf '\napply plugin: "com.google.gms.google-services"\n' >> "$APP_GRADLE"
 fi
