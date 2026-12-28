@@ -940,7 +940,7 @@ test("KCEX public ticker parsing accepts the official unwrapped response and quo
 
 test("manual spot source selection is strict and applies to chart and watchlist quotes",()=>{
   assert.match(app,/probeSpotSource/);
-  assert.match(app,/if\(requestedSpot\)\s*quote=await probeSpotSource/);
+  assert.match(app,/if\(requestedSpot\)\s*\{\s*quote=await probeSpotSource/);
   assert.match(app,/requestedSpotSource\?await probeSpotSource/);
   assert.match(app,/preferredSpotSource\]\);/);
 });
