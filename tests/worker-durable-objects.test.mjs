@@ -639,7 +639,7 @@ test("FCM token is promoted only after the authenticated device acknowledges its
   await registry.fetch(request("/upsertBatch", "POST", {
     devices: [{
       deviceId,
-      clearToken: true,
+      token: "o".repeat(120),
       secretHash,
       config: { rules: [{ id: "proof-rule" }] },
       pendingFcm: { token: candidateToken, challengeHash, expiresAt: Date.now() + 120000 }
@@ -662,11 +662,16 @@ test("FCM token is promoted only after the authenticated device acknowledges its
   }), env);
   const denied = await ack("b".repeat(64));
   assert.equal(denied.status, 403, "an incorrect challenge must not activate the candidate token");
-  assert.equal((await (await registry.fetch(request("/get?deviceId=" + deviceId))).json()).device.token, "");
+  assert.equal((await (await registry.fetch(request("/get?deviceId=" + deviceId))).json()).device.token, "o".repeat(120), "previous verified token remains active during rotation");
   const accepted = await ack(challenge);
   assert.equal(accepted.status, 200);
   assert.deepEqual(await accepted.json(), { ok: true, verified: true });
   const stored = (await (await registry.fetch(request("/get?deviceId=" + deviceId))).json()).device;
   assert.equal(stored.token, candidateToken, "the token is promoted only after proof");
   assert.equal(stored.pendingFcm, undefined, "the one-time challenge is cleared after acknowledgement");
+  const status = await worker.fetch(new Request("https://worker.test/api/fcm/status", {
+    headers: { "x-device-id": deviceId, "x-device-secret": deviceSecret }
+  }), env);
+  assert.equal(status.status, 200);
+  assert.deepEqual(await status.json(), { verified: true, pending: false });
 });
