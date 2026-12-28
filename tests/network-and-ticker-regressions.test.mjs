@@ -27,7 +27,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(app,/fetchWorkerFallback\("\/api\/sync"/);
   assert.match(app,/fetchEmergencyCexCandles\(/,"market candles may use Worker only through the bounded emergency fallback after handset-direct providers fail");
   assert.doesNotMatch(litPanel,/fetchWorkerFallback/);
-  assert.match(marketData,/fetchWorkerFallback\(url/,"only the explicitly ordered CoinGlass server-secret slot may use Worker");
+  assert.match(marketData,/fetchWorkerFallback\(url/,"CoinGlass secret access remains server-side");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/candles\?/,"emergency candles use the shared Worker fallback only after direct providers fail");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.doesNotMatch(intelligence,/getJsonViaWorker|fetchMarketEmergencyFallback/);
   assert.doesNotMatch(ai,/fetchMarketEmergencyFallback/);
