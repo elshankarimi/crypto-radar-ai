@@ -32,7 +32,7 @@ async function loadCexFallbackCandles(base:string,pair:string,frame:Frame):Promi
 async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
  if(p.kind==="dex"){if(!p.chain||!p.address)throw Error("شناسه شبکه یا قرارداد DEX موجود نیست.");return (await fetchDexCandles(p.chain,p.pair,p.address,frame)).filter(c=>isClosed(c,frame));}
  const base=p.symbol.toUpperCase().replace(/(USDT|USDC|USD)$/,""),pair=p.pair?p.pair.toUpperCase().replace(/[-_/]/g,""):p.symbol.toUpperCase().endsWith("USDT")||p.symbol.toUpperCase().endsWith("USDC")?p.symbol.toUpperCase():p.symbol.toUpperCase()+"USDT";
- if(await getNetworkMode()==="fallback"){const local=await loadCexFallbackCandles(base,pair,frame);if(local.length>=60)return local;throw Error("داده کندل از KCEX، Nobitex و Bitpin در مسیر مستقیم بدون VPN کافی نبود.");}
+ if(await getNetworkMode()==="fallback"){const local=await loadCexFallbackCandles(base,pair,frame);if(local.length>=60)return local;throw Error("تاریخچه کافی از منابع عمومی مستقیم گوشی در حالت بدون VPN در دسترس نیست.");}
  try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
  // LIT remains handset-direct; it reports insufficient history rather than calling Worker.
