@@ -84,7 +84,6 @@ public class TickerOverlayService extends Service {
   private final Map<String,TextView> priceViews=new HashMap<>();
   private final Map<String,TextView> changeViews=new HashMap<>();
   private final Map<String,Long> kcexLiveUpdatesAt=new HashMap<>();
-  private final Map<String,String> autoSpotSourceLocks=new java.util.concurrent.ConcurrentHashMap<>();
   private OkHttpClient rareSocketClient;
   private volatile WebSocket rareSocket;
   private volatile boolean rareSocketConnecting=false;
@@ -950,18 +949,17 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
 
   private String[] autoSpotPriority(){
-    if(isVpnActive())return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
-    return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"};
+    // Same CEX-first spot order with and without VPN; only transport mode differs.
+    return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-    String mode=isVpnActive()?"vpn":"fallback",lockKey=mode+":"+stableItemKey(item),locked=autoSpotSourceLocks.get(lockKey);
-    if(locked!=null){JSONObject activeQuote=fetchDirectQuoteForSource(item,locked);if(activeQuote!=null)return activeQuote;autoSpotSourceLocks.remove(lockKey);}
+    // Re-check the priority head on every refresh so a recovered KCEX feed immediately regains first place.
     for(String source:autoSpotPriority()){
-      if("CoinGlass".equals(source)||source.equals(locked))continue;
+      if("CoinGlass".equals(source))continue;
       JSONObject quote=fetchDirectQuoteForSource(item,source);
-      if(quote!=null){autoSpotSourceLocks.put(lockKey,source);return quote;}
+      if(quote!=null)return quote;
     }
     return null;
   }
@@ -1041,6 +1039,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setConnectTimeout(connectTimeout);
       c.setReadTimeout(readTimeout);
       c.setRequestProperty("Accept","application/json");
+      if("api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
       if(c.getResponseCode()!=200)return null;
