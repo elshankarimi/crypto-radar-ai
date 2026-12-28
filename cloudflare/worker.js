@@ -322,9 +322,9 @@ export class DeviceRegistryDurableObject {
       const inactiveCutoff=now()-90*86400000;
       let expiredTokens=0;
       for(const device of Object.values(devices)){
-        const lastSeen=Number(device?.lastSeenAt||device?.updatedAt||0);
+        const lastSeen=Math.max(Number(device?.lastSeenAt)||0,Number(device?.updatedAt)||0);
         if(device?.token&&device?.secretHash&&lastSeen>0&&lastSeen<inactiveCutoff){
-          device.token="";device.secretHash="";device.config=null;device.state={};device.expiredAt=now();expiredTokens++;
+          device.token="";device.secretHash="";device.config=null;device.state={};device.expiredAt=now();device.dirty=true;expiredTokens++;
         }
       }
       const active=Object.entries(devices).filter(([,device])=>device?.token&&device?.secretHash&&device?.config&&typeof device.config==="object"&&(device.config.rules?.length||device.config.symbols?.length||device.config.newsAssets?.length||device.config.summary?.enabled));
