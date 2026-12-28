@@ -82,6 +82,26 @@ export async function fetchEmergencyCexCandles(rawSymbol:string,interval:string,
  try{return await promise;}catch(error){emergencyCandleCache.delete(key);throw error;}
 }
 
+/** Wallex public UDF OHLCV feed. No API key, account, or Worker is used. */
+export async function fetchWallexCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
+ const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD|TMN|IRT)$/,""),quote=pair.slice(base.length)||"USDT";
+ const resolutions:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
+ const seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800,"1M":2592000};
+ if(!/^[A-Z0-9]{2,15}$/.test(base)||!resolutions[interval])throw new Error("Wallex candle pair or timeframe is invalid");
+ const count=Math.max(20,Math.min(1000,Math.floor(limit))),to=Math.floor((endTime&&Number.isFinite(endTime)?endTime:Date.now())/1000),from=to-(seconds[interval]||3600)*count;
+ const url="https://api.wallex.ir/v1/udf/history?symbol="+encodeURIComponent(base+quote)+"&resolution="+encodeURIComponent(resolutions[interval])+"&from="+from+"&to="+to;
+ const response=await fetchMarketDirect(url,{cache:"no-store",signal,headers:{accept:"application/json"}},6500);
+ if(!response.ok)throw new Error("Wallex candles HTTP "+response.status);
+ const payload=await response.json();
+ if(payload?.s!=="ok"||!Array.isArray(payload.t)||!Array.isArray(payload.o)||!Array.isArray(payload.h)||!Array.isArray(payload.l)||!Array.isArray(payload.c)||!Array.isArray(payload.v))throw new Error("Wallex candle history unavailable");
+ const length=Math.min(payload.t.length,payload.o.length,payload.h.length,payload.l.length,payload.c.length,payload.v.length);
+ const rows=Array.from({length},(_,i)=>[Number(payload.t[i])*1000,Number(payload.o[i]),Number(payload.h[i]),Number(payload.l[i]),Number(payload.c[i]),Number(payload.v[i]),0,Number(payload.c[i])*Number(payload.v[i]),0,0,0])
+  .filter(row=>row.slice(0,6).every(Number.isFinite)&&row[0]>0&&row[4]>0&&(!endTime||row[0]<=endTime))
+  .sort((a,b)=>a[0]-b[0]);
+ if(rows.length<20)throw new Error("Wallex returned fewer than 20 valid candles");
+ return rows.slice(-count);
+}
+
 /** Bitpin public OHLCV endpoint. No API key or Worker proxy is used. */
 export async function fetchBitpinCandles(rawPair:string,interval:string,limit=500,endTime?:number,signal?:AbortSignal):Promise<number[][]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-/]/g,"_"),base=pair.replace(/_(USDT|USDC|USD)$/,""),quote=pair.slice(base.length+1)||"USDT";
