@@ -390,8 +390,8 @@ test("market proxy enforces per-host API path allowlists and never fetches block
   globalThis.fetch = async input => {
     upstreamCalls++;
     const url = new URL(typeof input === "string" ? input : input.url);
-    assert.equal(url.hostname, "api.binance.com");
-    assert.equal(url.pathname, "/api/v3/klines");
+    assert.ok(["api.binance.com", "api.geckoterminal.com"].includes(url.hostname));
+    assert.ok(url.pathname === "/api/v3/klines" || url.pathname === "/api/v2/networks/eth/pools/0xabc/ohlcv/hour");
     return new Response(JSON.stringify([]), { status: 200, headers: { "content-type": "application/json" } });
   };
   const env = { REQUEST_LIMITER: { limit: async () => ({ success: true }) } };
@@ -403,6 +403,9 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     const allowed = await proxy("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=1h&limit=20");
     assert.equal(allowed.status, 200);
     assert.equal(upstreamCalls, 1, "approved market endpoint should reach upstream");
+    const approvedGeckoPath = await proxy("https://api.geckoterminal.com/api/v2/networks/eth/pools/0xabc/ohlcv/hour?aggregate=1&limit=100");
+    assert.equal(approvedGeckoPath.status, 200);
+    assert.equal(upstreamCalls, 2, "approved DEX OHLCV endpoint should remain available");
 
     const blockedPath = await proxy("https://api.binance.com/api/v3/account?timestamp=1");
     assert.equal(blockedPath.status, 403);
@@ -410,7 +413,7 @@ test("market proxy enforces per-host API path allowlists and never fetches block
     assert.equal(blockedHostPath.status, 403);
     const blockedTraversal = await proxy("https://api.binance.com/api/v3/../account");
     assert.equal(blockedTraversal.status, 403);
-    assert.equal(upstreamCalls, 1, "blocked paths must never reach upstream");
+    assert.equal(upstreamCalls, 2, "blocked paths must never reach upstream");
   } finally {
     globalThis.fetch = previousFetch;
   }
