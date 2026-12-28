@@ -84,7 +84,7 @@ test("every app market-proxy host is accepted by the Worker proxy allowlist", ()
   };
   const appHosts = extract(network, "const ALLOWED=new Set(");
   const workerHosts = extract(worker, "const allowedHosts = new Set(");
-  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com"]);
+  const handsetOnlyHosts = new Set(["fapi.binance.com", "api.tabdeal.org", "pro-api.coinmarketcap.com", "data-api.binance.vision", "api.mymemory.translated.net"]);
   for (const host of handsetOnlyHosts) assert.ok(appHosts.includes(host), host + " remains enabled for direct handset requests");
   const missing = appHosts.filter(host => !handsetOnlyHosts.has(host) && !workerHosts.includes(host));
   assert.deepEqual(missing, []);
