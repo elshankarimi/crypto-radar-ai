@@ -459,6 +459,12 @@ export default function App(){
      }else{
       quote=await fetchAggregatedQuote(asset.symbol||asset.id.replace(/(USDT|USDC|USD)$/,""),asset.name);
      }
+     // If the priority router has no fresh quote, retry the watch item's own listed CEX directly.
+     // This is a last-resort handset request and never routes market data through the Worker.
+     if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange)){
+      const pair=asset.pair||asset.id.replace(/(USDT|USDC|USD)$/,"")+"-"+(asset.id.endsWith("USDT")?"USDT":asset.id.endsWith("USDC")?"USDC":"USD");
+      quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name);
+     }
      if(!quote)throw Error("No valid direct handset quote");
      return {symbol:asset.id,price:quote.price,change:quote.change||0,high:("high" in quote?Number(quote.high):quote.price)||quote.price,low:("low" in quote?Number(quote.low):quote.price)||quote.price,volume:("volume" in quote?Number(quote.volume):0)||0,receivedAt:Date.now()} as Ticker;
     }));
