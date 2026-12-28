@@ -1,6 +1,12 @@
 name: Isolated 1000-user market and sync load test
 on:
   workflow_dispatch:
+    inputs:
+      security_only:
+        description: "Run isolated DAST checks without the 1,000-user load test"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [audit/v3.24.36-shared-cache-security-hardening]
     paths:
@@ -101,6 +107,7 @@ jobs:
           LOAD_TEST_TOKEN: ${{ env.LOAD_TEST_TOKEN }}
         run: node scripts/security-dast-staging.mjs
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
+        if: ${{ inputs.security_only != true }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -131,7 +138,7 @@ jobs:
           if [ "$USER_STATUS" -ne 0 ]; then exit "$USER_STATUS"; fi
           exit "$QUOTE_STATUS"
       - name: Upload load-test measurements
-        if: always()
+        if: always() && inputs.security_only != true
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: crypto-radar-ai-1000-user-load-test
