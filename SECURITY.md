@@ -22,7 +22,7 @@
 - Public token-unlock feeds (TokenUnlocks.org and PatternPlus) are queried directly from the handset first. Worker unlock aggregation is used only if all direct public unlock feeds are unavailable; API credentials for optional paid providers remain on the Worker and are not shipped to the APK.
 - Cloudflare receives the client IP for Worker requests and hashes it for rate-limit keys. When a request is proxied through the Worker, upstream market providers normally see Cloudflare egress IPs; if the app falls back to a direct handset request, the selected provider can see the device's public IP and requested asset identifiers. Cloudflare may separately process request metadata under its service terms.
 - Android network routing sends the Worker a binary `networkMode` query value (`vpn` or `fallback`) to select appropriate upstream fallback behavior. It does not send Wi-Fi names, cellular identifiers, VPN provider names, or precise location.
-- Watchlists, alert rules, preferences and the local signal journal are stored on-device in app/browser storage. They are not end-to-end encrypted. Android app-private storage is protected by the OS, but users should enable device encryption and a strong screen lock. User-exported JSON backups are plaintext files in Downloads; store them securely and delete them when no longer needed.
+- Watchlists, alert rules, preferences and the local signal journal are stored on-device in app/browser storage. They are protected by Android app sandboxing and device-level encryption, but are not separately encrypted by the app. New exported backups use AES-256-GCM with a passphrase-derived key (PBKDF2-HMAC-SHA-256, 310,000 iterations, random 16-byte salt and 12-byte nonce). The passphrase is never stored by the app. Older plaintext backups remain importable only after an explicit warning; users should migrate them to a newly encrypted backup and securely delete old copies.
 - The optional CoinGecko Demo API key is held in session storage rather than persistent local storage.
 - The floating ticker requires the user's explicit “display over other apps” permission and runs a foreground service while enabled. It stores up to eight ticker rows in app-private SharedPreferences. It requests quotes through the Worker and, if necessary, directly from public CEX or DEX market endpoints. The service uses a binary VPN/fallback mode indicator; it does not transmit the user's network name or location. Shared edge caches store only public market quotes, indicators, RSS/news and unlock-provider data with short provider-appropriate TTLs; live quotes are cached for up to ten seconds per Cloudflare location. Device IDs, FCM tokens, device secrets and per-device notification state are never placed in these shared caches. Public feed caching uses Cloudflare Cache API rather than repeated KV writes.
 
@@ -47,3 +47,29 @@
 6. Keep GitHub Actions permissions minimal, enable secret scanning, and review dependency and workflow updates.
 7. Keep `package-lock.json` committed and use `npm ci` in CI so dependency resolution follows the lockfile.
 8. Treat automated token-contract checks as screening signals, not proof that a token is safe.
+
+
+## Security controls and scope
+
+- The Worker API uses an explicit CORS origin allowlist for the Android WebView origin ('https://localhost'); wildcard origin access is not permitted. State-changing cloud operations require the per-device secret in custom headers. The app does not use browser cookies for authentication, so a synchronizer-style CSRF token is not applicable; origin restrictions and non-simple authenticated headers are the browser CSRF controls.
+- Worker responses include Strict-Transport-Security (without includeSubDomains on the shared workers.dev domain), X-Content-Type-Options, X-Frame-Options, a restrictive API Content-Security-Policy, Referrer-Policy and Permissions-Policy. The app shell also has its own Content Security Policy.
+- Public API request bodies are streamed and capped at 1 MB before route parsing. Sensitive routes retain smaller route-specific limits and schema validation. Upstream proxy responses are separately capped.
+- Per-route Cloudflare native rate limits protect enrollment, cloud sync, AI analysis, translation, search and other Worker APIs. Public read-only market routes may fail open if the native limiter is unavailable to preserve market visibility; this is not a volumetric DDoS defense. Use Cloudflare WAF / DDoS protections and monitor account-level quotas for public launch.
+- The Worker emits structured, payload-free security events for rejected origins, oversized requests, rate-limit denials and device-authentication failures. These are runtime logs, not a durable SIEM. Configure Cloudflare Logpush/retention and alerting before relying on them for incident forensics.
+- CodeQL SAST runs on pushes, pull requests and a weekly schedule. Gitleaks scans branches; npm audit runs in source validation; Dependabot checks npm and GitHub Actions dependencies weekly. An isolated-staging DAST/API smoke suite checks CORS, security headers, request-size limits and device access control. This smoke suite is not a substitute for a full OWASP ZAP or penetration test.
+- The application has no human user accounts, administrator login, password database, payment-card fields or server-side file-upload feature. 2FA therefore is not an in-app feature. Require phishing-resistant MFA/passkeys or TOTP on the GitHub, Cloudflare and Firebase accounts that administer the project.
+- Backup import is a local file operation, not a server upload. The app accepts JSON backup files up to 8 MB, validates the backup envelope and normalizes supported fields before writing app settings. It does not execute uploaded content or render it as HTML.
+- Cloudflare Durable Objects and KV are managed platform storage; the app does not store payment-card numbers or user passwords. Per-device secrets are hashed on the Worker before persistence; the FCM registration token must remain recoverable by the notification service and is protected by the Cloudflare storage platform.
+
+## Incident response
+
+1. **Triage:** record the UTC time, affected app/Worker version, endpoint, sanitized event code and suspected impact. Do not copy device secrets, FCM tokens, API keys or personal watchlists into an issue or chat.
+2. **Contain:** disable the affected Worker route or revoke the affected device registration. If a signing key, provider key or Cloudflare credential may be exposed, treat it as compromised immediately.
+3. **Rotate:** rotate the relevant Cloudflare/Firebase/provider secret and GitHub Actions credential; revoke old credentials and verify the new secret is active before re-enabling the route.
+4. **Recover:** deploy a reviewed fix, run CI/SAST and isolated-staging DAST checks, verify Worker health and perform a minimal production smoke test.
+5. **Notify:** assess affected users and applicable disclosure obligations; publish a concise incident notice without exposing exploit details or personal data.
+6. **Learn:** preserve permitted runtime logs, document root cause and corrective actions, and add a regression test so the issue cannot silently recur.
+
+## Security review applicability
+
+The project is a mobile market-data client with optional per-installation cloud notifications, not a conventional account-based web application. Controls such as in-app 2FA, password hashing, payment-card protection and server-side upload scanning are not applicable to features that do not exist. Reassess this scope before introducing accounts, payments, remote user files or cross-device identity.
