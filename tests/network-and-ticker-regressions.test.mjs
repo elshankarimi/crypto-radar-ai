@@ -894,10 +894,26 @@ test("CSP connect-src includes every exact public host permitted by the handset 
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
   assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("if(flow&&flow.tradeCount>=3)"));
+  assert.ok(app.includes("if(flow&&(flow.whaleSampleCount??flow.tradeCount)>=3)"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
   assert.ok(app.includes('if(!quote&&asset.exchange&&["KCEX","Binance","KuCoin","Bybit","Coinbase","Gate.io","OKX","Bitget","MEXC"].includes(asset.exchange))'));
   assert.ok(app.includes("quote=await fetchCexTicker(asset.exchange as Parameters<typeof fetchCexTicker>[0],pair,asset.name)"));
+});
+
+
+test("KCEX executed-trade parser accepts documented arrays and wrapped public payloads",()=>{
+  assert.match(intelligence,/Array\.isArray\(payload\?\.datas\)/);
+  assert.match(intelligence,/Array\.isArray\(payload\?\.data\)/);
+  assert.match(intelligence,/whaleSampleCount/);
+});
+
+test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
+  assert.match(intelligence,/const whaleDirectional=sampled\.length>=3\?summarizeExchangeTrades/);
+  assert.match(app,/flow\.whaleSampleCount\?\?flow\.tradeCount/);
+});
+
+test("spot source lock is stable across VPN and non-VPN mode transitions",()=>{
+  assert.match(marketData,/lockKey="spot:"\+base/);
 });
