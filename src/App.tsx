@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchWorkerFallback} from "./network";
 import {translateDom,type AppLanguage} from "./i18n";
 import {normalizeBackupPayload} from "./backup";
 // v3.24.26: per-install Android Keystore identity, device-scoped Worker sync and resilient live market routing.
@@ -10,7 +10,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,searchExternalCoins,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
+import {fetchAggregatedQuote,fetchEmergencyCexCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow,fetchAbnormalCexVolume,fetchAbnormalDexVolume,type FlowSnapshot} from "./intelligence";
 import {fetchTokenSecurity,fetchTokenUnlocks,fetchNewsDigest,fetchNewsDigestBatch,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
@@ -100,14 +100,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
   }
  }catch{}
  // Emergency fallback is reached only after every handset-direct candle source above failed.
- try{
-  const mode=await getNetworkMode(),params=new URLSearchParams({symbol:base,interval,limit:String(cap),networkMode:mode});
-  if(endTime)params.set("endTime",String(Math.floor(endTime)));
-  const response=await fetchWorkerFallback("/api/market/candles?"+params.toString(),{cache:"no-store"},12000);
-  const payload=await response.json(),rows=Array.isArray(payload?.candles)?payload.candles:[];
-  const filtered=filterEnd(rows);
-  if(filtered.length)return filtered;
- }catch{}
+ try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length)return filtered;}catch{}
  throw new Error("کندل از منابع مستقیم گوشی و مسیر پشتیبان اضطراری در دسترس نیست.");
 
 }
