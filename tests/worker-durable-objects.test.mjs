@@ -151,7 +151,7 @@ test("global market quote Durable Object coalesces users onto one fresh provider
     const request = () => new Request("https://market-cache.internal/quotes", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode: "fallback" })
+      body: JSON.stringify({ assets: [{ symbol: "PRIORITYTEST", name: "Priority Test" }], source: "AUTO", networkMode: "fallback" })
     });
     const concurrent = await Promise.all(Array.from({ length: 1000 }, () => object.fetch(request())));
     const bodies = await Promise.all(concurrent.map(response => response.json()));
@@ -176,7 +176,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
   const quoteRequest = networkMode => new Request("https://market-cache.internal/quotes", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "AUTO", networkMode })
+    body: JSON.stringify({ assets: [{ symbol: "PRIORITYTEST", name: "Priority Test" }], source: "AUTO", networkMode })
   });
   try {
     const vpnObject = new MarketQuoteCacheDurableObject({}, {});
