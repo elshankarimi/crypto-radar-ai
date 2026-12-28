@@ -35,9 +35,9 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(research,/workers\.dev\/api\/research\/(?:news|unlocks)/,"news and unlock feeds must never fall back to Worker");
   assert.match(app,/connectTimeout=window\.setTimeout/);
   assert.doesNotMatch(app,/setStatus\("connecting"\)/,"reconnect attempts must not keep the app stuck in connecting state");
-  assert.match(app,/Date\.now\(\)-lastMessageAt>25000/);
+  assert.match(app,/Date\.now\(\)-lastMessageAt>90000/);
   assert.match(app,/ws\.onerror=\(\)=>fail\(\)/);
-  assert.match(app,/if\(!r\?\.s\)return;lastMessageAt=Date\.now\(\);attempt=0;markMarketDataLive\(\)/,"only real ticker messages count as live WebSocket data");
+  assert.match(app,/ws\.onmessage=e=>\{[\s\S]{0,80}lastMessageAt=Date\.now\(\)/,"any server message refreshes connection liveness before ticker parsing");
   assert.match(app,/apiv2\.nobitex\.ir\/market\/udf\/history/);
   assert.doesNotMatch(marketData.slice(marketData.indexOf("export async function fetchAggregatedQuote"),marketData.indexOf("\nexport type InstitutionalIndicator")),/CoinMarketCap/,"CMC is outside the configured automatic source priorities");
   assert.doesNotMatch(litPanel,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev\/api\/market\/candles/);
@@ -82,8 +82,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
-  assert.match(app,/Math\.min\(10,assets\.length\)/,"watchlist polling must use bounded rotating batches");
-  assert.match(app,/mode==="fallback"\?await fetchAggregatedQuote/,"no-VPN watchlist polling must ignore a Binance-only default and use the local source priority");
+  assert.match(app,/Math\.min\(13,rotated\.length\)/,"watchlist polling must use bounded rotating batches");
+  assert.match(app,/if\(useExchange\)[\s\S]{0,250}else\{[\s\S]{0,100}fetchAggregatedQuote/,"no-VPN watchlist polling must use the direct local source priority");
   assert.match(app,/if\(networkMode==="vpn"\)\{/,"VPN candle routing must use the VPN-specific priority without probing KCEX first");
   assert.match(ai,/if\(networkMode==="fallback"\)\{/,"AI candle routing must use the no-VPN local priority");
   assert.match(litPanel,/if\(await getNetworkMode\(\)==="fallback"\)/,"LIT must use local candle providers first when VPN is off");
@@ -783,5 +783,5 @@ test("KCEX actual trades are prioritized and intermittent flow refreshes retain 
 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
- assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
 });
