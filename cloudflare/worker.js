@@ -39,7 +39,7 @@ const PROXY_PATH_RULES = {
   "api.mexc.com": [/^\/api\/v3\/(?:ticker\/24hr|exchangeInfo|trades)$/],
   "api.coinpaprika.com": [/^\/v1\/(?:search|tickers\/[A-Za-z0-9_-]+)$/],
   "api.coinmarketcap.com": [/^\/data-api\/v3\/cryptocurrency\/search$/],
-  "api.blockchaincenter.net": [/^\/[A-Za-z0-9_./-]+$/],
+  "api.blockchaincenter.net": [/^\/api\/coin\/altcoinseason\/$/],
   "api.alternative.me": [/^\/fng\/$/],
   "api.rugcheck.xyz": [/^\/v1\/tokens\/[A-Za-z0-9]+\/report(?:\/summary)?$/],
   "api.gopluslabs.io": [/^\/api\/v1\/token_security\/[A-Za-z0-9_-]+$/],
