@@ -133,7 +133,7 @@ public class RadarNativePlugin extends Plugin {
   }
   private boolean isAllowedDirectHost(String host) {
     final java.util.Set<String> allowed = new java.util.HashSet<>(java.util.Arrays.asList(
-      "api.binance.com","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com",
+      "api.binance.com","data-api.binance.vision","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com",
       "api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com",
       "api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com",
       "api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir",
