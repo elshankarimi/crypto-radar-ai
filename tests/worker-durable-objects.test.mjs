@@ -489,13 +489,11 @@ test("device registry records authenticated activity and expires inactive notifi
 
 test("AI analysis requires enrolled device identity and enforces a per-device daily quota", async () => {
   const registry = new DeviceRegistryDurableObject(mockContext(), {});
-  let dailyCalls = 0;
+  const rateLimiter = new RateLimitDurableObject(mockContext());
   const env = {
     DEVICE_REGISTRY: { idFromName: name => name, get: () => ({ fetch: (input, init) => registry.fetch(input instanceof Request ? input : new Request(input, init)) }) },
-    REQUEST_LIMITER: { limit: async ({ key }) => {
-      if (String(key).startsWith("ai-analysis-daily:")) return { success: ++dailyCalls <= 1 };
-      return { success: true };
-    } }
+    RATE_LIMITER: { idFromName: name => name, get: () => ({ fetch: (input, init) => rateLimiter.fetch(input instanceof Request ? input : new Request(input, init)) }) },
+    REQUEST_LIMITER: { limit: async () => ({ success: true }) }
   };
   const deviceId = "ai_device_identifier_123456";
   const deviceSecret = "c".repeat(43);
@@ -543,5 +541,4 @@ test("AI analysis requires enrolled device identity and enforces a per-device da
   assert.equal(first.status, 503, "authenticated fresh request reaches provider availability after quota validation");
   const second = await analyze();
   assert.equal(second.status, 429, "second valid attempt is denied by the device daily quota");
-  assert.equal(dailyCalls, 2);
 });
