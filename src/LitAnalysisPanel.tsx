@@ -35,8 +35,8 @@ async function loadFrame(p:Props,frame:Frame):Promise<Candle[]>{
  if(await getNetworkMode()==="fallback"){const local=await loadCexFallbackCandles(base,pair,frame);if(local.length>=60)return local;throw Error("داده کندل از KCEX، Nobitex و Bitpin در مسیر مستقیم بدون VPN کافی نبود.");}
  try{const r=await fetchMarket("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+frame+"&limit=500",{cache:"no-store"});if(r.ok){const rows=await r.json();if(Array.isArray(rows)&&rows.length){const valid=parse(rows).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}}}catch{}
  const directFallback=await loadCexFallbackCandles(base,pair,frame);if(directFallback.length>=60)return directFallback;
- try{const emergency=await fetchEmergencyCexCandles(base,frame,500),valid=parse(emergency).filter(c=>isClosed(c,frame));if(valid.length>=60)return valid;}catch{}
- throw Error("پس از شکست همه منابع مستقیم گوشی، مسیر پشتیبان اضطراری کندل نیز ناموفق بود.");
+ // LIT remains handset-direct; it reports insufficient history rather than calling Worker.
+ throw Error("تاریخچه کافی از منابع عمومی مستقیم گوشی در دسترس نیست؛ مسیر Worker استفاده نمی‌شود.");
 }
 type PerformanceComparison={lit:BacktestSummary;quant:BacktestSummary;winner:"LIT"|"Quant"|"none"};
 function chooseWinner(p:PerformanceComparison):PerformanceComparison["winner"]{
