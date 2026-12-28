@@ -45,6 +45,7 @@ async function fetchCexCandlesPhoneFirst(rawSymbol:string,frame:Frame,limit:numb
  const direct=await Promise.allSettled(directJobs.map(load=>load()));
  const winner=direct.find((result):result is PromiseFulfilledResult<Candle[]>=>result.status==="fulfilled");
  if(winner)return winner.value.slice(-limit);
+ if(networkMode==="vpn"){try{const rows=await fetchWallexCandles(pair,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}}
  try{const rows=await fetchBitpinCandles(base+"_"+quote,frame,limit,undefined,signal),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
  // Emergency Worker candles are requested only after every phone-direct provider failed.
  try{const rows=await fetchEmergencyCexCandles(base,frame,limit),candles=mapCandleRows(rows,"binance");if(candles.length>=20)return candles.slice(-limit);}catch{}
