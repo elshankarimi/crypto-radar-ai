@@ -929,3 +929,32 @@ test("large-trader estimates remain independent from full-window candle flow cov
 test("spot source lock is stable across VPN and non-VPN mode transitions",()=>{
   assert.match(marketData,/lockKey="spot:"\+base/);
 });
+
+
+test("KCEX public ticker parsing accepts the official unwrapped response and quote-volume fields",()=>{
+  assert.match(marketData,/payload\?\.data\?\?payload\?\?\{\}/);
+  assert.match(marketData,/x\?\.moneyVol\?\?x\?\.quoteVolume/);
+  assert.match(marketData,/x\?\.coinVol\?\?x\?\.volume/);
+  assert.match(marketData,/exchange==="KCEX"/);
+});
+
+test("manual spot source selection is strict and applies to chart and watchlist quotes",()=>{
+  assert.match(app,/probeSpotSource/);
+  assert.match(app,/if\(requestedSpot\)\s*quote=await probeSpotSource/);
+  assert.match(app,/requestedSpotSource\?await probeSpotSource/);
+  assert.match(app,/preferredSpotSource\]\);/);
+});
+
+test("floating radar polls selected CEX assets through a KCEX-first direct route and refreshes native prices",()=>{
+  assert.match(app,/floating radar has its own KCEX-first handset quote route/);
+  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id\.replace\(\/\(USDT\|USDC\|USD\)\$\/,\"\"\),asset\.name,\"KCEX\"\)/);
+  assert.match(app,/watchStructureKey,tickers/);
+  assert.match(app,/exchange:w\.kind===\"cex\"\?\"KCEX\"/);
+});
+
+test("CEX flow has a bounded KCEX KLine volume fallback and correct quote-volume conversion",()=>{
+  assert.match(intelligence,/getKLine\?market=/);
+  assert.match(intelligence,/KCEX candles/);
+  assert.match(intelligence,/Math\.floor\(start\/1000\)-60/);
+  assert.match(intelligence,/Number\(r\[2\]\)\|\|0\)\*Math\.max\(0,Number\(r\[6\]\)\|\|0\)/);
+});
