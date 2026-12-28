@@ -1665,14 +1665,15 @@ async function getTokenUnlocks(symbol, name, env) {
   }
   if (env.DEFILLAMA_API_KEY) {
     try {
-      const list = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emissions");
+      const defillamaHeaders = { "x-api-key": String(env.DEFILLAMA_API_KEY), accept: "application/json" };
+      const list = await fetchJson("https://pro-api.llama.fi/api/emissions", { headers: defillamaHeaders, timeoutMs: 12000 });
       const rows = Array.isArray(list) ? list : Array.isArray(list?.data) ? list.data : [];
       const matches = rows.filter(x => String(x.token || x.symbol || "").toUpperCase() === symbol || String(x.name || "").toLowerCase() === String(name || "").toLowerCase());
       const match = matches.find(x => String(x.name || "").toLowerCase() === String(name || "").toLowerCase()) || (matches.length === 1 ? matches[0] : null);
       if (match) {
         const protocol = String(match.protocolId || match.slug || match.token || "").toLowerCase();
         if (protocol) {
-          const detail = await fetchJson("https://pro-api.llama.fi/" + encodeURIComponent(env.DEFILLAMA_API_KEY) + "/api/emission/" + encodeURIComponent(protocol));
+          const detail = await fetchJson("https://pro-api.llama.fi/api/emission/" + encodeURIComponent(protocol), { headers: defillamaHeaders, timeoutMs: 12000 });
           const sourceEvents = detail?.events || detail?.documentedData || match.events || [];
           const events = (Array.isArray(sourceEvents) ? sourceEvents : []).map(x => ({date:x.date || x.timestamp || x.unlockDate,tokenAmount:Number(x.amount || x.tokens || x.tokenAmount || 0),usdValue:Number(x.value || x.usdValue || 0),allocations:Array.isArray(x.allocations)?x.allocations.slice(0,8):[],precision:"DefiLlama"})).filter(x => x.date && Number.isFinite(Date.parse(String(x.date))) && Date.parse(String(x.date)) >= Date.now() && Date.parse(String(x.date)) <= Date.now()+180*86400000);
           if (events.length) providers.push({provider:"DefiLlama",events,token:{id:protocol,name:match.name || name,symbol}});
