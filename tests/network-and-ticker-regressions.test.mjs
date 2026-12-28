@@ -18,6 +18,17 @@ const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
 
+test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
+  const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
+  const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
+  const end = source.indexOf("private boolean isVpnActive()", start);
+  const block = source.slice(start, end);
+  assert.ok(block.includes('"https".equalsIgnoreCase(target.getProtocol())'), "HTTPS is mandatory");
+  assert.ok(block.includes('allowed.contains("|"+host+"|")'), "exact host allowlist is enforced");
+  assert.ok(block.includes("setInstanceFollowRedirects(false)"), "redirects are disabled");
+  assert.ok(block.includes("total>1_000_000"), "response body is capped at one megabyte");
+});
+
 test("cloud alert sync requires explicit consent and supports authenticated remote deletion", () => {
   assert.match(app, /cra-cloud-sync-consent/);
   assert.match(app, /cloudSyncConsentRef\.current/);
