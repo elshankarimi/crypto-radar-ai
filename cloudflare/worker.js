@@ -2548,7 +2548,7 @@ export default {
         }
         if (!device) { logSecurityEvent(request, "device_auth_failed", { operation: "unregister" }); return response({ error: "unauthorized device" }, 401); }
         const result = await deleteNotificationDevice(env, device.id, device.record.secretHash);
-        return response({ ok: true, deleted: result.deleted === true, registryDeleted: result.registryDeleted, legacyKeysDeleted: result.legacyKeysDeleted });
+        return response({ ok: true, deleted: result.deleted === true, verified: result.deleted === true, registryDeleted: result.registryDeleted, legacyKeysDeleted: result.legacyKeysDeleted });
       } catch (error) {
         console.error("device unregister failed", String(error?.message || error).slice(0, 120));
         return response({ error: "device removal temporarily unavailable" }, 503);
