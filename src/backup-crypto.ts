@@ -17,10 +17,16 @@ function fromBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
+function asArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 async function deriveKey(passphrase: string, salt: Uint8Array): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", encoder.encode(passphrase), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
-    { name: "PBKDF2", salt, iterations: ITERATIONS, hash: "SHA-256" },
+    { name: "PBKDF2", salt: asArrayBuffer(salt), iterations: ITERATIONS, hash: "SHA-256" },
     material,
     { name: "AES-GCM", length: 256 },
     false,
@@ -40,7 +46,7 @@ export async function encryptBackupJson(plaintext: string, passphrase: string): 
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt);
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, encoder.encode(plaintext)));
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: asArrayBuffer(iv), tagLength: 128 }, key, asArrayBuffer(encoder.encode(plaintext))));
   return JSON.stringify({
     format: "crypto-radar-ai-encrypted-backup",
     version: 1,
@@ -69,7 +75,7 @@ export async function decryptBackupJson(envelope: unknown, passphrase: string): 
   }
   try {
     const key = await deriveKey(passphrase, salt);
-    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv, tagLength: 128 }, key, ciphertext);
+    const plaintext = await crypto.subtle.decrypt({ name: "AES-GCM", iv: asArrayBuffer(iv), tagLength: 128 }, key, asArrayBuffer(ciphertext));
     if (plaintext.byteLength > 5 * 1024 * 1024) throw new Error("backup too large");
     return decoder.decode(plaintext);
   } catch {
