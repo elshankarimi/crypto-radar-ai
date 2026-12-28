@@ -74,8 +74,8 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
   const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
   if(!onlySource&&cooldown!==undefined&&cooldown>Date.now())continue;
   if(!loader)continue;
-  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){if(persistLock){sourceCooldownUntil.delete(cooldownKey);writeStickySpotSource(lockKey,source);}return quote;}if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky){writeStickySpotSource(lockKey,null);writeStickySpotSource(legacyKey,null);stickySpotLeaseUntil.delete(lockKey);}}}
-  catch{if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky)writeStickySpotSource(lockKey,null);}}
+  try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){if(persistLock){sourceCooldownUntil.delete(cooldownKey);writeStickySpotSource(lockKey,source);if(!preferredSource&&priority.indexOf(source as QuoteSource)<=4)stickySpotLeaseUntil.set(lockKey,Date.now()+60000);}return quote;}if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky){writeStickySpotSource(lockKey,null);writeStickySpotSource(legacyKey,null);stickySpotLeaseUntil.delete(lockKey);}}}
+  catch{if(persistLock){sourceCooldownUntil.set(cooldownKey,Date.now()+15000);if(source===sticky){writeStickySpotSource(lockKey,null);writeStickySpotSource(legacyKey,null);stickySpotLeaseUntil.delete(lockKey);}}}
  }
  return null;
 }
