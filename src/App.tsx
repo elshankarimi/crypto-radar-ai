@@ -62,7 +62,7 @@ type ChartCandle=Candle & {quoteVolume?:number;takerBuyQuoteVolume?:number};
 const fmt=(n:number)=>n>=1000?n.toLocaleString("en-US",{maximumFractionDigits:2}):n.toLocaleString("en-US",{maximumFractionDigits:8});const money=(n:number)=>"$"+fmt(n);
 function parseCandles(rows:unknown):ChartCandle[]{return (rows as unknown[][]).map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),quoteVolume:Number(r[7]),takerBuyQuoteVolume:Number(r[10])}));}
 async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:number):Promise<unknown>{const end=endTime&&Number.isFinite(endTime)?"&endTime="+Math.floor(endTime):"",cap=Math.min(1000,limit),pair=symbol.toUpperCase().replace(/[-_/]/g,""),base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT";
- const filterEnd=(rows:any[])=>endTime?rows.filter(row=>Number(row[0])<=endTime):rows;let kcexPartial:any[]=[];
+ const filterEnd=(rows:any[])=>endTime?rows.filter(row=>Number(row[0])<=endTime):rows;let directPartial:any[]=[];
  // KCEX publishes unauthenticated spot K-lines; use the same primary venue as the live quote path.
  // Official API: /data/api/v1/getKLine (market, type, since).
  try{
@@ -79,16 +79,16 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
      rows=[...buckets.values()];
     }
     const filtered=filterEnd(rows).sort((a:number[],b:number[])=>a[0]-b[0]);
-    if(filtered.length>=Math.min(60,cap))return filtered;kcexPartial=filtered;
+    if(filtered.length>=Math.min(60,cap))return filtered;directPartial=filtered;
    }
   }
  }catch{}
- try{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(interval)+"&limit="+cap+end,{cache:"no-store"});if(r.ok){const rows=filterEnd(await r.json());if(rows.length>=Math.min(60,cap))return rows;}}catch{}
+ try{const r=await fetchMarketDirect("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(interval)+"&limit="+cap+end,{cache:"no-store"});if(r.ok){const rows=filterEnd(await r.json());if(rows.length>=Math.min(60,cap))return rows;if(rows.length>directPartial.length)directPartial=rows;}}catch{}
  const bybitInterval:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D","1w":"W","1M":"M"};
- try{const coinbaseRows=await fetchCoinbaseCandles(base+"-USD",interval,cap,endTime,false);if(Array.isArray(coinbaseRows)&&coinbaseRows.length>=Math.min(60,cap))return coinbaseRows;}catch{}
- try{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(bybitInterval[interval]||"60")+"&limit="+Math.min(1000,cap),{cache:"no-store"});if(r.ok){const j=await r.json(),rows=j?.retCode===0?j.result?.list:[];if(Array.isArray(rows)&&rows.length){const mapped=rows.map((x:any[])=>[Number(x[0]),Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]),filtered=filterEnd(mapped);if(filtered.length>=Math.min(60,cap))return filtered;}}}catch{}
+ try{const coinbaseRows=await fetchCoinbaseCandles(base+"-USD",interval,cap,endTime,false);if(Array.isArray(coinbaseRows)&&coinbaseRows.length>=Math.min(60,cap))return coinbaseRows;if(Array.isArray(coinbaseRows)&&coinbaseRows.length>directPartial.length)directPartial=coinbaseRows;}catch{}
+ try{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(bybitInterval[interval]||"60")+"&limit="+Math.min(1000,cap),{cache:"no-store"});if(r.ok){const j=await r.json(),rows=j?.retCode===0?j.result?.list:[];if(Array.isArray(rows)&&rows.length){const mapped=rows.map((x:any[])=>[Number(x[0]),Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]),filtered=filterEnd(mapped);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}}catch{}
  const kucoinType:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800,"1M":2592000};
- try{const endAt=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),startAt=endAt-(seconds[interval]||3600)*cap,r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(kucoinType[interval]||"1hour")+"&startAt="+startAt+"&endAt="+endAt,{cache:"no-store"});if(r.ok){const j=await r.json(),rows=Array.isArray(j?.data)?j.data.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[3]),Number(x[4]),Number(x[2]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]):[],filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;}}catch{}
+ try{const endAt=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),startAt=endAt-(seconds[interval]||3600)*cap,r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(kucoinType[interval]||"1hour")+"&startAt="+startAt+"&endAt="+endAt,{cache:"no-store"});if(r.ok){const j=await r.json(),rows=Array.isArray(j?.data)?j.data.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[3]),Number(x[4]),Number(x[2]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]):[],filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}catch{}
  try{
   const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"};
   const seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};
@@ -96,12 +96,12 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
    const to=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),from=to-(seconds[interval]||3600)*cap;
    const url="https://apiv2.nobitex.ir/market/udf/history?symbol="+encodeURIComponent(base+"USDT")+"&resolution="+encodeURIComponent(resolution[interval])+"&from="+from+"&to="+to+"&countback="+cap;
    const r=await fetchMarketDirect(url,{cache:"no-store"});
-   if(r.ok){const j=await r.json();if(j?.s==="ok"&&Array.isArray(j.t)&&Array.isArray(j.o)&&Array.isArray(j.h)&&Array.isArray(j.l)&&Array.isArray(j.c)&&Array.isArray(j.v)){const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i]),0,Number(j.c[i])*Number(j.v[i]),0,0,0]).filter((row:number[])=>row.slice(0,6).every(Number.isFinite));const filtered=filterEnd(rows);if(filtered.length)return filtered;}}
+   if(r.ok){const j=await r.json();if(j?.s==="ok"&&Array.isArray(j.t)&&Array.isArray(j.o)&&Array.isArray(j.h)&&Array.isArray(j.l)&&Array.isArray(j.c)&&Array.isArray(j.v)){const rows=j.t.map((t:number,i:number)=>[Number(t)*1000,Number(j.o[i]),Number(j.h[i]),Number(j.l[i]),Number(j.c[i]),Number(j.v[i]),0,Number(j.c[i])*Number(j.v[i]),0,0,0]).filter((row:number[])=>row.slice(0,6).every(Number.isFinite));const filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}
   }
  }catch{}
  // Emergency fallback is reached only after every handset-direct candle source above failed.
- try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>kcexPartial.length)kcexPartial=filtered;}catch{}
- if(kcexPartial.length>1)return kcexPartial;
+ try{const rows=await fetchEmergencyCexCandles(base,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
+ if(directPartial.length>1)return directPartial;
  throw new Error("کندل از منابع مستقیم گوشی و مسیر پشتیبان اضطراری در دسترس نیست.");
 
 }
