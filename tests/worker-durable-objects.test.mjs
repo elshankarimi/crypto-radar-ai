@@ -188,6 +188,27 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
       "Tabdeal", "Nobitex", "Wallex", "Bitpin"
     ]);
 
+    const manualObject = new MarketQuoteCacheDurableObject({}, {});
+    globalThis.fetch = async input => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.hostname === "apiv2.nobitex.ir") {
+        return new Response(JSON.stringify({ stats: { "btc-usdt": { latest: "90000", dayChange: "1" } } }), {
+          status: 200, headers: { "content-type": "application/json" }
+        });
+      }
+      return new Response(JSON.stringify({ error: "upstream unavailable" }), {
+        status: 503, headers: { "content-type": "application/json" }
+      });
+    };
+    const manualResponse = await manualObject.fetch(new Request("https://market-cache.internal/quotes", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assets: [{ symbol: "BTC", name: "Bitcoin" }], source: "Nobitex", networkMode: "vpn" })
+    }));
+    assert.equal(manualResponse.status, 200);
+    assert.equal((await manualResponse.json()).quotes[0].selected.source, "Nobitex",
+      "explicit manual source selection must remain available in either network mode");
+
     const fallbackObject = new MarketQuoteCacheDurableObject({}, {});
     const fallbackResponse = await fallbackObject.fetch(quoteRequest("fallback"));
     assert.equal(fallbackResponse.status, 200);

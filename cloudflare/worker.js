@@ -143,7 +143,7 @@ export class MarketQuoteCacheDurableObject {
     }catch(error){return new Response(JSON.stringify({error:"global market cache failed",detail:String(error?.message||error).slice(0,160)}),{status:502,headers:{"content-type":"application/json"}});}
   }
   async getQuote(asset,source,networkMode){
-    const key=[asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
+    const key=["3.24.49",asset.symbol,normalizeCoinName(asset.name),source||"AUTO",networkMode].join("|"),at=Date.now();
     const cached=this.quoteCache.get(key);
     if(cached&&at-cached.at<=20000)return {...cached.row,cacheStatus:"HIT"};
     const existing=this.pending.get(key);
@@ -453,7 +453,7 @@ async function verifyDexCexListingUncached(chain,address,symbol,assetName,env={}
 
 const dexCexVerificationPending=new Map();
 async function verifyDexCexListing(chain,address,symbol,assetName,env={},networkMode="fallback"){
- const key=String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
+ const key=MARKET_ROUTING_VERSION+":"+networkMode+":"+String(chain).toLowerCase()+":"+String(address).toLowerCase(),cached=dexCexVerificationCache.get(key);
  if(cached&&now()-cached.at<(cached.status==="unknown"?30000:600000))return cached;
  if(dexCexVerificationPending.has(key))return dexCexVerificationPending.get(key);
  const pending=verifyDexCexListingUncached(chain,address,symbol,assetName,env,networkMode).then(result=>{
@@ -959,9 +959,10 @@ export async function withSharedEdgeQuoteCache(request,produce){
  return new Response(result.clone().body,{status:result.status,statusText:result.statusText,headers});
 }
 
+const MARKET_ROUTING_VERSION="3.24.49";
 const cexQuoteCache=new Map(),cexQuotePending=new Map();
 async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false,networkMode="fallback"){
- const key=[String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener),networkMode].join("|");
+ const key=[MARKET_ROUTING_VERSION,String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener),networkMode].join("|");
  const cached=cexQuoteCache.get(key);if(cached&&now()-cached.at<5000)return cached.value;
  if(cexQuotePending.has(key))return cexQuotePending.get(key);
  const pending=getCexQuoteUncached(symbol,env,assetName,allowLocalFallback,preferredSource,includeDexScreener,networkMode).then(value=>{
