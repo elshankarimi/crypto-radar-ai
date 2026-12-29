@@ -18,7 +18,7 @@ test("restores original v1 backup schema and migrates older settings safely",()=
   "cra-watch-v2":[{id:"ETHUSDT",symbol:"ETH",name:"Ethereum",kind:"cex"},{id:"OLDDEX",symbol:"OLD",name:"Old token",kind:"dex"}],
   "cra-watch-sort":"gainers","cra-alert-rules":[{id:"r1",assetId:"ETHUSDT",symbol:"ETH",kind:"price",direction:"above",value:4000}],
   "cra-panel-order":["watch","chart"],"cra-signal-journal-v1":[{id:"s1"}],"cra-news-alerts":"false",
-  "cra-custom-color":"teal","cra-cg-key":"must-not-import"
+  "cra-custom-color":"teal","cra-cg-key":"must-not-import","cra-device-id-v1":"device_identifier_must_not_export"
  }},defaults,panels,pages);
  assert.equal(restored["cra-watch-v2"].length,2);
  assert.equal(restored["cra-watch-v2"][1].kind,"dex");
@@ -27,6 +27,7 @@ test("restores original v1 backup schema and migrates older settings safely",()=
  assert.equal(restored["cra-news-alerts"],"false");
  assert.equal(restored["cra-custom-color"],"teal");
  assert.equal(restored["cra-cg-key"],undefined);
+ assert.equal(restored["cra-device-id-v1"],undefined);
 });
 
 test("rejects malformed or unrelated backup files with a clear error",()=>{

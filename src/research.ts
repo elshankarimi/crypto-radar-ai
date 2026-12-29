@@ -13,23 +13,30 @@ const directNewsTranslationCache=new Map<string,string>();
 export async function translateNewsTitlesDirect(titles:string[],targetLanguage="fa"):Promise<string[]>{
  const normalized=titles.slice(0,5).map(title=>String(title||"").trim().slice(0,420));
  if(!normalized.length)return [];
+ if(targetLanguage!=="fa")throw new Error("Only Persian news translation is supported.");
  const cacheKey=(title:string)=>targetLanguage+":"+title;
- const translate=async(title:string):Promise<string>=>{
-  const key=cacheKey(title),memory=directNewsTranslationCache.get(key);
-  if(memory)return memory;
-  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");if(typeof saved?.[key]==="string"&&saved[key]){directNewsTranslationCache.set(key,saved[key]);return saved[key];}}catch{}
-  const params=new URLSearchParams({q:title,langpair:"en|"+targetLanguage});
-  const response=await fetchMarketDirect("https://api.mymemory.translated.net/get?"+params.toString(),{cache:"no-store",headers:{accept:"application/json"},signal:AbortSignal.timeout(9000)},9000);
-  const payload=await response.json(),translated=String(payload?.responseData?.translatedText||"").trim();
-  if(!response.ok||Number(payload?.responseStatus)!==200||!translated||payload?.quotaFinished)throw new Error(String(payload?.responseDetails||"Direct translation provider unavailable or quota exhausted"));
-  directNewsTranslationCache.set(key,translated);
-  try{const saved=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");saved[key]=translated;const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-120)))delete saved[old];localStorage.setItem("cra-news-translation-v1",JSON.stringify(saved));}catch{}
-  return translated;
- };
- const output=new Array<string>(normalized.length),failures:string[]=[];let cursor=0;
- const workers=Array.from({length:Math.min(2,normalized.length)},async()=>{while(cursor<normalized.length){const index=cursor++;try{output[index]=await translate(normalized[index]);}catch(error){failures.push(String((error as Error)?.message||error));}}});
- await Promise.all(workers);
- if(failures.length)throw new Error(failures[0]||"ترجمه مستقیم در دسترس نیست");
+ const saved:Record<string,string>={};
+ try{const parsed=JSON.parse(localStorage.getItem("cra-news-translation-v1")||"{}");if(parsed&&typeof parsed==="object")Object.assign(saved,parsed);}catch{}
+ const output=new Array<string>(normalized.length),missing:string[]=[],indices=new Map<string,number[]>();
+ normalized.forEach((title,index)=>{
+  if(/[\u0600-\u06FF]/.test(title)){output[index]=title;return;}
+  const cached=directNewsTranslationCache.get(cacheKey(title))||saved[cacheKey(title)];
+  if(cached){output[index]=cached;directNewsTranslationCache.set(cacheKey(title),cached);return;}
+  const slots=indices.get(title)||[];slots.push(index);indices.set(title,slots);
+  if(slots.length===1)missing.push(title);
+ });
+ if(missing.length){
+  const response=await fetchWorkerFallback("/api/news/translate",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({titles:missing})},20000);
+  const payload=await response.json().catch(()=>({}));
+  if(!response.ok||!Array.isArray(payload?.translations)||payload.translations.length!==missing.length)throw new Error(String(payload?.error||"First-party translation service unavailable"));
+  missing.forEach((title,index)=>{
+   const translated=String(payload.translations[index]||"").trim();
+   if(!translated||translated.toLowerCase()===title.toLowerCase()||translated.length>4000)throw new Error("Translation provider returned an invalid result");
+   directNewsTranslationCache.set(cacheKey(title),translated);saved[cacheKey(title)]=translated;
+   for(const slot of indices.get(title)||[])output[slot]=translated;
+  });
+  try{const keys=Object.keys(saved);for(const old of keys.slice(0,Math.max(0,keys.length-120)))delete saved[old];localStorage.setItem("cra-news-translation-v1",JSON.stringify(saved));}catch{}
+ }
  return output;
 }
 export type NewsItem = {title:string;url:string;source:string;publishedAt:string;sentiment:"positive"|"negative"|"neutral";score:number};
@@ -164,7 +171,7 @@ export async function fetchNewsDigestBatch(assets:Array<{symbol:string;name:stri
 }
 
 export type UnlockEvent = {date:string;tokenAmount:number;usdValue:number;pctCirc?:number;allocations:string[];precision:string|null};
-export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number};
+export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:string[];configuredSources?:string[];token?:{id:string;name:string;symbol:string;websiteUrl?:string;listedMethod?:string;lastUpdatedDate?:string};events:UnlockEvent[];reason?:string;source?:string;updatedAt?:number;sourceUpdatedAt?:string|null;refreshCadence?:"hourly"|"2-3h"|"12h"|"daily"};
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
  const normalized=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{1,30}$/.test(normalized))throw new Error("نماد توکن برای بررسی آزادسازی معتبر نیست.");
  const wantedName=norm(name||""),providers:Array<{provider:string;events:UnlockEvent[];token?:UnlockDigest["token"]}>=[];
@@ -187,7 +194,7 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
  const nameRows=token?.name?symbolRows.filter((item:any)=>norm(String(item.name||""))===norm(String(token.name||""))):[];
  const selected=idRows.length?idRows:nameRows.length?nameRows:matches.length===1?symbolRows:[];
  const tokenEvents=selected.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.usd||0),pctCirc:Number(item.pctCirc||0),allocations:item.streams?[String(item.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);
- if(token||selected.length)providers.push({provider:"TokenUnlocks.org",events:tokenEvents,token:token?{id:String(token.id||token.slug||""),name:String(token.name||name),symbol:String(token.symbol||normalized)}:selected[0]?{id:String(selected[0].id||""),name:String(selected[0].name||name),symbol:normalized}:undefined});
+ if(token||selected.length)providers.push({provider:"TokenUnlocks.org",events:tokenEvents,token:token?{id:String(token.id||token.slug||""),name:String(token.name||name),symbol:String(token.symbol||normalized),lastUpdatedDate:token.lastUpdatedDate?String(token.lastUpdatedDate):undefined}:selected[0]?{id:String(selected[0].id||""),name:String(selected[0].name||name),symbol:normalized}:undefined});
  if(patternResult.status==="fulfilled"){
   const rows=Array.isArray(patternResult.value?.data)?patternResult.value.data:[],symbolMatches=rows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),exact=symbolMatches.filter((item:any)=>!name||norm(String(item.name||""))===wantedName),selectedPattern=exact.length?exact:symbolMatches.length===1?symbolMatches:[];
   if(selectedPattern.length){const events=selectedPattern.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.value_usd||0),pctCirc:Number(item.pct_circulating||0)/100,allocations:[...(Array.isArray(item.categories)?item.categories:[]),...(Array.isArray(item.basis)?item.basis:[])].map(String).slice(0,8),precision:"PatternPlus"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);providers.push({provider:"PatternPlus",events,token:{id:String(selectedPattern[0].token||""),name:String(selectedPattern[0].name||name),symbol:normalized}});}
@@ -195,7 +202,7 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
  const merged=new Map<string,UnlockEvent>();
  for(const provider of providers)for(const event of provider.events){const timestamp=Date.parse(event.date);if(!Number.isFinite(timestamp)||timestamp<now||timestamp>limit)continue;const key=new Date(timestamp).toISOString().slice(0,16),old=merged.get(key);if(!old||Number(event.usdValue||0)>Number(old.usdValue||0))merged.set(key,{...event,date:new Date(timestamp).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});}
  const events=[...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)),sources=providers.map(item=>item.provider),configuredSources=[eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?"TokenUnlocks.org":null,patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data)?"PatternPlus":null].filter(Boolean) as string[];
- return {available:configuredSources.length>0,tokenFound:providers.length>0,token:providers[0]?.token,events,source:sources.join(" + ")||configuredSources.join(" + "),sources,configuredSources,updatedAt:Date.now(),reason:providers.length?(events.length?undefined:"No confirmed event in the next 180 days from direct public providers"):"Direct public unlock feeds responded but no unambiguous token match was found"};
+ return {available:configuredSources.length>0,tokenFound:providers.length>0,token:providers[0]?.token,events,source:sources.join(" + ")||configuredSources.join(" + "),sources,configuredSources,updatedAt:Date.now(),sourceUpdatedAt:providers[0]?.token?.lastUpdatedDate??null,refreshCadence:sources.includes("TokenUnlocks.org")?"daily":undefined,reason:providers.length?(events.length?undefined:"No confirmed event in the next 180 days from direct public providers"):"Direct public unlock feeds responded but no unambiguous token match was found"};
 }
 
 
@@ -231,10 +238,14 @@ export async function fetchAIStatus():Promise<AIStatus>{
  const providers=Object.entries(labels).filter(([key])=>Boolean(data?.aiProviders?.[key])).map(([,label])=>label),value={configured:Boolean(data?.aiConfigured),providers};
  aiStatusCache={at:Date.now(),value};return value;
 }
-export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
+export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSignal?:AbortSignal,deviceAuth?:{deviceId:string;deviceSecret:string}):Promise<{analysis:AIAnalysis;model:string;provider?:string;generatedAt:number;marketData?:{fetchedAt:number;candleTime:number;quoteSource:string;candleSource:string}}>{
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000),signal=externalSignal?AbortSignal.any([externalSignal,controller.signal]):controller.signal;
  try{
-  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload),signal},120000);
+  if(!deviceAuth||!/^[A-Za-z0-9_-]{20,80}$/.test(deviceAuth.deviceId)||!/^[A-Za-z0-9_-]{43}$/.test(deviceAuth.deviceSecret))throw new Error("شناسه امن دستگاه برای تحلیل هوش مصنوعی آماده نیست.");
+  const authHeaders={"content-type":"application/json","x-device-id":deviceAuth.deviceId,"x-device-secret":deviceAuth.deviceSecret};
+  const enrollment=await fetchWorkerFallback("/api/ai/enroll",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({deviceId:deviceAuth.deviceId,deviceSecret:deviceAuth.deviceSecret}),signal},12000);
+  if(!enrollment.ok){const detail=await enrollment.json().catch(()=>({}));throw new Error(String(detail?.error||"ثبت هویت امن دستگاه برای تحلیل ناموفق بود."));}
+  const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:authHeaders,body:JSON.stringify(payload),signal},120000);
   const data=await response.json().catch(()=>({}));
   const a=data?.analysis;
   if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");

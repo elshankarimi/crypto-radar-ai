@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import worker, { getCoinbaseProducts, getEdgeJsonCache, withSharedEdgeQuoteCache } from "../cloudflare/worker.js";
+import worker, { getCoinbaseProducts, getEdgeJsonCache, withSharedEdgeQuoteCache, MarketQuoteCacheDurableObject } from "../cloudflare/worker.js";
 
 function mockCache(){
   const entries=new Map();
@@ -12,7 +12,7 @@ function mockCache(){
   };
 }
 
-test("shared edge quote cache coalesces concurrent requests and serves fresh hits",async()=>{
+test("shared edge quote cache returns independent responses under concurrency and serves fresh hits",async()=>{
   const previous=globalThis.caches;
   const cache=mockCache();
   globalThis.caches={default:cache};
@@ -25,10 +25,10 @@ test("shared edge quote cache coalesces concurrent requests and serves fresh hit
       return new Response(JSON.stringify({selected:{source:"Binance",market:"CEX",price:90000,receivedAt:Date.now()}}),{status:200,headers:{"content-type":"application/json","cache-control":"no-store"}});
     };
     const responses=await Promise.all(Array.from({length:32},()=>withSharedEdgeQuoteCache(request,produce)));
-    assert.equal(calls,1,"same-edge concurrent requests share one upstream quote fetch");
+    assert.equal(calls,32,"each request owns its response stream; no in-flight Response is shared across request contexts");
     assert.ok(responses.every(response=>response.status===200));
     const hit=await withSharedEdgeQuoteCache(request,produce);
-    assert.equal(calls,1,"fresh shared cache hit does not refetch upstream");
+    assert.equal(calls,32,"fresh shared cache hit does not refetch upstream");
     assert.equal(hit.headers.get("x-price-cache"),"HIT");
     assert.equal(hit.headers.get("cache-control"),"no-store","clients must not retain live quotes beyond Worker cache policy");
     assert.equal((await hit.json()).selected.source,"Binance");
@@ -132,7 +132,7 @@ test("isolated load-test Worker rejects requests without its ephemeral token",as
   assert.equal(allowed.status,400,"valid staging token reaches the quote handler without requiring production bindings");
 });
 
-test("Coinbase product catalogue fetch is cached and coalesced under concurrent misses",async()=>{
+test("Coinbase product catalogue caches resolved data without sharing in-flight request promises",async()=>{
   const previousFetch=globalThis.fetch;
   let calls=0;
   globalThis.fetch=async()=>{
@@ -142,8 +142,11 @@ test("Coinbase product catalogue fetch is cached and coalesced under concurrent 
   };
   try{
     const rows=await Promise.all(Array.from({length:40},()=>getCoinbaseProducts()));
-    assert.equal(calls,1,"concurrent quote requests must share one product-catalogue fetch");
+    assert.ok(calls>1&&calls<=40,"concurrent misses use independent request-scoped fetches rather than sharing a request-bound Promise");
     assert.ok(rows.every(value=>value.some(row=>row.id==="BTC-USD")));
+    const completedCalls=calls;
+    await getCoinbaseProducts();
+    assert.equal(calls,completedCalls,"the resolved product catalogue is reused for subsequent requests");
   }finally{globalThis.fetch=previousFetch;}
 });
 
@@ -177,5 +180,37 @@ test("watchlist news batch shares one RSS fetch across all requested symbols", a
   } finally {
     if (previousCache === undefined) delete globalThis.caches; else globalThis.caches = previousCache;
     globalThis.fetch = previousFetch;
+  }
+});
+
+
+test("market cache Durable Object coalesces 64 concurrent batches without sharing request-bound promises",async()=>{
+  const previousCache=globalThis.caches,previousFetch=globalThis.fetch;
+  const cache=mockCache();globalThis.caches={default:cache};
+  let upstreamCalls=0;
+  globalThis.fetch=async input=>{
+    const url=new URL(typeof input==="string"?input:input.url);
+    assert.equal(url.hostname,"api.binance.com");
+    assert.equal(url.pathname,"/api/v3/ticker/24hr");
+    upstreamCalls++;
+    const symbol=url.searchParams.get("symbol")||"";
+    const price=symbol.startsWith("ADA")?0.5:150;
+    return new Response(JSON.stringify({symbol,lastPrice:String(price),priceChangePercent:"1.2",highPrice:String(price*1.03),lowPrice:String(price*.97),quoteVolume:"1000000",closeTime:Date.now()}),{status:200,headers:{"content-type":"application/json"}});
+  };
+  try{
+    const marketCache=new MarketQuoteCacheDurableObject({},{}); 
+    const env={
+      MARKET_CACHE:{idFromName:name=>name,get:()=>({fetch:(input,init)=>marketCache.fetch(input instanceof Request?input:new Request(input,init))})},
+      REQUEST_LIMITER:{limit:async()=>({success:true})}
+    };
+    const request=()=>new Request("https://worker.test/api/market/quotes",{method:"POST",headers:{"content-type":"application/json","CF-Connecting-IP":"192.0.2.44"},body:JSON.stringify({assets:[{symbol:"ADA"},{symbol:"SOL"}],source:"Binance",networkMode:"fallback"})});
+    const responses=await Promise.all(Array.from({length:64},()=>worker.fetch(request(),env)));
+    assert.ok(responses.every(response=>response.status===200),"all concurrent market batches must succeed");
+    const bodies=await Promise.all(responses.map(response=>response.json()));
+    assert.ok(bodies.every(body=>body.quotes.length===2&&body.quotes.every(row=>Number(row.selected?.price)>0)));
+    assert.equal(upstreamCalls,2,"one upstream quote per unique asset is fetched while concurrent callers poll the resolved DO cache");
+  }finally{
+    if(previousCache===undefined)delete globalThis.caches;else globalThis.caches=previousCache;
+    if(previousFetch===undefined)delete globalThis.fetch;else globalThis.fetch=previousFetch;
   }
 });

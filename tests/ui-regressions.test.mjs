@@ -130,3 +130,23 @@ test("chart pan follows the finger smoothly and two-finger pinch changes candle 
  assert.match(app,/onTouchStart=\{e=>\{e\.stopPropagation\(\)/);
  assert.match(css,/\.chartStack\{display:grid;gap:13px;width:100%;min-width:0;touch-action:none/);
 });
+
+
+test("encrypted backup passwords are masked and can only be revealed by the user",()=>{
+  assert.match(app,/type=\{backupPasswordVisible\?"text":"password"\}/);
+  assert.match(app,/className="backupPasswordToggle"/);
+  assert.match(app,/backupPasswordVisible\?<EyeOff size=\{15\}\/>:<Eye size=\{15\}\/>/);
+  assert.match(app,/backupPasswordDialog&&<div className="backupPasswordBackdrop"/);
+  assert.doesNotMatch(app,/window\.prompt\("برای رمزگذاری فایل پشتیبان/);
+  assert.doesNotMatch(app,/window\.prompt\("گذرواژه فایل پشتیبان/);
+  assert.match(css,/\.backupPasswordToggle/);
+});
+
+test("chart price and candles use one shared source selector",()=>{
+  assert.match(app,/منبع مشترک قیمت و کندل/);
+  assert.match(app,/قیمت و نمودار: /);
+  assert.doesNotMatch(app,/منبع قیمت اسپات · کل برنامه/);
+  assert.doesNotMatch(app,/منبع کندل نمودار/);
+  assert.ok(app.includes("probeSpotSource(chosen.pair||chosen.id,source,chosen.name)"));
+  assert.ok(css.includes(".chartSourceMenuSectionTitle"));
+});

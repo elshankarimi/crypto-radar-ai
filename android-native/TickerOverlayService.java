@@ -40,6 +40,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -75,6 +77,9 @@ public class TickerOverlayService extends Service {
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private ExecutorService sourceScanIo;
+  private final AtomicBoolean refreshInProgress=new AtomicBoolean(false);
+  private ConnectivityManager connectivityManager;
+  private ConnectivityManager.NetworkCallback networkCallback;
   private PowerManager.WakeLock cpuWakeLock;
   private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
@@ -84,7 +89,6 @@ public class TickerOverlayService extends Service {
   private final Map<String,TextView> priceViews=new HashMap<>();
   private final Map<String,TextView> changeViews=new HashMap<>();
   private final Map<String,Long> kcexLiveUpdatesAt=new HashMap<>();
-  private final Map<String,String> autoSpotSourceLocks=new java.util.concurrent.ConcurrentHashMap<>();
   private OkHttpClient rareSocketClient;
   private volatile WebSocket rareSocket;
   private volatile boolean rareSocketConnecting=false;
@@ -145,6 +149,18 @@ public class TickerOverlayService extends Service {
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
     sourceScanIo=Executors.newFixedThreadPool(2);
+    connectivityManager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+    if(Build.VERSION.SDK_INT>=24&&connectivityManager!=null){
+      networkCallback=new ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(Network network){
+          handler.post(()->{if(!serviceDestroyed&&getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false)){android.util.Log.i("CryptoRadarOverlay","Default network available; resuming handset quote refresh");ensureRareSocket();refreshQuotes();}});
+        }
+        @Override public void onLost(Network network){
+          handler.post(()->{if(!serviceDestroyed&&getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false)){closeRareSocket();scheduleRareReconnect();}});
+        }
+      };
+      try{connectivityManager.registerDefaultNetworkCallback(networkCallback);}catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Could not register network callback",error);networkCallback=null;}
+    }
     renewCpuWakeLock();
     handler.postDelayed(wakeLockRenewal,8*60_000L);
     createChannel();
@@ -457,23 +473,32 @@ public class TickerOverlayService extends Service {
   }
 
   private void refreshQuotes(){
+    if(serviceDestroyed||!getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false))return;
+    if(!refreshInProgress.compareAndSet(false,true)){android.util.Log.d("CryptoRadarOverlay","Skipping overlapping quote refresh; previous cycle is still active");return;}
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
-    if(io==null||io.isShutdown())return;
+    if(io==null||io.isShutdown()||snapshot.isEmpty()){refreshInProgress.set(false);return;}
     final String manualSource=getSelectedSource();
-    final List<JSONObject> batchItems=new ArrayList<>(),individualItems=new ArrayList<>();
+    final List<JSONObject> refreshItems=new ArrayList<>();
     for(JSONObject item:snapshot){
       String itemKey=stableItemKey(item);
       boolean freshKcex=hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource));
-      if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
-      else if(!freshKcex)individualItems.add(item);
+      if(!freshKcex)refreshItems.add(item);
     }
-    // Refresh all quotes through handset-direct providers only; never queue market data on Worker.
-    for(JSONObject item:batchItems){
-      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
-    }
-    for(JSONObject item:individualItems){
-      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
+    if(refreshItems.isEmpty()){refreshInProgress.set(false);return;}
+    final AtomicInteger pending=new AtomicInteger(refreshItems.size());
+    // Refresh all quotes through handset-direct providers only; cap each cycle to one in-flight request per asset.
+    for(JSONObject item:refreshItems){
+      try{
+        io.execute(()->{
+          try{applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource);}
+          catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Background quote refresh failed for "+item.optString("symbol"),error);}
+          finally{if(pending.decrementAndGet()==0)refreshInProgress.set(false);}
+        });
+      }catch(RuntimeException rejected){
+        android.util.Log.w("CryptoRadarOverlay","Background quote refresh task was rejected",rejected);
+        if(pending.decrementAndGet()==0)refreshInProgress.set(false);
+      }
     }
   }
 
@@ -680,11 +705,11 @@ public class TickerOverlayService extends Service {
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     try{
       if("KCEX".equals(source)){
-        JSONObject x=readSpotObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
+        JSONObject x=readKcexObject("/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt",true),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
         return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
       }
       if("Binance".equals(source)){
-        String host=isVpnActive()?"https://api.binance.com":"https://data-api.binance.vision";JSONObject x=readPublicObject(host+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");
+        String primary=isVpnActive()?"https://api.binance.com":"https://data-api.binance.vision",backup=isVpnActive()?"https://data-api.binance.vision":"https://api.binance.com";JSONObject x=readPublicObject(primary+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");if(x==null)x=readPublicObject(backup+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");
         return rareQuote(x==null?Double.NaN:x.optDouble("lastPrice",Double.NaN),x==null?0:x.optDouble("priceChangePercent",0),source);
       }
       if("Coinbase".equals(source)){
@@ -851,7 +876,7 @@ public class TickerOverlayService extends Service {
   private int directCexListingStatus(String symbol){
     int checked=0;String[] quotes={"USDT","USDC","USD"};
     try{
-      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+URLEncoder.encode(symbol.toLowerCase(Locale.ROOT)+"_usdt","UTF-8"));
+      JSONObject response=readKcexObject("/data/api/v1/getTicker?market="+URLEncoder.encode(symbol.toLowerCase(Locale.ROOT)+"_usdt","UTF-8"),false);
       JSONObject data=response==null?null:response.optJSONObject("data");
       if(data!=null){checked++;double price=data.optDouble("close",data.optDouble("last",data.optDouble("price",data.optDouble("lastPrice",0))));if(price>0&&!Double.isNaN(price))return 1;}
     }catch(Exception ignored){}
@@ -942,26 +967,26 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private JSONObject fetchKcexRareRestQuote(JSONObject item){
     try{
-      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market=rare_usdt");
+      JSONObject response=readKcexObject("/data/api/v1/getTicker?market=rare_usdt",false);
       JSONObject row=response==null?null:response.optJSONObject("data");if(row==null)row=response;double price=row==null?Double.NaN:row.optDouble("price",Double.NaN),change=row==null?0:row.optDouble("rate",0);
-      if(!Double.isFinite(price)||price<=0){JSONObject all=readPublicObject("https://api.kkcex.com/data/api/v1/getTickers");row=all==null?null:all.optJSONObject("rare_usdt");price=row==null?Double.NaN:row.optDouble("price",Double.NaN);change=row==null?0:row.optDouble("rate",0);}
+      if(!Double.isFinite(price)||price<=0){JSONObject all=readKcexObject("/data/api/v1/getTickers",false);row=all==null?null:all.optJSONObject("rare_usdt");price=row==null?Double.NaN:row.optDouble("price",Double.NaN);change=row==null?0:row.optDouble("rate",0);}
       return rareQuote(price,change,"KCEX");
     }catch(Exception ignored){return null;}
   }
 
   private String[] autoSpotPriority(){
-    if(isVpnActive())return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
-    return new String[]{"KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","ArzPrice","IranMarketData","Binance"};
+    // VPN: Binance first. Without VPN: Nobitex first, then the global CEX chain and all supported public fallbacks.
+    if(!isVpnActive())return new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
+    return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-    String mode=isVpnActive()?"vpn":"fallback",lockKey=mode+":"+stableItemKey(item),locked=autoSpotSourceLocks.get(lockKey);
-    if(locked!=null){JSONObject activeQuote=fetchDirectQuoteForSource(item,locked);if(activeQuote!=null)return activeQuote;autoSpotSourceLocks.remove(lockKey);}
+    // Re-check the ordered live-source chain on every refresh so recovered higher-priority providers regain preference.
     for(String source:autoSpotPriority()){
-      if("CoinGlass".equals(source)||source.equals(locked))continue;
+      if("CoinGlass".equals(source))continue;
       JSONObject quote=fetchDirectQuoteForSource(item,source);
-      if(quote!=null){autoSpotSourceLocks.put(lockKey,source);return quote;}
+      if(quote!=null)return quote;
     }
     return null;
   }
@@ -1025,17 +1050,38 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
 
   private JSONObject readSpotObject(String url){boolean vpn=isVpnActive();try{String raw=requestPublicText(url,vpn?2200:1000,vpn?3200:1400);return raw==null?null:new JSONObject(raw);}catch(Exception ignored){return null;}}
+  private JSONObject readKcexObject(String path,boolean spot){String primary="https://api.kcex.com"+path,legacy="https://api.kkcex.com"+path;JSONObject result=spot?readSpotObject(primary):readPublicObject(primary);if(result==null)result=spot?readSpotObject(legacy):readPublicObject(legacy);return result;}
 
   private String requestPublicText(String url){return requestPublicText(url,2500,3500);}
 
   private String requestPublicText(String url,int connectTimeout,int readTimeout){
     HttpURLConnection c=null;
     try{
-      c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod("GET");c.setConnectTimeout(connectTimeout);c.setReadTimeout(readTimeout);
-      c.setRequestProperty("Accept","application/json");c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.53");
+      URL target=new URL(url);
+      String host=target.getHost()==null?"":target.getHost().toLowerCase(Locale.ROOT);
+      String allowed="|crypto-radar-alerts.love-elshan.workers.dev|api.kcex.com|api.kkcex.com|api.binance.com|data-api.binance.vision|api.exchange.coinbase.com|api.bybit.com|api.bybit.eu|api.coingecko.com|pro-api.coinmarketcap.com|api.kucoin.com|api.tabdeal.org|apiv2.nobitex.ir|api.wallex.ir|api.bitpin.org|ibahoosham.ir|raw.githubusercontent.com|cdn.jsdelivr.net|api.geckoterminal.com|api.coinpaprika.com|www.okx.com|api.mexc.com|api.gateio.ws|api.bitget.com|api.dexscreener.com|";
+      if(!"https".equalsIgnoreCase(target.getProtocol())||!allowed.contains("|"+host+"|")||target.getUserInfo()!=null||(target.getPort()!=-1&&target.getPort()!=443)||target.getRef()!=null)return null;
+      c=(HttpURLConnection)target.openConnection();
+      c.setRequestMethod("GET");
+      c.setInstanceFollowRedirects(false);
+      c.setConnectTimeout(connectTimeout);
+      c.setReadTimeout(readTimeout);
+      c.setRequestProperty("Accept","application/json");
+      if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
+      c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
       if(c.getResponseCode()!=200)return null;
-      StringBuilder body=new StringBuilder();try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))){String line;while((line=reader.readLine())!=null)body.append(line);}
-      return body.toString();
+      int declared=c.getContentLength();
+      if(declared>1_000_000)return null;
+      try(InputStream input=c.getInputStream();ByteArrayOutputStream output=new ByteArrayOutputStream()){
+        byte[] buffer=new byte[8192];int count,total=0;
+        while((count=input.read(buffer))!=-1){
+          total+=count;
+          if(total>1_000_000)return null;
+          output.write(buffer,0,count);
+        }
+        return output.toString("UTF-8");
+      }
     }catch(Exception ignored){return null;}finally{if(c!=null)c.disconnect();}
   }
 
@@ -1081,10 +1127,16 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
-    if(snapshot.isEmpty()){
-      TextView status=new TextView(this);status.setText(sourceScanCompleted?"هیچ منبع اسپات زنده‌ای برای این دارایی پیدا نشد":"در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
-    }else{
-      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین تجمیعی بازار اسپات":"CoinPaprika".equals(source)?"بازارهای اسپات صرافی‌ها":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
+    java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
+    // Keep KCEX visible near the top in both VPN modes; its availability status is shown separately.
+    orderedSources.add("KCEX");
+    for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
+    for(String source:SPOT_SOURCES)orderedSources.add(source);
+    for(String source:orderedSources){
+      String availability=snapshot.contains(source)?"قیمت اسپات زنده · در دسترس":sourceScanCompleted?"قیمت اسپات · در بررسی فعلی پاسخ نداد":"قیمت اسپات · در حال بررسی";
+      if("CoinGecko".equals(source)||"CoinMarketCap".equals(source))availability=snapshot.contains(source)?"میانگین تجمیعی بازار اسپات · در دسترس":"میانگین تجمیعی بازار اسپات";
+      else if("CoinPaprika".equals(source))availability=snapshot.contains(source)?"بازارهای اسپات صرافی‌ها · در دسترس":"بازارهای اسپات صرافی‌ها";
+      addSourceMenuRow(menu,source,availability,source.equals(getSelectedSource()),true);
     }
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(menu);int maxHeight=Math.min(dp(460),Math.max(dp(220),getResources().getDisplayMetrics().heightPixels*2/3));sourcePopup=new PopupWindow(scroll,dp(220),maxHeight,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
@@ -1144,6 +1196,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
     serviceDestroyed=true;closeRareSocket();
+    if(connectivityManager!=null&&networkCallback!=null){try{connectivityManager.unregisterNetworkCallback(networkCallback);}catch(RuntimeException ignored){}networkCallback=null;}
     if(rareSocketClient!=null){rareSocketClient.dispatcher().executorService().shutdown();rareSocketClient.connectionPool().evictAll();}
     if(io!=null)io.shutdownNow();
     if(sourceScanIo!=null)sourceScanIo.shutdownNow();

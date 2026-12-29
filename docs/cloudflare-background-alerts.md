@@ -20,6 +20,8 @@ The Worker source is `cloudflare/worker.js`. Version **3.24.30** is an experimen
 - The once-per-minute Cron dispatches one processing request to each shard. Each shard bulk-loads its shared CEX ticker set, reuses quote/flow caches across devices, evaluates its registered devices with bounded concurrency, then persists changed state once.
 - New registrations and configuration changes update only the relevant shard. A one-time v3 backfill migrates existing KV device records before sharded processing starts.
 - FCM OAuth access tokens are cached in the Worker isolate instead of being minted separately for each notification.
+- New or rotated FCM registration tokens remain pending until the device receives a random 256-bit, two-minute challenge and acknowledges it through an authenticated endpoint. Only the challenge hash is stored; the candidate token is promoted after successful proof. A previously verified token remains active during rotation.
+- Android handles the data-only proof message in a native service that extends Capacitor’s Firebase messaging service. It decrypts the per-device credential with the Android Keystore and posts the acknowledgement over fixed HTTPS, including when the WebView is stopped. The app polls an authenticated, rate-limited status endpoint before enabling cloud sync.
 - The old queue consumer remains available for compatibility, but the normal scheduled path does not create per-device queue messages.
 
 ### Free-plan capacity budget

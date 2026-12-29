@@ -1,13 +1,21 @@
 name: Isolated 1000-user market and sync load test
 on:
   workflow_dispatch:
+    inputs:
+      security_only:
+        description: "Run isolated DAST checks without the 1,000-user load test"
+        required: false
+        type: boolean
+        default: true
   push:
-    branches: [audit/v3.24.36-shared-cache-security-hardening]
+    branches: [security/v3.24.57-defense-in-depth, audit/v3.24.36-shared-cache-security-hardening]
     paths:
       - "cloudflare/worker.js"
+      - "scripts/security-dast-staging.mjs"
       - "scripts/load-test-staging.mjs"
       - "scripts/load-test-users.mjs"
       - "wrangler.loadtest.toml"
+      - "tests/worker-durable-objects.test.mjs"
       - ".github/workflows/load-test-staging.yml"
 permissions:
   contents: read
@@ -75,7 +83,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: printf '%s' "$LOAD_TEST_TOKEN" | npx --yes wrangler@4 secret put LOAD_TEST_TOKEN --config wrangler.loadtest.toml
-      - name: Verify isolated storage, native rate limiter and Coinbase spot quote
+      - name: Verify isolated storage, native rate limiter and optional market quote
+        env:
+          SECURITY_ONLY: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' && (github.event_name == 'push' || inputs.security_only == true) }}
         shell: bash
         run: |
           set -euo pipefail
@@ -93,9 +103,17 @@ jobs:
             fi
           }
           request_json "$BASE_URL/health" /tmp/loadtest-health.json
-          request_json "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" /tmp/loadtest-quote.json
-          node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
+          if [ "$SECURITY_ONLY" = "true" ]; then
+            node -e 'const h=require("/tmp/loadtest-health.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured)throw Error("Security staging preflight failed: "+JSON.stringify(h));console.log("Security staging preflight passed: KV, native limiter, device registry and quote cache are isolated and healthy.")'
+          else
+            request_json "$BASE_URL/api/market/quote?symbol=BTC&source=Coinbase&networkMode=fallback" /tmp/loadtest-quote.json
+            node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
+          fi
+      - name: Run isolated staging DAST and API security smoke checks
+        if: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' }}
+        run: node scripts/security-dast-staging.mjs
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
+        if: ${{ github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true) }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -126,7 +144,7 @@ jobs:
           if [ "$USER_STATUS" -ne 0 ]; then exit "$USER_STATUS"; fi
           exit "$QUOTE_STATUS"
       - name: Upload load-test measurements
-        if: always()
+        if: always() && (github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true))
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: crypto-radar-ai-1000-user-load-test
