@@ -1,3 +1,4 @@
+// v3.24.70: the stable updater intentionally excludes owner-testing prereleases.
 const APP_ORIGIN = "https://localhost";
 const CORS = {
   "access-control-allow-origin": APP_ORIGIN,
