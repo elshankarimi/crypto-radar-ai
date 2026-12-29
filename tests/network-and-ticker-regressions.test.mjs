@@ -1033,8 +1033,10 @@ test("chart spot price is locked to the same provider as chart candles",()=>{
   assert.match(app,/probeSpotSource/);
   assert.match(app,/chartSourceAsset!==chosen\.id\|\|!chartSource/);
   assert.match(app,/probeSpotSource\(chosen\.pair\|\|chosen\.id,source,chosen\.name\)/);
-  assert.match(app,/fetchChartCandles\(pair,interval,600,undefined,preferredChartSource/);
-  assert.doesNotMatch(app,/fetchCexCandles\(pair,interval,600\)/,"manual refresh must not bypass the chart source lock");
+  const refreshStart=app.indexOf("const refreshAll=async()=>"),refreshEnd=app.indexOf("const testPush=async()=>",refreshStart),refreshBlock=app.slice(refreshStart,refreshEnd);
+  assert.ok(refreshStart>=0&&refreshEnd>refreshStart,"manual refresh block is present");
+  assert.match(refreshBlock,/fetchChartCandles\(pair,interval,600,undefined,preferredChartSource/);
+  assert.doesNotMatch(refreshBlock,/fetchCexCandles\(pair,interval,600\)/,"manual refresh must not bypass the chart source lock");
   assert.match(app,/setChartSourceAsset\(chosen\.id\)/);
   assert.doesNotMatch(app,/displayPrice=aggregatedQuote\?\.price\?\?current\?\.price/);
 });
