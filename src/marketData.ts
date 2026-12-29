@@ -227,7 +227,7 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
- const lines=csv.replace(/^\\uFEFF/,"").trim().split(/\\r?\\n/);if(lines.length<3)throw new Error("Explore21 HODL Waves history is incomplete");
+ const lines=csv.replace(/^\uFEFF/,"").trim().split(/\r?\n/);if(lines.length<3)throw new Error("Explore21 HODL Waves history is incomplete");
  const headers=lines[0].split(",").map(value=>value.trim()),dateIndex=headers.indexOf("date"),cohorts=["age_6m_12m_pct","age_1y_2y_pct","age_2y_3y_pct","age_3y_5y_pct","age_5y_7y_pct","age_7y_10y_pct","age_gt_10y_pct"].map(name=>headers.indexOf(name));
  if(dateIndex<0||cohorts.some(index=>index<0))throw new Error("Explore21 HODL Waves schema is unsupported");
  const rows=lines.slice(1).map(line=>line.split(",")).flatMap(row=>{const timestamp=Date.parse(String(row[dateIndex]||"")+"T00:00:00Z"),values=cohorts.map(index=>Number(row[index]));if(!Number.isFinite(timestamp)||values.some(value=>!Number.isFinite(value)||value<0))return [];const share=values.reduce((sum,value)=>sum+value,0);return share>0&&share<=100.5?[{timestamp,share}]:[];}).sort((a,b)=>a.timestamp-b.timestamp);
