@@ -354,7 +354,7 @@ test("ETF and long-term-holder panels use handset-first public data with a cache
   assert.match(network,/www\.coinboss\.com/,"CoinBoss ETF host is allowlisted for handset direct requests");
   assert.match(nativePlugin,/www\.coinboss\.com/,"Android native transport allowlists the direct ETF API host");
   assert.match(html,/https:\/\/www\.coinboss\.com/,"CSP permits the direct ETF API host");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?\\"?\+query/,"only missing macro indicators may use the Worker fallback");
+  assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?"+query'),"only missing macro indicators may use the Worker fallback");
   assert.match(marketData,/macroOnly=1/);
   assert.match(worker,/macroOnly=url\.searchParams\.get\("macroOnly"\)==="1"/);
   assert.match(worker,/if\(macroOnly\)return \{etfFlow:etf,longTermHolders:lth\}/,"macro fallback must not fetch spot flow, derivatives or wallet intelligence");
