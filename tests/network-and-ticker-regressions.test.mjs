@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
+import {fetchPublicTextDirect} from "../src/network.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -34,6 +35,21 @@ test("Explore21 HODL parser reads current 6m+ cohorts and rejects stale observat
  assert.equal(result.latest.share,50);
  assert.equal(result.previous.share,49.5);
  assert.throws(()=>parseExplore21BitcoinHolderCsv(csv,Date.parse("2027-01-05T00:00:00Z")),/stale/);
+});
+
+test("Farside and Explore21 requests pass the actual handset direct-text route without Worker fallback",async()=>{
+ const originalFetch=globalThis.fetch,originalWindow=globalThis.window,requested=[];
+ globalThis.window={setTimeout,clearTimeout};
+ globalThis.fetch=async input=>{requested.push(String(input));return new Response("direct-feed-ok",{status:200,headers:{"content-type":"text/plain"}});};
+ try{
+  assert.equal(await fetchPublicTextDirect("https://farside.co.uk/bitcoin-etf-flow-all-data/"),"direct-feed-ok");
+  assert.equal(await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv"),"direct-feed-ok");
+  assert.deepEqual(requested,["https://farside.co.uk/bitcoin-etf-flow-all-data/","https://charts.explore21.com/data/bitcoin-hodl-waves.csv"]);
+  await assert.rejects(()=>fetchPublicTextDirect("https://unapproved.example/data.csv"),/not allowed/);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalWindow===undefined)delete globalThis.window;else globalThis.window=originalWindow;
+ }
 });
 
 test("public ETF and HODL feed hosts are included in the handset HTTPS allowlist",()=>{
