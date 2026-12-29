@@ -986,13 +986,13 @@ test("KCEX public GET routes send the documented form content-type through Andro
 
 
 test("fresh executed trades independently populate capital-flow and large-player indicators",()=>{
-  assert.match(marketData,/fetchKcexTradeSignals\\(base,now,none\\)/);
+  assert.ok(marketData.includes("fetchKcexTradeSignals(base,now,none)"));
   assert.ok(marketData.includes('"content-type":"application/x-www-form-urlencoded"'));
-  assert.match(intelligence,/recentBuyUsd:whaleDirectional\\.buyUsd/);
-  assert.match(intelligence,/recentTradeCount:freshWhaleTrades\\.length/);
-  assert.match(intelligence,/recentDirectionalSource:whaleSource/);
-  assert.match(app,/recentTradeCount=Number\\(flow\\?\\.recentTradeCount/);
-  assert.match(app,/const recentTotal=recentBuy\\+recentSell/);
-  assert.match(app,/source:recentSource/);
-  assert.match(nativePlugin,/!"content-type"\\.equalsIgnoreCase\\(key\\)/);
+  assert.ok(intelligence.includes("recentBuyUsd:whaleDirectional.buyUsd"));
+  assert.ok(intelligence.includes("recentTradeCount:freshWhaleTrades.length"));
+  assert.ok(intelligence.includes("recentDirectionalSource:whaleSource"));
+  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
+  assert.ok(app.includes("const recentTotal=recentBuy+recentSell"));
+  assert.ok(app.includes("source:recentSource"));
+  assert.ok(nativePlugin.includes('!"content-type".equalsIgnoreCase(key)'));
 });
