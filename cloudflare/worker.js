@@ -1575,13 +1575,14 @@ async function getNewsDigest(symbol,name,env){
 }
 
 function importantNewsKind(title) {
-  const t = String(title || "").toLowerCase();
+  const t = String(title || "").toLowerCase().replace(/\\s+/g," ").trim();
+  if (t.length < 24) return null;
   const groups = [
-    { kind: "security", label: "هشدار امنیتی", words: ["hack","hacked","exploit","exploited","breach","drained","stolen","vulnerability","compromised","rug pull","attack"] },
-    { kind: "regulatory", label: "خبر حقوقی/رگولاتوری", words: ["sec sues","sec charges","sec investigation","lawsuit","charged","indicted","subpoena","ban crypto","regulator"] },
-    { kind: "market", label: "رویداد مهم بازار", words: ["spot etf","etf approved","etf approval","etf rejected","exchange listing","listed on","delisted","bankruptcy","insolvency","mainnet launch","network outage","halt trading"] },
-    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["token unlock","large unlock","unlock","unlocks","vesting","vesting cliff","supply unlock","token burn","token buyback","emission schedule","treasury sale"] },
-    { kind: "adoption", label: "رویداد مهم پروژه", words: ["major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","airdrop announced","launch date"] }
+    { kind: "security", label: "رویداد امنیتی مهم", words: ["major exploit","protocol exploit","bridge exploit","exchange hacked","protocol hacked","security breach","funds drained","millions stolen","private key leak","rug pull","confirmed hack","confirmed exploit"] },
+    { kind: "regulatory", label: "رویداد حقوقی مهم", words: ["sec sues","sec charges","sec approves","sec rejects","sec investigation","court ruling","lawsuit filed","charged by sec","indicted","subpoena","crypto ban","exchange license revoked"] },
+    { kind: "market", label: "رویداد مهم بازار", words: ["spot etf approval","spot etf approved","spot etf rejected","etf filing","etf launch","major exchange listing","binance listing","coinbase listing","delisted from binance","bankruptcy","insolvency","network outage","halt trading","trading suspended"] },
+    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["large token unlock","major token unlock","token unlock worth","supply unlock worth","vesting cliff","major token burn","token buyback","treasury sale"] },
+    { kind: "adoption", label: "رویداد مهم پروژه", words: ["major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","institutional adoption","nationwide adoption"] }
   ];
   for (const group of groups) if (group.words.some(word => t.includes(word))) return group;
   return null;
@@ -2045,7 +2046,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
-            await sendDevicePush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
+            await sendDevicePush(env, token, "Crypto Radar AI · خبر مهم", symbol + " · " + kind.label + ": " + item.title.slice(0, 150) + " · " + item.source, config.notificationChannelId);
             newsState[fingerprint] = timestamp;
             pushed++;
           } catch (error) {
