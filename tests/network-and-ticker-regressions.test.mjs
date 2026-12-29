@@ -487,7 +487,7 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
   assert.match(worker,/\["KCEX",async\(\)=>/);
   assert.match(worker,/\["CoinGecko",async\(\)=>/);
-  assert.match(worker,/api\.kkcex\.com\/data\/api\/v1\/getTicker/);
+  assert.match(worker,/api\.kcex\.com\/data\/api\/v1\/getTicker/);
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/market-quote",1200,60,undefined,true/);
   assert.match(worker,/market-indicators",60,60,undefined,true/);
@@ -580,7 +580,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  assert.ok(direct.includes("for(String source:autoSpotPriority())"));
  assert.ok(direct.includes("fetchDirectQuoteForSource(item,source)"));
  for(const endpoint of ["api.kcex.com","api.binance.com","data-api.binance.vision","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org","ibahoosham.ir","raw.githubusercontent.com","cdn.jsdelivr.net"])assert.ok(overlay.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
- assert.match(marketData,/api\.kkcex\.com/);
+ assert.match(marketData,/api\.kcex\.com/);
  assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
 });
 
@@ -675,8 +675,8 @@ test("chart history paginates older CEX and DEX candles to a one-year boundary a
 });
 
 test("KCEX RARE floating price is pinned to direct websocket and uncached REST fallback",()=>{
- assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kkcex\.com"/);
- assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
+ assert.match(network,/ALLOWED=new Set\(\[[^\]]*"api\.kcex\.com"/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kcex\.com"/);
  assert.ok(worker.includes("cacheTtl:0,cacheEverything:false"));
  assert.ok(overlay.includes("fetchKcexRareRestQuote"));
  assert.ok(overlay.includes("rareSocketLastUpdateAt"));
@@ -782,10 +782,10 @@ test("RARE CEX search supplements blocked exchange catalogues with fresh CoinPap
 });
 
 test("KCEX executed-trade requests are routed through the uncached Worker proxy",()=>{
- assert.match(network,/api\.kkcex\.com/);
+ assert.match(network,/api\.kcex\.com/);
  assert.match(network,/fetchWorkerFallback\("\/api\/proxy\?url="/);
- assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kkcex\.com"/);
- assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kkcex\.com"/);
+ assert.match(worker,/allowedHosts = new Set\(\[[^\]]*"api\.kcex\.com"/);
+ assert.match(worker,/const isKcex=upstream\.hostname\.toLowerCase\(\)==="api\.kcex\.com"/);
  assert.match(worker,/isKcex\?\{cf:\{cacheTtl:0,cacheEverything:false\}\}/);
 });
 
@@ -834,7 +834,7 @@ test("Binance-first handset candle routing defers KCEX and keeps Worker disabled
  assert.ok(!candleCode.includes("fetchEmergencyCexCandles("),"market candle routes remain handset-direct with no Worker dependency");
  assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
  assert.ok(ai.indexOf("()=>kcexJob()")>ai.indexOf("const directJobs=["),"AI must defer KCEX until higher-priority direct candle providers have been attempted");
- assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
+ assert.match(ai,/api\.kcex\.com\/data\/api\/v1\/getKLine/);
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
  assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market data engine must not call Worker");
@@ -985,9 +985,9 @@ test("CEX flow keeps verified candle volume visible when no source can provide d
 
 test("KCEX public GET routes send the documented form content-type through Android native HTTP",()=>{
   assert.match(network,/\["accept","content-type","x-cg-demo-api-key"\]/);
-  assert.match(overlay,/if\("api\.kkcex\.com"\.equals\(host\)\)c\.setRequestProperty\("Content-Type","application\/x-www-form-urlencoded"\)/);
-  assert.match(marketData,/getSpot\("https:\/\/api\.kkcex\.com\/data\/api\/v1\/getTickers",timeoutMs,\{"content-type":"application\/x-www-form-urlencoded"\}\)/);
-  assert.match(marketData,/get\("https:\/\/api\.kkcex\.com\/data\/api\/v1\/getTicker\?market=/);
+  assert.match(overlay,/if\("api\.kcex\.com"\.equals\(host\)\)c\.setRequestProperty\("Content-Type","application\/x-www-form-urlencoded"\)/);
+  assert.match(marketData,/getSpot\("https:\/\/api\.kcex\.com\/data\/api\/v1\/getTickers",timeoutMs,\{"content-type":"application\/x-www-form-urlencoded"\}\)/);
+  assert.match(marketData,/get\("https:\/\/api\.kcex\.com\/data\/api\/v1\/getTicker\?market=/);
   assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
   assert.match(intelligence,/getKLine\?market=[\s\S]{0,300}application\/x-www-form-urlencoded/);
   assert.match(chartSources,/application\/x-www-form-urlencoded/);
