@@ -1506,7 +1506,7 @@ async function searchCexListings(query){
    coverage.add(exchange);
   }
  }
- const rank={KCEX:0,Binance:1,Coinbase:2,OKX:3,"Gate.io":4,Bitget:5,MEXC:6,KuCoin:7,Bybit:8};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
+ const rank={Binance:0,Coinbase:1,Bybit:2,KCEX:3,OKX:4,"Gate.io":5,Bitget:6,MEXC:7,KuCoin:8};listings.sort((a,b)=>(rank[a.exchange]??99)-(rank[b.exchange]??99)||a.pair.localeCompare(b.pair));return {...asset,listings,coverage:coverage.size};};
  const checked=await Promise.all(assets.map(listingsFor));
  const results=checked.filter(x=>x.listings.length);
  if(!results.length){const aliases={BITCOIN:"BTC",ETHEREUM:"ETH",SOLANA:"SOL",BINANCECOIN:"BNB",RIPPLE:"XRP",DOGECOIN:"DOGE",CARDANO:"ADA",SUI:"SUI",ONDO:"ONDO",CHAINLINK:"LINK",POLKADOT:"DOT",AVALANCHE:"AVAX"};const symbol=aliases[clean(raw)];if(symbol){const item=await listingsFor({id:"alias-"+symbol,symbol,name:raw});if(item.listings.length)results.push(item);}}
