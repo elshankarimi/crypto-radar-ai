@@ -46,7 +46,8 @@ const PROXY_PATH_RULES = {
   "api.gopluslabs.io": [/^\/api\/v1\/token_security\/[A-Za-z0-9_-]+$/],
   "raw.githubusercontent.com": [/^\/iran-market\/iran-market\.github\.io\/main\/data\/latest-toman\.json$/],
   "cdn.jsdelivr.net": [/^\/gh\/iran-market\/iran-market\.github\.io@main\/data\/latest-toman\.json$/],
-  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/]
+  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/],
+  "www.coinboss.com": [/^\/api\/etf\/flows$/]
 };
 function isAllowedMarketProxyPath(host, pathname) {
   const rules = PROXY_PATH_RULES[String(host || "").toLowerCase()];
