@@ -808,7 +808,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes("for(const source of ordered"));
   assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
   assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
-  assert.ok(quoteCode.includes('source==="KCEX"?2500:15000'),"KCEX is retried quickly after a temporary failure");
+  assert.ok(quoteCode.includes('source==="KCEX"?60000:15000'),"KCEX is retried quickly after a temporary failure");
   assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:2200"));
   assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
