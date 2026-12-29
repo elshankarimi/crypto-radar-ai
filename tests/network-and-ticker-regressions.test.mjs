@@ -152,7 +152,6 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
   assert.match(marketData,/const directOk=jobs\.some/);
- assert.ok(direct.indexOf("new String[]{\"Binance\"")<direct.indexOf("KCEX"),"floating radar must prioritize Binance over KCEX");
  assert.match(marketData,/api\.kcex\.com/);
  assert.match(marketData,/api\.kkcex\.com/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
@@ -582,6 +581,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  const directStart=overlay.indexOf("private String[] autoSpotPriority"),directEnd=overlay.indexOf("private String directCoinGeckoId",directStart),direct=overlay.slice(directStart,directEnd);
  assert.ok(direct.includes("for(String source:autoSpotPriority())"));
  assert.ok(direct.includes("fetchDirectQuoteForSource(item,source)"));
+ assert.ok(direct.indexOf("new String[]{\"Binance\"")<direct.indexOf("KCEX"),"floating radar must prioritize Binance over KCEX");
  for(const endpoint of ["api.kcex.com","api.binance.com","data-api.binance.vision","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org","ibahoosham.ir","raw.githubusercontent.com","cdn.jsdelivr.net"])assert.ok(overlay.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
  assert.match(marketData,/api\.kcex\.com/);
  assert.match(marketData,/api\.kkcex\.com/);
