@@ -1575,7 +1575,7 @@ async function getNewsDigest(symbol,name,env){
 }
 
 function importantNewsKind(title) {
-  const t = String(title || "").toLowerCase().replace(/\\s+/g," ").trim();
+  const t = String(title || "").toLowerCase().replace(/\s+/g," ").trim();
   if (t.length < 24) return null;
   const groups = [
     { kind: "security", label: "رویداد امنیتی مهم", words: ["major exploit","protocol exploit","bridge exploit","exchange hacked","protocol hacked","security breach","funds drained","millions stolen","private key leak","rug pull","confirmed hack","confirmed exploit"] },
