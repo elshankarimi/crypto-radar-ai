@@ -212,8 +212,10 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
  assert.match(intelligence,/sampleMaxAgeMs=Math\.max\(180000,Math\.min\(windowHours\*3600_000,60\*60_000\)\)/,"executed-trade freshness must follow the selected flow window, capped at one hour");
+ assert.match(intelligence,/shareAcrossWindows\?base\+":no-vpn"/,"no-VPN near-chart windows must share one in-flight trade sample per symbol");
+ assert.match(intelligence,/if\(mode==="fallback"\)\{[\s\S]{0,250}loadKcexCandles\(2200\)[\s\S]{0,150}loadBinance\(3000\)[\s\S]{0,80}return \[\];/,"no-VPN candle supplementation must have a bounded direct-only budget");
  assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
   assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
@@ -372,7 +374,7 @@ test("important-news pushes use a neutral title and reject low-impact generic he
 
 test("no-VPN executed-trade probes prioritize local exchanges with bounded parallel discovery",()=>{
   assert.match(intelligence,/encodeURIComponent\(base\+"_USDT"\),3500\)/,"Wallex must use its underscore pair and a realistic direct timeout");
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
   assert.match(marketData,/Promise\.allSettled\(providers\.map\(load=>load\(\)\)\)/,"capital-flow local trade and book probes run concurrently");
   assert.match(marketData,/fallbackDerivatives=networkMode==="fallback"\?await derivativesPromise!:null/);
   assert.match(marketData,/open-interest-history/,"OKX provides an additional public open-interest fallback");
@@ -948,7 +950,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
- assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
+ assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
   assert.match(intelligence,/sampleMaxAgeMs=Math\.max\(180000,Math\.min\(windowHours\*3600_000,60\*60_000\)\)/,"executed-trade freshness must follow the selected flow window, capped at one hour");
  assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"no-VPN local public trade providers must be prioritized ahead of global CEX fallbacks");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
@@ -1174,7 +1176,7 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
   assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
   assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"the first valid local source wins by configured priority and global tiers are skipped");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"the first valid local source wins by configured priority and global tiers are skipped");
   assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
   assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
