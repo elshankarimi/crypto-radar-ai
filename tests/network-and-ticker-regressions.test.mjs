@@ -909,8 +909,12 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.match(chartSources,/chartSourceLease/);
  assert.match(chartSources,/priority.includes\(lease.source\)/,"the last successful chart source remains locked across timeframe changes while it remains in the active priority chain");
  assert.match(chartSources,/30\*60_000/,"the chart source lease remains valid for 30 minutes unless the source fails");
+ assert.match(chartSources,/const chartRequestCache=new Map/,"identical concurrent chart requests share a handset-direct fetch");
+ assert.match(chartSources,/Date\.now\(\)-cached\.at<12000/,"successful chart requests are briefly cached to avoid duplicate indicator/chart fetches");
   assert.match(chartSources,/fallback:\["Wallex","Bitpin","Nobitex","Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget"\]/,"no-VPN chart candles keep local providers first and defer KCEX");
  assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
+ assert.match(app,/sameHistoryKey=chartHistoryKeyRef\.current===historyKey/,"timeframe changes preserve the old chart until new candles arrive");
+ assert.match(app,/if\(!sameHistoryKey\)return rows/,"a new timeframe replaces rather than mixing candles from the previous timeframe");
  assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
  assert.match(ai,/fetchChartCandles\(symbol,timeframe/,"AI multi-timeframe inputs must use the shared live candle source");
  assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
