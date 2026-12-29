@@ -955,7 +955,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
-    // Re-check the priority head on every refresh so a recovered KCEX feed immediately regains first place.
+    // Re-check the ordered live-source chain on every refresh so recovered higher-priority providers regain preference.
     for(String source:autoSpotPriority()){
       if("CoinGlass".equals(source))continue;
       JSONObject quote=fetchDirectQuoteForSource(item,source);
