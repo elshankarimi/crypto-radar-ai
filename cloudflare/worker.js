@@ -1343,10 +1343,10 @@ async function getDerivativesPositioning(symbol) {
     return {fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric,derivativesPositioning:combinedMetric};
   }catch(error){return empty("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
 }
-async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={},macroOnly=false) {
+async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={},macroOnly=false,macroNeeds={etf:true,lth:true}) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
-  if(symbol==="BTC"||symbol==="ETH"){
+  if((symbol==="BTC"||symbol==="ETH")&&(!macroOnly||macroNeeds.etf)){
     try{
       const rows=await getFarsideEtfFlows(symbol),weekly=[];
       for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
@@ -1365,7 +1365,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
         }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
       }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
     }
-  }else etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
+  }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
   let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
   if(symbol==="BTC"){
     try{
@@ -2282,11 +2282,11 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const macroOnly=url.searchParams.get("macroOnly")==="1",cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address+(macroOnly?":macro":"");
+      const macroOnly=url.searchParams.get("macroOnly")==="1",macroNeeds={etf:url.searchParams.get("needEtf")!=="0",lth:url.searchParams.get("needLth")!=="0"},cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address+(macroOnly?":macro:"+Number(macroNeeds.etf)+":"+Number(macroNeeds.lth):"");
       const cached=await readEdgeJsonCache(env,cacheKey);if(cached!==null)return response(cached);
       try{
         const allowLocalFallback=networkMode!=="vpn";
-        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext,macroOnly);
+        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext,macroOnly,macroNeeds);
         const result={symbol,interval,indicators,updatedAt:now()};
         await writeEdgeJsonCache(env,cacheKey,result,90);
         return response(result);
