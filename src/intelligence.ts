@@ -30,7 +30,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
  const cacheKey=base+":"+maxAgeMs,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const kcexJob=()=> (async()=>{
-  const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),1200);
+  const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),3500);
   // KCEX public REST schema: [timestamp_ms, price, quantity, "bid"|"ask", trade_id].
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data?.records)?payload.data.records:Array.isArray(payload?.data?.trades)?payload.data.trades:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:Array.isArray(payload?.result?.list)?payload.result.list:[];
   if(!rows.length)throw Error("KCEX returned no recent public trades");
@@ -45,7 +45,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
   return {name:"KCEX",trades};
  })();
  const bitpinJob=()=> (async()=>{
-  const payload=await getJson("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(base+"_USDT")+"/",1200);
+  const payload=await getJson("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(base+"_USDT")+"/",3500);
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.results)?payload.results:Array.isArray(payload?.data)?payload.data:[];
   const trades:RawTrade[]=rows.flatMap((trade:any)=>{
    const side=String(trade?.side??trade?.type??trade?.user_type??"").toLowerCase(),isSell=side==="sell"||side==="ask",isBuy=side==="buy"||side==="bid";
@@ -56,8 +56,8 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
   if(trades.length<3)throw Error("Bitpin returned fewer than three valid recent executed trades");
   return {name:"Bitpin",trades};
  })();
- const nobitexJob=()=> (async()=>{const payload=await getJson("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),1200),rows=Array.isArray(payload?.trades)?payload.trades:[];const trades:RawTrade[]=rows.flatMap((t:any)=>{const side=String(t.type||"").toLowerCase(),price=Number(t.price),quantity=Number(t.volume),time=normalizeTradeTimestamp(t.time)||0;return (side==="buy"||side==="sell")&&price>0&&quantity>0&&time>0?[{price,quantity,sell:side==="sell",time}]:[];});if(trades.length<3)throw Error("Nobitex returned fewer than three valid recent executed trades");return {name:"Nobitex",trades};})();
- const wallexJob=()=> (async()=>{const payload=await getJson("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),1200),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];const trades:RawTrade[]=rows.flatMap((t:any)=>{const price=Number(t.price),quantity=Number(t.quantity),time=normalizeTradeTimestamp(t.timestamp)||0;return typeof t.isBuyOrder==="boolean"&&price>0&&quantity>0&&time>0?[{price,quantity,sell:!t.isBuyOrder,time}]:[];});if(trades.length<3)throw Error("Wallex returned fewer than three valid recent executed trades");return {name:"Wallex",trades};})();
+ const nobitexJob=()=> (async()=>{const payload=await getJson("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),3500),rows=Array.isArray(payload?.trades)?payload.trades:[];const trades:RawTrade[]=rows.flatMap((t:any)=>{const side=String(t.type||"").toLowerCase(),price=Number(t.price),quantity=Number(t.volume),time=normalizeTradeTimestamp(t.time)||0;return (side==="buy"||side==="sell")&&price>0&&quantity>0&&time>0?[{price,quantity,sell:side==="sell",time}]:[];});if(trades.length<3)throw Error("Nobitex returned fewer than three valid recent executed trades");return {name:"Nobitex",trades};})();
+ const wallexJob=()=> (async()=>{const payload=await getJson("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(base+"_USDT"),3500),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];const trades:RawTrade[]=rows.flatMap((t:any)=>{const price=Number(t.price),quantity=Number(t.quantity),time=normalizeTradeTimestamp(t.timestamp)||0;return typeof t.isBuyOrder==="boolean"&&price>0&&quantity>0&&time>0?[{price,quantity,sell:!t.isBuyOrder,time}]:[];});if(trades.length<3)throw Error("Wallex returned fewer than three valid recent executed trades");return {name:"Wallex",trades};})();
  const jobs=[
   ()=> (async()=>{const mode=await getNetworkMode(),hosts=mode==="vpn"?["https://api.binance.com","https://data-api.binance.vision"]:["https://data-api.binance.vision","https://api.binance.com"];let rows:any=null;for(const host of hosts){try{rows=await getJson(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",1500);if(Array.isArray(rows)&&rows.length)break;rows=null;}catch{rows=null;}}if(!Array.isArray(rows)||!rows.length)throw Error("Binance executed trades unavailable");return {name:"Binance",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))};})(),
   ()=> (async()=>{let rows:any=null;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/trades?limit=1000",1500);if(Array.isArray(rows)&&rows.length)break;}catch{}}if(!Array.isArray(rows)||!rows.length)throw Error("Coinbase trades unavailable");return {name:"Coinbase",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="buy",time:Date.parse(t.time)}))};})(),
@@ -74,7 +74,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
    const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
    // Probe one provider at a time in strict network-mode priority; stop immediately on the first fresh executed-trade sample.
-   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,1);
+   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,3);
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.

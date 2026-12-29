@@ -46,7 +46,8 @@ const PROXY_PATH_RULES = {
   "api.gopluslabs.io": [/^\/api\/v1\/token_security\/[A-Za-z0-9_-]+$/],
   "raw.githubusercontent.com": [/^\/iran-market\/iran-market\.github\.io\/main\/data\/latest-toman\.json$/],
   "cdn.jsdelivr.net": [/^\/gh\/iran-market\/iran-market\.github\.io@main\/data\/latest-toman\.json$/],
-  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/]
+  "ibahoosham.ir": [/^\/arzprice\/w-api\/category\/crypto$/],
+  "www.coinboss.com": [/^\/api\/etf\/flows$/]
 };
 function isAllowedMarketProxyPath(host, pathname) {
   const rules = PROXY_PATH_RULES[String(host || "").toLowerCase()];
@@ -1226,7 +1227,7 @@ async function getNansenFlowIntelligence(chain,address,env) {
 async function getFarsideEtfFlows(symbol) {
   const page=symbol==="BTC"?"https://farside.co.uk/bitcoin-etf-flow-all-data/":symbol==="ETH"?"https://farside.co.uk/ethereum-etf-flow-all-data/":null;
   if(!page)throw new Error("No public spot ETF flow table for this asset");
-  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
+  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(5000)});
   if(!response.ok)throw new Error("Farside HTTP "+response.status);
   const html=await response.text();
   const tables=[...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(x=>x[0]);
@@ -1264,7 +1265,7 @@ async function getCoinGlassPublicLth() {
   };
   let lastError="CoinGlass page unavailable";
   try{
-    const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.23","Accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(10000)});
+    const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.23","Accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw new Error("CoinGlass HTTP "+response.status);
     const metric=parseSummary(await response.text());
     if(metric)return metric;
@@ -1272,7 +1273,7 @@ async function getCoinGlassPublicLth() {
   }catch(error){lastError=String(error?.message||error).slice(0,100);}
   // Reader fallback extracts the same published daily LTH summary when CoinGlass serves a JS shell to Worker clients.
   try{
-    const reader=await fetch("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{headers:{"Accept":"text/plain","X-Return-Format":"text","User-Agent":"CryptoRadarAI/3.24.23"},signal:AbortSignal.timeout(15000)});
+    const reader=await fetch("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{headers:{"Accept":"text/plain","X-Return-Format":"text","User-Agent":"CryptoRadarAI/3.24.23"},signal:AbortSignal.timeout(6000)});
     if(!reader.ok)throw new Error("Reader HTTP "+reader.status);
     const metric=parseSummary(await reader.text());
     if(metric)return metric;
@@ -1343,10 +1344,33 @@ async function getDerivativesPositioning(symbol) {
     return {fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric,derivativesPositioning:combinedMetric};
   }catch(error){return empty("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
 }
-async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={}) {
+async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={},macroOnly=false,macroNeeds={etf:true,lth:true}) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
-  if(symbol==="BTC"||symbol==="ETH"){
+  let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
+  if(macroOnly){
+    const benchmark=symbol==="ETH"?"ETH":"BTC";
+    const etfTask=macroNeeds.etf?(async()=>{
+      try{
+        const payload=await fetchJson("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",{signal:AbortSignal.timeout(5000)});
+        const rows=Array.isArray(payload?.data)?payload.data.filter(x=>Number.isFinite(Number(x.flow))&&/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))):[];
+        if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss ETF history unavailable");
+        const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow),0));
+        const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1),z=Math.tanh(last/scale),latest=rows[rows.length-1];
+        return indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss.","CoinBoss public ETF flows · "+benchmark,Date.parse(latest.date+"T00:00:00Z"));
+      }catch(error){
+        try{
+          const rows=await getFarsideEtfFlows(benchmark),weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
+          const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+          return indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار.","Farside Investors · "+benchmark,rows[rows.length-1].timestamp);
+        }catch{return unavailable("داده عمومی ETF از منابع مستقیم در دسترس نیست","CoinBoss / Farside");}
+      }
+    })():Promise.resolve(etf);
+    const lthTask=macroNeeds.lth?getCoinGlassPublicLth().then(metric=>indicatorRow(50+metric.changePct*4,(metric.delta>0?"+":"−")+Math.round(Math.abs(metric.delta)).toLocaleString("en-US")+" BTC/۳۰روز","عرضه BTC جابه‌جانشده حداقل ۱۵۵ روز؛ تغییر ۳۰روزه "+metric.changePct.toFixed(2)+"٪. این شاخص رفتاری و با تأخیر است، نه تقاضای لحظه‌ای.","CoinGlass public LTH · 155d+",metric.timestamp)).catch(error=>unavailable("داده عمومی LTH در دسترس نیست: "+String(error?.message||error).slice(0,70),"CoinGlass public LTH")):Promise.resolve(lth);
+    const [macroEtf,macroLth]=await Promise.all([etfTask,lthTask]);
+    return {etfFlow:macroEtf,longTermHolders:macroLth};
+  }
+  if((symbol==="BTC"||symbol==="ETH")&&(!macroOnly||macroNeeds.etf)){
     try{
       const rows=await getFarsideEtfFlows(symbol),weekly=[];
       for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
@@ -1365,9 +1389,9 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
         }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
       }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
     }
-  }else etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
-  let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
-  if(symbol==="BTC"){
+  }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
+
+  if(symbol==="BTC"&&(!macroOnly||macroNeeds.lth)){
     try{
       const metric=await getCoinGlassPublicLth(),score=50+metric.changePct*4,sign=metric.delta>0?"+":metric.delta<0?"−":"";
       lth=indicatorRow(score,sign+Math.round(Math.abs(metric.delta)).toLocaleString("en-US")+" BTC/۳۰روز",
@@ -1387,6 +1411,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
       }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
     }
   }
+  if(macroOnly)return {etfFlow:etf,longTermHolders:lth};
   const [flow,dexFlow,derivatives]=await Promise.all([getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("داده معاملات CEX موجود نیست","Binance · Bybit · OKX"),whales:unavailable("داده معاملات درشت موجود نیست","CEX"),smart:unavailable("داده کافی موجود نیست","CEX"),sourceCount:0,spotBuyUsd:0,spotSellUsd:0,tradeCount:0,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,depthScore:null,error:String(error?.message||error)})),getDexAggregatedFlowSnapshot(symbol,tokenContext).catch(()=>null),getDerivativesPositioning(symbol)]);
   const nansenChain=tokenContext.chain||dexFlow?.resolvedChain,nansenAddress=tokenContext.address||dexFlow?.resolvedAddress,nansen=await getNansenFlowIntelligence(nansenChain,nansenAddress,env);
   const buy=Number(flow.spotBuyUsd||0)+Number(dexFlow?.spotBuyUsd||0),sell=Number(flow.spotSellUsd||0)+Number(dexFlow?.spotSellUsd||0),total=buy+sell,scores=[flow.spot?.score,dexFlow?.spotScore].filter(x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))),spotScore=total>0?buy/total*100:scores.length?meanValue(scores):null;
@@ -1524,7 +1549,7 @@ async function searchCexListings(query){
 }
 
 async function getNewsDigest(symbol,name,env){
-  const cacheKey="news-digest:v5:"+symbol+":"+String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,40);
+  const cacheKey="news-digest:v6:"+symbol+":"+String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,40);
   return getEdgeJsonCache(env,cacheKey,60,async()=>{
     const feeds=[
       {source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/"},
@@ -1575,13 +1600,14 @@ async function getNewsDigest(symbol,name,env){
 }
 
 function importantNewsKind(title) {
-  const t = String(title || "").toLowerCase();
+  const t = String(title || "").toLowerCase().replace(/\s+/g," ").trim();
+  if (t.length < 24) return null;
   const groups = [
-    { kind: "security", label: "هشدار امنیتی", words: ["hack","hacked","exploit","exploited","breach","drained","stolen","vulnerability","compromised","rug pull","attack"] },
-    { kind: "regulatory", label: "خبر حقوقی/رگولاتوری", words: ["sec sues","sec charges","sec investigation","lawsuit","charged","indicted","subpoena","ban crypto","regulator"] },
-    { kind: "market", label: "رویداد مهم بازار", words: ["spot etf","etf approved","etf approval","etf rejected","exchange listing","listed on","delisted","bankruptcy","insolvency","mainnet launch","network outage","halt trading"] },
-    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["token unlock","large unlock","unlock","unlocks","vesting","vesting cliff","supply unlock","token burn","token buyback","emission schedule","treasury sale"] },
-    { kind: "adoption", label: "رویداد مهم پروژه", words: ["major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","airdrop announced","launch date"] }
+    { kind: "security", label: "رویداد امنیتی مهم", words: ["major exploit","protocol exploit","bridge exploit","exchange hacked","protocol hacked","security breach","funds drained","millions stolen","private key leak","rug pull","confirmed hack","confirmed exploit"] },
+    { kind: "regulatory", label: "رویداد حقوقی مهم", words: ["sec sues","sec charges","sec approves","sec rejects","sec investigation","court ruling","lawsuit filed","charged by sec","indicted","subpoena","crypto ban","exchange license revoked"] },
+    { kind: "market", label: "رویداد مهم بازار", words: ["spot etf approval","spot etf approved","spot etf rejected","etf filing","etf launch","major exchange listing","binance listing","coinbase listing","delisted from binance","bankruptcy","insolvency","network outage","halt trading","trading suspended"] },
+    { kind: "tokenomics", label: "رویداد مهم توکنومیک", words: ["large token unlock","major token unlock","token unlock worth","supply unlock worth","vesting cliff","major token burn","token buyback","treasury sale"] },
+    { kind: "adoption", label: "رویداد مهم پروژه", words: ["major partnership","strategic partnership","protocol integration","mainnet upgrade","funding round","acquisition","institutional adoption","nationwide adoption"] }
   ];
   for (const group of groups) if (group.words.some(word => t.includes(word))) return group;
   return null;
@@ -2045,7 +2071,7 @@ async function processNotificationDevice(env, deviceId, cache, storedDevice = nu
           const fingerprint = pair + ":" + (item.url || item.title).slice(0, 220);
           if (newsState[fingerprint]) continue;
           try {
-            await sendDevicePush(env, token, "Crypto Radar AI · " + kind.label, symbol + ": " + item.title.slice(0, 170) + " · " + item.source, config.notificationChannelId);
+            await sendDevicePush(env, token, "Crypto Radar AI · خبر مهم", symbol + " · " + kind.label + ": " + item.title.slice(0, 150) + " · " + item.source, config.notificationChannelId);
             newsState[fingerprint] = timestamp;
             pushed++;
           } catch (error) {
@@ -2148,7 +2174,7 @@ export default {
       let kvReadable=false,kvError=null,requestLimiterReadable=false,requestLimiterError=null;
       if(env.RADAR_KV){try{await env.RADAR_KV.get("system:health-probe");kvReadable=true;}catch(error){kvError=String(error?.message||error).slice(0,100);}}
       if(env.REQUEST_LIMITER){try{const probe=await env.REQUEST_LIMITER.limit({key:"system:health-probe"});requestLimiterReadable=typeof probe?.success==="boolean";}catch(error){requestLimiterError=String(error?.message||error).slice(0,120);console.warn("Native rate limiter health probe failed",requestLimiterError);}}
-      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.71",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
+      return response({ok:true,service:"crypto-radar-alerts",version:"3.24.72",aiEngineVersion:"3.24.39",notificationQueueConfigured:Boolean(env.NOTIFICATION_QUEUE),deviceStorageConfigured:Boolean(env.RADAR_KV),deviceRegistryConfigured:Boolean(env.DEVICE_REGISTRY),notificationProcessingMode:"sharded-durable-objects",requestLimiterConfigured:Boolean(env.REQUEST_LIMITER),marketQuoteCacheConfigured:Boolean(env.MARKET_CACHE),requestLimiterReadable,requestLimiterError,fcmConfigured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),aiConfigured:Boolean(env.AI||env.OPENROUTER_API_KEY||env.GROQ_API_KEY||env.GEMINI_API_KEY||env.NARAROUTER_API_KEY||env.TOKENHARBOR_API_KEY||env.XAI_API_KEY||(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")),aiProviders:{workersAI:Boolean(env.AI&&typeof env.AI.run==="function"),openrouter:Boolean(env.OPENROUTER_API_KEY),groq:Boolean(env.GROQ_API_KEY),gemini:Boolean(env.GEMINI_API_KEY),naraRouter:Boolean(env.NARAROUTER_API_KEY),tokenHarbor:Boolean(env.TOKENHARBOR_API_KEY),grok:Boolean(env.XAI_API_KEY),openAI:Boolean(env.OPENAI_API_KEY&&String(env.AI_ALLOW_PAID_PROVIDERS||"").toLowerCase()==="true")},kvConfigured:Boolean(env.RADAR_KV),kvReadable,kvError,multiUserDevices:true});
     }
     if(env.LOAD_TEST_MODE==="true"&&url.pathname==="/__loadtest/device-count"&&request.method==="GET"){
       if(!env.RADAR_KV||!env.DEVICE_REGISTRY)return response({error:"staging storage bindings unavailable"},503);
@@ -2211,7 +2237,7 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kcex.com","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kcex.com","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com","www.coinboss.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || !isAllowedMarketProxyPath(upstream.hostname, upstream.pathname) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host, path or credential-bearing URL is not allowed" }, 403);
       try {
         const isKcex=["api.kcex.com","api.kkcex.com"].includes(upstream.hostname.toLowerCase());
@@ -2280,11 +2306,11 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
+      const macroOnly=url.searchParams.get("macroOnly")==="1",macroNeeds={etf:url.searchParams.get("needEtf")!=="0",lth:url.searchParams.get("needLth")!=="0"},cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address+(macroOnly?":macro:"+Number(macroNeeds.etf)+":"+Number(macroNeeds.lth):"");
       const cached=await readEdgeJsonCache(env,cacheKey);if(cached!==null)return response(cached);
       try{
         const allowLocalFallback=networkMode!=="vpn";
-        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext);
+        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext,macroOnly,macroNeeds);
         const result={symbol,interval,indicators,updatedAt:now()};
         await writeEdgeJsonCache(env,cacheKey,result,90);
         return response(result);

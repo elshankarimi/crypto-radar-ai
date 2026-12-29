@@ -9,7 +9,7 @@ export async function getNetworkMode():Promise<"vpn"|"fallback"> {
  try{const state=await RadarNetwork.networkState(),value=state.vpn?"vpn":"fallback";networkModeCache={value,at:Date.now()};return value;}catch{networkModeCache={value:"fallback",at:Date.now()};return "fallback";}
 }
 const WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-const ALLOWED=new Set(["api.binance.com","data-api.binance.vision","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kcex.com","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com","contract.mexc.com","community-api.coinmetrics.io",]);
+const ALLOWED=new Set(["api.binance.com","data-api.binance.vision","fapi.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bytick.com","api.bybit.eu","api.coinpaprika.com","api.coinmarketcap.com","pro-api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kcex.com","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com","contract.mexc.com","community-api.coinmetrics.io","www.coinboss.com",]);
 const DIRECT_ONLY=new Set(["tokenunlocks.org","pattern.plus","api.coinmetrics.io","community-api.coinmetrics.io","contract.mexc.com"]);
 const inFlight=new Map<string,Promise<Response>>();
 let proxyBackoffUntil=0;
@@ -93,12 +93,12 @@ export async function fetchMarketDirect(url:string,init:RequestInit={},timeoutMs
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  return fetchMarketDirect(url,init);
 }
-const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com"]);
+const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com","r.jina.ai"]);
 /** Direct handset-only RSS text request; no Worker fallback is performed here. */
-export async function fetchPublicTextDirect(url:string,init:RequestInit={}):Promise<string>{
+export async function fetchPublicTextDirect(url:string,init:RequestInit={},timeoutMs=4500):Promise<string>{
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid public feed URL");}
  if(parsed.protocol!=="https:"||!RSS_HOSTS.has(parsed.hostname.toLowerCase())||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Public feed host or method is not allowed");
- const response=await directRequest(parsed.toString(),init);if(!response.ok)throw new Error("Direct public feed HTTP "+response.status);
+ const response=await directRequest(parsed.toString(),init,false,timeoutMs);if(!response.ok)throw new Error("Direct public feed HTTP "+response.status);
  return response.text();
 }
 /**

@@ -139,7 +139,7 @@ public class RadarNativePlugin extends Plugin {
       "api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","api.tabdeal.org","apiv2.nobitex.ir",
       "api.bitpin.org","api.bitpin.ir","api.kcex.com","api.kkcex.com","api.mexc.com","contract.mexc.com","community-api.coinmetrics.io","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","tokenunlocks.org","pattern.plus",
       "www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com",
-      "bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com"
+      "bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com","www.coinboss.com","r.jina.ai"
     ));
     return allowed.contains(host.toLowerCase(Locale.ROOT));
   }

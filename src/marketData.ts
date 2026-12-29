@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchPublicTextDirect,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "./marketIndicatorParsers";
@@ -209,23 +209,42 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
  const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<15*60_000)return cached.value;
  try{
-  const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path),latest=parseFarsideLatestFlow(html);
-  if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
-  const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
-  const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات "+(benchmark==="ETH"?"اتریوم":"بیت‌کوین")+"؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
-  return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
- }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منبع عمومی Farside در دسترس نیست.","Farside Investors");}
+  const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",4000),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.date||""))):[];
+  if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss public ETF flow history unavailable");
+  const weekly:number[]=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum:number,row:any)=>sum+Number(row.flow),0));
+  const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(Math.sqrt(sample.reduce((sum,value)=>sum+value*value,0)/sample.length),1),z=Math.tanh(last/scale),latest=rows[rows.length-1],timestamp=Date.parse(String(latest.date)+"T00:00:00Z");
+  const detail=base===benchmark?"جریان خالص ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss با اتکا به گزارش روزانه صندوق‌ها.":"شاخص کلان ETF اسپات بیت‌کوین برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
+  return cacheMacroIndicator(key,scoreIndicator(50+35*z,(last>0?"+":"")+last.toFixed(1)+" میلیون دلار / ۷ جلسه · "+latest.date,detail,"CoinBoss public ETF flow API · "+benchmark,timestamp),15*60_000);
+ }catch{
+  try{
+   const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path,{},1800),latest=parseFarsideLatestFlow(html);
+   if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
+   const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
+   const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین؛ جریان ETF این دارایی مستقل گزارش نشده است.";
+   return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
+  }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منابع مستقیم عمومی در دسترس نیست.","CoinBoss / Farside Investors");}
+ }
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
- const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
+ const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv",{},1800);
  const {latest,previous}=parseExplore21BitcoinHolderCsv(csv,now);
  const delta=latest.share-previous.share,score=50+Math.max(-40,Math.min(40,delta*12)),change=(delta>=0?"+":"")+delta.toFixed(3)+" واحد درصد",benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد";
  return scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves", "Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp);
 }
+function parseCoinGlassLongTermHolderSummary(raw:string,base:string,now:number):InstitutionalIndicator{
+ const text=String(raw||"").replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim();
+ const latest=text.match(/Latest[\s\S]{0,160}?([\d,.]+)\s*([MK])\s+(\d{4}-\d{2}-\d{2})[\s\S]{0,100}?([\d,.]+)[\s\S]{0,30}?BTC/i);
+ const change=text.match(/30D change[\s\S]{0,100}?(-?[\d.]+)%[\s\S]{0,60}?Prev\.?\s*([\d,.]+)\s*M/i);
+ if(!latest||!change)throw new Error("CoinGlass public LTH summary unavailable");
+ const supply=Number(latest[4].replace(/,/g,"")),changePct=Number(change[1]),timestamp=Date.parse(latest[3]+"T00:00:00Z");
+ if(!Number.isFinite(supply)||supply<=0||!Number.isFinite(changePct)||!Number.isFinite(timestamp)||now-timestamp>4*86400_000)throw new Error("CoinGlass LTH summary is stale or invalid");
+ const previous=supply/(1+changePct/100),delta=supply-previous,benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد";
+ return scoreIndicator(50+changePct*4,(delta>0?"+":"−")+Math.round(Math.abs(delta)).toLocaleString("en-US")+" BTC/۳۰روز","عرضه BTC جابه‌جانشده حداقل ۱۵۵ روز؛ تغییر ۳۰روزه "+changePct.toFixed(2)+"٪. شاخص رفتاری و با تأخیر است"+benchmarkNote,"CoinGlass public LTH · 155d+ via Jina Reader",timestamp);
+}
 async function fetchLongTermHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<6*3600_000)return cached.value;
- const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,9000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,9000);}};
+ const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}};
  try{
   let asset=requested,payload:any,rows:any[]=[];
   const validRows=(value:any)=> (Array.isArray(value?.data)?value.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
@@ -237,7 +256,7 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
   const share=current/supply*100,delta=(current-prior)/supply*100,score=50+Math.max(-40,Math.min(40,delta*500)),change=(delta>=0?"+":"")+delta.toFixed(4)+" واحد درصد";
   const benchmarkNote=base===asset.toUpperCase()?"":"؛ معیار کلان BTC است و رفتار هولدرهای همین آلت‌کوین را نشان نمی‌دهد";
   return cacheMacroIndicator(key,scoreIndicator(score,share.toFixed(2)+"% عرضه غیرفعال ≥۱۸۰ روز · "+change,"برآورد عرضه‌ای که در ۱۸۰ روز اخیر جابه‌جا نشده؛ تغییر روزانه سهم عرضه، داده روزانه و شاخص رفتاری شبکه"+benchmarkNote,"Coin Metrics Community API · "+asset.toUpperCase(),timestamp),6*3600_000);
- }catch{try{const fallback=await fetchExplore21BitcoinHolderIndicator(base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21");}}
+ }catch{try{const fallback=await fetchExplore21BitcoinHolderIndicator(base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{try{const text=await fetchPublicTextDirect("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{},3000),fallback=parseCoinGlassLongTermHolderSummary(text,base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21 / CoinGlass");}}}
 }
 
 const directOpenInterestHistory=new Map<string,Array<{at:number;value:number}>>();
@@ -250,17 +269,21 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
   bybitGet("/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=1"),
   bybitGet("/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=24"),
   bybitGet("/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1"),
-  get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000)
+  get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000),
+  get("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&limit=1",7000),
+  get("https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&period=1H&limit=24",7000),
+  get("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(base)+"&period=1H",7000)
  ]);
  const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
- const binanceFunding=value(0),binanceOi=value(1),binanceLs=value(2),bybitFunding=value(3),bybitOi=value(4),bybitLs=value(5),mexc=value(6),mexcData=mexc?.data&&typeof mexc.data==="object"&&!Array.isArray(mexc.data)?mexc.data:null;
- const binanceFundingRow=Array.isArray(binanceFunding)?binanceFunding[0]:null,bybitFundingRow=bybitFunding?.retCode===0?bybitFunding.result?.list?.[0]:null;
+ const binanceFunding=value(0),binanceOi=value(1),binanceLs=value(2),bybitFunding=value(3),bybitOi=value(4),bybitLs=value(5),mexc=value(6),okxFunding=value(7),okxOi=value(8),okxLs=value(9),mexcData=mexc?.data&&typeof mexc.data==="object"&&!Array.isArray(mexc.data)?mexc.data:null;
+ const binanceFundingRow=Array.isArray(binanceFunding)?binanceFunding[0]:null,bybitFundingRow=bybitFunding?.retCode===0?bybitFunding.result?.list?.[0]:null,okxFundingRow=okxFunding?.code==="0"?okxFunding.data?.[0]:null;
  const mexcFresh=mexcData&&Number(mexc?.code)===0&&Number(mexcData.timestamp)>0&&now-Number(mexcData.timestamp)<5*60_000&&Number(mexcData.timestamp)<=now+30_000;
- const funding=Number(binanceFundingRow?.fundingRate??bybitFundingRow?.fundingRate??(mexcFresh?mexcData.fundingRate:NaN)),fundingSource=binanceFundingRow?"Binance Futures":bybitFundingRow?"Bybit Linear":"MEXC Futures";
+ const funding=Number(binanceFundingRow?.fundingRate??bybitFundingRow?.fundingRate??okxFundingRow?.fundingRate??(mexcFresh?mexcData.fundingRate:NaN)),fundingSource=binanceFundingRow?"Binance Futures":bybitFundingRow?"Bybit Linear":okxFundingRow?"OKX Swap":"MEXC Futures";
  const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource,now):none;
  const bybitOiRows=bybitOi?.retCode===0&&Array.isArray(bybitOi.result?.list)?bybitOi.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter((row:any)=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],bybitOiLatest=bybitOiRows[bybitOiRows.length-1];
- const oi=Number(binanceOi?.openInterest??bybitOiLatest?.value??(mexcFresh?mexcData.holdVol:NaN));
- const oiSource=Number.isFinite(Number(binanceOi?.openInterest))?"Binance Futures":bybitOiLatest?"Bybit Linear":"MEXC Futures";
+ const okxOiRows=okxOi?.code==="0"&&Array.isArray(okxOi.data)?okxOi.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter((row:any)=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],okxOiLatest=okxOiRows[okxOiRows.length-1];
+ const oi=Number(binanceOi?.openInterest??bybitOiLatest?.value??okxOiLatest?.value??(mexcFresh?mexcData.holdVol:NaN));
+ const oiSource=Number.isFinite(Number(binanceOi?.openInterest))?"Binance Futures":bybitOiLatest?"Bybit Linear":okxOiLatest?"OKX Swap":"MEXC Futures";
  let oiTrend:number|null=null,oiIntervalMs=0;
  if(bybitOiRows.length>=2){const first=bybitOiRows[0],last=bybitOiLatest;if(first.value>0&&last.at>first.at){oiTrend=(last.value-first.value)/first.value*100;oiIntervalMs=last.at-first.at;}}
  if(oiTrend===null&&Number.isFinite(oi)&&oi>0){const history=(directOpenInterestHistory.get(base)||[]).filter(point=>now-point.at<=24*3600_000);const previous=history[history.length-1];if(previous&&previous.value>0){oiTrend=(oi-previous.value)/previous.value*100;oiIntervalMs=now-previous.at;}history.push({at:now,value:oi});while(history.length>24)history.shift();directOpenInterestHistory.set(base,history);}
@@ -268,9 +291,10 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
  const oiScore=oiTrend===null?50:50+Math.max(-40,Math.min(40,oiTrend*3));
  const openInterest=Number.isFinite(oi)&&oi>0?scoreIndicator(oiScore,oi.toLocaleString("en-US",{maximumFractionDigits:2})+" قرارداد"+oiTrendText,"مقدار و تغییر Open Interest در همین نشست؛ واحد قرارداد صرافی است و به‌تنهایی ارزش دلاری محسوب نمی‌شود",oiSource,now):none;
  const lsRow=Array.isArray(binanceLs)?binanceLs[0]:null,bybitLsRow=bybitLs?.retCode===0?bybitLs.result?.list?.[0]:null;
- const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
- const longShortRatio=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance Futures / Bybit",now):none;
- const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
+ const okxLsRow=okxLs?.code==="0"&&Array.isArray(okxLs.data)?okxLs.data[0]:null;
+ const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):okxLsRow?.[1]));
+ const longShortRatio=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه",("Binance Futures / Bybit / OKX"),now):none;
+ const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit / OKX",now):none;
  return {fundingRate,openInterest,longShortRatio,derivativesPositioning};
 }
 
@@ -278,18 +302,27 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
- const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
+ const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{
+  const [directEtf,directLth]=await macroPromise;
+  if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
+  try{
+   const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1&needEtf="+(directEtf.score===null?"1":"0")+"&needLth="+(directLth.score===null?"1":"0");
+   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},11500),payload=await response.json(),server=payload?.indicators||{};
+   return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
+  }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
+ };
  const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT",freshCutoff=now-15*60_000;
   type LocalTrade={price:number;quantity:number;side:"buy"|"sell";time:number};
   const providers:Array<()=>Promise<{source:string;trades:LocalTrade[];book?:any}>>=[
-   async()=>{const [payload,book]=await Promise.all([get("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(base+"USDT"),1800),get("https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(base+"USDT"),1800).catch(()=>null)]);const rows=Array.isArray(payload?.trades)?payload.trades:[];return {source:"Nobitex",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.volume),side:String(t.type).toLowerCase() as "buy"|"sell",time:parseSourceTime(t.time)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&t.time>=freshCutoff&&t.time<=now)};},
-   async()=>{const payload=await get("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(market),1800),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];return {source:"Wallex",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.quantity),side:t.isBuyOrder===true?"buy":t.isBuyOrder===false?"sell":"" as "buy"|"sell",time:parseSourceTime(t.timestamp)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};},
-   async()=>{const [tradePayload,book]=await Promise.all([get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",1800),get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",1800).catch(()=>null)]);const rows=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];return {source:"Bitpin",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.base_amount??t.amount),side:["buy","bid"].includes(String(t.side||"").toLowerCase())?"buy":["sell","ask"].includes(String(t.side||"").toLowerCase())?"sell":"" as "buy"|"sell",time:parseSourceTime(t.created_at??t.time)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};}
+   async()=>{const [payload,book]=await Promise.all([get("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(base+"USDT"),3500),get("https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(base+"USDT"),1800).catch(()=>null)]);const rows=Array.isArray(payload?.trades)?payload.trades:[];return {source:"Nobitex",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.volume),side:String(t.type).toLowerCase() as "buy"|"sell",time:parseSourceTime(t.time)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&t.time>=freshCutoff&&t.time<=now)};},
+   async()=>{const payload=await get("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(market),3500),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];return {source:"Wallex",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.quantity),side:t.isBuyOrder===true?"buy":t.isBuyOrder===false?"sell":"" as "buy"|"sell",time:parseSourceTime(t.timestamp)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};},
+   async()=>{const [tradePayload,book]=await Promise.all([get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",3500),get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",1800).catch(()=>null)]);const rows=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];return {source:"Bitpin",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.base_amount??t.amount),side:["buy","bid"].includes(String(t.side||"").toLowerCase())?"buy":["sell","ask"].includes(String(t.side||"").toLowerCase())?"sell":"" as "buy"|"sell",time:parseSourceTime(t.created_at??t.time)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};}
   ];
   let selected:{source:string;trades:LocalTrade[];book?:any}|null=null,bookOnly:{source:string;trades:LocalTrade[];book?:any}|null=null;
-  for(const load of providers){try{const candidate=await load();if(candidate.trades.length>=3){selected=candidate;break;}if(!bookOnly&&Array.isArray(candidate.book?.bids)&&Array.isArray(candidate.book?.asks))bookOnly=candidate;}catch{}}
+  const probed=await Promise.allSettled(providers.map(load=>load()));
+  for(const result of probed){if(result.status!=="fulfilled")continue;const candidate=result.value;if(candidate.trades.length>=3){selected=candidate;break;}if(!bookOnly&&Array.isArray(candidate.book?.bids)&&Array.isArray(candidate.book?.asks))bookOnly=candidate;}
   selected=selected||bookOnly;
   if(selected){
    const trades=selected.trades,notionals=trades.map(t=>t.price*t.quantity).filter(n=>Number.isFinite(n)&&n>0),buyUsd=trades.filter(t=>t.side==="buy").reduce((sum,t)=>sum+t.price*t.quantity,0),sellUsd=trades.filter(t=>t.side==="sell").reduce((sum,t)=>sum+t.price*t.quantity,0),total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
@@ -334,6 +367,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
  const kline=value(0),depth=value(1),binanceFunding=value(2),binanceOi=value(3),binanceLs=value(4),bybitFunding=value(5),bybitOi=value(6),bybitLs=value(7);
  const hasDirectSpot=Array.isArray(kline)&&kline.length>0||Array.isArray(depth?.bids)&&Array.isArray(depth?.asks),kcexSignals=hasDirectSpot?emptyKcexSignals:await loadKcexSignals();
+ const fallbackDerivatives=networkMode==="fallback"?await derivativesPromise!:null;
  const directOk=jobs.some((job,i)=>job.status==="fulfilled"&&(
   i===0&&Array.isArray(value(i))&&value(i).length>0 ||
   i===1&&Array.isArray(value(i)?.bids) ||
@@ -342,7 +376,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:fallbackDerivatives?.fundingRate||none,openInterest:fallbackDerivatives?.openInterest||none,longShortRatio:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
@@ -363,7 +397,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
  const lsIndicator=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance / Bybit",now):none;
  const derivativeScores=[fundingScore.score,lsIndicator.score].filter((x):x is number=>x!==null),derivative=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
- return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore,openInterest:oiIndicator,longShortRatio:lsIndicator,derivativesPositioning:derivative,fetchedAt:now};
+ return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore.score!==null?fundingScore:fallbackDerivatives?.fundingRate||none,openInterest:oiIndicator.score!==null?oiIndicator:fallbackDerivatives?.openInterest||none,longShortRatio:lsIndicator.score!==null?lsIndicator:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:derivative.score!==null?derivative:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
 }
 
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};

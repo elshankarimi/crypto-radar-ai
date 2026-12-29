@@ -174,7 +174,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
   assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
-  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market indicators must not require Worker");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"only missing macro indicators may use Worker as a last resort");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.doesNotMatch(market,/fetchWorkerFallback/,"DEX search must not use Worker");
   assert.match(worker,/api\/market\/search-dex/);
@@ -212,7 +212,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,1\)/,"trade sampling must probe one provider at a time and stop at the first fresh sample");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
  assert.match(intelligence,/sampleMaxAgeMs=Math\.max\(180000,Math\.min\(windowHours\*3600_000,60\*60_000\)\)/,"executed-trade freshness must follow the selected flow window, capped at one hour");
  assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
   assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
@@ -349,6 +349,37 @@ test("oscillator panel contains the selected eight technical indicators", () => 
   assert.match(capitalPanel, /capitalFlowVerdictBadge/);
 });
 
+test("ETF and long-term-holder panels use handset-first public data with a cached macro-only fallback",()=>{
+  assert.match(marketData,/www\.coinboss\.com\/api\/etf\/flows/,"BTC and ETH ETF flows use a no-key direct public API first");
+  assert.match(network,/www\.coinboss\.com/,"CoinBoss ETF host is allowlisted for handset direct requests");
+  assert.match(nativePlugin,/www\.coinboss\.com/,"Android native transport allowlists the direct ETF API host");
+  assert.match(html,/https:\/\/www\.coinboss\.com/,"CSP permits the direct ETF API host");
+  assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?"+query'),"only missing macro indicators may use the Worker fallback");
+  assert.match(marketData,/macroOnly=1/);
+  assert.match(worker,/macroOnly=url\.searchParams\.get\("macroOnly"\)==="1"/);
+  assert.match(worker,/if\(macroOnly\)return \{etfFlow:etf,longTermHolders:lth\}/,"macro fallback must not fetch spot flow, derivatives or wallet intelligence");
+  assert.match(worker,/getCoinGlassPublicLth\(\)/,"Worker fallback uses the public CoinGlass LTH summary");
+});
+
+test("important-news pushes use a neutral title and reject low-impact generic headlines",()=>{
+  assert.match(worker,/Crypto Radar AI · خبر مهم/,"news notification title must not be presented as a device security warning");
+  assert.match(worker,/رویداد امنیتی مهم/,"security context remains in the message body");
+  assert.match(worker,/if \(t\.length < 24\) return null/,"very short headlines are rejected");
+  assert.match(worker,/large token unlock/);
+  assert.doesNotMatch(worker,/label: "هشدار امنیتی"/);
+  assert.doesNotMatch(worker,/words: \[[^\]]*"unlock","unlocks","vesting"/,"generic unlock and vesting mentions must not trigger push alerts");
+});
+
+test("no-VPN executed-trade probes prioritize local exchanges with bounded parallel discovery",()=>{
+  assert.match(intelligence,/encodeURIComponent\(base\+"_USDT"\),3500\)/,"Wallex must use its underscore pair and a realistic direct timeout");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
+  assert.match(marketData,/Promise\.allSettled\(providers\.map\(load=>load\(\)\)\)/,"capital-flow local trade and book probes run concurrently");
+  assert.match(marketData,/fallbackDerivatives=networkMode==="fallback"\?await derivativesPromise!:null/);
+  assert.match(marketData,/open-interest-history/,"OKX provides an additional public open-interest fallback");
+  assert.match(marketData,/long-short-account-ratio/,"OKX provides an additional public long-short fallback");
+  assert.match(marketData,/funding-rate-history/,"OKX provides an additional public funding fallback");
+});
+
 test("app and worker release version are aligned", () => {
   assert.ok(app.includes(`const APP_VERSION="${packageJson.version}"`));
   assert.ok(worker.includes(`version:"${packageJson.version}"`), "Worker version must match package.json");
@@ -392,6 +423,10 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network,/community-api\.coinmetrics\.io/);
   assert.match(network,/contract\.mexc\.com/);
   assert.match(nativePlugin,/community-api\.coinmetrics\.io/);
+  assert.match(network,/r\.jina\.ai/,"public CoinGlass LTH summary can be fetched directly through the reader fallback");
+  assert.match(nativePlugin,/r\.jina\.ai/,"Android native transport allowlists the direct public LTH reader");
+  assert.match(html,/https:\/\/r\.jina\.ai/,"CSP permits the direct public LTH reader");
+  assert.match(marketData,/parseCoinGlassLongTermHolderSummary/,"the handset parses a timestamped public LTH summary without inventing history");
   assert.match(nativePlugin,/contract\.mexc\.com/);
   assert.match(marketData,/fetchPublicTextDirect\("https:\/\/farside\.co\.uk\//,"ETF flow uses the public Farside table without an API key");
   assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
@@ -409,7 +444,9 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
   assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/,"institutional indicators remain direct-only unless direct KCEX trades supplied a valid spot signal");
-  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators remain handset-direct");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"Worker is a last-resort fallback only for missing macro indicators");
+  assert.match(marketData,/needEtf=.*needLth=/,"the macro fallback requests only the metric that failed on the handset");
+  assert.match(worker,/if\(macroOnly\)\{[\s\S]{0,1500}CoinBoss public ETF flows/,"the macro-only Worker path avoids unrelated trade and derivatives fetches");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -902,8 +939,8 @@ test("Binance-first handset candle routing defers KCEX and keeps Worker disabled
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
- assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market data engine must not call Worker");
- assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market candles and indicators must remain Worker-free");
+ assert.ok(!marketData.includes('fetchWorkerFallback("/api/market/candles?'),"market candle routing must remain handset-direct");
+ assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?'),"only missing macro indicators may use Worker as a last resort");
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
@@ -911,7 +948,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
- assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,1\)/,"trade sampling must probe one provider at a time and stop at the first fresh sample");
+ assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
   assert.match(intelligence,/sampleMaxAgeMs=Math\.max\(180000,Math\.min\(windowHours\*3600_000,60\*60_000\)\)/,"executed-trade freshness must follow the selected flow window, capped at one hour");
  assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"no-VPN local public trade providers must be prioritized ahead of global CEX fallbacks");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
@@ -1137,7 +1174,7 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
   assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
   assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,1\)/,"once a live source is selected, the flow router must not keep collecting lower-priority providers");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"the first valid local source wins by configured priority and global tiers are skipped");
   assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
   assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
