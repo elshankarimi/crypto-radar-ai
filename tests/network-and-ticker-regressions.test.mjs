@@ -349,6 +349,18 @@ test("oscillator panel contains the selected eight technical indicators", () => 
   assert.match(capitalPanel, /capitalFlowVerdictBadge/);
 });
 
+test("ETF and long-term-holder panels use handset-first public data with a cached macro-only fallback",()=>{
+  assert.match(marketData,/www\.coinboss\.com\/api\/etf\/flows/,"BTC and ETH ETF flows use a no-key direct public API first");
+  assert.match(network,/www\.coinboss\.com/,"CoinBoss ETF host is allowlisted for handset direct requests");
+  assert.match(nativePlugin,/www\.coinboss\.com/,"Android native transport allowlists the direct ETF API host");
+  assert.match(html,/https:\/\/www\.coinboss\.com/,"CSP permits the direct ETF API host");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?\\"?\+query/,"only missing macro indicators may use the Worker fallback");
+  assert.match(marketData,/macroOnly=1/);
+  assert.match(worker,/macroOnly=url\.searchParams\.get\("macroOnly"\)==="1"/);
+  assert.match(worker,/if\(macroOnly\)return \{etfFlow:etf,longTermHolders:lth\}/,"macro fallback must not fetch spot flow, derivatives or wallet intelligence");
+  assert.match(worker,/getCoinGlassPublicLth\(\)/,"Worker fallback uses the public CoinGlass LTH summary");
+});
+
 test("important-news pushes use a neutral title and reject low-impact generic headlines",()=>{
   assert.match(worker,/Crypto Radar AI · خبر مهم/,"news notification title must not be presented as a device security warning");
   assert.match(worker,/رویداد امنیتی مهم/,"security context remains in the message body");
