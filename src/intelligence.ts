@@ -26,8 +26,8 @@ function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
 }
 type ExchangeTradeSample={name:string;trades:RawTrade[]};
 const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTradeSample[]>}>();
-function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
- const cached=recentCexTradeCache.get(base),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
+function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<ExchangeTradeSample[]>{
+ const cacheKey=base+":"+maxAgeMs,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const kcexJob=()=> (async()=>{
   const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500);
@@ -72,24 +72,27 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
    const orderedJobs=mode==="fallback"?[kcexJob,bitpinJob,...jobs.slice(0,-1)]:jobs;
    // On no-VPN handsets, run the first four independent public feeds together so a slow local endpoint cannot consume the panel deadline.
-   return collectFreshTradeSources(orderedJobs,Date.now(),180000,2,mode==="fallback"?4:2);
+   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,2,mode==="fallback"?4:2);
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
-  if(!samples.length&&recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);
+  if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)recentCexTradeCache.delete(cacheKey);
   return samples;
- },error=>{if(recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);throw error;});
+ },error=>{if(recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)recentCexTradeCache.delete(cacheKey);throw error;});
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
- recentCexTradeCache.set(base,{at:now,promise:resilientPromise});
+ recentCexTradeCache.set(cacheKey,{at:now,promise:resilientPromise});
  return resilientPromise;
 }
 export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
- const tradeSamplePromise=fetchRecentCexTradeSamples(base);
  const spec:Record<string,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={"0.08333333333333333":{interval:"1m",limit:12,coinbase:60,kucoin:"1min",bybit:"1"},"0.25":{interval:"1m",limit:20,coinbase:60,kucoin:"1min",bybit:"1"},"0.5":{interval:"1m",limit:35,coinbase:60,kucoin:"1min",bybit:"1"},"1":{interval:"1m",limit:75,coinbase:60,kucoin:"1min",bybit:"1"},"4":{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},"8":{interval:"5m",limit:110,coinbase:300,kucoin:"5min",bybit:"5"},"24":{interval:"15m",limit:110,coinbase:900,kucoin:"15min",bybit:"15"},"168":{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"},"720":{interval:"1d",limit:31,coinbase:86400,kucoin:"1day",bybit:"D"},"2160":{interval:"1d",limit:93,coinbase:86400,kucoin:"1day",bybit:"D"},"4320":{interval:"1d",limit:180,coinbase:86400,kucoin:"1day",bybit:"D"}};
- const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");const now=Date.now(),start=now-windowHours*3600_000;
+ const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");
+ // The executed-trade feed must cover the selected near-chart window, not an arbitrary fixed three-minute slice.
+ const sampleMaxAgeMs=Math.max(180000,Math.min(windowHours*3600_000,60*60_000));
+ const tradeSamplePromise=fetchRecentCexTradeSamples(base,sampleMaxAgeMs);
+ const now=Date.now(),start=now-windowHours*3600_000;
  const loadKcexCandles=async()=>{
   const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
   const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500);
