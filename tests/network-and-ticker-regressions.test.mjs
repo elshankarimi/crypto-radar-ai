@@ -423,6 +423,10 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network,/community-api\.coinmetrics\.io/);
   assert.match(network,/contract\.mexc\.com/);
   assert.match(nativePlugin,/community-api\.coinmetrics\.io/);
+  assert.match(network,/r\.jina\.ai/,"public CoinGlass LTH summary can be fetched directly through the reader fallback");
+  assert.match(nativePlugin,/r\.jina\.ai/,"Android native transport allowlists the direct public LTH reader");
+  assert.match(html,/https:\/\/r\.jina\.ai/,"CSP permits the direct public LTH reader");
+  assert.match(marketData,/parseCoinGlassLongTermHolderSummary/,"the handset parses a timestamped public LTH summary without inventing history");
   assert.match(nativePlugin,/contract\.mexc\.com/);
   assert.match(marketData,/fetchPublicTextDirect\("https:\/\/farside\.co\.uk\//,"ETF flow uses the public Farside table without an API key");
   assert.match(marketData,/parseFarsideLatestFlow/,"ETF flow parser selects the latest numeric Total value and handles missing cells");
