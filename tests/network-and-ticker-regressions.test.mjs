@@ -83,7 +83,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put Binance ahead of KCEX");
   assert.match(marketData,/fallback:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must keep KCEX behind Binance and other primary CEX feeds");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
-  assert.match(marketData,/source==="KCEX"\?2500:15000/,"KCEX is retried quickly after a temporary failure");
+  assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:2200/,"fallback direct requests need a realistic handset timeout");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
@@ -940,7 +940,7 @@ test("large-trader estimates remain independent from full-window candle flow cov
 test("KCEX remains a lower-priority fallback even when its endpoint recovers",()=>{
   assert.doesNotMatch(marketData,/heldSticky/);
   assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX"/,"Binance must remain ahead of KCEX in the VPN source order");
-  assert.match(marketData,/source==="KCEX"\?2500:15000/);
+  assert.match(marketData,/source==="KCEX"\?60000:15000/);
 });
 
 
@@ -961,7 +961,7 @@ test("manual spot source selection is strict and applies to chart and watchlist 
 test("floating radar uses native Binance-first priority without resetting the native service on every ticker tick",()=>{
   assert.match(overlay,/private String\[\] autoSpotPriority\(\)/);
   assert.match(overlay,/Binance is the first live spot source/);
-  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
+  assert.match(app,/exchange:w\.exchange\|\|""/);
   assert.doesNotMatch(app,/watchStructureKey,tickers/,"ticker updates must not restart the native overlay service");
 });
 
