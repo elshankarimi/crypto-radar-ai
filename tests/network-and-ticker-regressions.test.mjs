@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -17,6 +18,27 @@ const nativePlugin = read("../android-native/RadarNativePlugin.java");
 const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
+
+test("Farside ETF parser ignores an unpublished placeholder row and selects the latest completed flow",()=>{
+ const html=`<table><tr><th>Fund</th><th>IBIT</th><th>FBTC</th><th>Total</th></tr><tr><td>28 Dec 2026</td><td>12.5</td><td>-2.0</td><td>10.5</td></tr><tr><td>29 Dec 2026</td><td>-</td><td>-</td><td>0.0</td></tr></table>`;
+ const result=parseFarsideLatestFlow(html);
+ assert.equal(result?.date,"28 Dec 2026");
+ assert.equal(result?.flow,10.5);
+});
+
+test("Explore21 HODL parser reads current 6m+ cohorts and rejects stale observations",()=>{
+ const header="date,age_lt_1d_pct,age_1d_1w_pct,age_1w_1m_pct,age_1m_3m_pct,age_3m_6m_pct,age_6m_12m_pct,age_1y_2y_pct,age_2y_3y_pct,age_3y_5y_pct,age_5y_7y_pct,age_7y_10y_pct,age_gt_10y_pct";
+ const csv=header+"\\n2026-12-27,10,5,5,5,5,9.5,12,8,9,5,4,2\\n2026-12-28,10,5,5,5,5,10,12,8,9,5,4,2";
+ const now=Date.parse("2026-12-29T12:00:00Z"),result=parseExplore21BitcoinHolderCsv(csv,now);
+ assert.equal(result.latest.share,50);
+ assert.equal(result.previous.share,49.5);
+ assert.throws(()=>parseExplore21BitcoinHolderCsv(csv,Date.parse("2027-01-05T00:00:00Z")),/stale/);
+});
+
+test("public ETF and HODL feed hosts are included in the handset HTTPS allowlist",()=>{
+ assert.match(network,/"farside\\.co\\.uk"/);
+ assert.match(network,/"charts\\.explore21\\.com"/);
+});
 
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
@@ -987,6 +1009,9 @@ test("KCEX public ticker parsing accepts the official unwrapped response and quo
 });
 
 test("chart spot price is locked to the same provider as chart candles",()=>{
+ assert.match(app,/منبع مشترک قیمت و کندل/);
+ assert.doesNotMatch(app,/منبع قیمت اسپات · کل برنامه/);
+ assert.doesNotMatch(app,/منبع کندل نمودار/);
   assert.match(app,/probeSpotSource/);
   assert.match(app,/chartSourceAsset!==chosen\.id\|\|!chartSource/);
   assert.match(app,/probeSpotSource\(chosen\.pair\|\|chosen\.id,source,chosen\.name\)/);
