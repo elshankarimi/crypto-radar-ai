@@ -172,7 +172,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/return collectFreshTradeSources\\(orderedJobs,Date\\.now\\(\\),180000,2,mode==="fallback"\\?4:2\\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,mode==="fallback"\?4:2\)/,"no-VPN trade sampling runs a wider first tier before sequential fallbacks");
+ assert.ok(intelligence.includes("if(!samples.length)recentCexTradeCache.delete(base)"),"empty trade samples are not cached, so a failed poll can retry immediately");
   assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
   const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance()");
@@ -866,7 +867,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
- assert.match(intelligence,/collectFreshTradeSources\\(orderedJobs,Date\\.now\\(\\),180000,2,mode==="fallback"\\?4:2\\)/,"ordered live providers are tried in bounded two-source tiers");
+ assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,mode==="fallback"\?4:2\)/,"no-VPN trade sampling runs a wider first tier before sequential fallbacks");
  assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"no-VPN local trade providers must be prioritized");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
