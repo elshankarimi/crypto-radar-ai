@@ -145,7 +145,7 @@ jobs:
           exit "$QUOTE_STATUS"
       - name: Upload load-test measurements
         if: always() && (github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true))
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: crypto-radar-ai-1000-user-load-test
           path: |
