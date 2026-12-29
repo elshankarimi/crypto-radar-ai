@@ -837,7 +837,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(async\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/6500,/);
- assert.match(intelligence,/jobs\.map\(load=>load\(\)\)/,"alternate exchange trades are deferred until KCEX direct fails");
+ assert.match(intelligence,/collectFreshTradeSources\(\[\(\)=>kcexJob,\.\.\.jobs\],Date\.now\(\),180000,2\)/,"live trade providers must be tried in priority order, reject stale samples, and stop after two fresh venues");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
  assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
