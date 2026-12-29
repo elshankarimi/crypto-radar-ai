@@ -172,7 +172,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/if\(direct\.length\)return direct/,"trade sample Worker fallback is skipped when handset feeds return data");
+  assert.match(intelligence,/return collectFreshTradeSources\(jobs,Date\.now\(\),180000,2,2\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
   assert.match(intelligence,/if\(valid\.length<\(mode==="vpn"\?2:1\)\)/,"abnormal CEX volume accepts one verified local source without VPN and requires two sources with VPN");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
