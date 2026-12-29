@@ -109,7 +109,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  if(!valid.length&&!hasFreshTradeSample)throw new Error("نه حجم کندلی معتبر دریافت شد و نه نمونه معاملات واقعی تازه در دسترس بود.");
  const freshWhaleTrades=sampled.filter(t=>t.time>=now-900000&&t.time<=now);
  const freshWhaleSources=tradeSources.filter(source=>source.trades.some((t:any)=>{const time=parseTime(t.time);return time>=now-900000&&time<=now;})).map(source=>source.name);
- const whaleDirectional=freshWhaleTrades.length>=3?summarizeExchangeTrades(freshWhaleTrades,base,freshWhaleSources.join(" + ")+" recent prints"):{largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,tradeCount:0};
+ const whaleDirectional=freshWhaleTrades.length>=3?summarizeExchangeTrades(freshWhaleTrades,base,freshWhaleSources.join(" + ")+" recent prints"):{buyUsd:0,sellUsd:0,largeBuyUsd:0,largeSellUsd:0,whaleBuyCount:0,whaleSellCount:0,tradeCount:0};
  const whaleSource=freshWhaleSources.join(" + ");
  const sampleVolumeUsd=sampled.reduce((sum,t)=>sum+t.price*t.quantity,0);
  const volumeUsd=valid.length?valid.reduce((sum,x)=>sum+x.volume,0):sampleVolumeUsd;
