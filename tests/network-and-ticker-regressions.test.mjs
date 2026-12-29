@@ -344,6 +344,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/bitcoin-hodl-waves\.csv/,"long-term holder fallback uses the public Bitcoin HODL Waves CSV");
   assert.match(marketData,/age_6m_12m_pct/,"long-term holder fallback aggregates only the six-month-and-older cohorts");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
+  assert.match(nativePlugin,/api\.kcex\.com/,"Android native transport allowlists the primary KCEX host for handset-direct trades and candles");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
   assert.match(network,/community-api\.coinmetrics\.io/);
   assert.match(network,/contract\.mexc\.com/);
