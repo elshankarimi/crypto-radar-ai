@@ -294,7 +294,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    async()=>{const [tradePayload,book]=await Promise.all([get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",3500),get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",1800).catch(()=>null)]);const rows=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];return {source:"Bitpin",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.base_amount??t.amount),side:["buy","bid"].includes(String(t.side||"").toLowerCase())?"buy":["sell","ask"].includes(String(t.side||"").toLowerCase())?"sell":"" as "buy"|"sell",time:parseSourceTime(t.created_at??t.time)||0})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&["buy","sell"].includes(t.side)&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};}
   ];
   let selected:{source:string;trades:LocalTrade[];book?:any}|null=null,bookOnly:{source:string;trades:LocalTrade[];book?:any}|null=null;
-  const probed=await Promise.allSettled(providers.map(load));
+  const probed=await Promise.allSettled(providers.map(load=>load()));
   for(const result of probed){if(result.status!=="fulfilled")continue;const candidate=result.value;if(candidate.trades.length>=3){selected=candidate;break;}if(!bookOnly&&Array.isArray(candidate.book?.bids)&&Array.isArray(candidate.book?.asks))bookOnly=candidate;}
   selected=selected||bookOnly;
   if(selected){
