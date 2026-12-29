@@ -857,7 +857,8 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
- assert.match(intelligence,/collectFreshTradeSources\(jobs,Date\.now\(\),180000,2,2\)/,"ordered live providers are tried in bounded two-source tiers with KCEX last");
+ assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,2\)/,"ordered live providers are tried in bounded two-source tiers");
+ assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"no-VPN local trade providers must be prioritized");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
  assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
