@@ -398,7 +398,7 @@ test("Market Pulse long symbols wrap with typography reduced by twenty percent",
 
 test("live CEX flow splits actual taker buys and sells across four exchange trade feeds", () => {
   assert.match(intelligence,/hosts=mode==="vpn"\?\["https:\/\/api\.binance\.com","https:\/\/data-api\.binance\.vision"\]/);
-  assert.match(intelligence,/host+"\/api\/v3\/aggTrades/);
+  assert.match(intelligence,/host\+"\/api\/v3\/aggTrades/);
   assert.match(intelligence, /api\.exchange\.coinbase\.com\/products\/.*\/trades/);
   assert.match(intelligence, /api\.kucoin\.com\/api\/v1\/market\/histories/);
   assert.match(intelligence, /api\.bybit\.com\/v5\/market\/recent-trade/);
