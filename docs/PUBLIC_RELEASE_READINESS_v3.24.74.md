@@ -22,8 +22,8 @@
 
 ### 1. Product and documentation
 - [x] Update the README's current version and correct its market-data routing/privacy descriptions; final owner review of historical feature notes remains required.
-- [ ] Publish a complete, accessible privacy notice before broad distribution. The draft in `docs/PRIVACY_POLICY_DRAFT.md` is not a legal review and must not be published as final until the controller/contact, jurisdictions, retention periods, and processor terms are confirmed.
-- [ ] Add support/contact and vulnerability-reporting contact details.
+- [ ] Publish a complete, accessible privacy notice before broad distribution. The draft in `docs/PRIVACY_POLICY_DRAFT.md` now records the owner-provided name and email, but remains non-final until the controller postal address, jurisdictions, retention periods, provider terms, and legal review are complete.
+- [x] Record the owner-provided public project/privacy contact email (`love.elshan@gmail.com`). [ ] Confirm the inbox is monitored and suitable for support and confidential vulnerability reports.
 - [ ] Owner chooses a software license. Until then, preserve the current default copyright position; do not imply that the public repository is open-source or grant rights.
 - [ ] Confirm third-party API, icon, font, package, and content licenses/attributions.
 
@@ -52,7 +52,7 @@
 ## Safe next steps
 
 1. Correct README and publish the reviewed privacy notice.
-2. Resolve owner-only decisions (license and public contact details).
+2. Resolve remaining owner-only decisions (controller postal address, contact monitoring, target jurisdictions, minimum age, license and data-retention/provider details).
 3. Complete independent security review and Android device matrix.
 4. Run isolated staging load tests after quota and resource availability are confirmed.
 5. Review this checklist and the PR evidence before deciding whether to merge or announce broad public availability.
