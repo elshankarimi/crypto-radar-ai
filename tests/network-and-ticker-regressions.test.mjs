@@ -174,7 +174,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
   assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
-  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market indicators must not require Worker");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"only missing macro indicators may use Worker as a last resort");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.doesNotMatch(market,/fetchWorkerFallback/,"DEX search must not use Worker");
   assert.match(worker,/api\/market\/search-dex/);
