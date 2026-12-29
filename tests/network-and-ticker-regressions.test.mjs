@@ -872,7 +872,7 @@ test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/pageForPanel\("intelligence"\)!==activePage/,"flow windows must not poll while their panel is hidden");
  assert.match(app,/setFlowError/,"flow fetch failures must be surfaced instead of silently leaving blank cards");
  assert.match(app,/void withRequestDeadline\(largeTradeTask,20000,/,"large-trade sampling must run independently with a bounded deadline");
- assert.match(app,/نمونه کافی از معاملات اجراشده تازه دریافت نشد/,"whale estimates must not be fabricated from candles");
+ assert.match(app,/if\(recentTradeCount<3/,"whale estimates require at least three fresh executed trades");
 });
 
 test("chart manual source is strict and spot source selection is independent",()=>{
