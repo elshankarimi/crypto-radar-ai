@@ -1110,8 +1110,9 @@ test("KCEX is selectable only when the shared price-and-chart live probe succeed
  assert.match(app,/availableChartSources\.includes\(source\)/);
  assert.doesNotMatch(app,/availableChartSources\.length\?availableChartSources\.map/);
  assert.match(overlay,/private static final String\[\] SPOT_SOURCES=\{"KCEX"/);
- const kcexPin=overlay.indexOf('orderedSources.add("KCEX")');
- assert.ok(kcexPin>=0&&overlay.indexOf("for(String source:autoSpotPriority())",kcexPin)>kcexPin,"KCEX must remain at the top of the floating radar source list in either VPN mode");
+ assert.match(overlay,/for\(String source:autoSpotPriority\(\)\)if\(snapshot\.contains\(source\)/,"native source menu must list only sources that passed the live quote probe");
+ assert.doesNotMatch(overlay,/orderedSources\.add\("KCEX"\)/,"KCEX must not be shown when its live quote probe fails");
+ assert.match(overlay,/if\(!sourceScanCompleted\)/,"the manual source menu must show a loading state instead of unverified providers");
 });
 
 
