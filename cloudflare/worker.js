@@ -1227,7 +1227,7 @@ async function getNansenFlowIntelligence(chain,address,env) {
 async function getFarsideEtfFlows(symbol) {
   const page=symbol==="BTC"?"https://farside.co.uk/bitcoin-etf-flow-all-data/":symbol==="ETH"?"https://farside.co.uk/ethereum-etf-flow-all-data/":null;
   if(!page)throw new Error("No public spot ETF flow table for this asset");
-  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(12000)});
+  const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.8","Accept":"text/html"},signal:AbortSignal.timeout(5000)});
   if(!response.ok)throw new Error("Farside HTTP "+response.status);
   const html=await response.text();
   const tables=[...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(x=>x[0]);
@@ -1265,7 +1265,7 @@ async function getCoinGlassPublicLth() {
   };
   let lastError="CoinGlass page unavailable";
   try{
-    const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.23","Accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(10000)});
+    const response=await fetch(page,{headers:{"User-Agent":"Mozilla/5.0 CryptoRadarAI/3.24.23","Accept":"text/html,application/xhtml+xml"},signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw new Error("CoinGlass HTTP "+response.status);
     const metric=parseSummary(await response.text());
     if(metric)return metric;
@@ -1273,7 +1273,7 @@ async function getCoinGlassPublicLth() {
   }catch(error){lastError=String(error?.message||error).slice(0,100);}
   // Reader fallback extracts the same published daily LTH summary when CoinGlass serves a JS shell to Worker clients.
   try{
-    const reader=await fetch("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{headers:{"Accept":"text/plain","X-Return-Format":"text","User-Agent":"CryptoRadarAI/3.24.23"},signal:AbortSignal.timeout(15000)});
+    const reader=await fetch("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{headers:{"Accept":"text/plain","X-Return-Format":"text","User-Agent":"CryptoRadarAI/3.24.23"},signal:AbortSignal.timeout(6000)});
     if(!reader.ok)throw new Error("Reader HTTP "+reader.status);
     const metric=parseSummary(await reader.text());
     if(metric)return metric;
@@ -1352,7 +1352,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
     const benchmark=symbol==="ETH"?"ETH":"BTC";
     const etfTask=macroNeeds.etf?(async()=>{
       try{
-        const payload=await fetchJson("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90");
+        const payload=await fetchJson("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",{signal:AbortSignal.timeout(5000)});
         const rows=Array.isArray(payload?.data)?payload.data.filter(x=>Number.isFinite(Number(x.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(x.date||""))):[];
         if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss ETF history unavailable");
         const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow),0));
