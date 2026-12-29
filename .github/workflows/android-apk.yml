@@ -1,5 +1,5 @@
 name: Build Android APK
-# v3.24.55 is the approved stable baseline; v3.24.57 is an experimental security-hardening candidate.
+# v3.24.55 remains the approved stable baseline. v3.24.65 is an isolated experimental candidate; build artifacts only, no release publication.
 on:
   workflow_dispatch:
   push:
