@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
 import {fetchPublicTextDirect} from "../src/network.ts";
+import {collectFreshTradeSources} from "../src/tradeFreshness.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -1089,4 +1090,22 @@ test("fresh executed trades independently populate capital-flow and large-player
   assert.ok(app.includes("recentTotal=recentBuy+recentSell"));
   assert.ok(app.includes("source:recentSource"));
   assert.ok(nativePlugin.includes('!"content-type".equalsIgnoreCase(key)'));
+});
+
+
+test("near-chart executed-trade sampling accepts prints across the requested no-VPN window",async()=>{
+ const now=Date.now(),trades=[0,1,2].map((n)=>({price:10+n,quantity:2,sell:n===1,time:now-4*60_000+n*1000}));
+ const narrow=await collectFreshTradeSources([async()=>({name:"KCEX",trades})],now,5*60_000,1,1);
+ assert.equal(narrow.length,1,"a five-minute chart window must not discard valid four-minute-old executions");
+ assert.equal(narrow[0].trades.length,3);
+ const stale=await collectFreshTradeSources([async()=>({name:"KCEX",trades})],now,3*60_000,1,1);
+ assert.equal(stale.length,0,"the same prints must remain stale for a three-minute-only sample");
+});
+
+test("KCEX remains selectable in the shared price-and-chart menu even when its live probe fails",()=>{
+ assert.match(chartSources,/export const CHART_CANDLE_SOURCES:ChartCandleSource\[\]=\["KCEX"/);
+ assert.match(app,/CHART_CANDLE_SOURCES\.map\(source=>/);
+ assert.match(app,/availableChartSources\.includes\(source\)/);
+ assert.doesNotMatch(app,/availableChartSources\.length\?availableChartSources\.map/);
+ assert.match(overlay,/private static final String\[\] SPOT_SOURCES=\{"KCEX"/);
 });
