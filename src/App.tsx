@@ -721,13 +721,13 @@ export default function App(){
    <b>گزارش ممیزی کد نسخه مبنا {APP_VERSION} · آخرین بررسی ۲۹ دسامبر ۲۰۲۶</b>
    <strong className="up">اسکن خودکار مخزن: موفق</strong>
    <small>Gitleaks: موفق · اسکن اسرار و اعتبارنامه‌ها در شاخه ممیزی</small>
-   <small>npm audit --audit-level=high: موفق · هیچ آسیب‌پذیری با شدت High یا Critical مانع CI نشد.</small>
-   <small>ساخت TypeScript/Vite، تست‌های واحد، بررسی syntax Worker و پیکربندی صف: موفق</small>
-   <small>CodeQL روی شاخه اصلی الزامی است؛ فهرست هشدارهای باز در این ممیزی قابل راستی‌آزمایی نبود.</small>
+   <small>npm audit --audit-level=moderate: موفق · آسیب‌پذیری با شدت Moderate یا بالاتر مانع CI نشد.</small>
+   <small>ساخت TypeScript/Vite، ۱۶۹ تست واحد، بررسی syntax Worker و پیکربندی صف: موفق</small>
+   <small>تحلیل‌های CodeQL برای Java/Kotlin، Python، JavaScript/TypeScript و Actions موفق شدند؛ فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
   </div>
   <div className="researchBlock">
    <b>آزمون‌هایی که هنوز تکمیل نشده‌اند</b>
-   <small className="down">تست نفوذ کامل و DAST روی استقرار فعلی نسخه ۳٫۲۴٫۷۴ اجرا نشده است؛ تست موفق قدیمی مربوط به شاخه آزمایشی دیگری بوده و به این نسخه تعمیم داده نمی‌شود.</small>
+   <small className="muted">تست نفوذ کامل و DAST روی استقرار فعلی نسخه ۳٫۲۴٫۷۴ اجرا نشده است؛ تست موفق قدیمی مربوط به شاخه آزمایشی دیگری بوده و به این نسخه تعمیم داده نمی‌شود.</small>
    <small>آزمون فیزیکی روی چند نسخه اندروید و سازنده دستگاه، از جمله VPN، اعلان، سرویس شناور و بازیابی پشتیبان: در انتظار آزمون دستگاه واقعی</small>
    <small>تست بار ۱۰۰ تا ۱۰۰۰ کاربر هم‌زمان: اجرا نشده؛ تلاش قبلی پیش از مرحله بار به محدودیت Cloudflare (HTTP 429 / Error 1027) برخورد کرد و نتیجه ظرفیت محسوب نمی‌شود.</small>
    <small>این گزارش گواهی امنیت یا تضمین نبود آسیب‌پذیری نیست.</small>
