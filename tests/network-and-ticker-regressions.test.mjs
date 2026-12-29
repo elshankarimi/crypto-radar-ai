@@ -349,7 +349,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow&&\(\(flow\.whaleSampleCount\?\?0\)>=3/,"large-trade card is gated by fresh executed-trade sample availability");
+  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/,"large-trade card is gated by a fresh executed-trade sample independent of candle coverage");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
@@ -908,7 +908,7 @@ test("CSP connect-src includes every exact public host permitted by the handset 
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
   assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("if(flow&&((flow.whaleSampleCount??0)>=3"));
+  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
@@ -925,7 +925,8 @@ test("KCEX executed-trade parser accepts documented arrays and wrapped public pa
 
 test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
   assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
-  assert.match(app,/flow\.whaleSampleCount\?\?0/);
+  assert.match(intelligence,/recentTradeCount:freshWhaleTrades\.length/);
+  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/);
 });
 
 test("KCEX regains first priority immediately when its spot endpoint recovers",()=>{
