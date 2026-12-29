@@ -99,10 +99,10 @@ export async function probeChartCandleSources(rawPair:string,frame:string):Promi
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode();
  if(!validPair(pair))throw Error("Invalid chart pair");
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],manual=Boolean(preferredSource&&preferredSource!=="auto"),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),leaseRank=lease?priority.indexOf(lease.source):-1,heldSource=!manual&&lease&&lease.until>Date.now()&&leaseRank>=0&&leaseRank<=4?lease.source:undefined;
- // Manual choice is strict. Auto mode holds a healthy top-five provider for 60s, but never honors an old low-priority Gate.io lock.
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],manual=Boolean(preferredSource&&preferredSource!=="auto"),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&priority.includes(lease.source)?lease.source:undefined;
+ // Manual choice is strict. Auto mode keeps the last successful live provider across timeframe changes until it fails; only then does it walk the ordered fallback chain.
  const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...priority.filter(s=>s!==heldSource)]:[...priority];
  let lastError:unknown=null;
- for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+60000});return {source,rows};}catch(error){lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}}
+ for(const source of ordered){try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+30*60_000});return {source,rows};}catch(error){lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}}
  throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
 }
