@@ -22,7 +22,7 @@ test("accepts only valid executed trades within the live freshness window",()=>{
   {price:100,quantity:0,sell:false,time:now-1000},
   {price:100,quantity:1,sell:"buy",time:now-1000}
  ];
- const result=filterFreshExecutedTrades(trades as any,now,180000);
+ const result=filterFreshExecutedTrades(trades,now,180000);
  assert.equal(result.length,3);
  assert.ok(result.every(row=>row.time>=now-180000&&row.time<=now+30000));
 });
@@ -30,7 +30,7 @@ test("accepts only valid executed trades within the live freshness window",()=>{
 test("stale or malformed provider payloads produce no usable sample so fallback can continue",()=>{
  const now=1_800_000_000_000;
  const stale=Array.from({length:5},(_,i)=>({price:100+i,quantity:1,sell:i%2===0,time:now-600000-i*1000}));
- const malformed=[{price:100,quantity:1,sell:false,time:"not-a-time" as any}];
+ const malformed=[{price:100,quantity:1,sell:false,time:"not-a-time"}];
  assert.deepEqual(filterFreshExecutedTrades(stale,now,180000),[]);
  assert.deepEqual(filterFreshExecutedTrades(malformed,now,180000),[]);
 });
