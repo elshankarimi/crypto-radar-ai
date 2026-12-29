@@ -209,7 +209,7 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
  const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<15*60_000)return cached.value;
  try{
-  const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",6500),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.date||""))):[];
+  const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",4000),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.date||""))):[];
   if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss public ETF flow history unavailable");
   const weekly:number[]=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum:number,row:any)=>sum+Number(row.flow),0));
   const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(Math.sqrt(sample.reduce((sum,value)=>sum+value*value,0)/sample.length),1),z=Math.tanh(last/scale),latest=rows[rows.length-1],timestamp=Date.parse(String(latest.date)+"T00:00:00Z");
@@ -217,7 +217,7 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
   return cacheMacroIndicator(key,scoreIndicator(50+35*z,(last>0?"+":"")+last.toFixed(1)+" میلیون دلار / ۷ جلسه · "+latest.date,detail,"CoinBoss public ETF flow API · "+benchmark,timestamp),15*60_000);
  }catch{
   try{
-   const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path),latest=parseFarsideLatestFlow(html);
+   const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path,{},1800),latest=parseFarsideLatestFlow(html);
    if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
    const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
    const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین؛ جریان ETF این دارایی مستقل گزارش نشده است.";
@@ -297,7 +297,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
   try{
    const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1&needEtf="+(directEtf.score===null?"1":"0")+"&needLth="+(directLth.score===null?"1":"0");
-   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},12000),payload=await response.json(),server=payload?.indicators||{};
+   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},11500),payload=await response.json(),server=payload?.indicators||{};
    return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
   }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
  };
