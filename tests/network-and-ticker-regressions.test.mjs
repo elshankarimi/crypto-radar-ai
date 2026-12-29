@@ -560,6 +560,8 @@ test("floating radar handset fallback uses direct providers only",()=>{
   assert.ok(fallback.includes("return new String[]{\"Binance\",\"Coinbase\""));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
   assert.ok(overlay.includes("for(String source:SPOT_SOURCES)"));
+ assert.ok(overlay.includes("for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source)"),"overlay menu follows the active VPN/no-VPN source priority");
+ assert.ok(overlay.includes("for(String source:orderedSources)"),"all manual source choices remain visible, including KCEX");
   assert.ok(overlay.includes("snapshot.contains(source)?\"قیمت اسپات زنده · در دسترس\""));
   assert.ok(overlay.includes("\"KCEX\""));
   assert.ok(fallback.includes("fetchDirectQuoteForSource(item,source)"));
