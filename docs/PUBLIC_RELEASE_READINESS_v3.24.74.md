@@ -15,7 +15,7 @@
 - The source-validation job ran `npm audit --audit-level=moderate`, `npm run build`, LIT unit tests, Worker syntax validation, and load-test/DAST script syntax validation successfully.
 - The current source includes `SECURITY.md`, `docs/PHONE_FIRST_DATA_FLOW.md`, an isolated-staging load-test workflow, a public-readiness workflow, and automated secret scanning.
 - The previous documented staging load attempt (run 52151370731) stopped at health preflight with Cloudflare HTTP 429 / Error 1027. The 1,000-device and 1,000-concurrent-quote phases did not run. This is not a measured capacity failure and is not a successful load test.
-- The repository contains no root `LICENSE` file. Public visibility alone does not grant reuse, modification, or redistribution rights. Do not add a license until the owner selects one.
+- The repository contains no root `LICENSE` file, and the owner has confirmed that no open-source license should be added. `COPYRIGHT.md` explicitly limits repository access to viewing and inspection; no permission is granted to copy, reuse, modify, or redistribute the project source. Third-party components remain subject to their own licenses.
 - The README now identifies v3.24.74 as the stable baseline, documents handset-first market-data routing, and links to the current security/data-flow notes. Historical release notes remain clearly labeled as historical; the owner should still review all remaining feature descriptions against the shipped APK before broad distribution.
 
 ## Release gates
