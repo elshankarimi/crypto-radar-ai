@@ -1346,26 +1346,6 @@ async function getDerivativesPositioning(symbol) {
 async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={},macroOnly=false,macroNeeds={etf:true,lth:true}) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
-  if((symbol==="BTC"||symbol==="ETH")&&(!macroOnly||macroNeeds.etf)){
-    try{
-      const rows=await getFarsideEtfFlows(symbol),weekly=[];
-      for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
-      const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
-      etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ واحد داده منبع میلیون دلار است","Farside Investors · BTC/ETH spot ETFs",rows[rows.length-1].timestamp);
-    }catch(error){
-      if(env.COINGLASS_API_KEY){
-        try{
-          const asset={BTC:"bitcoin",ETH:"ethereum"}[symbol],result=await fetchJson("https://open-api-v4.coinglass.com/api/etf/"+asset+"/flow-history",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"}});
-          const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
-          if(String(result.code)==="0"&&rows.length>=14){
-            const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
-            const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
-            etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
-          }else throw new Error("CoinGlass ETF data unavailable");
-        }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
-      }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
-    }
-  }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
   let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
   if(macroOnly){
     const benchmark=symbol==="ETH"?"ETH":"BTC";
@@ -1389,6 +1369,27 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
     const [macroEtf,macroLth]=await Promise.all([etfTask,lthTask]);
     return {etfFlow:macroEtf,longTermHolders:macroLth};
   }
+  if((symbol==="BTC"||symbol==="ETH")&&(!macroOnly||macroNeeds.etf)){
+    try{
+      const rows=await getFarsideEtfFlows(symbol),weekly=[];
+      for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
+      const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+      etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ واحد داده منبع میلیون دلار است","Farside Investors · BTC/ETH spot ETFs",rows[rows.length-1].timestamp);
+    }catch(error){
+      if(env.COINGLASS_API_KEY){
+        try{
+          const asset={BTC:"bitcoin",ETH:"ethereum"}[symbol],result=await fetchJson("https://open-api-v4.coinglass.com/api/etf/"+asset+"/flow-history",{headers:{"CG-API-KEY":env.COINGLASS_API_KEY,accept:"application/json"}});
+          const rows=(result.data||[]).filter(x=>Number.isFinite(Number(x.flow_usd))).slice(-120);
+          if(String(result.code)==="0"&&rows.length>=14){
+            const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow_usd),0));
+            const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+            etf=indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر","CoinGlass ETF flows",Number(rows[rows.length-1].timestamp));
+          }else throw new Error("CoinGlass ETF data unavailable");
+        }catch(fallbackError){etf=unavailable("منبع عمومی ETF یا API جایگزین پاسخ نداد","Farside / CoinGlass · "+String(fallbackError?.message||fallbackError).slice(0,70));}
+      }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
+    }
+  }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
+  let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
   if(symbol==="BTC"&&(!macroOnly||macroNeeds.lth)){
     try{
       const metric=await getCoinGlassPublicLth(),score=50+metric.changePct*4,sign=metric.delta>0?"+":metric.delta<0?"−":"";
