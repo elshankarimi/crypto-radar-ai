@@ -271,7 +271,7 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
  const funding=Number(binanceFundingRow?.fundingRate??bybitFundingRow?.fundingRate??okxFundingRow?.fundingRate??(mexcFresh?mexcData.fundingRate:NaN)),fundingSource=binanceFundingRow?"Binance Futures":bybitFundingRow?"Bybit Linear":okxFundingRow?"OKX Swap":"MEXC Futures";
  const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource,now):none;
  const bybitOiRows=bybitOi?.retCode===0&&Array.isArray(bybitOi.result?.list)?bybitOi.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter((row:any)=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],bybitOiLatest=bybitOiRows[bybitOiRows.length-1];
- const okxOiRows=okxOi?.code==="0"&&Array.isArray(okxOi.data)?okxOi.data.map((row:any)=>({value:Number(row?.[3]??row?.oiUsd??row?.oi),at:Number(row?.[0]??row?.ts)})).filter((row:any)=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],okxOiLatest=okxOiRows[okxOiRows.length-1];
+ const okxOiRows=okxOi?.code==="0"&&Array.isArray(okxOi.data)?okxOi.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter((row:any)=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],okxOiLatest=okxOiRows[okxOiRows.length-1];
  const oi=Number(binanceOi?.openInterest??bybitOiLatest?.value??okxOiLatest?.value??(mexcFresh?mexcData.holdVol:NaN));
  const oiSource=Number.isFinite(Number(binanceOi?.openInterest))?"Binance Futures":bybitOiLatest?"Bybit Linear":okxOiLatest?"OKX Swap":"MEXC Futures";
  let oiTrend:number|null=null,oiIntervalMs=0;
@@ -282,9 +282,9 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
  const openInterest=Number.isFinite(oi)&&oi>0?scoreIndicator(oiScore,oi.toLocaleString("en-US",{maximumFractionDigits:2})+" قرارداد"+oiTrendText,"مقدار و تغییر Open Interest در همین نشست؛ واحد قرارداد صرافی است و به‌تنهایی ارزش دلاری محسوب نمی‌شود",oiSource,now):none;
  const lsRow=Array.isArray(binanceLs)?binanceLs[0]:null,bybitLsRow=bybitLs?.retCode===0?bybitLs.result?.list?.[0]:null;
  const okxLsRow=okxLs?.code==="0"&&Array.isArray(okxLs.data)?okxLs.data[0]:null;
- const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):okxLsRow?.longShortRatio));
+ const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):okxLsRow?.[1]));
  const longShortRatio=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه",("Binance Futures / Bybit / OKX"),now):none;
- const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
+ const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit / OKX",now):none;
  return {fundingRate,openInterest,longShortRatio,derivativesPositioning};
 }
 
