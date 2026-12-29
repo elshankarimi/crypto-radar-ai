@@ -1110,5 +1110,6 @@ test("KCEX remains selectable in the shared price-and-chart menu even when its l
  assert.match(app,/availableChartSources\.includes\(source\)/);
  assert.doesNotMatch(app,/availableChartSources\.length\?availableChartSources\.map/);
  assert.match(overlay,/private static final String\[\] SPOT_SOURCES=\{"KCEX"/);
- assert.ok(overlay.indexOf('orderedSources.add("KCEX")')<overlay.indexOf("for(String source:autoSpotPriority())"),"KCEX must remain at the top of the floating radar source list in either VPN mode");
+ const kcexPin=overlay.indexOf('orderedSources.add("KCEX")');
+ assert.ok(kcexPin>=0&&overlay.indexOf("for(String source:autoSpotPriority())",kcexPin)>kcexPin,"KCEX must remain at the top of the floating radar source list in either VPN mode");
 });
