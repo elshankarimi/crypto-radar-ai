@@ -1055,7 +1055,7 @@ test("large-trader estimates remain independent from full-window candle flow cov
 
 test("KCEX remains first-priority when its endpoint is available",()=>{
   assert.doesNotMatch(marketData,/heldSticky/);
-  assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX"/,"KCEX must remain ahead of Binance in the VPN source order");
+  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit"/,"KCEX must remain ahead of Binance in the VPN source order");
   assert.match(marketData,/source==="KCEX"\?60000:15000/);
 });
 
