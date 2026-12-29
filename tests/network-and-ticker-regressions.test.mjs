@@ -1113,3 +1113,15 @@ test("KCEX remains selectable in the shared price-and-chart menu even when its l
  const kcexPin=overlay.indexOf('orderedSources.add("KCEX")');
  assert.ok(kcexPin>=0&&overlay.indexOf("for(String source:autoSpotPriority())",kcexPin)>kcexPin,"KCEX must remain at the top of the floating radar source list in either VPN mode");
 });
+
+
+test("floating radar keeps background refresh single-flight and resumes after network changes",()=>{
+ assert.match(overlay,/private final AtomicBoolean refreshInProgress=new AtomicBoolean\(false\)/);
+ assert.match(overlay,/refreshInProgress\.compareAndSet\(false,true\)/,"refresh cycles must not accumulate while background HTTP requests are still running");
+ assert.match(overlay,/new ConnectivityManager\.NetworkCallback\(\)/);
+ assert.match(overlay,/onAvailable\(Network network\)[\s\S]*?ensureRareSocket\(\);refreshQuotes\(\)/,"restored default network must resume live quote and KCEX socket work");
+ assert.match(overlay,/onLost\(Network network\)[\s\S]*?closeRareSocket\(\);scheduleRareReconnect\(\)/,"lost network must close stale socket and enter reconnect backoff");
+ assert.match(overlay,/unregisterNetworkCallback\(networkCallback\)/,"network callback must be unregistered with the service");
+ assert.match(overlay,/handler\.postDelayed\(this,REFRESH_MS\)/,"foreground service must retain its periodic refresh loop after the Activity is closed");
+ assert.match(overlay,/return START_STICKY/,"Android may recreate the service after process reclamation");
+});
