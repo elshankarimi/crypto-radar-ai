@@ -1131,7 +1131,7 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
   assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
   assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
-  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,mode==="fallback"\?4:2\)/,"once a live source is selected, the flow router must not keep collecting lower-priority providers");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,1\)/,"once a live source is selected, the flow router must not keep collecting lower-priority providers");
   assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
   assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
