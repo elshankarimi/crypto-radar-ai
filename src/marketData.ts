@@ -225,6 +225,17 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
   return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
  }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منبع عمومی Farside در دسترس نیست.","Farside Investors");}
 }
+async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
+ const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
+ const lines=csv.replace(/^\\uFEFF/,"").trim().split(/\\r?\\n/);if(lines.length<3)throw new Error("Explore21 HODL Waves history is incomplete");
+ const headers=lines[0].split(",").map(value=>value.trim()),dateIndex=headers.indexOf("date"),cohorts=["age_6m_12m_pct","age_1y_2y_pct","age_2y_3y_pct","age_3y_5y_pct","age_5y_7y_pct","age_7y_10y_pct","age_gt_10y_pct"].map(name=>headers.indexOf(name));
+ if(dateIndex<0||cohorts.some(index=>index<0))throw new Error("Explore21 HODL Waves schema is unsupported");
+ const rows=lines.slice(1).map(line=>line.split(",")).flatMap(row=>{const timestamp=Date.parse(String(row[dateIndex]||"")+"T00:00:00Z"),values=cohorts.map(index=>Number(row[index]));if(!Number.isFinite(timestamp)||values.some(value=>!Number.isFinite(value)||value<0))return [];const share=values.reduce((sum,value)=>sum+value,0);return share>0&&share<=100.5?[{timestamp,share}]:[];}).sort((a,b)=>a.timestamp-b.timestamp);
+ if(rows.length<2)throw new Error("Explore21 HODL Waves has fewer than two valid daily observations");
+ const latest=rows[rows.length-1],previous=rows[rows.length-2];if(now-latest.timestamp>48*3600_000||latest.timestamp>now+24*3600_000)throw new Error("Explore21 HODL Waves data is stale");
+ const delta=latest.share-previous.share,score=50+Math.max(-40,Math.min(40,delta*12)),change=(delta>=0?"+":"")+delta.toFixed(3)+" واحد درصد",benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد";
+ return scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves", "Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp);
+}
 async function fetchLongTermHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<6*3600_000)return cached.value;
@@ -240,7 +251,7 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
   const share=current/supply*100,delta=(current-prior)/supply*100,score=50+Math.max(-40,Math.min(40,delta*500)),change=(delta>=0?"+":"")+delta.toFixed(4)+" واحد درصد";
   const benchmarkNote=base===asset.toUpperCase()?"":"؛ معیار کلان BTC است و رفتار هولدرهای همین آلت‌کوین را نشان نمی‌دهد";
   return cacheMacroIndicator(key,scoreIndicator(score,share.toFixed(2)+"% عرضه غیرفعال ≥۱۸۰ روز · "+change,"برآورد عرضه‌ای که در ۱۸۰ روز اخیر جابه‌جا نشده؛ تغییر روزانه سهم عرضه، داده روزانه و شاخص رفتاری شبکه"+benchmarkNote,"Coin Metrics Community API · "+asset.toUpperCase(),timestamp),6*3600_000);
- }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه روزانه عرضه ۱۸۰روزه از Coin Metrics در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics Community API");}
+ }catch{try{const fallback=await fetchExplore21BitcoinHolderIndicator(base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21");}}
 }
 
 const directOpenInterestHistory=new Map<string,Array<{at:number;value:number}>>();
