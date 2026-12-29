@@ -74,3 +74,8 @@
 ## Security review applicability
 
 The project is a mobile market-data client with optional per-installation cloud notifications, not a conventional account-based web application. Controls such as in-app 2FA, password hashing, payment-card protection and server-side upload scanning are not applicable to features that do not exist. Reassess this scope before introducing accounts, payments, remote user files or cross-device identity.
+
+
+## Vulnerability reporting contact
+
+Please report suspected security vulnerabilities privately to **love.elshan@gmail.com**. Do not include API keys, signing keys, device secrets, FCM tokens or personal data in the initial report. The project owner must confirm that this inbox is monitored and establish a response/triage process before broad public distribution.
