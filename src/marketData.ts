@@ -234,7 +234,7 @@ async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Prom
 async function fetchLongTermHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<6*3600_000)return cached.value;
- const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,9000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,9000);}};
+ const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,4000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,4000);}};
  try{
   let asset=requested,payload:any,rows:any[]=[];
   const validRows=(value:any)=> (Array.isArray(value?.data)?value.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
@@ -296,8 +296,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   const [directEtf,directLth]=await macroPromise;
   if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
   try{
-   const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1";
-   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},8500),payload=await response.json(),server=payload?.indicators||{};
+   const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1&needEtf="+(directEtf.score===null?"1":"0")+"&needLth="+(directLth.score===null?"1":"0");
+   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},11000),payload=await response.json(),server=payload?.indicators||{};
    return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
   }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
  };
