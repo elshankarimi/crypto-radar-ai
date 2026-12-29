@@ -340,6 +340,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
  const kline=value(0),depth=value(1),binanceFunding=value(2),binanceOi=value(3),binanceLs=value(4),bybitFunding=value(5),bybitOi=value(6),bybitLs=value(7);
  const hasDirectSpot=Array.isArray(kline)&&kline.length>0||Array.isArray(depth?.bids)&&Array.isArray(depth?.asks),kcexSignals=hasDirectSpot?emptyKcexSignals:await loadKcexSignals();
+ const fallbackDerivatives=networkMode==="fallback"?await derivativesPromise!:null;
  const directOk=jobs.some((job,i)=>job.status==="fulfilled"&&(
   i===0&&Array.isArray(value(i))&&value(i).length>0 ||
   i===1&&Array.isArray(value(i)?.bids) ||
@@ -348,7 +349,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   i===4&&Array.isArray(value(i))&&value(i).length>0 ||
   i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
  ));
- if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none,fetchedAt:now};
+ if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:fallbackDerivatives?.fundingRate||none,openInterest:fallbackDerivatives?.openInterest||none,longShortRatio:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
@@ -369,7 +370,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
  const lsIndicator=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance / Bybit",now):none;
  const derivativeScores=[fundingScore.score,lsIndicator.score].filter((x):x is number=>x!==null),derivative=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
- return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore,openInterest:oiIndicator,longShortRatio:lsIndicator,derivativesPositioning:derivative,fetchedAt:now};
+ return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore.score!==null?fundingScore:fallbackDerivatives?.fundingRate||none,openInterest:oiIndicator.score!==null?oiIndicator:fallbackDerivatives?.openInterest||none,longShortRatio:lsIndicator.score!==null?lsIndicator:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:derivative.score!==null?derivative:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
 }
 
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
