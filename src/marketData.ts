@@ -11,6 +11,7 @@ async function get(url:string,timeout=12000,headers:Record<string,string>={}){co
 async function getSpot(url:string,timeoutMs:number,headers:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeoutMs*2+450);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers},timeoutMs);if(!r.ok)throw Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset-only read. */
 async function getDirect(url:string,timeout=12000){return get(url,timeout);}
+async function getBinanceSpot(path:string,timeout=10000){const mode=await getNetworkMode(),hosts=mode==="vpn"?["https://api.binance.com","https://data-api.binance.vision"]:["https://data-api.binance.vision","https://api.binance.com"];let lastError:unknown;for(const host of hosts){try{return await get(host+path,timeout);}catch(error){lastError=error;}}throw lastError||new Error("Binance spot market data unavailable");}
 /** Direct handset retry; it never contacts the Worker. */
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
@@ -325,8 +326,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  }
  const pair=base+"USDT";
  const jobs=await Promise.allSettled([
-  get("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval=1h&limit=24",10000),
-  get("https://api.binance.com/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",10000),
+  getBinanceSpot("/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval=1h&limit=24",10000),
+  getBinanceSpot("/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",10000),
   get("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=1",10000),
   get("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(pair),10000),
   get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",10000),
