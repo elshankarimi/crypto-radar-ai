@@ -95,10 +95,10 @@ export async function fetchMarket(url:string,init:RequestInit={}):Promise<Respon
 }
 const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com"]);
 /** Direct handset-only RSS text request; no Worker fallback is performed here. */
-export async function fetchPublicTextDirect(url:string,init:RequestInit={}):Promise<string>{
+export async function fetchPublicTextDirect(url:string,init:RequestInit={},timeoutMs=4500):Promise<string>{
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid public feed URL");}
  if(parsed.protocol!=="https:"||!RSS_HOSTS.has(parsed.hostname.toLowerCase())||String(init.method||"GET").toUpperCase()!=="GET")throw new Error("Public feed host or method is not allowed");
- const response=await directRequest(parsed.toString(),init);if(!response.ok)throw new Error("Direct public feed HTTP "+response.status);
+ const response=await directRequest(parsed.toString(),init,false,timeoutMs);if(!response.ok)throw new Error("Direct public feed HTTP "+response.status);
  return response.text();
 }
 /**
