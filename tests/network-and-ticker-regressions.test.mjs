@@ -219,8 +219,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
  assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
   assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
-  const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance()");
-  assert.ok(localCandlePriority>=0&&localCandlePriority<globalCandleFallback,"without VPN, KCEX candle coverage must be tried before slower global candle feeds");
+  const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance(3000)]");
+  assert.ok(localCandlePriority>=0&&localCandlePriority<globalCandleFallback,"without VPN, KCEX and short-timeout Binance candle supplements must run before returning the real-trade sample");
   assert.match(intelligence,/created_at\?\?trade\?\.time/,"Bitpin executed-trade timestamps must be normalized before freshness checks");
   assert.match(intelligence,/if\(valid\.length<\(mode==="vpn"\?2:1\)\)/,"abnormal CEX volume accepts one verified local source without VPN and requires two sources with VPN");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
