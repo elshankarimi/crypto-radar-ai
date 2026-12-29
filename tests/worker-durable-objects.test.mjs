@@ -344,7 +344,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     assert.equal(fallbackBody.quotes[0].selected, null, JSON.stringify(fallbackBody));
     assert.deepEqual(fallbackBody.quotes[0].errors.map(item => item.source), [
       "Nobitex", "Bitpin", "Tabdeal", "Wallex", "Binance", "Coinbase", "Bybit", "KCEX",
-      "CoinGecko", "CoinPaprika", "CoinMarketCap", "CoinGlass", "DexScreener"
+      "CoinGecko", "CoinPaprika", "CoinMarketCap", "CoinGlass"
     ]);
   } finally {
     globalThis.fetch = previousFetch;
