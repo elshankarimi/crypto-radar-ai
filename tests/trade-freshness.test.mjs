@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterFreshExecutedTrades, normalizeTradeTimestamp } from "../src/tradeFreshness.ts";
+import { collectFreshTradeSources, filterFreshExecutedTrades, normalizeTradeTimestamp } from "../src/tradeFreshness.ts";
 
 test("normalizes seconds, milliseconds, microseconds and nanoseconds to milliseconds",()=>{
  const now=1_800_000_000_000;
@@ -33,4 +33,19 @@ test("stale or malformed provider payloads produce no usable sample so fallback 
  const malformed=[{price:100,quantity:1,sell:false,time:"not-a-time"}];
  assert.deepEqual(filterFreshExecutedTrades(stale,now,180000),[]);
  assert.deepEqual(filterFreshExecutedTrades(malformed,now,180000),[]);
+});
+
+test("ordered fallback skips stale primary data, advances through backups, and stops after two healthy venues",async()=>{
+ const now=1_800_000_000_000,calls=[];
+ const sample=(name,age)=>({name,trades:Array.from({length:3},(_,i)=>({price:100+i,quantity:1,sell:i%2===0,time:now-age-i*1000}))});
+ const result=await collectFreshTradeSources([
+  async()=>{calls.push("KCEX");return sample("KCEX",600000);},
+  async()=>{calls.push("Binance");throw Error("blocked");},
+  async()=>{calls.push("Coinbase");return sample("Coinbase",1000);},
+  async()=>{calls.push("Bybit");return sample("Bybit",2000);},
+  async()=>{calls.push("KuCoin");return sample("KuCoin",3000);}
+ ],now,180000,2);
+ assert.deepEqual(calls,["KCEX","Binance","Coinbase","Bybit"]);
+ assert.deepEqual(result.map(x=>x.name),["Coinbase","Bybit"]);
+ assert.ok(result.every(x=>x.trades.every(t=>t.time>=now-180000)));
 });
