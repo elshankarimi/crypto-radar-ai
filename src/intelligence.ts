@@ -45,7 +45,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
   return {name:"KCEX",trades};
  })();
  const bitpinJob=()=> (async()=>{
-  const payload=await getJson("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(base+"_USDT")+"/",6500);
+  const payload=await getJson("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(base+"_USDT")+"/",1800);
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.results)?payload.results:Array.isArray(payload?.data)?payload.data:[];
   const trades:RawTrade[]=rows.flatMap((trade:any)=>{
    const side=String(trade?.side??trade?.type??trade?.user_type??"").toLowerCase(),isSell=side==="sell"||side==="ask",isBuy=side==="buy"||side==="bid";
@@ -73,8 +73,8 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
    // Without VPN, try the local-direct KCEX and Bitpin trade feeds first; this avoids timing out before regionally reachable venues are reached.
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
    const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
-   // On no-VPN handsets, run the first four independent public feeds together so a slow local endpoint cannot consume the panel deadline.
-   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,mode==="fallback"?4:2);
+   // On no-VPN handsets, race only the three local public trade feeds first; global CEX fallbacks are reached only if all three fail.
+   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,mode==="fallback"?3:2);
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
