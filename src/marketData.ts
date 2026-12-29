@@ -18,7 +18,7 @@ async function getBinanceSpot(path:string,timeout=10000){const mode=await getNet
 async function getEmergency(url:string,timeout=12000){return get(url,timeout);}
 export const SPOT_SOURCE_PRIORITY={
  vpn:["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"],
- fallback:["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"]
+ fallback:["Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"]
 } as const;
 export const SPOT_SOURCE_OPTIONS:QuoteSource[]=["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"];
 type SpotQuotePayload={price:number;change?:number;sourceTime?:number|null;market?:"CEX"|"aggregated"|"DEX";maxAgeMs?:number};
@@ -281,32 +281,29 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
  const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
-  const market=base+"_USDT";
-  const [bookResult,tradesResult]=await Promise.allSettled([
-   get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",9000),
-   get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",9000)
-  ]);
-  const book=bookResult.status==="fulfilled"?bookResult.value:null,tradePayload=tradesResult.status==="fulfilled"?tradesResult.value:null;
-  const trades=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];
-  let buyUsd=0,sellUsd=0;const notionals:number[]=[];
-  for(const trade of trades){
-   const price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));
-   if(!Number.isFinite(amount)||amount<=0)continue;
-   const side=String(trade?.side||"").toLowerCase();if(side==="buy"||side==="bid")buyUsd+=amount;else if(side==="sell"||side==="ask")sellUsd+=amount;
-   notionals.push(amount);
+  const market=base+"_USDT",freshCutoff=now-15*60_000;
+  type LocalTrade={price:number;quantity:number;side:"buy"|"sell";time:number};
+  const providers:Array<()=>Promise<{source:string;trades:LocalTrade[];book?:any}>>=[
+   async()=>{const [payload,book]=await Promise.all([get("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(base+"USDT"),2200),get("https://apiv2.nobitex.ir/v3/orderbook/"+encodeURIComponent(base+"USDT"),2200).catch(()=>null)]);const rows=Array.isArray(payload?.trades)?payload.trades:[];return {source:"Nobitex",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.volume),side:String(t.type).toLowerCase()==="buy"?"buy":"sell",time:Number(t.time)})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&t.time>=freshCutoff&&t.time<=now)};},
+   async()=>{const payload=await get("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(market),2200),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];return {source:"Wallex",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.quantity),side:t.isBuyOrder===true?"buy":"sell",time:Date.parse(String(t.timestamp||""))})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};},
+   async()=>{const [tradePayload,book]=await Promise.all([get("https://api.bitpin.org/api/v1/mth/matches/"+encodeURIComponent(market)+"/",2200),get("https://api.bitpin.org/api/v1/mth/orderbook/"+encodeURIComponent(market)+"/",2200).catch(()=>null)]);const rows=Array.isArray(tradePayload)?tradePayload:Array.isArray(tradePayload?.results)?tradePayload.results:Array.isArray(tradePayload?.data)?tradePayload.data:[];return {source:"Bitpin",book,trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.base_amount??t.amount),side:["buy","bid"].includes(String(t.side||"").toLowerCase())?"buy":"sell",time:Date.parse(String(t.created_at??t.time??""))})).filter((t:LocalTrade)=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0&&Number.isFinite(t.time)&&t.time>=freshCutoff&&t.time<=now)};}
+  ];
+  let selected:{source:string;trades:LocalTrade[];book?:any}|null=null;
+  for(const load of providers){try{const candidate=await load();if(candidate.trades.length>=3||Array.isArray(candidate.book?.bids)&&Array.isArray(candidate.book?.asks)){selected=candidate;break;}}catch{}}
+  if(selected){
+   const trades=selected.trades,notionals=trades.map(t=>t.price*t.quantity).filter(n=>Number.isFinite(n)&&n>0),buyUsd=trades.filter(t=>t.side==="buy").reduce((sum,t)=>sum+t.price*t.quantity,0),sellUsd=trades.filter(t=>t.side==="sell").reduce((sum,t)=>sum+t.price*t.quantity,0),total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
+   const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
+   const bidUsd=sumBook(selected.book?.bids||[]),askUsd=sumBook(selected.book?.asks||[]),bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
+   const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(["BTC","ETH","BNB","SOL"].includes(base)?25000:1000,median*8);
+   const largeBuys=trades.filter(t=>t.side==="buy"&&t.price*t.quantity>=threshold).length,largeSells=trades.filter(t=>t.side==="sell"&&t.price*t.quantity>=threshold).length;
+   const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش خرید به فروش در معاملات عمومی اجراشده "+selected.source,selected.source+" public trades",now);
+   const smartAccumulation=largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه تازه معاملات اجراشده "+selected.source,selected.source+" public trades",now):none;
+   const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش",selected.source+" public order book",now);
+   const whales=smartAccumulation.score===null?none:scoreIndicator(smartAccumulation.score,largeBuys+largeSells+" معامله درشت · "+selected.source,"نمونه عمومی معاملات اجراشده؛ این داده هویت اشخاص یا کیف‌پول‌ها را مشخص نمی‌کند.",selected.source+" public trades",now);
+   if(total>0||bookTotal>0)return {...(await macroFields()),whales,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
   }
-  const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
-  let bidUsd=0,askUsd=0;
-  const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
-  if(Array.isArray(book?.bids)&&Array.isArray(book?.asks)){bidUsd=sumBook(book.bids);askUsd=sumBook(book.asks);}
-  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null,kcexSignals=total>0||bookTotal>0?emptyKcexSignals:await loadKcexSignals();
-  const spotDemand=kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:(buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now));
-  const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش","Bitpin public order book",now);
-  const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(25000,median*8);
-  const largeBuys=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="buy"||side==="bid")&&Number.isFinite(amount)&&amount>=threshold;}).length;
-  const largeSells=trades.filter((trade:any)=>{const side=String(trade?.side||"").toLowerCase(),price=Number(trade?.price),amount=Number(trade?.quote_amount??trade?.quoteAmount??(price*Number(trade?.base_amount??trade?.amount)));return (side==="sell"||side==="ask")&&Number.isFinite(amount)&&amount>=threshold;}).length;
-  const smartAccumulation=kcexSignals.smartAccumulation.score!==null?kcexSignals.smartAccumulation:(largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه معاملات عمومی Bitpin؛ پوشش محدود به معاملات برگشتی API است","Bitpin public matches",now):none);
-  if(total>0||bookTotal>0||kcexSignals.spotDemand.score!==null)return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
+  const kcexSignals=await loadKcexSignals();
+  if(kcexSignals.spotDemand.score!==null||kcexSignals.smartAccumulation.score!==null||kcexSignals.whales.score!==null)return {...(await macroFields()),...kcexSignals,...(await derivativesPromise!),fetchedAt:now};
  }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
