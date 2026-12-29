@@ -992,8 +992,9 @@ test("KCEX public GET routes send the documented form content-type through Andro
   assert.match(overlay,/api\.kkcex\.com/);
   assert.match(marketData,/async function getKcexSpot/);
   assert.match(marketData,/getKcexSpot\("\/data\/api\/v1\/getTicker/);
-  assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
-  assert.match(intelligence,/getKLine\?market=[\s\S]{0,300}application\/x-www-form-urlencoded/);
+  assert.match(intelligence,/async function getKcexJson/);
+  assert.match(intelligence,/getJson\(host\+path,timeout,\{"content-type":"application\/x-www-form-urlencoded"\}\)/);
+  assert.match(intelligence,/api\.kcex\.com[\s\S]{0,80}api\.kkcex\.com/);
   assert.match(chartSources,/application\/x-www-form-urlencoded/);
   assert.match(nativePlugin,/!"content-type"\.equalsIgnoreCase\(key\)/,"native HTTP must forward the KCEX content-type header");
   assert.match(nativePlugin,/Unsupported direct request content type/,"native HTTP restricts content-type to known safe values");
