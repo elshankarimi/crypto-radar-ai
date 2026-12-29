@@ -175,6 +175,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(intelligence,/return collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,2\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
   assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
+  assert.ok(intelligence.indexOf('if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()]}')<intelligence.indexOf("try{return [await loadBinance()]}"),"without VPN, KCEX candle coverage must be tried before slower global candle feeds");
   assert.match(intelligence,/created_at\?\?trade\?\.time/,"Bitpin executed-trade timestamps must be normalized before freshness checks");
   assert.match(intelligence,/if\(valid\.length<\(mode==="vpn"\?2:1\)\)/,"abnormal CEX volume accepts one verified local source without VPN and requires two sources with VPN");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
