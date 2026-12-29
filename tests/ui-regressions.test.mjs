@@ -147,6 +147,6 @@ test("chart price and candles use one shared source selector",()=>{
   assert.match(app,/قیمت و نمودار: /);
   assert.doesNotMatch(app,/منبع قیمت اسپات · کل برنامه/);
   assert.doesNotMatch(app,/منبع کندل نمودار/);
-  assert.match(app,/probeSpotSource\\(chosen\\.pair\\|\\|chosen\\.id,source,chosen\\.name\\)/);
-  assert.match(css,/\\.chartSourceMenuSectionTitle/);
+  assert.ok(app.includes("probeSpotSource(chosen.pair||chosen.id,source,chosen.name)"));
+  assert.ok(css.includes(".chartSourceMenuSectionTitle"));
 });
