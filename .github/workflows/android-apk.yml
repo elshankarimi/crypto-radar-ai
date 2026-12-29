@@ -1,5 +1,5 @@
 name: Build Android APK
-# v3.24.69 remains the approved stable baseline. v3.24.70 is an owner-testing prerelease; the stable updater must never expose it.
+# v3.24.69 remains the rollback target. The next signed release is published as stable only after the full Android build and validation steps pass.
 on:
   workflow_dispatch:
   push:
@@ -213,14 +213,14 @@ jobs:
           test -s "$APK"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
-            gh release edit "$TAG" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.69." --prerelease
+            gh release edit "$TAG" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Previous rollback baseline: v3.24.69." --prerelease=false
           else
-            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION (Experimental)" --notes "Experimental signed Android build for owner testing. Stable baseline remains v3.24.69." --prerelease
+            gh release create "$TAG" "$APK" "$APK.sha256" --target "$GITHUB_SHA" --title "Crypto Radar AI $VERSION" --notes "Signed Android release. Previous rollback baseline: v3.24.69."
           fi
-      - name: Verify stable updater excludes the experimental prerelease
+      - name: Verify stable updater exposes the signed release
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/v3.24.54-chart-source-selector' || github.ref == 'refs/heads/fix/v3.24.55-capital-flow-data' || github.ref == 'refs/heads/test/v3.24.56-security-privacy' || github.ref == 'refs/heads/security/v3.24.57-defense-in-depth')
         run: |
-          node -e '(async()=>{const expected="v"+require("./package.json").version,url="https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release";const r=await fetch(url,{cache:"no-store",headers:{accept:"application/json"}});let d={};try{d=await r.json();}catch{}if(r.ok&&d.tag_name===expected)throw Error("Stable updater exposed the experimental prerelease "+expected);if(r.ok&&d.prerelease===true)throw Error("Stable updater returned a prerelease");if(!r.ok&&r.status!==503)throw Error("Stable updater health check failed: HTTP "+r.status+" "+JSON.stringify(d));console.log("Experimental prerelease remains excluded from the stable updater.",d.tag_name||d.error||"no stable release published");})().catch(e=>{console.error(e);process.exit(1);})'
+          node -e '(async()=>{const expected="v"+require("./package.json").version,assetName="Crypto-Radar-AI-"+require("./package.json").version+".apk",url="https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release";const r=await fetch(url,{cache:"no-store",headers:{accept:"application/json"}});const d=await r.json().catch(()=>({}));if(!r.ok||d.tag_name!==expected||d.prerelease===true)throw Error("Stable updater did not return the signed current release: HTTP "+r.status+" "+JSON.stringify(d));const asset=(d.assets||[]).find(x=>x.name===assetName&&Number(x.size)>1000000&&x.browser_download_url==="https://github.com/elshankarimi/crypto-radar-ai/releases/download/"+expected+"/"+assetName);if(!asset)throw Error("Stable updater APK asset mismatch: "+JSON.stringify(d.assets));console.log("Stable updater exposes signed release:",d.tag_name,asset.name,asset.size);})().catch(e=>{console.error(e);process.exit(1);})'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
