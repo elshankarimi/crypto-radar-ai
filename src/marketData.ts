@@ -392,7 +392,7 @@ export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|
  try{
   if(exchange==="Coinbase"){const result=await fetchCoinbaseTicker(pair);if(result)return result;}
   if(exchange==="Binance"){
-   const j=await get("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),12000);
+   const j=await getBinanceSpot("/api/v3/ticker/24hr?symbol="+encodeURIComponent(pair.replace(/-/g,"")),12000);
    const price=safeNum(j.lastPrice);if(price)return {price,change:Number(j.priceChangePercent)||0,high:safeNum(j.highPrice)||price,low:safeNum(j.lowPrice)||price,volume:Number(j.quoteVolume)||0,sourceTime:Number(j.closeTime)||null};
   }else if(exchange==="Bybit"){
    const j=await get("https://api.bybit.com/v5/market/tickers?category=spot&symbol="+encodeURIComponent(pair.replace(/-/g,"")),12000),x=j.result?.list?.[0],price=safeNum(x?.lastPrice);
