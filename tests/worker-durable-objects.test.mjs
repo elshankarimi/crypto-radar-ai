@@ -207,7 +207,8 @@ test("stable updater excludes prereleases and production Worker deploy is main-o
   const releaseStart = worker.indexOf('url.pathname === "/api/app/latest-release"');
   const releaseEnd = worker.indexOf('url.pathname === "/api/proxy"', releaseStart);
   const releaseBlock = worker.slice(releaseStart, releaseEnd);
-  assert.ok(releaseBlock.includes("!release.prerelease"), "Worker updater must exclude prerelease releases");
+  assert.ok(releaseBlock.includes("releases/latest"), "Worker updater must use GitHub latest stable release, which excludes prereleases");
+  assert.ok(!releaseBlock.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases"), "Worker updater must not depend on rate-limited GitHub REST release listings");
   assert.ok(workflow.includes("branches: [main]"), "Worker deployment push trigger is restricted to main");
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "manual dispatch cannot deploy a feature branch");
 });
@@ -358,48 +359,53 @@ test("global market quote Durable Object is bound and migrated in production con
 });
 
 
-test("app updater Worker endpoint enumerates prereleases instead of GitHub stable-only latest", () => {
+test("app updater resolves the latest stable GitHub release without REST API rate limits", () => {
   const worker = readFileSync(new URL("../cloudflare/worker.js", import.meta.url), "utf8");
   const start = worker.indexOf('if (url.pathname === "/api/app/latest-release"');
   const end = worker.indexOf('if (url.pathname === "/api/proxy"', start);
   const block = worker.slice(start, end);
   assert.ok(start >= 0 && end > start, "latest-release route exists");
-  assert.ok(block.includes("/releases?per_page=20"), "route enumerates releases including prereleases");
-  assert.ok(!block.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases/latest"), "route must not use stable-only GitHub latest endpoint");
-  assert.ok(block.includes("Boolean(release.prerelease)"), "prerelease metadata is preserved");
-  assert.ok(block.includes("localeCompare"), "highest semantic version is selected");
-  assert.ok(block.includes("expectedName") && block.includes("asset.size"), "only a valid signed APK asset is returned");
+  assert.ok(block.includes("github.com/elshankarimi/crypto-radar-ai/releases/latest"), "route resolves GitHub's latest stable release page");
+  assert.ok(block.includes("releases\\/tag"), "route extracts the stable semantic-version tag from the redirect or page");
+  assert.ok(!block.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases"), "route avoids shared-IP REST API rate limits");
+  assert.ok(block.includes('method: "HEAD"') && block.includes("content-length"), "route verifies the actual APK asset size before exposing it");
+  assert.ok(block.includes("expectedName") && block.includes("assetUrl"), "only the exact versioned signed APK URL is returned");
 });
 
 
-test("latest-release proxy uses no-store without incompatible Cloudflare cacheTtl zero", async () => {
+test("latest-release proxy resolves stable release page and verifies the APK asset", async () => {
   const previousFetch = globalThis.fetch;
-  let upstreamOptions;
+  const calls = [];
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.url);
-    assert.equal(url.hostname, "api.github.com");
-    upstreamOptions = init;
-    return new Response(JSON.stringify([{
-      tag_name: "v3.24.74",
-      draft: false,
-      prerelease: false,
-      assets: [{
-        name: "Crypto-Radar-AI-3.24.74.apk",
-        size: 2000000,
-        browser_download_url: "https://github.com/elshankarimi/crypto-radar-ai/releases/download/v3.24.74/Crypto-Radar-AI-3.24.74.apk"
-      }]
-    }]), { headers: { "content-type": "application/json" } });
+    calls.push({ url: url.toString(), init });
+    if (url.pathname === "/elshankarimi/crypto-radar-ai/releases/latest") {
+      const page = new Response('<meta property="og:url" content="https://github.com/elshankarimi/crypto-radar-ai/releases/tag/v3.24.74">', {
+        headers: { "content-type": "text/html" }
+      });
+      Object.defineProperty(page, "url", { value: "https://github.com/elshankarimi/crypto-radar-ai/releases/tag/v3.24.74" });
+      return page;
+    }
+    if (url.pathname === "/elshankarimi/crypto-radar-ai/releases/download/v3.24.74/Crypto-Radar-AI-3.24.74.apk") {
+      assert.equal(init.method, "HEAD");
+      return new Response(null, { status: 200, headers: { "content-length": "2000000" } });
+    }
+    throw new Error("Unexpected upstream URL: " + url);
   };
   try {
     const response = await worker.fetch(new Request("https://worker.test/api/app/latest-release"), {
       REQUEST_LIMITER: { limit: async () => ({ success: true }) }
     });
     assert.equal(response.status, 200, await response.clone().text());
-    assert.equal(upstreamOptions.cache, "no-store");
-    assert.equal(upstreamOptions.cf, undefined, "do not combine cache:no-store with Cloudflare cacheTtl:0");
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].init.cache, "no-store");
+    assert.equal(calls[0].init.cf, undefined);
+    assert.equal(calls[1].init.cache, "no-store");
     const release = await response.json();
     assert.equal(release.tag_name, "v3.24.74");
+    assert.equal(release.prerelease, false);
     assert.equal(release.assets[0].name, "Crypto-Radar-AI-3.24.74.apk");
+    assert.equal(release.assets[0].size, 2000000);
   } finally {
     globalThis.fetch = previousFetch;
   }

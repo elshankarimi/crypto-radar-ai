@@ -2213,22 +2213,36 @@ export default {
       const releaseLimit = await rateLimitGuard(env, request, "release-metadata", 60, 60, undefined, true);
       if (releaseLimit) return releaseLimit;
       try {
-        // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
-        // channel uses signed prerelease APKs, so enumerate releases and select the newest
-        // valid APK by semantic version instead of silently returning an older stable tag.
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { cache: "no-store", headers: { accept: "application/vnd.github+json", "cache-control": "no-cache", "user-agent": "Crypto-Radar-AI-Updater" } });
-        if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
-        const releases = await upstream.json();
-        if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
-        const candidates = releases.filter(release => release && !release.draft && !release.prerelease && typeof release.tag_name === "string" && /^v?\d+\.\d+\.\d+$/.test(release.tag_name) && Array.isArray(release.assets)).map(release => {
-          const expectedName = "Crypto-Radar-AI-" + release.tag_name.replace(/^v/, "") + ".apk";
-          const asset = release.assets.find(item => item.name === expectedName && Number(item.size) > 1000000 && typeof item.browser_download_url === "string" && item.browser_download_url === "https://github.com/elshankarimi/crypto-radar-ai/releases/download/" + release.tag_name + "/" + expectedName);
-          return asset ? { tag_name: release.tag_name, draft: false, prerelease: Boolean(release.prerelease), assets: [{ name: asset.name, size: asset.size, browser_download_url: asset.browser_download_url }] } : null;
-        }).filter(Boolean);
-        candidates.sort((a, b) => a.tag_name.replace(/^v/, "").localeCompare(b.tag_name.replace(/^v/, ""), undefined, { numeric: true }));
-        if (!candidates.length) return response({ error: "no signed APK release found" }, 503);
-        return response(candidates[candidates.length - 1]);
-      } catch (error) { return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502); }
+        // GitHub's public REST API is rate-limited across shared Worker egress IPs.
+        // The stable-release page is public HTML and redirects to the latest non-prerelease tag.
+        const releasePage = await fetch("https://github.com/elshankarimi/crypto-radar-ai/releases/latest", {
+          cache: "no-store",
+          headers: { accept: "text/html", "cache-control": "no-cache", "user-agent": "Crypto-Radar-AI-Updater" }
+        });
+        if (!releasePage.ok) return response({ error: "release page unavailable", upstreamStatus: releasePage.status }, 502);
+        const html = await releasePage.text();
+        const finalUrl = String(releasePage.url || "");
+        const tagMatch = (finalUrl + "\n" + html).match(/\/releases\/tag\/(v?\d+\.\d+\.\d+)/);
+        if (!tagMatch) return response({ error: "stable release tag unavailable" }, 503);
+        const tag = tagMatch[1];
+        const expectedName = "Crypto-Radar-AI-" + tag.replace(/^v/, "") + ".apk";
+        const assetUrl = "https://github.com/elshankarimi/crypto-radar-ai/releases/download/" + tag + "/" + expectedName;
+        const asset = await fetch(assetUrl, {
+          method: "HEAD",
+          cache: "no-store",
+          headers: { accept: "application/vnd.android.package-archive", "cache-control": "no-cache", "user-agent": "Crypto-Radar-AI-Updater" }
+        });
+        const size = Number(asset.headers.get("content-length") || 0);
+        if (!asset.ok || size <= 1000000) return response({ error: "no signed APK release found" }, 503);
+        return response({
+          tag_name: tag,
+          draft: false,
+          prerelease: false,
+          assets: [{ name: expectedName, size, browser_download_url: assetUrl }]
+        });
+      } catch (error) {
+        return response({ error: "release metadata proxy unavailable", detail: String(error?.message || error).slice(0, 160) }, 502);
+      }
     }
 
     if (url.pathname === "/api/proxy" && request.method === "GET") {
