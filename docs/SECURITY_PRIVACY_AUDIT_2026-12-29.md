@@ -14,14 +14,15 @@ No confirmed critical or high-severity exploitable issue was established by this
 
 | Check | Result | Evidence / scope |
 |---|---|---|
-| Gitleaks secret scan | PASS | GitHub Actions run 52603706867, commit `f3b9dcf136faa653d74fd6b877a6e9dee7bd5f3d`; job completed successfully. |
-| npm audit | PASS at configured threshold | GitHub Actions run 52603706552; `npm audit --audit-level=high` completed successfully. This confirms no Moderate-or-higher advisory blocked the command; it is not a claim that every dependency has zero advisories. |
+| Gitleaks secret scan | PASS | GitHub Actions run 52605819511, PR #108 head `7e1632f4dd173991233f9acd5eec33d0e2a624d4`; job completed successfully. |
+| npm audit | PASS at configured threshold | GitHub Actions run 52605819553; `npm audit --audit-level=moderate` completed successfully. No Moderate-or-higher advisory blocked the command; this is not a claim that every dependency has zero advisories. |
 | TypeScript/Vite build | PASS | Same validation run; production build completed successfully. |
 | Unit/regression tests | PASS | Same validation run; `npm run test:lit` completed successfully: 169 tests passed, 0 failed, including backup cryptography and Worker Durable Object tests. |
 | Worker syntax and queue config | PASS | Same validation run; both validation steps completed successfully. |
-| CodeQL | PASS / ALERT INVENTORY NOT VERIFIED | CodeQL analysis for Java/Kotlin, Python, JavaScript/TypeScript and Actions completed successfully on PR #108 head `baecbd00c9ea7706cb35f24236943b58da38654a`. The open-alert inventory was not retrievable; no claim is made that the alert list is empty. |
-| Current-version staging DAST | NOT RUN | The DAST script was syntax-validated, but a full current-version isolated staging run was not executed in this review. |
-| Android Java compile | PASS | Android native source compilation completed successfully in workflow run 52605479173; no APK packaging was performed. |\n| Android device matrix | NOT RUN | Requires physical devices and hands-on validation. |
+| CodeQL | PASS / ALERT INVENTORY NOT VERIFIED | CodeQL analysis for Java/Kotlin, Python, JavaScript/TypeScript and Actions completed successfully on PR #108 head `7e1632f4dd173991233f9acd5eec33d0e2a624d4` (run 52605811810). The open-alert inventory was not retrievable; no claim is made that the alert list is empty. |
+| Current-version staging DAST | NOT RUN | The DAST script was syntax-validated. A workflow-condition defect was identified and corrected on PR #108: manual dispatch now executes DAST for both security-only and load-test modes, and the security-only preflight flag now respects manual dispatch from this branch. A live staging execution has not yet been run. |
+| Android Java compile | PASS | Android native source compilation completed successfully in workflow run 52605479173; no APK packaging was performed. |
+| Android device matrix | NOT RUN | Requires physical devices and hands-on validation. |
 | 100–1,000 client load test | NOT RUN | The prior staging attempt stopped at Cloudflare HTTP 429 / Error 1027 during health preflight. No concurrency phase ran; this is not a capacity measurement. |
 
 ## Source controls observed
