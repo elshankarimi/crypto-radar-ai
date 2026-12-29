@@ -1116,7 +1116,7 @@ test("KCEX is selectable only when the shared price-and-chart live probe succeed
  assert.match(overlay,/for\(String source:autoSpotPriority\(\)\)if\(snapshot\.contains\(source\)/,"native source menu must list only sources that passed the live quote probe");
  assert.doesNotMatch(overlay,/orderedSources\.add\("KCEX"\)/,"KCEX must not be shown when its live quote probe fails");
  assert.match(overlay,/if\(!sourceScanCompleted\)/,"the manual source menu must show a loading state instead of unverified providers");
- assert.match(overlay,/scanSources\.size\<8/,"native availability scans are capped to the top network-priority providers");
+ assert.match(overlay,/scanSources\.size\(\)<8/,"native availability scans are capped to the top network-priority providers");
  assert.match(overlay,/completed\.await\(7,TimeUnit\.SECONDS\)/,"native source discovery is bounded and cannot block the manual menu for 25 seconds");
 });
 
