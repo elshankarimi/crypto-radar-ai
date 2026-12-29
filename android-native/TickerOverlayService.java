@@ -1162,7 +1162,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     synchronized(availableSources){availableSources.clear();}
     final JSONObject probe;
     synchronized(items){
-      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
+      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind")) ){found=item;break;}
       if(found==null){sourceScanCompleted=true;sourceScanRunning=false;synchronized(availableSources){availableSources.clear();}return;}
       try{probe=new JSONObject(found.toString());}catch(Exception error){sourceScanRunning=false;return;}
     }
