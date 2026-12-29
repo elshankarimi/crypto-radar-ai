@@ -1108,7 +1108,7 @@ test("near-chart executed-trade sampling accepts prints across the requested no-
 
 test("KCEX is selectable only when the shared price-and-chart live probe succeeds",()=>{
  assert.match(chartSources,/export const CHART_CANDLE_SOURCES:ChartCandleSource\[\]=\["KCEX"/);
- assert.match(app,/CHART_CANDLE_SOURCES\.filter\(source=>availableChartSources\.includes\(source\)\)\.map\(source=>/);
+ assert.match(app,/availableChartSources\.map\(source=>/);
  assert.match(app,/availableChartSources\.includes\(source\)/);
  assert.doesNotMatch(app,/availableChartSources\.length\?availableChartSources\.map/);
  assert.match(overlay,/private static final String\[\] SPOT_SOURCES=\{"KCEX"/);
