@@ -5,10 +5,10 @@
 **Effective date:** [OWNER CONFIRMATION REQUIRED]
 
 **Data controller / publisher:** Elshan Karimi  
-**Controller postal address:** [OWNER CONFIRMATION REQUIRED: postal address for applicable legal notices]
+**Controller postal address:** Not provided. The owner has not supplied a public postal address; do not publish a guessed address.
 
 **Privacy and project contact:** love.elshan@gmail.com  
-**Contact monitoring and response process:** [OWNER CONFIRMATION REQUIRED]
+**Contact monitoring and response process:** The owner-provided email is listed as the contact. Inbox monitoring and response times have not yet been independently confirmed.
 
 ## 1. What the app does
 
@@ -26,7 +26,7 @@ Depending on which features are used, the app and its service providers may proc
 - **AI request context:** when the user requests AI analysis, selected asset identifiers, market/timeframe data, candles, indicators, and available research context may be sent to the Worker and configured AI provider(s). Repository security documentation says local learning profiles and trading-performance statistics are not included.
 - **Encrypted backups:** backups are created and imported locally. The app's documented encrypted export uses AES-256-GCM and a passphrase-derived key. Backup files are not uploaded by the app as part of the described flow.
 
-The app does not require a human account or exchange login and does not place trades.
+The app does not require a human account or exchange login and does not place trades. It does not currently offer integrations that let other third-party apps or services connect to, control, or use Crypto Radar AI as a platform. This does not mean the app makes no network requests: market-data providers, Cloudflare endpoints, Firebase Cloud Messaging, and configured AI providers may still receive feature-specific requests when the relevant features are used.
 
 ## 3. Where information is processed
 
@@ -37,7 +37,7 @@ Depending on feature and network conditions, service providers may include:
 - Firebase Cloud Messaging for push notification delivery.
 - The AI model providers configured by the service operator for on-demand analysis.
 
-**OWNER CONFIRMATION REQUIRED:** publish the exact current provider list, applicable provider terms, processing regions, and any additional analytics/crash-reporting/diagnostics SDKs after verifying the shipped APK and deployed Worker. Do not infer the absence of a processor solely from an old source note.
+**OWNER CONFIRMATION REQUIRED:** verify the exact provider list, applicable provider terms, processing regions, and any analytics/crash-reporting/diagnostics SDKs against the shipped APK and deployed Worker. No third-party app integration is currently intended. Do not confuse this with the market-data and infrastructure providers that the app itself contacts. Do not claim that no data is processed merely because the app has no user account.
 
 ## 4. Purposes
 
@@ -81,9 +81,9 @@ The owner should publish a dated change history and provide a monitored privacy 
 
 ## Owner completion checklist
 
-- [x] Record the responsible publisher name (Elshan Karimi); controller postal address remains to be confirmed.
-- [x] Add the owner-provided public contact email (love.elshan@gmail.com); confirm that it is monitored and suitable for privacy/support requests.
-- [ ] Confirm target countries, minimum age, and applicable legal bases.
+- [x] Record the responsible publisher name (Elshan Karimi); no postal address was supplied, and none has been invented.
+- [x] Add the owner-provided public contact email (love.elshan@gmail.com); inbox monitoring and response process remain to be confirmed.
+- [ ] Confirm target distribution countries, minimum age, and applicable legal bases. No jurisdiction is assumed.
 - [ ] Inventory the shipped APK and deployed Worker for all SDKs, telemetry, analytics, crash reporting, and network destinations.
 - [ ] Confirm the exact AI provider routing and provider retention/opt-out settings.
 - [ ] Confirm Cloudflare/Firebase regions, terms, log retention, and deletion behavior.
