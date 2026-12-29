@@ -1101,7 +1101,10 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
-    for(String source:SPOT_SOURCES){
+    java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
+    for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
+    for(String source:SPOT_SOURCES)orderedSources.add(source);
+    for(String source:orderedSources){
       String availability=snapshot.contains(source)?"قیمت اسپات زنده · در دسترس":sourceScanCompleted?"قیمت اسپات · در بررسی فعلی پاسخ نداد":"قیمت اسپات · در حال بررسی";
       if("CoinGecko".equals(source)||"CoinMarketCap".equals(source))availability=snapshot.contains(source)?"میانگین تجمیعی بازار اسپات · در دسترس":"میانگین تجمیعی بازار اسپات";
       else if("CoinPaprika".equals(source))availability=snapshot.contains(source)?"بازارهای اسپات صرافی‌ها · در دسترس":"بازارهای اسپات صرافی‌ها";
