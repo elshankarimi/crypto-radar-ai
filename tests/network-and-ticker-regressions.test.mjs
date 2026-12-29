@@ -658,6 +658,7 @@ test("CEX trade flow prioritizes Binance and Coinbase live trades, with KCEX as 
  assert.ok(intelligence.includes("https://api.kcex.com/data/api/v1/getTrades?market="));
  assert.ok(intelligence.indexOf("name:\"Binance\"")<intelligence.indexOf("name:\"Coinbase\""));
  assert.ok(intelligence.indexOf("()=>kcexJob()")>intelligence.indexOf("const jobs=["),"KCEX must be the final trade provider fallback");
+ assert.match(intelligence,/sell:String\(t\.side\)\.toLowerCase\(\)==="buy"/,"Coinbase public trades report maker side, so taker direction must be inverted");
  assert.ok(intelligence.includes("takerBuyQuote=Number(r[10])"));
  assert.ok(!intelligence.includes("takerBuyQuote=Number(r[11])"));
 });
