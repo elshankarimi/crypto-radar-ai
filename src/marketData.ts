@@ -280,7 +280,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
- const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,kcexSignals=asset.kind==="dex"?{spotDemand:none,smartAccumulation:none,whales:none}:await fetchKcexTradeSignals(base,now,none);
+ const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,kcexSignalsPromise:Promise<KcexTradeSignals>=asset.kind==="dex"?Promise.resolve({spotDemand:none,smartAccumulation:none,whales:none}):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT";
   const [bookResult,tradesResult]=await Promise.allSettled([
@@ -296,7 +296,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    const side=String(trade?.side||"").toLowerCase();if(side==="buy"||side==="bid")buyUsd+=amount;else if(side==="sell"||side==="ask")sellUsd+=amount;
    notionals.push(amount);
   }
-  const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
+  const total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null,kcexSignals=await kcexSignalsPromise;
   const spotDemand=kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:(buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش معاملات خرید به فروش ثبت‌شده در معاملات عمومی Bitpin","Bitpin public matches",now));
   let bidUsd=0,askUsd=0;
   const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
@@ -336,6 +336,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  ]);
  const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
  const kline=value(0),depth=value(1),binanceFunding=value(2),binanceOi=value(3),binanceLs=value(4),bybitFunding=value(5),bybitOi=value(6),bybitLs=value(7);
+ const kcexSignals=await kcexSignalsPromise;
  const directOk=jobs.some((job,i)=>job.status==="fulfilled"&&(
   i===0&&Array.isArray(value(i))&&value(i).length>0 ||
   i===1&&Array.isArray(value(i)?.bids) ||
