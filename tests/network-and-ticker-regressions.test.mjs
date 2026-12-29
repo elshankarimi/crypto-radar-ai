@@ -124,7 +124,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(marketData,/fallback:\["Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must prefer live local Iranian exchanges before global providers");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
   assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
-  assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:2200/,"fallback direct requests need a realistic handset timeout");
+  assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:1500/,"no-VPN source detection must fail over quickly");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
@@ -1106,7 +1106,7 @@ test("near-chart executed-trade sampling accepts prints across the requested no-
 
 test("KCEX is selectable only when the shared price-and-chart live probe succeeds",()=>{
  assert.match(chartSources,/export const CHART_CANDLE_SOURCES:ChartCandleSource\[\]=\["KCEX"/);
- assert.match(app,/CHART_CANDLE_SOURCES\.map\(source=>/);
+ assert.match(app,/CHART_CANDLE_SOURCES\.filter\(source=>availableChartSources\.includes\(source\)\)\.map\(source=>/);
  assert.match(app,/availableChartSources\.includes\(source\)/);
  assert.doesNotMatch(app,/availableChartSources\.length\?availableChartSources\.map/);
  assert.match(overlay,/private static final String\[\] SPOT_SOURCES=\{"KCEX"/);
