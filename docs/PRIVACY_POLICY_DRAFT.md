@@ -4,9 +4,11 @@
 
 **Effective date:** [OWNER CONFIRMATION REQUIRED]
 
-**Data controller / publisher:** [OWNER CONFIRMATION REQUIRED: legal name or responsible person and address]
+**Data controller / publisher:** Elshan Karimi  
+**Controller postal address:** [OWNER CONFIRMATION REQUIRED: postal address for applicable legal notices]
 
-**Privacy contact:** [OWNER CONFIRMATION REQUIRED: monitored email or contact URL]
+**Privacy and project contact:** love.elshan@gmail.com  
+**Contact monitoring and response process:** [OWNER CONFIRMATION REQUIRED]
 
 ## 1. What the app does
 
@@ -79,8 +81,8 @@ The owner should publish a dated change history and provide a monitored privacy 
 
 ## Owner completion checklist
 
-- [ ] Confirm controller/publisher legal name and address.
-- [ ] Add monitored privacy and support contact.
+- [x] Record the responsible publisher name (Elshan Karimi); controller postal address remains to be confirmed.
+- [x] Add the owner-provided public contact email (love.elshan@gmail.com); confirm that it is monitored and suitable for privacy/support requests.
 - [ ] Confirm target countries, minimum age, and applicable legal bases.
 - [ ] Inventory the shipped APK and deployed Worker for all SDKs, telemetry, analytics, crash reporting, and network destinations.
 - [ ] Confirm the exact AI provider routing and provider retention/opt-out settings.
