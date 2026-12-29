@@ -986,11 +986,12 @@ test("KCEX public ticker parsing accepts the official unwrapped response and quo
   assert.match(marketData,/exchange==="KCEX"/);
 });
 
-test("manual spot source selection is strict and applies to chart and watchlist quotes",()=>{
+test("chart spot price is locked to the same provider as chart candles",()=>{
   assert.match(app,/probeSpotSource/);
-  assert.match(app,/if\(requestedSpot\)\s*\{\s*quote=await probeSpotSource/);
-  assert.match(app,/requestedSpotSource\?await probeSpotSource/);
-  assert.match(app,/preferredSpotSource\]\);/);
+  assert.match(app,/chartSourceAsset!==chosen\.id\|\|!chartSource/);
+  assert.match(app,/probeSpotSource\(chosen\.pair\|\|chosen\.id,source,chosen\.name\)/);
+  assert.match(app,/setChartSourceAsset\(chosen\.id\)/);
+  assert.doesNotMatch(app,/displayPrice=aggregatedQuote\?\.price\?\?current\?\.price/);
 });
 
 test("floating radar uses native Binance-first priority without resetting the native service on every ticker tick",()=>{
