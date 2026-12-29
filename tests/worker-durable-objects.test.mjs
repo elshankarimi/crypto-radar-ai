@@ -306,7 +306,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     assert.equal(vpnResponse.status, 200);
     const vpnBody = await vpnResponse.json();
     assert.deepEqual(vpnBody.quotes[0].errors.map(item => item.source), [
-      "Binance", "Coinbase", "Bybit", "KCEX", "CoinGecko", "CoinGlass", "KuCoin",
+      "KCEX", "Binance", "Coinbase", "Bybit", "CoinGecko", "CoinGlass", "KuCoin",
       "Tabdeal", "Nobitex", "Wallex", "Bitpin"
     ]);
 
