@@ -679,11 +679,11 @@ public class TickerOverlayService extends Service {
     if(!symbol.matches("[A-Z0-9]{2,15}"))return null;
     try{
       if("KCEX".equals(source)){
-        JSONObject x=readSpotObject("https://api.kkcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
+        JSONObject x=readSpotObject("https://api.kcex.com/data/api/v1/getTicker?market="+symbol.toLowerCase(Locale.ROOT)+"_usdt"),row=x==null?null:x.optJSONObject("data");if(row==null)row=x;
         return rareQuote(row==null?Double.NaN:row.optDouble("price",Double.NaN),row==null?0:row.optDouble("rate",0),"KCEX");
       }
       if("Binance".equals(source)){
-        String host=isVpnActive()?"https://api.binance.com":"https://data-api.binance.vision";JSONObject x=readPublicObject(host+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");
+        String primary=isVpnActive()?"https://api.binance.com":"https://data-api.binance.vision",backup=isVpnActive()?"https://data-api.binance.vision":"https://api.binance.com";JSONObject x=readPublicObject(primary+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");if(x==null)x=readPublicObject(backup+"/api/v3/ticker/24hr?symbol="+symbol+"USDT");
         return rareQuote(x==null?Double.NaN:x.optDouble("lastPrice",Double.NaN),x==null?0:x.optDouble("priceChangePercent",0),source);
       }
       if("Coinbase".equals(source)){
@@ -850,7 +850,7 @@ public class TickerOverlayService extends Service {
   private int directCexListingStatus(String symbol){
     int checked=0;String[] quotes={"USDT","USDC","USD"};
     try{
-      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market="+URLEncoder.encode(symbol.toLowerCase(Locale.ROOT)+"_usdt","UTF-8"));
+      JSONObject response=readPublicObject("https://api.kcex.com/data/api/v1/getTicker?market="+URLEncoder.encode(symbol.toLowerCase(Locale.ROOT)+"_usdt","UTF-8"));
       JSONObject data=response==null?null:response.optJSONObject("data");
       if(data!=null){checked++;double price=data.optDouble("close",data.optDouble("last",data.optDouble("price",data.optDouble("lastPrice",0))));if(price>0&&!Double.isNaN(price))return 1;}
     }catch(Exception ignored){}
@@ -941,16 +941,16 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private JSONObject fetchKcexRareRestQuote(JSONObject item){
     try{
-      JSONObject response=readPublicObject("https://api.kkcex.com/data/api/v1/getTicker?market=rare_usdt");
+      JSONObject response=readPublicObject("https://api.kcex.com/data/api/v1/getTicker?market=rare_usdt");
       JSONObject row=response==null?null:response.optJSONObject("data");if(row==null)row=response;double price=row==null?Double.NaN:row.optDouble("price",Double.NaN),change=row==null?0:row.optDouble("rate",0);
-      if(!Double.isFinite(price)||price<=0){JSONObject all=readPublicObject("https://api.kkcex.com/data/api/v1/getTickers");row=all==null?null:all.optJSONObject("rare_usdt");price=row==null?Double.NaN:row.optDouble("price",Double.NaN);change=row==null?0:row.optDouble("rate",0);}
+      if(!Double.isFinite(price)||price<=0){JSONObject all=readPublicObject("https://api.kcex.com/data/api/v1/getTickers");row=all==null?null:all.optJSONObject("rare_usdt");price=row==null?Double.NaN:row.optDouble("price",Double.NaN);change=row==null?0:row.optDouble("rate",0);}
       return rareQuote(price,change,"KCEX");
     }catch(Exception ignored){return null;}
   }
 
   private String[] autoSpotPriority(){
-    // Same CEX-first spot order with and without VPN; only transport mode differs.
-    return new String[]{"KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin"};
+    // Binance is the first live spot source; KCEX is retained as a later fallback until handset reachability is proven.
+    return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
@@ -1031,7 +1031,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     try{
       URL target=new URL(url);
       String host=target.getHost()==null?"":target.getHost().toLowerCase(Locale.ROOT);
-      String allowed="|crypto-radar-alerts.love-elshan.workers.dev|api.kkcex.com|api.binance.com|data-api.binance.vision|api.exchange.coinbase.com|api.bybit.com|api.bybit.eu|api.coingecko.com|pro-api.coinmarketcap.com|api.kucoin.com|api.tabdeal.org|apiv2.nobitex.ir|api.wallex.ir|api.bitpin.org|ibahoosham.ir|raw.githubusercontent.com|cdn.jsdelivr.net|api.geckoterminal.com|api.coinpaprika.com|www.okx.com|api.mexc.com|api.gateio.ws|api.bitget.com|api.dexscreener.com|";
+      String allowed="|crypto-radar-alerts.love-elshan.workers.dev|api.kcex.com|api.binance.com|data-api.binance.vision|api.exchange.coinbase.com|api.bybit.com|api.bybit.eu|api.coingecko.com|pro-api.coinmarketcap.com|api.kucoin.com|api.tabdeal.org|apiv2.nobitex.ir|api.wallex.ir|api.bitpin.org|ibahoosham.ir|raw.githubusercontent.com|cdn.jsdelivr.net|api.geckoterminal.com|api.coinpaprika.com|www.okx.com|api.mexc.com|api.gateio.ws|api.bitget.com|api.dexscreener.com|";
       if(!"https".equalsIgnoreCase(target.getProtocol())||!allowed.contains("|"+host+"|")||target.getUserInfo()!=null||(target.getPort()!=-1&&target.getPort()!=443)||target.getRef()!=null)return null;
       c=(HttpURLConnection)target.openConnection();
       c.setRequestMethod("GET");
@@ -1039,7 +1039,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setConnectTimeout(connectTimeout);
       c.setReadTimeout(readTimeout);
       c.setRequestProperty("Accept","application/json");
-      if("api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
+      if("api.kcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
       c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
       if(c.getResponseCode()!=200)return null;
