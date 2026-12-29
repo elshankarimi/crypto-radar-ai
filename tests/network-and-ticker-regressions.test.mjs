@@ -121,7 +121,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
   assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put Binance ahead of KCEX");
-  assert.match(marketData,/fallback:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must keep KCEX behind Binance and other primary CEX feeds");
+  assert.match(marketData,/fallback:\["Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must prefer live local Iranian exchanges before global providers");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
   assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:2200/,"fallback direct requests need a realistic handset timeout");
@@ -1104,7 +1104,7 @@ test("near-chart executed-trade sampling accepts prints across the requested no-
  assert.equal(stale.length,0,"the same prints must remain stale for a three-minute-only sample");
 });
 
-test("KCEX remains selectable in the shared price-and-chart menu even when its live probe fails",()=>{
+test("KCEX is selectable only when the shared price-and-chart live probe succeeds",()=>{
  assert.match(chartSources,/export const CHART_CANDLE_SOURCES:ChartCandleSource\[\]=\["KCEX"/);
  assert.match(app,/CHART_CANDLE_SOURCES\.map\(source=>/);
  assert.match(app,/availableChartSources\.includes\(source\)/);
@@ -1124,4 +1124,15 @@ test("floating radar keeps background refresh single-flight and resumes after ne
  assert.match(overlay,/unregisterNetworkCallback\(networkCallback\)/,"network callback must be unregistered with the service");
  assert.match(overlay,/handler\.postDelayed\(this,REFRESH_MS\)/,"foreground service must retain its periodic refresh loop after the Activity is closed");
  assert.match(overlay,/return START_STICKY/,"Android may recreate the service after process reclamation");
+});
+
+
+test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions before global CEX feeds",()=>{
+  assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
+  assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
+  assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,mode==="fallback"\?4:2\)/,"once a live source is selected, the flow router must not keep collecting lower-priority providers");
+  assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
+  assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
+  assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
 });
