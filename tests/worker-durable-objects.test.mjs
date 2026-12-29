@@ -372,6 +372,39 @@ test("app updater Worker endpoint enumerates prereleases instead of GitHub stabl
 });
 
 
+test("latest-release proxy uses no-store without incompatible Cloudflare cacheTtl zero", async () => {
+  const previousFetch = globalThis.fetch;
+  let upstreamOptions;
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input.url);
+    assert.equal(url.hostname, "api.github.com");
+    upstreamOptions = init;
+    return new Response(JSON.stringify([{
+      tag_name: "v3.24.74",
+      draft: false,
+      prerelease: false,
+      assets: [{
+        name: "Crypto-Radar-AI-3.24.74.apk",
+        size: 2000000,
+        browser_download_url: "https://github.com/elshankarimi/crypto-radar-ai/releases/download/v3.24.74/Crypto-Radar-AI-3.24.74.apk"
+      }]
+    }]), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const response = await worker.fetch(new Request("https://worker.test/api/app/latest-release"), {
+      REQUEST_LIMITER: { limit: async () => ({ success: true }) }
+    });
+    assert.equal(response.status, 200, await response.clone().text());
+    assert.equal(upstreamOptions.cache, "no-store");
+    assert.equal(upstreamOptions.cf, undefined, "do not combine cache:no-store with Cloudflare cacheTtl:0");
+    const release = await response.json();
+    assert.equal(release.tag_name, "v3.24.74");
+    assert.equal(release.assets[0].name, "Crypto-Radar-AI-3.24.74.apk");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("Worker CORS rejects untrusted origins and allows only the Android WebView origin", async () => {
   const denied = await worker.fetch(new Request("https://worker.test/api/sync", {
     method: "OPTIONS",
