@@ -93,7 +93,7 @@ export async function fetchMarketDirect(url:string,init:RequestInit={},timeoutMs
 export async function fetchMarket(url:string,init:RequestInit={}):Promise<Response>{
  return fetchMarketDirect(url,init);
 }
-const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com"]);
+const RSS_HOSTS=new Set(["www.coindesk.com","cointelegraph.com","decrypt.co","www.theblock.co","blockworks.co","cryptoslate.com","bitcoinmagazine.com","coinjournal.net","farside.co.uk","charts.explore21.com","r.jina.ai"]);
 /** Direct handset-only RSS text request; no Worker fallback is performed here. */
 export async function fetchPublicTextDirect(url:string,init:RequestInit={},timeoutMs=4500):Promise<string>{
  let parsed:URL;try{parsed=new URL(url);}catch{throw new Error("Invalid public feed URL");}
