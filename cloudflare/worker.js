@@ -1008,7 +1008,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=networkMode==="vpn"?["Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["Nobitex","Bitpin","Tabdeal","Wallex","Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"];
+  const sourcePriority=networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["Nobitex","Bitpin","Tabdeal","Wallex","Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
   const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers.filter(([name])=>sourcePriority.includes(name));
   for(const [name,loader] of selectedProviders.filter(([name])=>(includeDexScreener||name!=="DexScreener"))){
@@ -1061,7 +1061,7 @@ export async function withSharedEdgeQuoteCache(request,produce){
  return new Response(JSON.stringify(payload),{status:result.status,statusText:result.statusText,headers});
 }
 
-const MARKET_ROUTING_VERSION="3.24.49";
+const MARKET_ROUTING_VERSION="3.24.73";
 const cexQuoteCache=new Map();
 async function getCexQuote(symbol,env={},assetName="",allowLocalFallback=true,preferredSource="",includeDexScreener=false,networkMode="fallback"){
  const key=[MARKET_ROUTING_VERSION,String(symbol).toUpperCase(),String(assetName).toLowerCase(),String(allowLocalFallback),String(preferredSource),String(includeDexScreener),networkMode].join("|");
@@ -2216,7 +2216,7 @@ export default {
         // GitHub /releases/latest deliberately excludes prereleases. The app's owner-testing
         // channel uses signed prerelease APKs, so enumerate releases and select the newest
         // valid APK by semantic version instead of silently returning an older stable tag.
-        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { headers: { accept: "application/vnd.github+json", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 5, cacheEverything: true } });
+        const upstream = await fetch("https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=20", { cache: "no-store", headers: { accept: "application/vnd.github+json", "cache-control": "no-cache", "user-agent": "Crypto-Radar-AI-Updater" }, cf: { cacheTtl: 0, cacheEverything: false } });
         if (!upstream.ok) return response({ error: "release metadata unavailable", upstreamStatus: upstream.status }, 502);
         const releases = await upstream.json();
         if (!Array.isArray(releases)) return response({ error: "invalid release metadata" }, 502);
