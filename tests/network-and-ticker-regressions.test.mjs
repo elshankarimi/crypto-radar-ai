@@ -935,8 +935,8 @@ test("Binance-first handset candle routing defers KCEX and keeps Worker disabled
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
- assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market data engine must not call Worker");
- assert.doesNotMatch(marketData,/fetchWorkerFallback/,"market candles and indicators must remain Worker-free");
+ assert.doesNotMatch(marketData,/fetchWorkerFallback\\("\\/api\\/market\\/candles\\?/,"market candle routing must remain handset-direct");
+ assert.match(marketData,/fetchWorkerFallback\\("\\/api\\/market\\/indicators\\?/,"only missing macro indicators may use Worker as a last resort");
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
