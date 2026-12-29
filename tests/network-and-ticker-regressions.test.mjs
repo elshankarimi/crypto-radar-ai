@@ -480,7 +480,7 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.doesNotMatch(app,/kcexRare\?"—"/);
   assert.doesNotMatch(app,/exchange:kcexRare\?"KCEX"/);
   assert.match(app,/rareCex=w\.kind==="cex"&&w\.symbol\.toUpperCase\(\)==="RARE"/);
-  assert.match(app,/exchange:rareCex\?"KCEX":w\.exchange\|\|""/);
+  assert.match(app,/exchange:w\.exchange\|\|""/,"RARE must not be hard-pinned to KCEX in the floating radar");
   assert.doesNotMatch(overlay,/WORKER\+"\/api\/market\/quote\?"/);
   assert.match(overlay,/return fetchDirectQuote\(item\);/);
   assert.doesNotMatch(overlay,/if\("KCEX"\.equalsIgnoreCase\(item\.optString\("exchange"\)\)&&"RARE"\.equalsIgnoreCase\(item\.optString\("symbol"\)\)\)return null/);
