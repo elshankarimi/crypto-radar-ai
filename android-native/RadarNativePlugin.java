@@ -174,9 +174,10 @@ public class RadarNativePlugin extends Plugin {
             java.util.Iterator<String> keys = suppliedHeaders.keys();
             while (keys.hasNext()) {
               String key = keys.next();
-              if (!"accept".equalsIgnoreCase(key) && !"x-cg-demo-api-key".equalsIgnoreCase(key)) continue;
+              if (!"accept".equalsIgnoreCase(key) && !"content-type".equalsIgnoreCase(key) && !"x-cg-demo-api-key".equalsIgnoreCase(key)) continue;
               String value = suppliedHeaders.optString(key, "");
               if (value.length() > 512 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) throw new SecurityException("Invalid direct request header");
+              if ("content-type".equalsIgnoreCase(key) && !"application/x-www-form-urlencoded".equalsIgnoreCase(value) && !"application/json".equalsIgnoreCase(value)) throw new SecurityException("Unsupported direct request content type");
               if ("x-cg-demo-api-key".equalsIgnoreCase(key) && !current.getHost().equalsIgnoreCase(originalHost)) continue;
               connection.setRequestProperty(key, value);
             }
