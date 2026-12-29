@@ -35,7 +35,7 @@ const PROXY_PATH_RULES = {
   "apiv2.nobitex.ir": [/^\/market\/(?:stats|udf\/history)$/],
   "api.bitpin.org": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
   "api.bitpin.ir": [/^\/api\/v1\/(?:mkt\/tickers|mth\/orderbook|mth\/matches)\/$/],
-  "api.kkcex.com": [/^\/data\/api\/v1\/(?:getTickers|getTicker|getTrades|getKLine|getMarketConfig)$/],
+  "api.kcex.com": [/^\/data\/api\/v1\/(?:getTickers|getTicker|getTrades|getKLine|getMarketConfig)$/],
   "api.mexc.com": [/^\/api\/v3\/(?:ticker\/24hr|exchangeInfo|trades)$/],
   "api.coinpaprika.com": [/^\/v1\/(?:global|search\/?|tickers\/[A-Za-z0-9_-]+)$/],
   "api.coinmarketcap.com": [/^\/data-api\/v3\/cryptocurrency\/search$/],
@@ -893,17 +893,17 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }catch(error){errors.push({source:name,error:String(error?.message||error).slice(0,100)});return null;}
   };
   const providers=[
-    ["KCEX",async()=>{
-      const x=await quoteJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(symbol.toLowerCase()+"_usdt"),{cf:{cacheTtl:0,cacheEverything:false}});
-      const q=x?.data&&typeof x.data==="object"?x.data:x,price=Number(q?.price);
-      if(!validPrice(price))throw new Error("KCEX spot ticker unavailable");
-      const rawTime=q.timestamp,parsedTime=Number(rawTime),sourceTime=parsedTime>1e12?parsedTime:parsedTime>1e9?parsedTime*1000:Date.parse(rawTime)||null;
-      return {market:"CEX",price,change24h:Number(q.rate)||0,highPrice:Number(q.high)||price,lowPrice:Number(q.low)||price,volume24h:Number(q.moneyVol)||null,sourceTime};
-    }],
     ["Binance",async()=>{
       const x=await quoteJson("https://api.binance.com/api/v3/ticker/24hr?symbol="+encodeURIComponent(symbol+"USDT")),price=Number(x.lastPrice);
       if(!validPrice(price))throw new Error("Binance spot ticker unavailable");
       return {market:"CEX",price,change24h:Number(x.priceChangePercent)||0,highPrice:Number(x.highPrice)||price,lowPrice:Number(x.lowPrice)||price,volume24h:Number(x.quoteVolume)||null,sourceTime:Number(x.closeTime)||null};
+    }],
+    ["KCEX",async()=>{
+      const x=await quoteJson("https://api.kcex.com/data/api/v1/getTicker?market="+encodeURIComponent(symbol.toLowerCase()+"_usdt"),{cf:{cacheTtl:0,cacheEverything:false}});
+      const q=x?.data&&typeof x.data==="object"?x.data:x,price=Number(q?.price);
+      if(!validPrice(price))throw new Error("KCEX spot ticker unavailable");
+      const rawTime=q.timestamp,parsedTime=Number(rawTime),sourceTime=parsedTime>1e12?parsedTime:parsedTime>1e9?parsedTime*1000:Date.parse(rawTime)||null;
+      return {market:"CEX",price,change24h:Number(q.rate)||0,highPrice:Number(q.high)||price,lowPrice:Number(q.low)||price,volume24h:Number(q.moneyVol)||null,sourceTime};
     }],
     ["Coinbase",async()=>{
       const product=await findCoinbaseProduct(symbol+"USDT");if(!product)throw new Error("Coinbase spot pair unavailable");
@@ -997,7 +997,7 @@ async function getCexQuoteUncached(symbol, env = {}, assetName = "", allowLocalF
     }]
 
   ];
-  const sourcePriority=networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["KCEX","CoinGecko","Nobitex","Bitpin","Tabdeal","Wallex","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"];
+  const sourcePriority=networkMode==="vpn"?["Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["Nobitex","Bitpin","Tabdeal","Wallex","Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"];
   providers.sort((a,b)=>sourcePriority.indexOf(a[0])-sourcePriority.indexOf(b[0]));
   const selectedProviders=_preferredSource?providers.filter(([name])=>name===_preferredSource):providers.filter(([name])=>sourcePriority.includes(name));
   for(const [name,loader] of selectedProviders.filter(([name])=>(includeDexScreener||name!=="DexScreener"))){
@@ -1464,7 +1464,7 @@ async function searchCexListings(query){
  if(!assets.length){const aliases={BITCOIN:"BTC",ETHEREUM:"ETH",SOLANA:"SOL",BINANCECOIN:"BNB",RIPPLE:"XRP",DOGECOIN:"DOGE",CARDANO:"ADA",SUI:"SUI",ONDO:"ONDO",CHAINLINK:"LINK",POLKADOT:"DOT",AVALANCHE:"AVAX"};const symbol=aliases[clean(raw)];if(symbol)assets=[{id:"alias-"+symbol,symbol,name:raw}];}
  const quotes=["USDT","USDC","USD"];
  const listingsFor=async asset=>{const base=asset.symbol,listings=[],add=(exchange,pair)=>{const p=String(pair||"").toUpperCase();if(p&&!listings.some(x=>x.exchange===exchange&&x.pair===p))listings.push({exchange,pair:p});};
- const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q))),fetchJson("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base)),fetchJson("https://www.okx.com/api/v5/public/instruments?instType=SPOT"),fetchJson("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.kkcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt")),fetchJson("https://api.kkcex.com/data/api/v1/getMarketConfig")]);
+ const jobs=await Promise.allSettled([fetchJson("https://api.binance.com/api/v3/exchangeInfo?symbols="+encodeURIComponent(JSON.stringify(quotes.map(q=>base+q)))),fetchJson("https://api.exchange.coinbase.com/products"),fetchJson("https://api.kucoin.com/api/v2/symbols"),...quotes.map(q=>fetchJson("https://api.bybit.com/v5/market/instruments-info?category=spot&symbol="+encodeURIComponent(base+q))),fetchJson("https://api.gateio.ws/api/v4/spot/currency_pairs?currency="+encodeURIComponent(base)),fetchJson("https://www.okx.com/api/v5/public/instruments?instType=SPOT"),fetchJson("https://api.bitget.com/api/v2/spot/public/symbols?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.mexc.com/api/v3/exchangeInfo?symbol="+encodeURIComponent(base+"USDT")),fetchJson("https://api.kcex.com/data/api/v1/getTicker?market="+encodeURIComponent(base.toLowerCase()+"_usdt")),fetchJson("https://api.kcex.com/data/api/v1/getMarketConfig")]);
  const coverage=new Set();
  if(asset.id&&!String(asset.id).startsWith("cex-")){try{const tickers=await fetchJson("https://api.coingecko.com/api/v3/coins/"+encodeURIComponent(asset.id)+"/tickers?order=volume_desc&page=1&depth=true",{timeoutMs:15000,headers:{"accept":"application/json","user-agent":"CryptoRadarAI/3.24.34"}}),marketMap={"binance":"Binance","gdax":"Coinbase","coinbase-exchange":"Coinbase","bybit_spot":"Bybit","kucoin":"KuCoin","okx":"OKX","gate":"Gate.io","bitget":"Bitget","mxc":"MEXC","mexc":"MEXC","kcex":"KCEX"};for(const ticker of tickers.tickers||[]){const exchange=marketMap[String(ticker.market?.identifier||"").toLowerCase()],target=String(ticker.target||"").toUpperCase(),baseSymbol=String(ticker.base||"").toUpperCase();if(exchange&&baseSymbol===base&&quotes.includes(target)){add(exchange,String(ticker.base)+"-"+target);coverage.add(exchange);}}}catch(_){}}
  const b=jobs[0];if(b.status==="fulfilled"){coverage.add("Binance");for(const x of b.value.symbols||[])if(x.status==="TRADING"&&x.baseAsset===base&&quotes.includes(x.quoteAsset))add("Binance",x.symbol);}
@@ -2201,10 +2201,10 @@ export default {
       if (target.length > 2048) return response({ error: "market URL too long" }, 414);
       let upstream;
       try { upstream = new URL(target); } catch (_) { return response({ error: "invalid market URL" }, 400); }
-      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kkcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
+      const allowedHosts = new Set(["api.binance.com","api.coingecko.com","api.dexscreener.com","api.geckoterminal.com","api.kucoin.com","api.bybit.com","api.bybit.eu","api.bytick.com","api.coinpaprika.com","api.coinmarketcap.com","api.blockchaincenter.net","api.alternative.me","api.rugcheck.xyz","api.gopluslabs.io","api.exchange.coinbase.com","api.gateio.ws","www.okx.com","api.bitget.com","api.wallex.ir","apiv2.nobitex.ir","api.bitpin.org","api.bitpin.ir","api.kcex.com","raw.githubusercontent.com","cdn.jsdelivr.net","ibahoosham.ir","api.mexc.com"]);
       if (upstream.protocol !== "https:" || !allowedHosts.has(upstream.hostname.toLowerCase()) || !isAllowedMarketProxyPath(upstream.hostname, upstream.pathname) || upstream.port || upstream.username || upstream.password || upstream.hash || [...upstream.searchParams.keys()].some(key => /api.?key|token|secret|access.?token/i.test(key))) return response({ error: "market host, path or credential-bearing URL is not allowed" }, 403);
       try {
-        const isKcex=upstream.hostname.toLowerCase()==="api.kkcex.com";
+        const isKcex=upstream.hostname.toLowerCase()==="api.kcex.com";
          const upstreamResponse = await fetch(upstream.toString(), { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(10000), ...(isKcex?{cf:{cacheTtl:0,cacheEverything:false}}:{cf:{cacheTtl:10,cacheEverything:true}}) });
         const contentType = upstreamResponse.headers.get("content-type") || "";
         if (!upstreamResponse.ok && upstream.hostname === "api.binance.com" && [403, 451, 502, 503, 504].includes(upstreamResponse.status)) {
