@@ -5,6 +5,7 @@ export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:n
 export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000,extraHeaders:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json",...extraHeaders}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
+async function getKcexJson(path:string,timeout=4500){let lastError:unknown;for(const host of ["https://api.kcex.com","https://api.kkcex.com"]){try{return await getJson(host+path,timeout,{"content-type":"application/x-www-form-urlencoded"});}catch(error){lastError=error;}}throw lastError||new Error("KCEX public REST unavailable");}
 /** Direct handset retry helper; it never contacts the Worker. */
 async function getJsonDirectRetry(url:string,timeout=14000){return getJson(url,timeout);}
 export async function fetchFundamentals(id:string):Promise<FundamentalSnapshot|null>{
@@ -29,7 +30,7 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  const cached=recentCexTradeCache.get(base),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const kcexJob=()=> (async()=>{
-  const payload=await getJson("https://api.kcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500,{"content-type":"application/x-www-form-urlencoded"});
+  const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500);
   // KCEX public REST schema: [timestamp_ms, price, quantity, "bid"|"ask", trade_id].
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data?.records)?payload.data.records:Array.isArray(payload?.data?.trades)?payload.data.trades:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:Array.isArray(payload?.result?.list)?payload.result.list:[];
   if(!rows.length)throw Error("KCEX returned no recent public trades");
@@ -95,7 +96,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   if(backups.length)return backups;
   try{
    const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
-   const j=await getJson("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500,{"content-type":"application/x-www-form-urlencoded"});
+   const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500);
    const rows=Array.isArray(j?.datas)?j.datas:[],bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);
    const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);
    if(volume>0)return [{name:"KCEX candles",volume}];
@@ -145,7 +146,7 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
  if(!base)throw new Error("invalid symbol");
  const pair=base+"USDT",mode=await getNetworkMode();
  const kcexJob=async()=>{
-  const payload=await getJson("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type=1day&since=0",6500,{"content-type":"application/x-www-form-urlencoded"});
+  const payload=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type=1day&since=0",6500);
   const rows=Array.isArray(payload?.datas)?payload.datas:[];
   const quoteVolume=(row:any[])=>{const amount=Number(row?.[6]),close=Number(row?.[4]),baseVolume=Number(row?.[5]);return Number.isFinite(amount)&&amount>0?amount:close>0&&baseVolume>0?close*baseVolume:NaN;};
   const history=rows.slice(0,-1).slice(-30).map(quoteVolume).filter((x:number)=>Number.isFinite(x)&&x>0),latest=rows[rows.length-1],volume=latest?quoteVolume(latest):NaN;
