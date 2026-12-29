@@ -59,7 +59,7 @@ function AppUpdatePanel(){
     return r.json();
    }));
    if(controller.signal.aborted)throw new Error("مهلت بررسی نسخه تمام شد؛ اتصال اینترنت یا دسترسی به منابع بروزرسانی را بررسی کن.");
-   const candidates=responses.filter((x:any)=>x.status==="fulfilled").flatMap((x:any)=>Array.isArray(x.value)?x.value:[x.value]).filter((x:any)=>!x.draft&&!x.prerelease&&/^v?\\d+\\.\\d+\\.\\d+$/.test(String(x.tag_name||""))).map((d:any)=>{
+   const candidates=responses.filter((x:any)=>x.status==="fulfilled").flatMap((x:any)=>Array.isArray(x.value)?x.value:[x.value]).filter((x:any)=>!x.draft&&!x.prerelease&&/^v?\d+\.\d+\.\d+$/.test(String(x.tag_name||""))).map((d:any)=>{
     const v=String(d.tag_name).replace(/^v/,""),expectedName="Crypto-Radar-AI-"+v+".apk",expectedUrl="https://github.com/elshankarimi/crypto-radar-ai/releases/download/"+String(d.tag_name)+"/"+expectedName;
     const asset=(d.assets||[]).find((x:any)=>x.name===expectedName&&Number(x.size)>1000000&&x.browser_download_url===expectedUrl);
     return asset?{...d,assets:[asset]}:null;
