@@ -23,17 +23,21 @@ export async function collectFreshTradeSources<T extends TimedExecutedTrade>(
  loaders:Array<()=>Promise<{name:string;trades:T[]}>>,
  now=Date.now(),
  maxAgeMs=180000,
- maxSources=2
+ maxSources=2,
+ batchSize=2
 ):Promise<Array<{name:string;trades:T[]}>>{
- const accepted:Array<{name:string;trades:TimedExecutedTrade[]}>=[];
- for(const load of loaders){
-  if(accepted.length>=Math.max(1,maxSources))break;
-  try{
-   const sample=await load();
+ const accepted:Array<{name:string;trades:T[]}>=[];
+ const width=Math.max(1,Math.floor(batchSize)),limit=Math.max(1,maxSources);
+ for(let offset=0;offset<loaders.length&&accepted.length<limit;offset+=width){
+  const batch=loaders.slice(offset,offset+width),results=await Promise.allSettled(batch.map(load=>load()));
+  // Preserve provider priority when selecting among responses from the same fallback tier.
+  for(const result of results){
+   if(result.status!=="fulfilled"||accepted.length>=limit)continue;
+   const sample=result.value;
    if(!sample||typeof sample.name!=="string"||!Array.isArray(sample.trades))continue;
    const trades=filterFreshExecutedTrades(sample.trades,now,maxAgeMs);
    if(trades.length>=3)accepted.push({name:sample.name,trades});
-  }catch{/* continue down the provider fallback chain */}
+  }
  }
- return accepted as Array<{name:string;trades:T[]}>;
+ return accepted;
 }
