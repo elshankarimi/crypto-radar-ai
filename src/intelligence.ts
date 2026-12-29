@@ -28,8 +28,8 @@ const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTrad
 function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
  const cached=recentCexTradeCache.get(base),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
- const kcexJob=(async()=>{
-  const payload=await getJson("https://api.kkcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500,{"content-type":"application/x-www-form-urlencoded"});
+ const kcexJob=()=> (async()=>{
+  const payload=await getJson("https://api.kcex.com/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),4500,{"content-type":"application/x-www-form-urlencoded"});
   // KCEX public REST schema: [timestamp_ms, price, quantity, "bid"|"ask", trade_id].
   const rows=Array.isArray(payload)?payload:Array.isArray(payload?.datas)?payload.datas:Array.isArray(payload?.data?.records)?payload.data.records:Array.isArray(payload?.data?.trades)?payload.data.trades:Array.isArray(payload?.data)?payload.data:Array.isArray(payload?.results)?payload.results:Array.isArray(payload?.result?.list)?payload.result.list:[];
   if(!rows.length)throw Error("KCEX returned no recent public trades");
@@ -50,24 +50,13 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   ()=> (async()=>{const j=await getJson("https://api.kucoin.com/api/v1/market/histories?symbol="+encodeURIComponent(kucoinPair),6500);const rows=Array.isArray(j?.data)?j.data:[];if(!rows.length)throw Error("KuCoin trades unavailable");return {name:"KuCoin",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="sell",time:Number(t.time)}))};})(),
   ()=> (async()=>{const rows=await getJson("https://api.mexc.com/api/v3/trades?symbol="+encodeURIComponent(pair)+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("MEXC trades unavailable");return {name:"MEXC",trades:rows.map((t:any)=>{if(typeof t.isBuyerMaker!=="boolean")throw Error("MEXC trade side unavailable");return {price:Number(t.price),quantity:Number(t.qty),sell:t.isBuyerMaker,time:Number(t.time)};})};})(),
   ()=> (async()=>{const j=await getJson("https://www.okx.com/api/v5/market/trades?instId="+encodeURIComponent(base+"-USDT")+"&limit=500",6500);const rows=j.code==="0"&&Array.isArray(j.data)?j.data:[];if(!rows.length)throw Error("OKX trades unavailable");return {name:"OKX",trades:rows.map((t:any)=>({price:Number(t.px),quantity:Number(t.sz),sell:String(t.side).toLowerCase()==="sell",time:Number(t.ts)}))};})(),
-  ()=> (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})()
+  ()=> (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})(),
+  ()=>kcexJob()
  ];
  const promise=(async()=>{
-   // Ordered provider chain: KCEX → Binance → Coinbase → Bybit → KuCoin → MEXC → OKX → Gate.io (two-provider fallback tiers).
-   // Accept at most two independent fresh venues to balance coverage with handset quota use.
-   const primary=await collectFreshTradeSources([()=>kcexJob],Date.now(),180000,1,1);
-   const backups=await collectFreshTradeSources(jobs,Date.now(),180000,2-primary.length,2);
-   const direct=[...primary,...backups];
-   if(direct.length)return direct;
-   // Final independent retry only after every provider failed live freshness/schema validation.
-   try{
-    const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",8000);
-    if(Array.isArray(rows)){
-     const trades=filterFreshExecutedTrades(rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)})),Date.now(),180000);
-     if(trades.length>=3)return [{name:"Binance · direct retry",trades}];
-    }
-   }catch{}
-   return [];
+   // VPN: Binance first (api.binance.com, then Binance Vision); non-VPN: Binance Vision first. KCEX is a late fallback.
+   // Providers are attempted in bounded priority tiers; accept at most two independent fresh venues.
+   return collectFreshTradeSources(jobs,Date.now(),180000,2,2);
   })();
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
  recentCexTradeCache.set(base,{at:now,promise});
@@ -85,7 +74,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   const loadBinance=async()=>{
    let rows:any;
    try{rows=await getJson(binanceHost+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
-   catch{if(binanceHost==="https://api.binance.com")throw Error("Binance candles unavailable");rows=await getJson("https://api.binance.com/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
+   catch{const alternate=binanceHost==="https://api.binance.com"?"https://data-api.binance.vision":"https://api.binance.com";rows=await getJson(alternate+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
    if(!Array.isArray(rows))throw Error("Binance candles unavailable");
    const closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start);
    if(!closed.length)throw Error("Binance closed candles unavailable");
@@ -98,7 +87,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   // Only fan out to secondary candle feeds when Binance direct candles fail.
   const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
   const results=await Promise.allSettled([
-   (async()=>{const j=await getJson("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500,{"content-type":"application/x-www-form-urlencoded"});const rows=Array.isArray(j?.datas)?j.datas:[];const bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);if(volume<=0)throw Error("KCEX quote volume unavailable");return {name:"KCEX candles",volume};})(),
+   (async()=>{const j=await getJson("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500,{"content-type":"application/x-www-form-urlencoded"});const rows=Array.isArray(j?.datas)?j.datas:[];const bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);if(volume<=0)throw Error("KCEX quote volume unavailable");return {name:"KCEX candles",volume};})(),
    (async()=>{let rows:any=null;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/candles?granularity="+cfg.coinbase+"&start="+encodeURIComponent(new Date(start).toISOString())+"&end="+encodeURIComponent(new Date(now).toISOString()),6500);if(Array.isArray(rows)&&rows.length)break;}catch{}}if(!Array.isArray(rows)||!rows.length)throw Error("Coinbase candles unavailable");const bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=Math.floor(start/1000)&&Number(r[0])<=Math.floor(now/1000)),volume=bars.reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[4])||0)*Math.max(0,Number(r[5])||0),0);if(volume<=0)throw Error("Coinbase quote volume unavailable");return {name:"Coinbase",volume};})(),
    (async()=>{let rows:any;try{rows=await getJson("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+cfg.bybit+"&start="+Math.floor(start)+"&end="+now+"&limit=1000",6500);}catch{rows=await getJson("https://api.bybit.eu/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+cfg.bybit+"&start="+Math.floor(start)+"&end="+now+"&limit=1000",6500);}const bars=rows.result?.list||[];const volume=bars.filter((r:any)=>Array.isArray(r)&&Number(r[0])>=start&&Number(r[0])<=now).reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[6])||0),0);if(volume<=0)throw Error("Bybit quote volume unavailable");return {name:"Bybit",volume};})(),
    (async()=>{const rows=await getJson("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(kucoinPair)+"&type="+cfg.kucoin+"&startAt="+Math.floor(start/1000)+"&endAt="+Math.floor(now/1000),6500);const bars=Array.isArray(rows?.data)?rows.data:[];const volume=bars.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now).reduce((sum:number,r:any)=>sum+Math.max(0,Number(r[2])||0)*Math.max(0,Number(r[6])||0),0);if(volume<=0)throw Error("KuCoin quote volume unavailable");return {name:"KuCoin",volume};})()
@@ -148,7 +137,7 @@ export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolu
  if(!base)throw new Error("invalid symbol");
  const pair=base+"USDT",mode=await getNetworkMode();
  const kcexJob=async()=>{
-  const payload=await getJson("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type=1day&since=0",6500,{"content-type":"application/x-www-form-urlencoded"});
+  const payload=await getJson("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type=1day&since=0",6500,{"content-type":"application/x-www-form-urlencoded"});
   const rows=Array.isArray(payload?.datas)?payload.datas:[];
   const quoteVolume=(row:any[])=>{const amount=Number(row?.[6]),close=Number(row?.[4]),baseVolume=Number(row?.[5]);return Number.isFinite(amount)&&amount>0?amount:close>0&&baseVolume>0?close*baseVolume:NaN;};
   const history=rows.slice(0,-1).slice(-30).map(quoteVolume).filter((x:number)=>Number.isFinite(x)&&x>0),latest=rows[rows.length-1],volume=latest?quoteVolume(latest):NaN;
