@@ -22,9 +22,9 @@
 
 ### 1. Product and documentation
 - [x] Update the README's current version and correct its market-data routing/privacy descriptions; final owner review of historical feature notes remains required.
-- [ ] Publish a complete, accessible privacy notice before broad distribution. The draft in `docs/PRIVACY_POLICY_DRAFT.md` now records the owner-provided name and email, but remains non-final until the controller postal address, jurisdictions, retention periods, provider terms, and legal review are complete.
+- [ ] Publish a complete, accessible privacy notice before broad distribution. The draft in `docs/PRIVACY_POLICY_DRAFT.md` records the owner-provided name and email. No postal address or target jurisdiction has been supplied; do not invent either. Confirm exact providers, actual data flows, retention, legal requirements and obtain jurisdiction-appropriate review. The app currently has no third-party app/platform integrations, but it does contact market-data and infrastructure providers for its own features.
 - [x] Record the owner-provided public project/privacy contact email (`love.elshan@gmail.com`). [ ] Confirm the inbox is monitored and suitable for support and confidential vulnerability reports.
-- [ ] Owner chooses a software license. Until then, preserve the current default copyright position; do not imply that the public repository is open-source or grant rights.
+- [x] Owner decision recorded: source is public for viewing and inspection only; no permission is granted to copy, reuse, modify, or redistribute it. No open-source license is to be added. See `COPYRIGHT.md`.
 - [ ] Confirm third-party API, icon, font, package, and content licenses/attributions.
 
 ### 2. Security and privacy
@@ -51,10 +51,10 @@
 
 ## Safe next steps
 
-1. Correct README and publish the reviewed privacy notice.
-2. Resolve remaining owner-only decisions (controller postal address, contact monitoring, target jurisdictions, minimum age, license and data-retention/provider details).
-3. Complete independent security review and Android device matrix.
-4. Run isolated staging load tests after quota and resource availability are confirmed.
+1. Review the privacy draft against the shipped APK and deployed providers; confirm target jurisdictions, minimum age, retention and legal requirements. No postal address has been supplied.
+2. Confirm that the owner email is monitored and that a support/security response process exists.
+3. Complete independent security review and physical Android device matrix; CI success is not a substitute.
+4. Run isolated staging DAST and load tests only after staging access, quotas and resource availability are confirmed. The latest CI validates test scripts but does not execute the staging tests.
 5. Review this checklist and the PR evidence before deciding whether to merge or announce broad public availability.
 
 ## Explicit non-goals of this branch
