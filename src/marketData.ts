@@ -226,7 +226,7 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
  }
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
- const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
+ const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv",{},1800);
  const {latest,previous}=parseExplore21BitcoinHolderCsv(csv,now);
  const delta=latest.share-previous.share,score=50+Math.max(-40,Math.min(40,delta*12)),change=(delta>=0?"+":"")+delta.toFixed(3)+" واحد درصد",benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد";
  return scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves", "Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp);
@@ -234,7 +234,7 @@ async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Prom
 async function fetchLongTermHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<6*3600_000)return cached.value;
- const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,4000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,4000);}};
+ const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}};
  try{
   let asset=requested,payload:any,rows:any[]=[];
   const validRows=(value:any)=> (Array.isArray(value?.data)?value.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
@@ -297,7 +297,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
   try{
    const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1&needEtf="+(directEtf.score===null?"1":"0")+"&needLth="+(directLth.score===null?"1":"0");
-   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},11000),payload=await response.json(),server=payload?.indicators||{};
+   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},12000),payload=await response.json(),server=payload?.indicators||{};
    return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
   }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
  };
