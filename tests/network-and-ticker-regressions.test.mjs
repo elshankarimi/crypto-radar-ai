@@ -230,7 +230,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(androidQuote,/new URL\(WORKER\+\"\/api\/market\/quote/,"Android floating radar must never send market quote requests to Worker");
   assert.match(overlay,/private ExecutorService sourceScanIo;/);
   assert.match(overlay,/private volatile boolean sourceScanRunning=false;/);
-  assert.match(overlay,/sourceScanIo=Executors\.newFixedThreadPool\(2\)/);
+  assert.match(overlay,/sourceScanIo=Executors\.newFixedThreadPool\(6\)/);
   const scanStart=overlay.indexOf("private void refreshAvailableSources"),scanEnd=overlay.indexOf("private int dp",scanStart),scanCode=overlay.slice(scanStart,scanEnd);
   assert.match(scanCode,/sourceScanIo\.execute/);
   assert.match(scanCode,/sourceScanRunning\|\|now-lastSourceScanAt<20_000L/);
@@ -596,8 +596,8 @@ test("floating radar handset fallback uses direct providers only",()=>{
   const start=overlay.indexOf("private String[] autoSpotPriority"),end=overlay.indexOf("private String directCoinGeckoId",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  assert.ok(fallback.includes('new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
-  assert.ok(fallback.includes('new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
+  assert.ok(fallback.includes('new String[]{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
+  assert.ok(fallback.includes('new String[]{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
   assert.ok(fallback.includes("if(!isVpnActive())return new String[]{\"Nobitex\",\"Binance\""));
   assert.ok(fallback.includes("return new String[]{\"Binance\",\"Coinbase\""));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
