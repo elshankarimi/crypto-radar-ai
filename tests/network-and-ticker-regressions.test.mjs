@@ -313,7 +313,8 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
   assert.ok(overlay.includes('return new String[]{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
-  assert.match(overlay,/if\(!isVpnActive\(\)\)return new String\[\]\{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX"/,"no-VPN floating radar must prioritize Iranian exchanges");\n  assert.match(overlay,/return new String\[\]\{"Binance","Coinbase","Bybit","KCEX"/,"VPN floating radar keeps its global CEX priority");
+  assert.match(overlay,/if\(!isVpnActive\(\)\)return new String\[\]\{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX"/,"no-VPN floating radar must prioritize Iranian exchanges");
+  assert.match(overlay,/return new String\[\]\{"Binance","Coinbase","Bybit","KCEX"/,"VPN floating radar keeps its global CEX priority");
   const dexStart=marketData.indexOf("export async function fetchDexQuote");
   const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
   const dex=marketData.slice(dexStart,dexEnd);
@@ -880,7 +881,8 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
   assert.ok(overlay.includes("private String[] autoSpotPriority()"));
   assert.ok(overlay.includes('return new String[]{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
-  assert.match(overlay,/if\(!isVpnActive\(\)\)return new String\[\]\{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX"/,"no-VPN floating radar must prioritize Iranian exchanges");\n  assert.match(overlay,/return new String\[\]\{"Binance","Coinbase","Bybit","KCEX"/,"VPN floating radar keeps its global CEX priority");
+  assert.match(overlay,/if\(!isVpnActive\(\)\)return new String\[\]\{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX"/,"no-VPN floating radar must prioritize Iranian exchanges");
+  assert.match(overlay,/return new String\[\]\{"Binance","Coinbase","Bybit","KCEX"/,"VPN floating radar keeps its global CEX priority");
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
   assert.doesNotMatch(overlay,/autoSpotSourceLocks/,"automatic overlay routing must recheck KCEX priority on every refresh");
   assert.ok(overlay.includes("private JSONObject readSpotObject(String url)"),"floating radar no-VPN providers must use bounded direct timeouts");
