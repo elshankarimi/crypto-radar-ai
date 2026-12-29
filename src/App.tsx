@@ -66,30 +66,7 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
  const filterEnd=(rows:any[])=>endTime?rows.filter(row=>Number(row[0])<=endTime):rows;let directPartial:any[]=[];
  const networkMode=await getNetworkMode();
  if(networkMode==="fallback"){
- // KCEX publishes unauthenticated spot K-lines; use the same primary venue as the live quote path.
- // Official API: /data/api/v1/getKLine (market, type, since).
- try{
-  const kcexTypes:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
-  const market=base.toLowerCase()+"_"+quote.toLowerCase(),type=kcexTypes[interval];
-  if(type){
-   const r=await fetchMarketDirect("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(market)+"&type="+encodeURIComponent(type)+"&since=0",{cache:"no-store",headers:{"content-type":"application/x-www-form-urlencoded"}},4500);
-   if(r.ok){
-    const data=await r.json(),sourceRows=Array.isArray(data?.datas)?data.datas:[];
-    let rows=sourceRows.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||Number(x[4])*Number(x[5]),0,0,0]).filter((row:number[])=>row.slice(0,8).every(Number.isFinite));
-    if(interval==="4h"){
-     const buckets=new Map<number,number[]>();
-     for(const row of rows){const key=Math.floor(row[0]/14400000)*14400000,prev=buckets.get(key);if(!prev)buckets.set(key,[key,row[1],row[2],row[3],row[4],row[5],0,row[7],0,0,0]);else{prev[2]=Math.max(prev[2],row[2]);prev[3]=Math.min(prev[3],row[3]);prev[4]=row[4];prev[5]+=row[5];prev[7]+=row[7];}}
-     rows=[...buckets.values()];
-    }
-    const filtered=filterEnd(rows).sort((a:number[],b:number[])=>a[0]-b[0]);
-    if(filtered.length>=Math.min(60,cap))return filtered;directPartial=filtered;
-   }
-  }
- }catch{}
- }
-
- if(networkMode==="fallback"){
-  // No-VPN path: KCEX -> Nobitex -> Bitpin. Do not spend time probing blocked global CEX hosts first.
+  // No-VPN local exchange fallbacks; KCEX is deferred until the primary global CEX routes are attempted.
   try{
    try{const rows=await fetchWallexCandles(base+quote,interval,cap,endTime),filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}catch{}
    const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400};
@@ -109,6 +86,10 @@ async function fetchCexCandles(symbol:string,interval:string,limit=200,endTime?:
  try{const r=await fetchMarketDirect("https://api.bybit.com/v5/market/kline?category=spot&symbol="+encodeURIComponent(pair)+"&interval="+encodeURIComponent(bybitInterval[interval]||"60")+"&limit="+Math.min(1000,cap),{cache:"no-store"});if(r.ok){const j=await r.json(),rows=j?.retCode===0?j.result?.list:[];if(Array.isArray(rows)&&rows.length){const mapped=rows.map((x:any[])=>[Number(x[0]),Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]),filtered=filterEnd(mapped);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}}catch{}
  const kucoinType:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"4hour","1d":"1day","1w":"1week","1M":"1month"},seconds:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":14400,"1d":86400,"1w":604800,"1M":2592000};
  try{const endAt=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000),startAt=endAt-(seconds[interval]||3600)*cap,r=await fetchMarketDirect("https://api.kucoin.com/api/v1/market/candles?symbol="+encodeURIComponent(base+"-"+quote)+"&type="+encodeURIComponent(kucoinType[interval]||"1hour")+"&startAt="+startAt+"&endAt="+endAt,{cache:"no-store"});if(r.ok){const j=await r.json(),rows=Array.isArray(j?.data)?j.data.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[3]),Number(x[4]),Number(x[2]),Number(x[5]),0,Number(x[6])||0,0,0,0]).sort((a:number[],b:number[])=>a[0]-b[0]):[],filtered=filterEnd(rows);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}catch{}
+ if(networkMode==="fallback"){
+  // KCEX is a late fallback: the official host is retained, but earlier public feeds get first attempt.
+  try{const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"},market=base.toLowerCase()+"_"+quote.toLowerCase();if(type[interval]){const r=await fetchMarketDirect("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(market)+"&type="+encodeURIComponent(type[interval])+"&since=0",{cache:"no-store",headers:{"content-type":"application/x-www-form-urlencoded"}},4500);if(r.ok){const data=await r.json(),sourceRows=Array.isArray(data?.datas)?data.datas:[],rows=sourceRows.map((x:any[])=>[Number(x[0])*1000,Number(x[1]),Number(x[2]),Number(x[3]),Number(x[4]),Number(x[5]),0,Number(x[6])||Number(x[4])*Number(x[5]),0,0,0]).filter((row:number[])=>row.slice(0,8).every(Number.isFinite)),filtered=filterEnd(rows).sort((a:number[],b:number[])=>a[0]-b[0]);if(filtered.length>=Math.min(60,cap))return filtered;if(filtered.length>directPartial.length)directPartial=filtered;}}}catch{}
+ }
  if(networkMode==="vpn"){
  try{
   const resolution:Record<string,string>={"5m":"5","15m":"15","1h":"60","4h":"240","1d":"D"};
