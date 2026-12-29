@@ -26,8 +26,9 @@ function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
 }
 type ExchangeTradeSample={name:string;trades:RawTrade[]};
 const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTradeSample[]>}>();
-function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<ExchangeTradeSample[]>{
- const cacheKey=base+":"+maxAgeMs,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
+function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindows=false):Promise<ExchangeTradeSample[]>{
+ // No-VPN near-chart windows share one one-hour trade sample per symbol; VPN keeps its existing per-window freshness cache.
+ const sampleMaxAgeMs=shareAcrossWindows?60*60_000:maxAgeMs,cacheKey=shareAcrossWindows?base+":no-vpn":base+":"+maxAgeMs,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const kcexJob=()=> (async()=>{
   const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),3500);
@@ -74,7 +75,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
    const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
    // Probe one provider at a time in strict network-mode priority; stop immediately on the first fresh executed-trade sample.
-   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,3);
+   return collectFreshTradeSources(orderedJobs,Date.now(),sampleMaxAgeMs,1,3);
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
@@ -91,13 +92,14 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const spec:Record<string,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={"0.08333333333333333":{interval:"1m",limit:12,coinbase:60,kucoin:"1min",bybit:"1"},"0.25":{interval:"1m",limit:20,coinbase:60,kucoin:"1min",bybit:"1"},"0.5":{interval:"1m",limit:35,coinbase:60,kucoin:"1min",bybit:"1"},"1":{interval:"1m",limit:75,coinbase:60,kucoin:"1min",bybit:"1"},"4":{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},"8":{interval:"5m",limit:110,coinbase:300,kucoin:"5min",bybit:"5"},"24":{interval:"15m",limit:110,coinbase:900,kucoin:"15min",bybit:"15"},"168":{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"},"720":{interval:"1d",limit:31,coinbase:86400,kucoin:"1day",bybit:"D"},"2160":{interval:"1d",limit:93,coinbase:86400,kucoin:"1day",bybit:"D"},"4320":{interval:"1d",limit:180,coinbase:86400,kucoin:"1day",bybit:"D"}};
  const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");
- // The executed-trade feed must cover the selected near-chart window, not an arbitrary fixed three-minute slice.
+ const networkMode=await getNetworkMode();
  const sampleMaxAgeMs=Math.max(180000,Math.min(windowHours*3600_000,60*60_000));
- const tradeSamplePromise=fetchRecentCexTradeSamples(base,sampleMaxAgeMs);
+ // No-VPN windows share one fresh sample; VPN retains its original per-window cache behavior.
+ const tradeSamplePromise=fetchRecentCexTradeSamples(base,sampleMaxAgeMs,networkMode==="fallback");
  const now=Date.now(),start=now-windowHours*3600_000;
- const loadKcexCandles=async()=>{
+ const loadKcexCandles=async(timeoutMs=4500)=>{
   const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
-  const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500);
+  const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),timeoutMs);
   const rows=Array.isArray(j?.datas)?j.datas:[],bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);
   const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);
   if(!(volume>0))throw Error("KCEX candle quote volume unavailable");
@@ -106,11 +108,10 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const loadVolumeSources=async()=>{
   const mode=await getNetworkMode(),binanceHost=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com";
   let kcexAttempted=false;
-  if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()];}catch{}}
-  const loadBinance=async()=>{
+  const loadBinance=async(timeoutMs=6500)=>{
    let rows:any;
-   try{rows=await getJson(binanceHost+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
-   catch{const alternate=binanceHost==="https://api.binance.com"?"https://data-api.binance.vision":"https://api.binance.com";rows=await getJson(alternate+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
+   try{rows=await getJson(binanceHost+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,timeoutMs);}
+   catch{const alternate=binanceHost==="https://api.binance.com"?"https://data-api.binance.vision":"https://api.binance.com";rows=await getJson(alternate+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,timeoutMs);}
    if(!Array.isArray(rows))throw Error("Binance candles unavailable");
    const closed=rows.filter((r:any)=>Array.isArray(r)&&Number(r[6])<=now&&Number(r[0])>=start);
    if(!closed.length)throw Error("Binance closed candles unavailable");
@@ -119,6 +120,14 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
    if(total<=0)throw Error("Binance quote volume unavailable");
    return {name:binanceHost.includes("vision")?"Binance Vision":"Binance",volume:total,buy,sell:Math.max(0,total-buy),tradeCount:count};
   };
+  // No-VPN flow stays within a short direct-phone budget. The executed-trade sample
+  // is the directional source; candles are an optional volume supplement, not a reason
+  // to wait through every blocked global exchange before returning real trade data.
+  if(mode==="fallback"){
+   kcexAttempted=true;try{return [await loadKcexCandles(2200)];}catch{}
+   try{return [await loadBinance(3000)];}catch{}
+   return [];
+  }
   try{return [await loadBinance()];}catch{}
   // Only fan out to secondary candle feeds when Binance direct candles fail.
   // First backup tier: Coinbase, Bybit and KuCoin. KCEX is queried only if all three fail.
