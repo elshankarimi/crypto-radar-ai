@@ -95,3 +95,8 @@ After merging the feature branch, deploy the updated Worker from the repository 
 ### Optional on-chain flow intelligence
 
 The capital-flow panel aggregates token-pool and trade samples from GeckoTerminal and cross-checks matching liquidity pairs with DexScreener. For labeled whale, Smart Trader, Top PnL and exchange net flows, optionally configure the Cloudflare Worker secret `NANSEN_API_KEY`. The app continues to use public DEX/CEX sources when this secret is not configured. Nansen data is queried only when a verified token contract and supported chain are available.
+
+
+## Source code viewing and rights
+
+This repository is public for source-code viewing and inspection only. No license is granted to copy, reuse, modify, or redistribute the source. See [COPYRIGHT.md](COPYRIGHT.md).
