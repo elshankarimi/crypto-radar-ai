@@ -56,6 +56,8 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
   if(trades.length<3)throw Error("Bitpin returned fewer than three valid recent executed trades");
   return {name:"Bitpin",trades};
  })();
+ const nobitexJob=()=> (async()=>{const payload=await getJson("https://apiv2.nobitex.ir/v2/trades/"+encodeURIComponent(pair),1800),rows=Array.isArray(payload?.trades)?payload.trades:[];const trades:RawTrade[]=rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.volume),sell:String(t.type).toLowerCase()==="sell",time:normalizeTradeTimestamp(t.time)||0})).filter((t:RawTrade)=>t.price>0&&t.quantity>0&&t.time>0);if(trades.length<3)throw Error("Nobitex returned fewer than three valid recent executed trades");return {name:"Nobitex",trades};})();
+ const wallexJob=()=> (async()=>{const payload=await getJson("https://api.wallex.ir/v1/trades?symbol="+encodeURIComponent(pair),1800),rows=Array.isArray(payload?.result?.latestTrades)?payload.result.latestTrades:[];const trades:RawTrade[]=rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.quantity),sell:t.isBuyOrder!==true,time:normalizeTradeTimestamp(t.timestamp)||0})).filter((t:RawTrade)=>t.price>0&&t.quantity>0&&t.time>0);if(trades.length<3)throw Error("Wallex returned fewer than three valid recent executed trades");return {name:"Wallex",trades};})();
  const jobs=[
   ()=> (async()=>{const mode=await getNetworkMode(),hosts=mode==="vpn"?["https://api.binance.com","https://data-api.binance.vision"]:["https://data-api.binance.vision","https://api.binance.com"];let rows:any=null;for(const host of hosts){try{rows=await getJson(host+"/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",6500);if(Array.isArray(rows)&&rows.length)break;rows=null;}catch{rows=null;}}if(!Array.isArray(rows)||!rows.length)throw Error("Binance executed trades unavailable");return {name:"Binance",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))};})(),
   ()=> (async()=>{let rows:any=null;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await getJson("https://api.exchange.coinbase.com/products/"+encodeURIComponent(product)+"/trades?limit=1000",6500);if(Array.isArray(rows)&&rows.length)break;}catch{}}if(!Array.isArray(rows)||!rows.length)throw Error("Coinbase trades unavailable");return {name:"Coinbase",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.size),sell:String(t.side).toLowerCase()==="buy",time:Date.parse(t.time)}))};})(),
@@ -70,9 +72,9 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000):Promise<Exchang
    const mode=await getNetworkMode();
    // Without VPN, try the local-direct KCEX and Bitpin trade feeds first; this avoids timing out before regionally reachable venues are reached.
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
-   const orderedJobs=mode==="fallback"?[kcexJob,bitpinJob,...jobs.slice(0,-1)]:jobs;
+   const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
    // On no-VPN handsets, run the first four independent public feeds together so a slow local endpoint cannot consume the panel deadline.
-   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,2,mode==="fallback"?4:2);
+   return collectFreshTradeSources(orderedJobs,Date.now(),maxAgeMs,1,mode==="fallback"?4:2);
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
