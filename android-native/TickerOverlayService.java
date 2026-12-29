@@ -148,7 +148,7 @@ public class TickerOverlayService extends Service {
     super.onCreate();
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
-    sourceScanIo=Executors.newFixedThreadPool(2);
+    sourceScanIo=Executors.newFixedThreadPool(6);
     connectivityManager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
     if(Build.VERSION.SDK_INT>=24&&connectivityManager!=null){
       networkCallback=new ConnectivityManager.NetworkCallback(){
@@ -976,7 +976,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private String[] autoSpotPriority(){
     // VPN: Binance first. Without VPN: Nobitex first, then the global CEX chain and all supported public fallbacks.
-    if(!isVpnActive())return new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
+    if(!isVpnActive())return new String[]{"Nobitex","Wallex","Tabdeal","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
     return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
@@ -1069,7 +1069,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setRequestProperty("Accept","application/json");
       if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.58");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.71");
       if(c.getResponseCode()!=200)return null;
       int declared=c.getContentLength();
       if(declared>1_000_000)return null;
@@ -1115,8 +1115,8 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
   private void showSourceMenu(){
     if(sourceButton==null)return;
-    renderSourcePopup(true);
     refreshAvailableSources();
+    renderSourcePopup(true);
   }
   private void renderSourcePopup(boolean show){
     if(sourceButton==null)return;
@@ -1127,16 +1127,19 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
-    java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
-    // Keep KCEX visible near the top in both VPN modes; its availability status is shown separately.
-    orderedSources.add("KCEX");
-    for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
-    for(String source:SPOT_SOURCES)orderedSources.add(source);
-    for(String source:orderedSources){
-      String availability=snapshot.contains(source)?"قیمت اسپات زنده · در دسترس":sourceScanCompleted?"قیمت اسپات · در بررسی فعلی پاسخ نداد":"قیمت اسپات · در حال بررسی";
-      if("CoinGecko".equals(source)||"CoinMarketCap".equals(source))availability=snapshot.contains(source)?"میانگین تجمیعی بازار اسپات · در دسترس":"میانگین تجمیعی بازار اسپات";
-      else if("CoinPaprika".equals(source))availability=snapshot.contains(source)?"بازارهای اسپات صرافی‌ها · در دسترس":"بازارهای اسپات صرافی‌ها";
-      addSourceMenuRow(menu,source,availability,source.equals(getSelectedSource()),true);
+    if(!sourceScanCompleted){
+      TextView loading=new TextView(this);loading.setText("در حال بررسی سریع منابع زنده…");loading.setTextColor(0xFFB7C9D8);loading.setTextSize(11);loading.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(loading);
+    }else{
+      java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
+      for(String source:autoSpotPriority())if(snapshot.contains(source)&&java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
+      if(orderedSources.isEmpty()){
+        TextView empty=new TextView(this);empty.setText("در این لحظه منبع اسپات زنده‌ای برای این نماد تأیید نشد.");empty.setTextColor(0xFFFFC27A);empty.setTextSize(10);empty.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(empty);
+      }
+      for(String source:orderedSources){
+        String availability=("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین بازار · داده زنده تأیید شد":"قیمت اسپات زنده · داده تأیید شد";
+        if("CoinPaprika".equals(source))availability="بازارهای اسپات · داده زنده تأیید شد";
+        addSourceMenuRow(menu,source,availability,source.equals(getSelectedSource()),true);
+      }
     }
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(menu);int maxHeight=Math.min(dp(460),Math.max(dp(220),getResources().getDisplayMetrics().heightPixels*2/3));sourcePopup=new PopupWindow(scroll,dp(220),maxHeight,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);
@@ -1155,25 +1158,29 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     menu.addView(row,new LinearLayout.LayoutParams(-1,-2));
   }
   private void refreshAvailableSources(){
-    long now=System.currentTimeMillis();if(sourceScanRunning||now-lastSourceScanAt<20_000L)return;lastSourceScanAt=now;sourceScanRunning=true;
+    long now=System.currentTimeMillis();if(sourceScanRunning||now-lastSourceScanAt<20_000L)return;lastSourceScanAt=now;sourceScanRunning=true;sourceScanCompleted=false;
+    synchronized(availableSources){availableSources.clear();}
     final JSONObject probe;
     synchronized(items){
-      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind"))||"dex".equalsIgnoreCase(item.optString("kind"))){found=item;break;}
+      JSONObject found=null;for(JSONObject item:items)if("cex".equalsIgnoreCase(item.optString("kind")) ){found=item;break;}
       if(found==null){sourceScanCompleted=true;sourceScanRunning=false;synchronized(availableSources){availableSources.clear();}return;}
       try{probe=new JSONObject(found.toString());}catch(Exception error){sourceScanRunning=false;return;}
     }
     if(sourceScanIo==null||sourceScanIo.isShutdown()){sourceScanRunning=false;return;}
+    java.util.List<String> scanSources=new java.util.ArrayList<>();
+    for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source)&&scanSources.size()<8)scanSources.add(source);
     java.util.Set<String> live=java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
-    java.util.concurrent.CountDownLatch completed=new java.util.concurrent.CountDownLatch(SPOT_SOURCES.length);
-    for(String source:SPOT_SOURCES)sourceScanIo.execute(()->{
+    java.util.concurrent.CountDownLatch completed=new java.util.concurrent.CountDownLatch(scanSources.size());
+    for(String source:scanSources)sourceScanIo.execute(()->{
       try{if(fetchQuoteFromSource(probe,source)!=null)live.add(source);}
       finally{completed.countDown();}
     });
     sourceScanIo.execute(()->{
-      try{completed.await(25,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
+      try{completed.await(7,TimeUnit.SECONDS);}catch(InterruptedException error){Thread.currentThread().interrupt();}
       synchronized(availableSources){availableSources.clear();availableSources.addAll(live);}
+      if(!"AUTO".equals(selectedSource)&&!live.contains(selectedSource)){selectedSource="AUTO";getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("priceSource","AUTO").apply();}
       sourceScanCompleted=true;sourceScanRunning=false;
-      handler.post(()->{if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
+      handler.post(()->{updateSourceButton();if(sourcePopup!=null&&sourcePopup.isShowing())renderSourcePopup(true);});
     });
   }
 

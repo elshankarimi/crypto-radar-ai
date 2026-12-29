@@ -4,7 +4,7 @@ import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles} from ".
 export type ChartCandleSource="KCEX"|"Wallex"|"Nobitex"|"Bitpin"|"Binance"|"Coinbase"|"Bybit"|"KuCoin"|"Gate.io"|"OKX"|"Bitget";
 export type ChartCandleResult={source:ChartCandleSource;rows:number[][]};
 export const CHART_CANDLE_SOURCES:ChartCandleSource[]=["KCEX","Wallex","Nobitex","Bitpin","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"];
-const PRIORITY={vpn:["Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["Wallex","Bitpin","Nobitex","Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget"]} as const;
+const PRIORITY={vpn:["Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"]} as const;
 const FRAME_MS:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 const validPair=(pair:string)=>/^[A-Z0-9]{2,20}$/.test(pair);
 const normalize=(rows:any[],endTime?:number)=>rows.map((r:any[])=>r.map(Number)).filter((r:number[])=>r.length>=6&&r.slice(0,6).every(Number.isFinite)&&r[0]>0&&r[4]>0&&(!endTime||r[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
@@ -92,7 +92,7 @@ function rememberCache<T>(cache:Map<string,T>,key:string,value:T,max=160){if(!ca
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<15000)return cached.sources;
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(4200);
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(2400);
  const results=await Promise.allSettled(priority.map(async source=>{const rows=await fromSource(source,pair,frame,24,undefined,signal);if(rows.length<20)throw Error("Provider returned insufficient candles");return source;}));
  for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  rememberCache(availabilityCache,key,{at:Date.now(),sources:available},120);return available;
