@@ -718,12 +718,12 @@ export default function App(){
  <section data-panel-id="securityInfo" className="panel securityInfoPanel" hidden={pageForPanel("securityInfo")!==activePage} style={{order:panelOrder.indexOf("securityInfo")}}>
   <div className="panelHead"><div className="panelTransferControls">{moveControls("securityInfo")}</div><h2>اطلاعات برنامه · امنیت و حریم خصوصی</h2><ShieldCheck size={18}/></div>
   <div className="researchBlock">
-   <b>گزارش ممیزی کد نسخه مبنا {APP_VERSION} · آخرین بررسی ۲۹ دسامبر ۲۰۲۶</b>
+   <b>گزارش ممیزی کد نسخه آزمایشی {APP_VERSION} · مبنای پایدار: v3.24.74 · آخرین بررسی ۲۹ دسامبر ۲۰۲۶</b>
    <strong className="up">اسکن خودکار مخزن: موفق</strong>
    <small>Gitleaks: موفق · اسکن اسرار و اعتبارنامه‌ها در شاخه ممیزی</small>
    <small>npm audit --audit-level=moderate: موفق · آسیب‌پذیری با شدت Moderate یا بالاتر مانع CI نشد.</small>
    <small>ساخت TypeScript/Vite، ۱۶۹ تست واحد، بررسی syntax Worker و پیکربندی صف: موفق</small>
-   <small>آخرین اجرای تکمیل‌شده CodeQL برای Java/Kotlin، Python، JavaScript/TypeScript و Actions موفق بود؛ تحلیل commit فعلی هنوز در حال اجراست و فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
+   <small>آخرین اجرای موفق CodeQL مربوط به commit قبلی شاخه ممیزی است؛ تحلیل commit فعلی هنوز تأیید نشده و فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
   </div>
   <div className="researchBlock">
    <b>آزمون‌هایی که هنوز تکمیل نشده‌اند</b>
