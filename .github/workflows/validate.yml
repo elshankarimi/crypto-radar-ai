@@ -20,9 +20,6 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - name: Temporary dead-code inventory (review findings before removal)
-        continue-on-error: true
-        run: npx --yes knip --no-progress
       - run: npm audit --audit-level=moderate
       - run: npm run build
       - name: Run LIT unit tests
