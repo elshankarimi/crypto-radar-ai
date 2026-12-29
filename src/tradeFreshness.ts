@@ -18,3 +18,22 @@ export function filterFreshExecutedTrades<T extends TimedExecutedTrade>(trades:T
   return [{...trade,time}];
  });
 }
+
+export async function collectFreshTradeSources<T extends TimedExecutedTrade>(
+ loaders:Array<()=>Promise<{name:string;trades:T[]}>>,
+ now=Date.now(),
+ maxAgeMs=180000,
+ maxSources=2
+):Promise<Array<{name:string;trades:T[]}>>{
+ const accepted:Array<{name:string;trades:TimedExecutedTrade[]}>=[];
+ for(const load of loaders){
+  if(accepted.length>=Math.max(1,maxSources))break;
+  try{
+   const sample=await load();
+   if(!sample||typeof sample.name!=="string"||!Array.isArray(sample.trades))continue;
+   const trades=filterFreshExecutedTrades(sample.trades,now,maxAgeMs);
+   if(trades.length>=3)accepted.push({name:sample.name,trades});
+  }catch{/* continue down the provider fallback chain */}
+ }
+ return accepted as Array<{name:string;trades:T[]}>;
+}
