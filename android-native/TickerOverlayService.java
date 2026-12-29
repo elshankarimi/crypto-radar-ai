@@ -1102,6 +1102,8 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
     java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
+    // Keep KCEX visible near the top in both VPN modes; its availability status is shown separately.
+    orderedSources.add("KCEX");
     for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
     for(String source:SPOT_SOURCES)orderedSources.add(source);
     for(String source:orderedSources){
