@@ -1549,7 +1549,7 @@ async function searchCexListings(query){
 }
 
 async function getNewsDigest(symbol,name,env){
-  const cacheKey="news-digest:v5:"+symbol+":"+String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,40);
+  const cacheKey="news-digest:v6:"+symbol+":"+String(name||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,40);
   return getEdgeJsonCache(env,cacheKey,60,async()=>{
     const feeds=[
       {source:"CoinDesk",url:"https://www.coindesk.com/arc/outboundfeeds/rss/"},
