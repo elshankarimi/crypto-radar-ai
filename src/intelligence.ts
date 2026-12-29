@@ -1,7 +1,8 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchBitpinCandles} from "./marketData";
+import {filterFreshExecutedTrades,normalizeTradeTimestamp} from "./tradeFreshness";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;};
+export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000,extraHeaders:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json",...extraHeaders}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 /** Direct handset retry helper; it never contacts the Worker. */
@@ -51,15 +52,33 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   ()=> (async()=>{const rows=await getJson("https://api.mexc.com/api/v3/trades?symbol="+encodeURIComponent(pair)+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("MEXC trades unavailable");return {name:"MEXC",trades:rows.map((t:any)=>{if(typeof t.isBuyerMaker!=="boolean")throw Error("MEXC trade side unavailable");return {price:Number(t.price),quantity:Number(t.qty),sell:t.isBuyerMaker,time:Number(t.time)};})};})(),
   ()=> (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})()
  ];
+ const acceptFresh=(sample:ExchangeTradeSample|null|undefined):ExchangeTradeSample|null=>{
+  if(!sample||!Array.isArray(sample.trades))return null;
+  const trades=filterFreshExecutedTrades(sample.trades,Date.now(),180000);
+  return trades.length>=3?{...sample,trades}:null;
+ };
  const promise=(async()=>{
    let kcex:ExchangeTradeSample|null=null;
-   try{kcex=await kcexJob;const valid=kcex.trades.filter(t=>Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0),latest=valid.reduce((max,t)=>Math.max(max,Number(t.time)||0),0);if(valid.length>=3&&latest>0&&Date.now()-latest<=900000)return [kcex];}catch{}
+   try{kcex=acceptFresh(await kcexJob);if(kcex)return [kcex];}catch{}
+   // A successful HTTP response is not enough: reject stale, malformed or undersized
+   // samples before deciding that a venue is healthy. This allows the next venue to
+   // take over instead of letting stale rows suppress fallback.
    const results=await Promise.allSettled(jobs.map(load=>load()));
-   const direct=results.flatMap(result=>result.status==="fulfilled"&&Array.isArray(result.value?.trades)?[result.value]:[]);
-   if(kcex?.trades.length)direct.unshift(kcex);
+   const direct=results.flatMap(result=>{
+    if(result.status!=="fulfilled")return [];
+    const fresh=acceptFresh(result.value);
+    return fresh?[fresh]:[];
+   });
    if(direct.length)return direct;
-   // Only after KCEX and all alternate handset feeds fail, make one bounded direct retry.
-   try{const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",8000);if(Array.isArray(rows)&&rows.length)return [{name:"Binance · direct retry",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))}];}catch{}
+   // Only after all ranked public handset feeds fail freshness/schema validation,
+   // make one bounded independent direct retry.
+   try{
+    const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",8000);
+    if(Array.isArray(rows)){
+     const fresh=acceptFresh({name:"Binance · direct retry",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))});
+     if(fresh)return [fresh];
+    }
+   }catch{}
    return [];
   })();
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
@@ -99,7 +118,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   return results.flatMap(result=>result.status==="fulfilled"?[result.value]:[]);
  };
  const tradeSources=await tradeSamplePromise;
- const parseTime=(value:number)=>value>1e17?value/1e6:value>1e14?value/1000:value>1e12?value:value>1e9?value*1000:0;
+ const parseTime=(value:number)=>normalizeTradeTimestamp(value)||0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
  const valid=await loadVolumeSources();
  const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=900000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
@@ -132,7 +151,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   :directionalSource?"تفکیک خرید/فروش از Taker Buy Quote Volume کندل‌های Binance محاسبه شده است؛ حجم کل از صرافی‌های پاسخ‌دهنده تجمیع شده است."
   :"داده حجم کندلی دریافت شده، اما منبعی برای تفکیک معتبر خرید و فروش در دسترس نیست؛ هیچ جهت‌گیری از روی کندل حدس زده نشده است.";
  const volumeNote=valid.length?"حجم کل کندلی تجمیعی از "+volumeSources.join(" + "):"حجم کل فقط از معاملات واقعی نمونه‌برداری‌شده "+volumeSources.join(" + ")+" محاسبه شده است";
- return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:whaleDirectional.largeBuyUsd??0,largeSellUsd:whaleDirectional.largeSellUsd??0,largeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),whaleBuyCount:whaleDirectional.whaleBuyCount??0,whaleSellCount:whaleDirectional.whaleSellCount??0,whaleSampleCount:whaleDirectional.tradeCount??0,whaleSource:whaleSource||"No fresh executed-trade sample",whaleSampleNote:"نمونه معاملات اجراشده تازه ۱۵ دقیقه اخیر؛ سفارش بزرگ بر اساس میانه اندازه معاملات نمونه است، نه شناسایی کیف‌پول یا هویت معامله‌گر.",tradeCount,coverage:useTradeSample||Boolean(directionalSource)?"sampled":"unavailable",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource,recentBuyUsd:whaleDirectional.buyUsd??0,recentSellUsd:whaleDirectional.sellUsd??0,recentTradeCount:freshWhaleTrades.length,recentDirectionalSource:whaleSource,recentLargeBuyUsd:whaleDirectional.largeBuyUsd??0,recentLargeSellUsd:whaleDirectional.largeSellUsd??0,recentLargeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0)};
+ return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:whaleDirectional.largeBuyUsd??0,largeSellUsd:whaleDirectional.largeSellUsd??0,largeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),whaleBuyCount:whaleDirectional.whaleBuyCount??0,whaleSellCount:whaleDirectional.whaleSellCount??0,whaleSampleCount:whaleDirectional.tradeCount??0,whaleSource:whaleSource||"No fresh executed-trade sample",whaleSampleNote:"نمونه معاملات اجراشده تازه ۱۵ دقیقه اخیر؛ سفارش بزرگ بر اساس میانه اندازه معاملات نمونه است، نه شناسایی کیف‌پول یا هویت معامله‌گر.",tradeCount,coverage:useTradeSample||Boolean(directionalSource)?"sampled":"unavailable",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource,recentBuyUsd:whaleDirectional.buyUsd??0,recentSellUsd:whaleDirectional.sellUsd??0,recentTradeCount:freshWhaleTrades.length,recentDirectionalSource:whaleSource,recentLargeBuyUsd:whaleDirectional.largeBuyUsd??0,recentLargeSellUsd:whaleDirectional.largeSellUsd??0,recentLargeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),recentLastTradeAt:freshWhaleTrades.reduce((latest,t)=>Math.max(latest,t.time),0)||undefined,recentSourceCount:freshWhaleSources.length};
 }
 
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
