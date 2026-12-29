@@ -440,7 +440,9 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
   assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/,"institutional indicators remain direct-only unless direct KCEX trades supplied a valid spot signal");
-  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"institutional indicators remain handset-direct");
+  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"Worker is a last-resort fallback only for missing macro indicators");
+  assert.match(marketData,/needEtf=.*needLth=/,"the macro fallback requests only the metric that failed on the handset");
+  assert.match(worker,/if\(macroOnly\)\{[\s\S]{0,300}CoinBoss public ETF flows/,"the macro-only Worker path avoids unrelated trade and derivatives fetches");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
