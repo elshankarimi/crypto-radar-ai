@@ -1011,7 +1011,7 @@ test("fresh executed trades independently populate capital-flow and large-player
   assert.ok(intelligence.includes("recentBuyUsd:whaleDirectional.buyUsd"));
   assert.ok(intelligence.includes("recentTradeCount:freshWhaleTrades.length"));
   assert.ok(intelligence.includes("recentDirectionalSource:whaleSource"));
-  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
+  assert.ok(app.includes("recentTradeCount=Number(flow.recentTradeCount"));
   assert.ok(app.includes("const recentTotal=recentBuy+recentSell"));
   assert.ok(app.includes("source:recentSource"));
   assert.ok(nativePlugin.includes('!"content-type".equalsIgnoreCase(key)'));
