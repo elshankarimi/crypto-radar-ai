@@ -1,6 +1,6 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchBitpinCandles} from "./marketData";
-import {filterFreshExecutedTrades,normalizeTradeTimestamp} from "./tradeFreshness";
+import {collectFreshTradeSources,filterFreshExecutedTrades,normalizeTradeTimestamp} from "./tradeFreshness";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
 export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;};
 const CG="https://api.coingecko.com/api/v3";
@@ -52,31 +52,17 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   ()=> (async()=>{const rows=await getJson("https://api.mexc.com/api/v3/trades?symbol="+encodeURIComponent(pair)+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("MEXC trades unavailable");return {name:"MEXC",trades:rows.map((t:any)=>{if(typeof t.isBuyerMaker!=="boolean")throw Error("MEXC trade side unavailable");return {price:Number(t.price),quantity:Number(t.qty),sell:t.isBuyerMaker,time:Number(t.time)};})};})(),
   ()=> (async()=>{const rows=await getJson("https://api.gateio.ws/api/v4/spot/trades?currency_pair="+encodeURIComponent(base+"_USDT")+"&limit=1000",6500);if(!Array.isArray(rows)||!rows.length)throw Error("Gate.io trades unavailable");return {name:"Gate.io",trades:rows.map((t:any)=>({price:Number(t.price),quantity:Number(t.amount),sell:String(t.side).toLowerCase()==="sell",time:Number(t.create_time_ms)||Number(t.create_time)*1000}))};})()
  ];
- const acceptFresh=(sample:ExchangeTradeSample|null|undefined):ExchangeTradeSample|null=>{
-  if(!sample||!Array.isArray(sample.trades))return null;
-  const trades=filterFreshExecutedTrades(sample.trades,Date.now(),180000);
-  return trades.length>=3?{...sample,trades}:null;
- };
  const promise=(async()=>{
-   let kcex:ExchangeTradeSample|null=null;
-   try{kcex=acceptFresh(await kcexJob);if(kcex)return [kcex];}catch{}
-   // A successful HTTP response is not enough: reject stale, malformed or undersized
-   // samples before deciding that a venue is healthy. This allows the next venue to
-   // take over instead of letting stale rows suppress fallback.
-   const results=await Promise.allSettled(jobs.map(load=>load()));
-   const direct=results.flatMap(result=>{
-    if(result.status!=="fulfilled")return [];
-    const fresh=acceptFresh(result.value);
-    return fresh?[fresh]:[];
-   });
+   // Ordered provider chain: KCEX → Binance → Coinbase → Bybit → KuCoin → OKX → MEXC → Gate.io.
+   // Accept at most two independent fresh venues to balance coverage with handset quota use.
+   const direct=await collectFreshTradeSources([()=>kcexJob,...jobs],Date.now(),180000,2);
    if(direct.length)return direct;
-   // Only after all ranked public handset feeds fail freshness/schema validation,
-   // make one bounded independent direct retry.
+   // Final independent retry only after every provider failed live freshness/schema validation.
    try{
     const rows=await getJsonDirectRetry("https://api.binance.com/api/v3/aggTrades?symbol="+encodeURIComponent(pair)+"&limit=1000",8000);
     if(Array.isArray(rows)){
-     const fresh=acceptFresh({name:"Binance · direct retry",trades:rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)}))});
-     if(fresh)return [fresh];
+     const trades=filterFreshExecutedTrades(rows.map((t:any)=>({price:Number(t.p),quantity:Number(t.q),sell:Boolean(t.m),time:Number(t.T)})),Date.now(),180000);
+     if(trades.length>=3)return [{name:"Binance · direct retry",trades}];
     }
    }catch{}
    return [];
