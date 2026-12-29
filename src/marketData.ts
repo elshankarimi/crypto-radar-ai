@@ -1,4 +1,4 @@
-import {fetchMarketDirect,fetchPublicTextDirect,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "./marketIndicatorParsers";
@@ -209,12 +209,21 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
  const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<15*60_000)return cached.value;
  try{
-  const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path),latest=parseFarsideLatestFlow(html);
-  if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
-  const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
-  const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات "+(benchmark==="ETH"?"اتریوم":"بیت‌کوین")+"؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
-  return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
- }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منبع عمومی Farside در دسترس نیست.","Farside Investors");}
+  const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",6500),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.date||""))):[];
+  if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss public ETF flow history unavailable");
+  const weekly:number[]=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum:number,row:any)=>sum+Number(row.flow),0));
+  const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(Math.sqrt(sample.reduce((sum,value)=>sum+value*value,0)/sample.length),1),z=Math.tanh(last/scale),latest=rows[rows.length-1],timestamp=Date.parse(String(latest.date)+"T00:00:00Z");
+  const detail=base===benchmark?"جریان خالص ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss با اتکا به گزارش روزانه صندوق‌ها.":"شاخص کلان ETF اسپات بیت‌کوین برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
+  return cacheMacroIndicator(key,scoreIndicator(50+35*z,(last>0?"+":"")+last.toFixed(1)+" میلیون دلار / ۷ جلسه · "+latest.date,detail,"CoinBoss public ETF flow API · "+benchmark,timestamp),15*60_000);
+ }catch{
+  try{
+   const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path),latest=parseFarsideLatestFlow(html);
+   if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
+   const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
+   const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین؛ جریان ETF این دارایی مستقل گزارش نشده است.";
+   return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
+  }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منابع مستقیم عمومی در دسترس نیست.","CoinBoss / Farside Investors");}
+ }
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
@@ -283,7 +292,15 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
 export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
- const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{const [etfFlow,longTermHolders]=await macroPromise;return {etfFlow,longTermHolders};};
+ const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{
+  const [directEtf,directLth]=await macroPromise;
+  if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
+  try{
+   const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1";
+   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},8500),payload=await response.json(),server=payload?.indicators||{};
+   return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
+  }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
+ };
  const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT",freshCutoff=now-15*60_000;
