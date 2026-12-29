@@ -37,6 +37,39 @@ test("shared edge quote cache returns independent responses under concurrency an
   }
 });
 
+test("macro-only indicator fallback fetches only requested ETF and LTH data in parallel",async()=>{
+  const previousCache=globalThis.caches,previousFetch=globalThis.fetch;
+  globalThis.caches={default:mockCache()};
+  const dates=["2026-12-18","2026-12-21","2026-12-22","2026-12-23","2026-12-24","2026-12-25","2026-12-28"];
+  let etfCalls=0,lthCalls=0;
+  globalThis.fetch=async input=>{
+    const url=new URL(typeof input==="string"?input:input.url);
+    if(url.hostname==="www.coinboss.com"){
+      etfCalls++;
+      return new Response(JSON.stringify({success:true,asset:"BTC",data:dates.map((date,index)=>({date,flow:(index-3)*25}))}),{status:200,headers:{"content-type":"application/json"}});
+    }
+    if(url.hostname==="www.coinglass.com"){
+      lthCalls++;
+      return new Response("<html><body>Latest 13.62M 2026-12-28 · 13,617,165.2694 · BTC 30D change -5.60% Prev. 14.43M</body></html>",{status:200,headers:{"content-type":"text/html"}});
+    }
+    throw new Error("unexpected upstream request: "+url.hostname);
+  };
+  try{
+    const request=new Request("https://worker.test/api/market/indicators?symbol=BTC&interval=1h&networkMode=fallback&macroOnly=1&needEtf=1&needLth=1",{headers:{"CF-Connecting-IP":"192.0.2.9"}});
+    const result=await worker.fetch(request,{REQUEST_LIMITER:{limit:async()=>({success:true})}});
+    assert.equal(result.status,200,await result.clone().text());
+    const body=await result.json();
+    assert.ok(body.indicators.etfFlow?.score!==null);
+    assert.ok(body.indicators.longTermHolders?.score!==null);
+    assert.equal(etfCalls,1);
+    assert.equal(lthCalls,1);
+    assert.deepEqual(Object.keys(body.indicators).sort(),["etfFlow","longTermHolders"]);
+  }finally{
+    if(previousCache===undefined)delete globalThis.caches;else globalThis.caches=previousCache;
+    globalThis.fetch=previousFetch;
+  }
+});
+
 test("shared edge quote cache isolates sources and never caches failures or invalid prices",async()=>{
   const previous=globalThis.caches;
   const cache=mockCache();
