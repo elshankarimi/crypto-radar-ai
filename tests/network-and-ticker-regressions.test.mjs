@@ -152,7 +152,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
   assert.match(marketData,/const directOk=jobs\.some/);
-  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/);
+ assert.ok(direct.indexOf("new String[]{\"Binance\"")<direct.indexOf("KCEX"),"floating radar must prioritize Binance over KCEX");
+ assert.match(marketData,/api\.kcex\.com/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
   assert.match(app,/fetchAggregatedQuote\(w\.symbol\|\|w\.id/);
   assert.match(app,/fetchMarketDirect\("https:\/\/api\.bybit\.com\/v5\/market\/kline/);
@@ -578,7 +579,7 @@ test("floating radar quote routing enforces the requested live-source priority",
  const directStart=overlay.indexOf("private String[] autoSpotPriority"),directEnd=overlay.indexOf("private String directCoinGeckoId",directStart),direct=overlay.slice(directStart,directEnd);
  assert.ok(direct.includes("for(String source:autoSpotPriority())"));
  assert.ok(direct.includes("fetchDirectQuoteForSource(item,source)"));
- for(const endpoint of ["api.kkcex.com","api.binance.com","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org","ibahoosham.ir","raw.githubusercontent.com","cdn.jsdelivr.net"])assert.ok(overlay.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
+ for(const endpoint of ["api.kcex.com","api.binance.com","data-api.binance.vision","api.exchange.coinbase.com","api.bybit.com","api.coingecko.com","api.kucoin.com","api.tabdeal.org","apiv2.nobitex.ir","api.wallex.ir","api.bitpin.org","ibahoosham.ir","raw.githubusercontent.com","cdn.jsdelivr.net"])assert.ok(overlay.includes(endpoint),"missing handset-first source/fallback: "+endpoint);
  assert.match(marketData,/api\.kkcex\.com/);
  assert.match(marketData,/api\.dexscreener\.com\/latest\/dex\/tokens/);
 });
@@ -653,8 +654,10 @@ test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
 // v3.24.30 full CI validation marker.
 
  
-test("CEX trade flow uses Binance taker-buy quote volume field 10 and includes KCEX public spot trades",()=>{
- assert.ok(intelligence.includes("https://api.kkcex.com/data/api/v1/getTrades?market="));
+test("CEX trade flow prioritizes Binance and Coinbase live trades, with KCEX as a late fallback",()=>{
+ assert.ok(intelligence.includes("https://api.kcex.com/data/api/v1/getTrades?market="));
+ assert.ok(intelligence.indexOf("name:\"Binance\"")<intelligence.indexOf("name:\"Coinbase\""));
+ assert.ok(intelligence.indexOf("()=>kcexJob()")>intelligence.indexOf("const jobs=["),"KCEX must be the final trade provider fallback");
  assert.ok(intelligence.includes("takerBuyQuote=Number(r[10])"));
  assert.ok(!intelligence.includes("takerBuyQuote=Number(r[11])"));
 });
@@ -823,13 +826,13 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
 });
 
 
-test("KCEX-first handset candle routing restores chart, oscillators and AI data with Worker as last resort",()=>{
+test("Binance-first handset candle routing defers KCEX and keeps Worker disabled",()=>{
  const candleStart=app.indexOf("async function fetchCexCandles("),candleEnd=app.indexOf("async function fetchCoinbaseCandles(",candleStart),candleCode=app.slice(candleStart,candleEnd);
  assert.ok(candleCode.includes("/data/api/v1/getKLine"));
- assert.ok(candleCode.indexOf("api.kkcex.com")<candleCode.indexOf("api.binance.com/api/v3/klines"),"KCEX is attempted before other CEX candle sources");
+ assert.ok(candleCode.indexOf("data-api.binance.vision")<candleCode.indexOf("api.kcex.com"),"Binance Vision must be attempted before KCEX");
  assert.ok(!candleCode.includes("fetchEmergencyCexCandles("),"market candle routes remain handset-direct with no Worker dependency");
  assert.ok(ai.indexOf("const kcexJob=async")<ai.indexOf("const directJobs=["),"AI must attempt KCEX before launching alternate candle providers");
- assert.ok(ai.indexOf("await kcexJob()")<ai.indexOf("Promise.allSettled(directJobs.map"),"AI alternate candle feeds must remain deferred until KCEX fails");
+ assert.ok(ai.indexOf("()=>kcexJob()")>ai.indexOf("const directJobs=["),"AI must defer KCEX until higher-priority direct candle providers have been attempted");
  assert.match(ai,/api\.kkcex\.com\/data\/api\/v1\/getKLine/);
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
