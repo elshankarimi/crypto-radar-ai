@@ -26,7 +26,7 @@ type RadarNativeBridge={openReleaseDownload(options:{url:string}):Promise<{opene
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
 // v3.24.26: refreshed 180-day unlocks, eight-row floating radar and handset-side live quote fallbacks.
-const APP_VERSION="3.24.74";
+const APP_VERSION="3.24.75";
 
 function MarketMetricsStrip({language}:{language:AppLanguage}){
  const [metrics,setMetrics]=useState<{btc:number|null;alt:number|null;fear:number|null;cap:number|null}>({btc:null,alt:null,fear:null,cap:null});
@@ -314,7 +314,7 @@ export default function App(){
  const [rules,setRules]=useState<AlertRule[]>(()=>read<AlertRule[]>("cra-alert-rules",[]).map(r=>r.kind==="change"&&r.direction==="below"?{...r,value:-Math.abs(r.value)}:r)),[alertKind,setAlertKind]=useState<"price"|"change">("price"),[alertDirection,setAlertDirection]=useState<"above"|"below">("above"),[alertValue,setAlertValue]=useState(""),[notify,setNotify]=useState(false),[alertModal,setAlertModal]=useState(false);
  const [flowSnapshots,setFlowSnapshots]=useState<Array<FlowSnapshot|null>>([]),[flowBusy,setFlowBusy]=useState(false),[flowError,setFlowError]=useState(""),[smartSignals,setSmartSignals]=useState<WatchVolumeRow[]>(()=>read("cra-smart-volume-cache",[])),[smartBusy,setSmartBusy]=useState(false);
   const [miniCandles,setMiniCandles]=useState<Record<string,number[]>>({}),[watchUnlocks,setWatchUnlocks]=useState<Array<{symbol:string;date:string;amount:number;usd:number;pctCirc?:number}>>(()=>read("cra-watch-unlocks",[])),[unlockSources,setUnlockSources]=useState<string[]>([]),[unlockConfiguredSources,setUnlockConfiguredSources]=useState<string[]>([]),[unlockProviderConfigured,setUnlockProviderConfigured]=useState<boolean|null>(null),[unlockBusy,setUnlockBusy]=useState(false),[unlockError,setUnlockError]=useState(""),[unlockUpdatedAt,setUnlockUpdatedAt]=useState(()=>read("cra-unlocks-updated-at",0)); const unlockRefreshRef=useRef<()=>void>(()=>{});useEffect(()=>{try{localStorage.setItem("cra-watch-unlocks",JSON.stringify(watchUnlocks));localStorage.setItem("cra-unlocks-updated-at",String(unlockUpdatedAt));}catch{}},[watchUnlocks,unlockUpdatedAt]);useEffect(()=>{try{localStorage.setItem("cra-smart-volume-cache",JSON.stringify(smartSignals));}catch{}},[smartSignals]);const miniCandlesRef=useRef(miniCandles);miniCandlesRef.current=miniCandles;const miniCursor=useRef(0),smartCursor=useRef(0),unlockCursor=useRef(0),dexChangeCursor=useRef(0);
- const PANEL_IDS=["chart","oscillators","capitalFlow","watch","smartFlow","unlocks","verdict","backup","analysis","lit","aiAnalyst","intelligence","research","search","ranking","overlay","alerts","summary"];
+ const PANEL_IDS=["chart","oscillators","capitalFlow","watch","smartFlow","unlocks","verdict","backup","analysis","lit","aiAnalyst","intelligence","research","search","ranking","overlay","alerts","summary","securityInfo"];
  const [panelOrder,setPanelOrder]=useState<string[]>(()=>{const saved=read<string[]>("cra-panel-order",[]);const order=[...saved.filter(id=>PANEL_IDS.includes(id)),...PANEL_IDS.filter(id=>!saved.includes(id))];if(!saved.includes("lit")){const i=order.indexOf("lit");if(i>=0)order.splice(i,1);order.splice(Math.max(0,order.indexOf("analysis")+1),0,"lit");}return order;});
  const [strategyPriority,setStrategyPriority]=useState<"LIT"|"Quant"|"none">("none");useEffect(()=>{if(strategyPriority==="none")return;setPanelOrder(prev=>{const preferred=strategyPriority==="LIT"?"lit":"analysis",other=strategyPriority==="LIT"?"analysis":"lit",from=prev.indexOf(preferred),to=prev.indexOf(other);if(from<0||to<0||from<to)return prev;const next=[...prev];next.splice(from,1);next.splice(next.indexOf(other),0,preferred);return next;});},[strategyPriority]);
  const [reorderPanel,setReorderPanel]=useState<string|null>(null),reorderTimer=useRef<number|undefined>(undefined);
@@ -715,6 +715,32 @@ export default function App(){
  <section data-panel-id="summary" className="panel summaryPanel" hidden={pageForPanel("summary")!==activePage} style={{order:panelOrder.indexOf("summary")}}><div className="panelHead"><div className="panelTitleGroup">{moveControls("summary")}</div></div><label className="summaryEnable"><input type="checkbox" checked={summaryEnabled} onChange={e=>setSummaryEnabled(e.target.checked)}/> اعلان خودکار</label><div className="addRow"><select value={summaryHours} onChange={e=>setSummaryHours(e.target.value as "1"|"3"|"5"|"12")}><option value="1">هر ۱ ساعت</option><option value="3">هر ۳ ساعت</option><option value="5">هر ۵ ساعت</option><option value="12">هر ۱۲ ساعت</option></select></div><details className="summaryTokenDropdown"><summary><span>🪙 انتخاب توکن‌ها</span><b>{summaryAssetIds.length}/5</b><span className="summaryDropdownChevron">⌄</span></summary><div className="summaryTokenMenu">{watch.filter(w=>w.kind==="cex").map(w=><label key={w.id} className={summaryAssetIds.includes(w.id)?"selected":""}><input type="checkbox" checked={summaryAssetIds.includes(w.id)} disabled={!summaryAssetIds.includes(w.id)&&summaryAssetIds.length>=5} onChange={e=>setSummaryAssetIds(v=>e.target.checked?(v.length<5?[...new Set([...v,w.id])]:v):v.filter(id=>id!==w.id))}/><span className="summaryTokenSymbol">{w.symbol}</span><span className="summaryTokenName">{w.name}</span><span className="summaryTokenCheck">{summaryAssetIds.includes(w.id)?"✓":"＋"}</span></label>)}</div></details><div className="summaryTimeframePicker">{(["1h","4h","8h"] as const).map(tf=><label key={tf}><input type="checkbox" checked={summaryTimeframes.includes(tf)} onChange={e=>setSummaryTimeframes(v=>e.target.checked?[...new Set([...v,tf])]:v.filter(x=>x!==tf))}/>{tf}</label>)}</div><small className="muted">{summaryAssetIds.length} توکن · {summaryTimeframes.length} بازه</small></section>
 
  {alertModal&&<div className="alertModalBackdrop" role="presentation" onClick={()=>setAlertModal(false)}><div className="alertModal" role="dialog" aria-modal="true" aria-label="تنظیم هشدار قیمت" onClick={e=>e.stopPropagation()}><div className="panelHead"><h2>هشدار {chosen.symbol}</h2><button className="iconBtn" onClick={()=>setAlertModal(false)}><X size={16}/></button></div><div className="addRow"><select value={alertKind} onChange={e=>setAlertKind(e.target.value as any)}><option value="price">قیمت دلاری</option><option value="change">درصد تغییر ۲۴ساعته</option></select><select value={alertDirection} onChange={e=>setAlertDirection(e.target.value as any)}><option value="above">بالاتر از</option><option value="below">پایین‌تر از</option></select></div><div className="addRow"><input autoFocus value={alertValue} onChange={e=>setAlertValue(e.target.value)} type="number" placeholder={alertKind==="price"?"مثلاً 1.25":"مثلاً 5"}/><button onClick={addRule}><Plus size={15}/> ثبت هشدار</button></div><small className="muted">اعلان پس‌زمینه پس از همگام‌سازی موفق با سرور فعال می‌شود.</small></div></div>}
+ <section data-panel-id="securityInfo" className="panel securityInfoPanel" hidden={pageForPanel("securityInfo")!==activePage} style={{order:panelOrder.indexOf("securityInfo")}}>
+  <div className="panelHead"><div className="panelTransferControls">{moveControls("securityInfo")}</div><h2>اطلاعات برنامه · امنیت و حریم خصوصی</h2><ShieldCheck size={18}/></div>
+  <div className="researchBlock">
+   <b>گزارش ممیزی کد نسخه آزمایشی {APP_VERSION} · مبنای پایدار: v3.24.74 · آخرین بررسی ۲۹ دسامبر ۲۰۲۶</b>
+   <strong className="up">اسکن خودکار مخزن: موفق</strong>
+   <small>Gitleaks: موفق · اسکن اسرار و اعتبارنامه‌ها در شاخه ممیزی</small>
+   <small>npm audit --audit-level=moderate: موفق · آسیب‌پذیری با شدت Moderate یا بالاتر مانع CI نشد.</small>
+   <small>ساخت TypeScript/Vite، ۱۶۹ تست واحد، بررسی syntax Worker و پیکربندی صف: موفق</small>
+   <small>آخرین اجرای موفق CodeQL مربوط به commit قبلی شاخه ممیزی است؛ تحلیل commit فعلی هنوز تأیید نشده و فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
+  </div>
+  <div className="researchBlock">
+   <b>آزمون‌هایی که هنوز تکمیل نشده‌اند</b>
+   <small className="muted">اجرای زنده DAST روی Worker آزمایشی هنوز انجام نشده است. شرط اجرای DAST در workflow اصلاح شده، اما اجرای واقعی آن نیازمند دسترسی و سهمیه Cloudflare آزمایشی است.</small>
+   <small>آزمون فیزیکی روی چند نسخه اندروید و سازنده دستگاه، از جمله VPN، اعلان، سرویس شناور و بازیابی پشتیبان: در انتظار آزمون دستگاه واقعی</small>
+   <small>تست بار ۱۰۰ تا ۱۰۰۰ کاربر هم‌زمان: اجرا نشده؛ تلاش قبلی پیش از مرحله بار به محدودیت Cloudflare (HTTP 429 / Error 1027) برخورد کرد و نتیجه ظرفیت محسوب نمی‌شود.</small>
+   <small>این گزارش گواهی امنیت یا تضمین نبود آسیب‌پذیری نیست.</small>
+  </div>
+  <div className="researchBlock">
+   <b>اطلاعات حریم خصوصی و داده‌ها</b>
+   <small>برنامه حساب کاربری انسانی یا ورود با رمز ندارد و اتصال برنامه‌های ثالث به حساب کاربر در نظر گرفته نشده است؛ با این حال برای دریافت بازار و خدمات اختیاری، مستقیماً با ارائه‌دهندگان داده و زیرساخت ارتباط می‌گیرد.</small>
+   <small>واچ‌لیست و قوانین هشدار فقط پس از رضایت جداگانه برای همگام‌سازی ابری ارسال می‌شوند. شناسه دستگاه و توکن FCM برای اعلان‌های ابری استفاده می‌شوند.</small>
+   <small>رمز دستگاه با AES-GCM و کلید Android Keystore محافظت می‌شود. فایل پشتیبان جدید با AES-256-GCM و PBKDF2-SHA-256 (۶۰۰٬۰۰۰ تکرار) رمزگذاری می‌شود.</small>
+   <small>واچ‌لیست و تنظیمات عادی روی دستگاه ذخیره می‌شوند و رمزگذاری جداگانه در سطح برنامه ندارند؛ حفاظت آن‌ها به sandbox و رمزگذاری سیستم‌عامل اندروید متکی است.</small>
+   <small>در درخواست مستقیم بازار، ارائه‌دهنده می‌تواند IP عمومی دستگاه و نماد/دارایی درخواستی را ببیند. در درخواست‌های Worker، Cloudflare نیز IP مبدأ را دریافت می‌کند.</small>
+  </div>
+ </section>
  <footer style={{order:999}}><span>Crypto Radar AI · نسخه {APP_VERSION}</span><span><RefreshCw size={13}/> Binance · KCEX · CoinGecko · DEX Screener</span></footer>
  </main>;
 }

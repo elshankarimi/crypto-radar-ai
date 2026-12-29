@@ -138,7 +138,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/if\(await isUsableDirectResponse\(nativeResponse,expectJson\)\)return nativeResponse/,"native JSON responses must be validated before acceptance");
   assert.match(network,/if\(await isUsableDirectResponse\(webResponse,expectJson\)\)return webResponse/,"WebView responses must be validated before acceptance");
   assert.match(nativePlugin,/@PluginMethod public void fetchPublicGet/);
-  assert.match(nativePlugin,/setRequestProperty\("User-Agent", "CryptoRadarAI\/3\.24\.71"\)/,"native direct requests must use an explicit client identity");
+  assert.ok(nativePlugin.includes(`setRequestProperty("User-Agent", "CryptoRadarAI/${packageJson.version}")`),"native direct requests must use the current app version as their client identity");
   assert.match(nativePlugin,/setConnectTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/setReadTimeout\(timeoutMs\)/);
   assert.match(nativePlugin,/isAllowedDirectHost/);

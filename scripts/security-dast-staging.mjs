@@ -65,6 +65,21 @@ const unauthenticated = await call("/api/sync", {
 assert.equal(unauthenticated.status, 401, "cloud sync must reject requests without a per-device credential");
 console.log("PASS: cloud sync access control");
 
+const unauthenticatedUnregister = await call("/api/unregister", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: "{}"
+});
+assert.equal(unauthenticatedUnregister.status, 401, "device deletion must reject requests without a per-device credential");
+
+const unauthenticatedPush = await call("/api/test-push", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: "{}"
+});
+assert.equal(unauthenticatedPush.status, 401, "test notifications must reject requests without a per-device credential");
+console.log("PASS: unregister and push endpoints require device authentication");
+
 const oversized = await call("/api/register", {
   method: "POST",
   headers: { "content-type": "application/json" },

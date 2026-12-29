@@ -85,7 +85,7 @@ jobs:
         run: printf '%s' "$LOAD_TEST_TOKEN" | npx --yes wrangler@4 secret put LOAD_TEST_TOKEN --config wrangler.loadtest.toml
       - name: Verify isolated storage, native rate limiter and optional market quote
         env:
-          SECURITY_ONLY: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' && (github.event_name == 'push' || inputs.security_only == true) }}
+          SECURITY_ONLY: ${{ (github.event_name == 'workflow_dispatch' && inputs.security_only == true) || (github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' && github.event_name == 'push') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -110,7 +110,7 @@ jobs:
             node -e 'const h=require("/tmp/loadtest-health.json");const q=require("/tmp/loadtest-quote.json");if(!h.ok||!h.kvReadable||!h.requestLimiterReadable||!h.deviceRegistryConfigured||!h.marketQuoteCacheConfigured||q.selected?.source!=="Coinbase"||!(Number(q.selected.price)>0))throw Error("Staging preflight failed: "+JSON.stringify({health:h,quote:q}));console.log("Authenticated staging preflight passed: KV, native limiter, 32-shard registry binding and Coinbase BTC spot quote are live.")'
           fi
       - name: Run isolated staging DAST and API security smoke checks
-        if: ${{ github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/security/v3.24.57-defense-in-depth' }}
         run: node scripts/security-dast-staging.mjs
       - name: Capture Worker diagnostics and simulate 1,000 devices plus price users
         if: ${{ github.ref == 'refs/heads/audit/v3.24.36-shared-cache-security-hardening' || (github.event_name == 'workflow_dispatch' && inputs.security_only != true) }}

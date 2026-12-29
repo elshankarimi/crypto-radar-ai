@@ -1,0 +1,176 @@
+name: Build signed Android test APK (artifact only)
+on:
+  push:
+    branches: [feat/security-privacy-audit-panel-v3.24.74]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-apk-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Verify app version matches package release
+        run: |
+          node -e 'const p=require("./package.json");const s=require("fs").readFileSync("src/App.tsx","utf8");const m=s.match(/const APP_VERSION="([^"]+)"/);if(!m||m[1]!==p.version)throw new Error("App UI version does not match package.json: "+(m&&m[1])+" != "+p.version);console.log("App version verified:",p.version)'
+      - name: Install dependencies
+        run: npm ci
+      - name: Install launcher image tooling
+        run: python3 -m pip install --user Pillow==12.3.0
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+      - name: Build web application
+        run: npm run build
+      - name: Run LIT walk-forward tests
+        run: npm run test:lit
+      - name: Test Android signing configuration
+        run: python3 tests/test_android_signing.py
+      - name: Test Android native preparation
+        run: python3 tests/test_android_native_prep.py
+      - name: Validate Cloudflare Worker syntax
+        run: node --check cloudflare/worker.js
+      - name: Generate Capacitor Android project
+        run: npx cap add android
+      - name: Sync Capacitor plugins and web assets
+        run: npx cap sync android
+      - name: Verify Android installer display name
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          path = Path("android/app/src/main/res/values/strings.xml")
+          root = ET.parse(path).getroot()
+          values = {item.attrib.get("name"): item.text or "" for item in root.findall("string")}
+          assert values.get("app_name") == "Crypto Radar AI"
+          if "title_activity_main" in values:
+              assert values["title_activity_main"] == "Crypto Radar AI", f"Android app label mismatch: {values.get('app_name')!r}"
+          assert "3.19.0" not in " ".join(values.values()), "Stale 3.19.0 label remains in Android resources"
+          print("Verified Android installer label: Crypto Radar AI")
+          PY
+      - name: Configure Firebase Android app
+        run: |
+          test -s config/google-services.json
+          mkdir -p android/app
+          cp config/google-services.json android/app/google-services.json
+      - name: Install native Android features
+        run: bash scripts/prepare-android-native.sh
+      - name: Verify Android package version
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          version = json.loads(Path("package.json").read_text())["version"]
+          major, minor, patch = map(int, version.split("."))
+          code = major * 10000 + minor * 100 + patch
+          gradle = Path("android/app/build.gradle").read_text()
+          assert f'versionName "{version}"' in gradle, "Android versionName mismatch"
+          assert f"versionCode {code}" in gradle, "Android versionCode mismatch"
+          print(f"Verified Android versionName={version} versionCode={code}")
+          PY
+      - name: Verify explicit launcher manifest resources
+        run: |
+          set -euo pipefail
+          grep -F 'android:icon="@mipmap/ic_launcher_cr_ai"' android/app/src/main/AndroidManifest.xml
+          grep -F 'android:roundIcon="@mipmap/ic_launcher_cr_ai_round"' android/app/src/main/AndroidManifest.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai.xml
+          test -s android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_cr_ai_round.xml
+          test -s android/app/src/main/res/drawable/ic_launcher_cr_ai_foreground.png
+          test -s android/app/src/main/res/mipmap-mdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-hdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai.png
+          test -s android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_cr_ai_round.png
+      - name: Configure persistent APK signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then echo "Missing required GitHub Actions secret: $name" >&2; exit 1; fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/crypto-radar-release.jks
+          test -s android/app/crypto-radar-release.jks
+          echo "Verified release keystore file exists in android/app."
+          python3 scripts/configure-android-signing.py
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Diagnose generated Android Gradle configuration
+        run: |
+          echo "----- android/app/build.gradle -----"
+          nl -ba android/app/build.gradle
+          echo "----- signing script -----"
+          nl -ba scripts/configure-android-signing.py
+      - name: Build signed release APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -s app/crypto-radar-release.jks
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+          ./gradlew --no-daemon --stacktrace assembleRelease
+      - name: Verify signed APK output
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then echo "Android SDK root is not configured." >&2; exit 1; fi
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ] || [ ! -x "$APKSIGNER" ]; then echo "Android apksigner was not found in SDK build-tools." >&2; exit 1; fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1 | tee /tmp/apk-signature.txt
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then echo "Android aapt was not found in SDK build-tools." >&2; exit 1; fi
+          "$AAPT" dump badging "$APK" | tee /tmp/apk-badging.txt
+          grep -Eq "^application-icon(-[0-9]+)?:'res/[^']+'" /tmp/apk-badging.txt
+          ICON_XML="$(sed -n "s/^application-icon-[0-9]*:'\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"
+          if [ -z "$ICON_XML" ]; then ICON_XML="$(sed -n "s/^application:.*icon='\\([^']*\\)'.*/\\1/p" /tmp/apk-badging.txt | head -n 1)"; fi
+          test -n "$ICON_XML"
+          "$AAPT" dump xmltree "$APK" "$ICON_XML" | tee /tmp/apk-launcher-icon-tree.txt
+          grep -Eq "adaptive-icon|foreground|background|bitmap" /tmp/apk-launcher-icon-tree.txt
+          APK_CERT="$(awk '/certificate SHA-256 digest:/{print toupper($NF); exit}' /tmp/apk-signature.txt | tr -d ':')"
+          KEYSTORE_CERT="$(keytool -list -v -keystore android/app/crypto-radar-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print toupper($2); exit}' | tr -d ':')"
+          EXPECTED_CERT="9BA621174B0D341373B5BF6982C041DDCE5AD09A955E64DBEBDCFE87E1BBCF06"
+          echo "APK signing certificate SHA-256: ${APK_CERT:-NOT_FOUND}"
+          echo "Keystore certificate SHA-256: ${KEYSTORE_CERT:-NOT_FOUND}"
+          if [ -z "$APK_CERT" ] || [ -z "$KEYSTORE_CERT" ]; then echo "Could not read APK or keystore certificate fingerprint." >&2; exit 1; fi
+          if [ "$APK_CERT" != "$KEYSTORE_CERT" ]; then echo "APK certificate does not match the configured keystore." >&2; exit 1; fi
+          if [ "$APK_CERT" != "$EXPECTED_CERT" ]; then echo "Signing certificate does not match the trusted Crypto Radar certificate." >&2; exit 1; fi
+          VERSION="$(node -p "require('./package.json').version")"
+          cp "$APK" "Crypto-Radar-AI-$VERSION.apk"
+          sha256sum "Crypto-Radar-AI-$VERSION.apk" | tee "Crypto-Radar-AI-$VERSION.apk.sha256"
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: crypto-radar-ai-v3.24.75-test-apk
+          path: |
+            Crypto-Radar-AI-3.24.75.apk
+            Crypto-Radar-AI-3.24.75.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
