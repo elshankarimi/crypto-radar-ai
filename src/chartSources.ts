@@ -100,7 +100,7 @@ const chartRequestCache=new Map<string,{at:number;promise:Promise<ChartCandleRes
 export async function fetchChartCandles(rawPair:string,frame:string,limit=600,endTime?:number,preferredSource?:ChartCandleSource|"auto",signal?:AbortSignal,persistLock=true):Promise<ChartCandleResult>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode();
  if(!validPair(pair))throw Error("Invalid chart pair");
- const manual=Boolean(preferredSource&&preferredSource!=="auto"),requestKey=[mode,pair,frame,limit,endTime||"live",manual?preferredSource:"auto"].join(":");
+ const manual=Boolean(preferredSource&&preferredSource!=="auto"),requestKey=[mode,pair,frame,limit,endTime||"live",manual?preferredSource:"auto",persistLock?"persist":"transient"].join(":");
  if(!signal){const cached=chartRequestCache.get(requestKey);if(cached&&Date.now()-cached.at<12000)return cached.promise;}
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&priority.includes(lease.source)?lease.source:undefined;
  // Manual choice is strict. Auto mode keeps the last successful live provider across timeframe changes until it fails.
