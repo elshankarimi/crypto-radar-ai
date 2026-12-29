@@ -221,7 +221,7 @@ jobs:
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/v3.24.54-chart-source-selector' || github.ref == 'refs/heads/fix/v3.24.55-capital-flow-data' || github.ref == 'refs/heads/test/v3.24.56-security-privacy' || github.ref == 'refs/heads/security/v3.24.57-defense-in-depth')
         run: |
           node -e '(async()=>{const expected="v"+require("./package.json").version,assetName="Crypto-Radar-AI-"+require("./package.json").version+".apk",url="https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release";const r=await fetch(url,{cache:"no-store",headers:{accept:"application/json"}});const d=await r.json().catch(()=>({}));if(!r.ok||d.tag_name!==expected||d.prerelease===true)throw Error("Stable updater did not return the signed current release: HTTP "+r.status+" "+JSON.stringify(d));const asset=(d.assets||[]).find(x=>x.name===assetName&&Number(x.size)>1000000&&x.browser_download_url==="https://github.com/elshankarimi/crypto-radar-ai/releases/download/"+expected+"/"+assetName);if(!asset)throw Error("Stable updater APK asset mismatch: "+JSON.stringify(d.assets));console.log("Stable updater exposes signed release:",d.tag_name,asset.name,asset.size);})().catch(e=>{console.error(e);process.exit(1);})'
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: crypto-radar-ai-release-apk
