@@ -349,7 +349,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/flow&&\(\(flow\.whaleSampleCount\?\?0\)>=3/,"large-trade card is gated by fresh executed-trade sample availability");
+  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/,"large-trade card is gated by a fresh executed-trade sample independent of candle coverage");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
@@ -908,7 +908,7 @@ test("CSP connect-src includes every exact public host permitted by the handset 
 
 test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
   assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("if(flow&&((flow.whaleSampleCount??0)>=3"));
+  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
@@ -925,7 +925,8 @@ test("KCEX executed-trade parser accepts documented arrays and wrapped public pa
 
 test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
   assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
-  assert.match(app,/flow\.whaleSampleCount\?\?0/);
+  assert.match(intelligence,/recentTradeCount:freshWhaleTrades\.length/);
+  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/);
 });
 
 test("KCEX regains first priority immediately when its spot endpoint recovers",()=>{
@@ -980,15 +981,19 @@ test("KCEX public GET routes send the documented form content-type through Andro
   assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
   assert.match(intelligence,/getKLine\?market=[\s\S]{0,300}application\/x-www-form-urlencoded/);
   assert.match(chartSources,/application\/x-www-form-urlencoded/);
+  assert.match(nativePlugin,/!"content-type"\.equalsIgnoreCase\(key\)/,"native HTTP must forward the KCEX content-type header");
+  assert.match(nativePlugin,/Unsupported direct request content type/,"native HTTP restricts content-type to known safe values");
 });
 
 
-test("KCEX executed-trade flow and large-player indicators are parsed directly in both VPN modes",()=>{
-  assert.match(marketData,/fetchKcexTradeSignals\(base,now,none\)/);
+test("fresh executed trades independently populate capital-flow and large-player indicators",()=>{
+  assert.ok(marketData.includes("fetchKcexTradeSignals(base,now,none)"));
   assert.ok(marketData.includes('"content-type":"application/x-www-form-urlencoded"'));
-  assert.match(marketData,/trade\?\.type\?\?trade\?\.side/);
-  assert.match(marketData,/kcexSignals\.whales\.score!==null/);
-  assert.match(marketData,/kcexSignals\.spotDemand\.score!==null/);
-  assert.match(app,/executedTradeFlow=!!flow\.directionalSource/);
-  assert.match(app,/whales:\(flow\.whaleSampleCount\?\?0\)>=3\?whales:next\.whales/);
+  assert.ok(intelligence.includes("recentBuyUsd:whaleDirectional.buyUsd"));
+  assert.ok(intelligence.includes("recentTradeCount:freshWhaleTrades.length"));
+  assert.ok(intelligence.includes("recentDirectionalSource:whaleSource"));
+  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
+  assert.ok(app.includes("const recentTotal=recentBuy+recentSell"));
+  assert.ok(app.includes("source:recentSource"));
+  assert.ok(nativePlugin.includes('!"content-type".equalsIgnoreCase(key)'));
 });
