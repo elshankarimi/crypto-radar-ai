@@ -106,14 +106,6 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const loadVolumeSources=async()=>{
   const mode=await getNetworkMode(),binanceHost=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com";
   let kcexAttempted=false;
-  // No-VPN flow must stay within a short direct-phone budget. The executed-trade sample
-  // is the directional source; candles are an optional volume supplement, not a reason to
-  // wait through every blocked global exchange before returning the real trade sample.
-  if(mode==="fallback"){
-   kcexAttempted=true;try{return [await loadKcexCandles(2200)];}catch{}
-   try{return [await loadBinance(3000)];}catch{}
-   return [];
-  }
   const loadBinance=async(timeoutMs=6500)=>{
    let rows:any;
    try{rows=await getJson(binanceHost+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,timeoutMs);}
@@ -126,6 +118,14 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
    if(total<=0)throw Error("Binance quote volume unavailable");
    return {name:binanceHost.includes("vision")?"Binance Vision":"Binance",volume:total,buy,sell:Math.max(0,total-buy),tradeCount:count};
   };
+  // No-VPN flow stays within a short direct-phone budget. The executed-trade sample
+  // is the directional source; candles are an optional volume supplement, not a reason
+  // to wait through every blocked global exchange before returning real trade data.
+  if(mode==="fallback"){
+   kcexAttempted=true;try{return [await loadKcexCandles(2200)];}catch{}
+   try{return [await loadBinance(3000)];}catch{}
+   return [];
+  }
   try{return [await loadBinance()];}catch{}
   // Only fan out to secondary candle feeds when Binance direct candles fail.
   // First backup tier: Coinbase, Bybit and KuCoin. KCEX is queried only if all three fail.
