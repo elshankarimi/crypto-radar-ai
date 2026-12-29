@@ -117,10 +117,9 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   }catch{}
   return [];
  };
- const tradeSources=await tradeSamplePromise;
+ const [tradeSources,valid]=await Promise.all([tradeSamplePromise,loadVolumeSources()]);
  const parseTime=(value:number)=>normalizeTradeTimestamp(value)||0;
  const sampled:RawTrade[]=tradeSources.flatMap((source:any)=>source.trades.map((t:RawTrade)=>({...t,time:parseTime(t.time)})).filter((t:RawTrade)=>t.time>=start&&t.time<=now&&Number.isFinite(t.price)&&t.price>0&&Number.isFinite(t.quantity)&&t.quantity>0));
- const valid=await loadVolumeSources();
  const sampleTimes=sampled.map(t=>t.time),sampleSpan=sampleTimes.length>1?Math.max(...sampleTimes)-Math.min(...sampleTimes):0,sampleCoverage=sampleSpan/(windowHours*3600_000),sampleLatestAge=sampleTimes.length?now-Math.max(...sampleTimes):Infinity,hasFreshTradeSample=sampled.length>=3&&sampleLatestAge<=900000,useSampled=hasFreshTradeSample&&sampleCoverage>=(windowHours<=1?.45:.65);
  // Use executed-trade samples for directional flow only when they adequately cover the requested window, or when Binance full-window candles are unavailable. Recent prints remain a separate whale signal.
  const hasBinanceDirectional=valid.some(x=>x.name==="Binance"||x.name==="Binance Vision");
