@@ -84,8 +84,18 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const tradeSamplePromise=fetchRecentCexTradeSamples(base);
  const spec:Record<string,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={"0.08333333333333333":{interval:"1m",limit:12,coinbase:60,kucoin:"1min",bybit:"1"},"0.25":{interval:"1m",limit:20,coinbase:60,kucoin:"1min",bybit:"1"},"0.5":{interval:"1m",limit:35,coinbase:60,kucoin:"1min",bybit:"1"},"1":{interval:"1m",limit:75,coinbase:60,kucoin:"1min",bybit:"1"},"4":{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},"8":{interval:"5m",limit:110,coinbase:300,kucoin:"5min",bybit:"5"},"24":{interval:"15m",limit:110,coinbase:900,kucoin:"15min",bybit:"15"},"168":{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"},"720":{interval:"1d",limit:31,coinbase:86400,kucoin:"1day",bybit:"D"},"2160":{interval:"1d",limit:93,coinbase:86400,kucoin:"1day",bybit:"D"},"4320":{interval:"1d",limit:180,coinbase:86400,kucoin:"1day",bybit:"D"}};
  const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");const now=Date.now(),start=now-windowHours*3600_000;
+ const loadKcexCandles=async()=>{
+  const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
+  const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500);
+  const rows=Array.isArray(j?.datas)?j.datas:[],bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);
+  const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);
+  if(!(volume>0))throw Error("KCEX candle quote volume unavailable");
+  return {name:"KCEX candles",volume};
+ };
  const loadVolumeSources=async()=>{
   const mode=await getNetworkMode(),binanceHost=mode==="fallback"?"https://data-api.binance.vision":"https://api.binance.com";
+  let kcexAttempted=false;
+  if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()];}catch{}}
   const loadBinance=async()=>{
    let rows:any;
    try{rows=await getJson(binanceHost+"/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval="+cfg.interval+"&limit="+cfg.limit,6500);}
@@ -108,13 +118,7 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
   ]);
   const backups=backupResults.flatMap(result=>result.status==="fulfilled"?[result.value]:[]);
   if(backups.length)return backups;
-  try{
-   const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
-   const j=await getKcexJson("/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_usdt")+"&type="+encodeURIComponent(kcexInterval[cfg.interval]||"1hour")+"&since="+Math.max(0,Math.floor(start/1000)-60),4500);
-   const rows=Array.isArray(j?.datas)?j.datas:[],bars=rows.filter((r:any)=>Array.isArray(r)&&Number(r[0])*1000>=start&&Number(r[0])*1000<=now);
-   const volume=bars.reduce((sum:number,r:any)=>{const turnover=Number(r[6]),baseVolume=Number(r[5]),close=Number(r[4]);return sum+(Number.isFinite(turnover)&&turnover>0?turnover:Math.max(0,baseVolume)*Math.max(0,close));},0);
-   if(volume>0)return [{name:"KCEX candles",volume}];
-  }catch{}
+  if(!kcexAttempted){try{return [await loadKcexCandles()];}catch{}}
   return [];
  };
  const [tradeSources,valid]=await Promise.all([tradeSamplePromise,loadVolumeSources()]);
