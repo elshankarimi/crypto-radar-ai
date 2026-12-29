@@ -1389,7 +1389,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
       }else etf=unavailable("منبع عمومی ETF موقتاً پاسخ نداد؛ کلید CoinGlass نیز تنظیم نشده است","Farside Investors");
     }
   }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
-  let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
+
   if(symbol==="BTC"&&(!macroOnly||macroNeeds.lth)){
     try{
       const metric=await getCoinGlassPublicLth(),score=50+metric.changePct*4,sign=metric.delta>0?"+":metric.delta<0?"−":"";
