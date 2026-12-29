@@ -995,7 +995,7 @@ test("manual spot source selection is strict and applies to chart and watchlist 
 
 test("floating radar uses native Binance-first priority without resetting the native service on every ticker tick",()=>{
   assert.match(overlay,/private String\[\] autoSpotPriority\(\)/);
-  assert.match(overlay,/Binance is the first live spot source/);
+  assert.match(overlay,/VPN: Binance first\. Without VPN: Nobitex first/);
   assert.match(app,/exchange:w\.exchange\|\|""/);
   assert.doesNotMatch(app,/watchStructureKey,tickers/,"ticker updates must not restart the native overlay service");
 });
