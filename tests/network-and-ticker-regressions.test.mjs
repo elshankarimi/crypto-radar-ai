@@ -28,7 +28,7 @@ test("Farside ETF parser ignores an unpublished placeholder row and selects the 
 
 test("Explore21 HODL parser reads current 6m+ cohorts and rejects stale observations",()=>{
  const header="date,age_lt_1d_pct,age_1d_1w_pct,age_1w_1m_pct,age_1m_3m_pct,age_3m_6m_pct,age_6m_12m_pct,age_1y_2y_pct,age_2y_3y_pct,age_3y_5y_pct,age_5y_7y_pct,age_7y_10y_pct,age_gt_10y_pct";
- const csv=header+"\\n2026-12-27,10,5,5,5,5,9.5,12,8,9,5,4,2\\n2026-12-28,10,5,5,5,5,10,12,8,9,5,4,2";
+ const csv=header+"\n2026-12-27,10,5,5,5,5,9.5,12,8,9,5,4,2\n2026-12-28,10,5,5,5,5,10,12,8,9,5,4,2";
  const now=Date.parse("2026-12-29T12:00:00Z"),result=parseExplore21BitcoinHolderCsv(csv,now);
  assert.equal(result.latest.share,50);
  assert.equal(result.previous.share,49.5);
@@ -36,8 +36,8 @@ test("Explore21 HODL parser reads current 6m+ cohorts and rejects stale observat
 });
 
 test("public ETF and HODL feed hosts are included in the handset HTTPS allowlist",()=>{
- assert.match(network,/"farside\\.co\\.uk"/);
- assert.match(network,/"charts\\.explore21\\.com"/);
+ assert.match(network,/"farside\.co\.uk"/);
+ assert.match(network,/"charts\.explore21\.com"/);
 });
 
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
@@ -500,7 +500,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
 });
 
 test("the capital flow panel contains eight distinct source-backed indicators",()=>{
-  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\\?\\."+key));
+  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\?\."+key));
   assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
   assert.match(app,/data-indicator-count="8"/);
   assert.match(worker,/orderBookImbalance=indicatorRow\(flow\.depthScore/);
@@ -730,7 +730,7 @@ test("KCEX RARE floating price is pinned to direct websocket and uncached REST f
 
 test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallback and 24h color",()=>{
   assert.match(overlay,/private java\.util\.Set<String> getKcexSpotMarkets\(\)/);
-  assert.match(overlay,/webSocket\.send\("\{\\\"channel\\\":\\\"ex_single_market/);
+  assert.match(overlay,/webSocket\.send\("\{\\"channel\\":\\"ex_single_market/);
   assert.match(overlay,/applyRarePrice\(market,price,Double\.isFinite\(change\)\?change:null\)/);
   assert.match(overlay,/hasFreshKcexLiveQuote\(liveKey\)/);
   assert.match(overlay,/overlayPriceColor\(double change\)/);
