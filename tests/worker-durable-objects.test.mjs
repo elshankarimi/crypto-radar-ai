@@ -207,7 +207,8 @@ test("stable updater excludes prereleases and production Worker deploy is main-o
   const releaseStart = worker.indexOf('url.pathname === "/api/app/latest-release"');
   const releaseEnd = worker.indexOf('url.pathname === "/api/proxy"', releaseStart);
   const releaseBlock = worker.slice(releaseStart, releaseEnd);
-  assert.ok(releaseBlock.includes("!release.prerelease"), "Worker updater must exclude prerelease releases");
+  assert.ok(releaseBlock.includes("releases/latest"), "Worker updater must use GitHub latest stable release, which excludes prereleases");
+  assert.ok(!releaseBlock.includes("api.github.com/repos/elshankarimi/crypto-radar-ai/releases"), "Worker updater must not depend on rate-limited GitHub REST release listings");
   assert.ok(workflow.includes("branches: [main]"), "Worker deployment push trigger is restricted to main");
   assert.ok(workflow.includes("if: github.ref == 'refs/heads/main'"), "manual dispatch cannot deploy a feature branch");
 });
