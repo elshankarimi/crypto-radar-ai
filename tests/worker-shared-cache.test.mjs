@@ -157,8 +157,8 @@ test("watchlist news batch shares one RSS fetch across all requested symbols", a
   let feedCalls = 0;
   const published = new Date().toUTCString();
   const xml = `<?xml version="1.0"?><rss><channel>
-    <item><title>Bitcoin exchange listing announced</title><link>https://www.coindesk.com/markets/bitcoin/</link><description>Bitcoin exchange listing announced</description><pubDate>${published}</pubDate></item>
-    <item><title>Ethereum token unlock schedule updated</title><link>https://cointelegraph.com/news/ethereum</link><description>Ethereum token unlock</description><pubDate>${published}</pubDate></item>
+    <item><title>Bitcoin spot ETF approval receives final regulatory approval</title><link>https://www.coindesk.com/markets/bitcoin/</link><description>Bitcoin spot ETF approval receives final regulatory approval</description><pubDate>${published}</pubDate></item>
+    <item><title>Ethereum major token unlock worth $500 million</title><link>https://cointelegraph.com/news/ethereum</link><description>Ethereum major token unlock worth $500 million</description><pubDate>${published}</pubDate></item>
   </channel></rss>`;
   globalThis.fetch = async () => {
     feedCalls++;
