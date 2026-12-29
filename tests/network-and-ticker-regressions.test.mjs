@@ -361,7 +361,7 @@ test("important-news pushes use a neutral title and reject low-impact generic he
 test("no-VPN executed-trade probes prioritize local exchanges with bounded parallel discovery",()=>{
   assert.match(intelligence,/encodeURIComponent\(base\+"_USDT"\),3500\)/,"Wallex must use its underscore pair and a realistic direct timeout");
   assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),maxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
-  assert.match(marketData,/Promise\.allSettled\(providers\.map\(load\)\)/,"capital-flow local trade and book probes run concurrently");
+  assert.match(marketData,/Promise\.allSettled\(providers\.map\(load=>load\(\)\)\)/,"capital-flow local trade and book probes run concurrently");
   assert.match(marketData,/fallbackDerivatives=networkMode==="fallback"\?await derivativesPromise!:null/);
   assert.match(marketData,/open-interest-history/,"OKX provides an additional public open-interest fallback");
   assert.match(marketData,/long-short-account-ratio/,"OKX provides an additional public long-short fallback");
