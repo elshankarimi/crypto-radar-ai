@@ -1367,6 +1367,28 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
     }
   }else if(!macroOnly)etf=unavailable("داده عمومی جریان ETF اسپات فقط برای BTC و ETH در این منبع پوشش دارد","Farside Investors");
   let lth=unavailable(symbol==="BTC"?"داده مستقیم رفتار هولدرهای بلندمدت در دسترس نیست":"شاخص LTH مستقیم فقط برای BTC منتشر می‌شود","CoinGlass");
+  if(macroOnly){
+    const benchmark=symbol==="ETH"?"ETH":"BTC";
+    const etfTask=macroNeeds.etf?(async()=>{
+      try{
+        const payload=await fetchJson("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90");
+        const rows=Array.isArray(payload?.data)?payload.data.filter(x=>Number.isFinite(Number(x.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(x.date||""))):[];
+        if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss ETF history unavailable");
+        const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow),0));
+        const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1),z=Math.tanh(last/scale),latest=rows[rows.length-1];
+        return indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss.","CoinBoss public ETF flows · "+benchmark,Date.parse(latest.date+"T00:00:00Z"));
+      }catch(error){
+        try{
+          const rows=await getFarsideEtfFlows(benchmark),weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+x.flow_usd,0));
+          const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1e6),z=Math.tanh(last/scale);
+          return indicatorRow(50+35*z,formatFlowUsd(last)+"/۷جلسه","خالص جریان ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار.","Farside Investors · "+benchmark,rows[rows.length-1].timestamp);
+        }catch{return unavailable("داده عمومی ETF از منابع مستقیم در دسترس نیست","CoinBoss / Farside");}
+      }
+    })():Promise.resolve(etf);
+    const lthTask=macroNeeds.lth?getCoinGlassPublicLth().then(metric=>indicatorRow(50+metric.changePct*4,(metric.delta>0?"+":"−")+Math.round(Math.abs(metric.delta)).toLocaleString("en-US")+" BTC/۳۰روز","عرضه BTC جابه‌جانشده حداقل ۱۵۵ روز؛ تغییر ۳۰روزه "+metric.changePct.toFixed(2)+"٪. این شاخص رفتاری و با تأخیر است، نه تقاضای لحظه‌ای.","CoinGlass public LTH · 155d+",metric.timestamp)).catch(error=>unavailable("داده عمومی LTH در دسترس نیست: "+String(error?.message||error).slice(0,70),"CoinGlass public LTH")):Promise.resolve(lth);
+    const [macroEtf,macroLth]=await Promise.all([etfTask,lthTask]);
+    return {etfFlow:macroEtf,longTermHolders:macroLth};
+  }
   if(symbol==="BTC"&&(!macroOnly||macroNeeds.lth)){
     try{
       const metric=await getCoinGlassPublicLth(),score=50+metric.changePct*4,sign=metric.delta>0?"+":metric.delta<0?"−":"";
