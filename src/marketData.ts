@@ -232,9 +232,9 @@ async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Prom
  return scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves", "Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp);
 }
 function parseCoinGlassLongTermHolderSummary(raw:string,base:string,now:number):InstitutionalIndicator{
- const text=String(raw||"").replace(/<script\\b[\\s\\S]*?<\\/script\\b[^>]*>/gi," ").replace(/<style\\b[\\s\\S]*?<\\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\\s+/g," ").trim();
- const latest=text.match(/Latest[\\s\\S]{0,160}?([\\d,.]+)\\s*([MK])\\s+(\\d{4}-\\d{2}-\\d{2})[\\s\\S]{0,100}?([\\d,.]+)[\\s\\S]{0,30}?BTC/i);
- const change=text.match(/30D change[\\s\\S]{0,100}?(-?[\\d.]+)%[\\s\\S]{0,60}?Prev\\.?\\s*([\\d,.]+)\\s*M/i);
+ const text=String(raw||"").replace(/<script\b[\s\S]*?<\/script\b[^>]*>/gi," ").replace(/<style\b[\s\S]*?<\/style>/gi," ").replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&middot;|&#183;/gi," · ").replace(/&amp;/gi,"&").replace(/\s+/g," ").trim();
+ const latest=text.match(/Latest[\s\S]{0,160}?([\d,.]+)\s*([MK])\s+(\d{4}-\d{2}-\d{2})[\s\S]{0,100}?([\d,.]+)[\s\S]{0,30}?BTC/i);
+ const change=text.match(/30D change[\s\S]{0,100}?(-?[\d.]+)%[\s\S]{0,60}?Prev\.?\s*([\d,.]+)\s*M/i);
  if(!latest||!change)throw new Error("CoinGlass public LTH summary unavailable");
  const supply=Number(latest[4].replace(/,/g,"")),changePct=Number(change[1]),timestamp=Date.parse(latest[3]+"T00:00:00Z");
  if(!Number.isFinite(supply)||supply<=0||!Number.isFinite(changePct)||!Number.isFinite(timestamp)||now-timestamp>4*86400_000)throw new Error("CoinGlass LTH summary is stale or invalid");
