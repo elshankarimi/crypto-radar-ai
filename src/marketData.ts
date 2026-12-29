@@ -304,7 +304,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    if(total>0||bookTotal>0)return {...(await macroFields()),whales,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
   }
   const kcexSignals=await loadKcexSignals();
-  if(kcexSignals.spotDemand.score!==null||kcexSignals.smartAccumulation.score!==null||kcexSignals.whales.score!==null)return {...(await macroFields()),...kcexSignals,...(await derivativesPromise!),fetchedAt:now};
+  if(kcexSignals.spotDemand.score!==null||kcexSignals.smartAccumulation.score!==null||kcexSignals.whales.score!==null)return {...(await macroFields()),...kcexSignals,orderBookImbalance:none,...(await derivativesPromise!),fetchedAt:now};
  }
  if(asset.kind==="dex"&&asset.chain&&asset.address){
   const chain=String(asset.chain).toLowerCase(),address=asset.address;
