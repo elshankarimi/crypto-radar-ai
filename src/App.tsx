@@ -12,7 +12,7 @@ import {Capacitor,registerPlugin} from "@capacitor/core";
 import {PushNotifications} from "@capacitor/push-notifications";
 import {analyze,riskLevels,type Candle} from "./analysis";
 import {CHAIN_LABELS,fetchTopCoins,searchDexTokens,searchExternalCoins,type ChainToken,type MarketCoin} from "./market";
-import {fetchAggregatedQuote,probeSpotSource,fetchBitpinCandles,fetchWallexCandles,fetchBinanceVisionCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,type QuoteSource,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
+import {fetchAggregatedQuote,probeSpotSource,fetchBitpinCandles,fetchWallexCandles,fetchBinanceVisionCandles,fetchCoinbaseTicker,fetchCexTicker,fetchDexQuote,fetchDexChange24h,fetchDexVolume24h,fetchDexCandles,searchCexAssets,verifyDexTokenCexListing,fetchMarketIndicators,SPOT_SOURCE_OPTIONS,type QuoteSource,type AggregatedQuote,type CexAssetSearch,type InstitutionalIndicator,type MarketIndicatorsBundle} from "./marketData";
 import {fetchTradeFlow,fetchDexTradeFlow,fetchAbnormalCexVolume,fetchAbnormalDexVolume,type FlowSnapshot} from "./intelligence";
 import {fetchTokenSecurity,fetchTokenUnlocks,fetchNewsDigest,fetchNewsDigestBatch,translateNewsTitlesDirect,type SecurityReport} from "./research";
 import {createSignal,evaluateSignal,buildLearningProfile,scoreWithEvidence,type SignalRecord} from "./learning";
