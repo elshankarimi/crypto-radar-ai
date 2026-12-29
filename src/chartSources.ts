@@ -92,7 +92,7 @@ function rememberCache<T>(cache:Map<string,T>,key:string,value:T,max=160){if(!ca
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
  const pair=String(rawPair||"").toUpperCase().replace(/[-_/]/g,""),mode=await getNetworkMode(),key=mode+":"+pair+":"+frame,cached=availabilityCache.get(key);
  if(cached&&Date.now()-cached.at<15000)return cached.sources;
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(4200);
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],available:ChartCandleSource[]=[],signal=AbortSignal.timeout(2400);
  const results=await Promise.allSettled(priority.map(async source=>{const rows=await fromSource(source,pair,frame,24,undefined,signal);if(rows.length<20)throw Error("Provider returned insufficient candles");return source;}));
  for(const result of results)if(result.status==="fulfilled")available.push(result.value);
  rememberCache(availabilityCache,key,{at:Date.now(),sources:available},120);return available;
