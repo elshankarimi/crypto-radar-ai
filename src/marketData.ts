@@ -1,6 +1,7 @@
 import {fetchMarketDirect,fetchPublicTextDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
+import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "./marketIndicatorParsers";
 export type QuoteSource = "Binance" | "KuCoin" | "Bybit" | "Coinbase" | "CoinGecko" | "CoinMarketCap" | "CoinGlass" | "KCEX" | "CoinPaprika" | "Bitpin" | "Gate.io" | "OKX" | "Bitget" | "DexScreener" | "GeckoTerminal" | "Wallex" | "Nobitex" | "Tabdeal" | "ArzPrice" | "IranMarketData";
 export type AggregatedQuote = {symbol:string;price:number;change?:number;source:QuoteSource;sourceTime:number|null;receivedAt:number;ageMs:number|null;quality:"exchange-timestamp"|"receive-time";market:"CEX"|"aggregated"|"DEX";};
 type Candidate = Omit<AggregatedQuote,"ageMs">;
@@ -204,16 +205,6 @@ async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIn
 
 const macroIndicatorCache=new Map<string,{at:number;value:InstitutionalIndicator}>();
 function cacheMacroIndicator(key:string,value:InstitutionalIndicator,ttl:number){macroIndicatorCache.set(key,{at:Date.now(),value});if(macroIndicatorCache.size>24){const oldest=macroIndicatorCache.keys().next().value;if(oldest)macroIndicatorCache.delete(oldest);}return value;}
-function parseFarsideNumber(raw:string):number|null{const text=raw.replace(/<[^>]*>/g,"").replace(/&nbsp;|&#160;/gi," ").replace(/,/g,"").trim();if(!text||/^[-—–n/a]+$/i.test(text))return null;const negative=/^\(.*\)$/.test(text),number=Number(text.replace(/[()$]/g,"").trim());return Number.isFinite(number)?(negative?-number:number):null;}
-function parseFarsideLatestFlow(html:string):{date:string;timestamp:number;flow:number}|null{
- const rows=[...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(match=>[...match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>cell[1].replace(/<[^>]*>/g," ").replace(/&nbsp;|&#160;/gi," ").replace(/&amp;/gi,"&").replace(/&#(\d+);/g,(_m,n)=>String.fromCharCode(Number(n))).replace(/\s+/g," ").trim()));
- const headerIndex=rows.findIndex(row=>row.some(cell=>/^total$/i.test(cell)));
- if(headerIndex<0)return null;
- const header=rows[headerIndex],dateIndex=Math.max(0,header.findIndex(cell=>/^date$/i.test(cell))),totalIndex=header.findIndex(cell=>/^total$/i.test(cell));
- if(totalIndex<0)return null;
- const candidates=rows.slice(headerIndex+1).flatMap(row=>{const date=row[dateIndex]||"",timestamp=Date.parse(date),flow=parseFarsideNumber(row[totalIndex]||"");return Number.isFinite(timestamp)&&flow!==null?[{date,timestamp,flow}]:[];}).sort((a,b)=>b.timestamp-a.timestamp);
- return candidates[0]||null;
-}
 async function fetchEtfFlowIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key);
  if(cached&&now-cached.at<15*60_000)return cached.value;
@@ -227,12 +218,7 @@ async function fetchEtfFlowIndicator(base:string,now:number):Promise<Institution
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv");
- const lines=csv.replace(/^\uFEFF/,"").trim().split(/\r?\n/);if(lines.length<3)throw new Error("Explore21 HODL Waves history is incomplete");
- const headers=lines[0].split(",").map(value=>value.trim()),dateIndex=headers.indexOf("date"),cohorts=["age_6m_12m_pct","age_1y_2y_pct","age_2y_3y_pct","age_3y_5y_pct","age_5y_7y_pct","age_7y_10y_pct","age_gt_10y_pct"].map(name=>headers.indexOf(name));
- if(dateIndex<0||cohorts.some(index=>index<0))throw new Error("Explore21 HODL Waves schema is unsupported");
- const rows=lines.slice(1).map(line=>line.split(",")).flatMap(row=>{const timestamp=Date.parse(String(row[dateIndex]||"")+"T00:00:00Z"),values=cohorts.map(index=>Number(row[index]));if(!Number.isFinite(timestamp)||values.some(value=>!Number.isFinite(value)||value<0))return [];const share=values.reduce((sum,value)=>sum+value,0);return share>0&&share<=100.5?[{timestamp,share}]:[];}).sort((a,b)=>a.timestamp-b.timestamp);
- if(rows.length<2)throw new Error("Explore21 HODL Waves has fewer than two valid daily observations");
- const latest=rows[rows.length-1],previous=rows[rows.length-2];if(now-latest.timestamp>48*3600_000||latest.timestamp>now+24*3600_000)throw new Error("Explore21 HODL Waves data is stale");
+ const {latest,previous}=parseExplore21BitcoinHolderCsv(csv,now);
  const delta=latest.share-previous.share,score=50+Math.max(-40,Math.min(40,delta*12)),change=(delta>=0?"+":"")+delta.toFixed(3)+" واحد درصد",benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد";
  return scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves", "Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp);
 }

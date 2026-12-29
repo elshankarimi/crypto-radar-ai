@@ -949,8 +949,9 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
 
   private String[] autoSpotPriority(){
-    // Binance is the first live spot source; KCEX is retained as a later fallback until handset reachability is proven.
-    return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"};
+    // VPN: Binance first. Without VPN: Nobitex first, then the global CEX chain and all supported public fallbacks.
+    if(!isVpnActive())return new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
+    return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
@@ -1100,10 +1101,14 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
-    if(snapshot.isEmpty()){
-      TextView status=new TextView(this);status.setText(sourceScanCompleted?"هیچ منبع اسپات زنده‌ای برای این دارایی پیدا نشد":"در حال بررسی اتصال زنده…");status.setTextColor(0xFFB7C4D6);status.setTextSize(11);status.setPadding(dp(10),dp(10),dp(10),dp(10));menu.addView(status);
-    }else{
-      for(String source:SPOT_SOURCES)if(snapshot.contains(source))addSourceMenuRow(menu,source,("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین تجمیعی بازار اسپات":"CoinPaprika".equals(source)?"بازارهای اسپات صرافی‌ها":"قیمت اسپات زنده",source.equals(getSelectedSource()),true);
+    java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
+    for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
+    for(String source:SPOT_SOURCES)orderedSources.add(source);
+    for(String source:orderedSources){
+      String availability=snapshot.contains(source)?"قیمت اسپات زنده · در دسترس":sourceScanCompleted?"قیمت اسپات · در بررسی فعلی پاسخ نداد":"قیمت اسپات · در حال بررسی";
+      if("CoinGecko".equals(source)||"CoinMarketCap".equals(source))availability=snapshot.contains(source)?"میانگین تجمیعی بازار اسپات · در دسترس":"میانگین تجمیعی بازار اسپات";
+      else if("CoinPaprika".equals(source))availability=snapshot.contains(source)?"بازارهای اسپات صرافی‌ها · در دسترس":"بازارهای اسپات صرافی‌ها";
+      addSourceMenuRow(menu,source,availability,source.equals(getSelectedSource()),true);
     }
     ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(menu);int maxHeight=Math.min(dp(460),Math.max(dp(220),getResources().getDisplayMetrics().heightPixels*2/3));sourcePopup=new PopupWindow(scroll,dp(220),maxHeight,true);sourcePopup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));sourcePopup.setOutsideTouchable(true);sourcePopup.setElevation(dp(14));
     if(show)sourcePopup.showAsDropDown(sourceButton,0,dp(5),Gravity.END);

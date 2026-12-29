@@ -71,11 +71,17 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
    // Without VPN, try the local-direct KCEX and Bitpin trade feeds first; this avoids timing out before regionally reachable venues are reached.
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
    const orderedJobs=mode==="fallback"?[kcexJob,bitpinJob,...jobs.slice(0,-1)]:jobs;
-   return collectFreshTradeSources(orderedJobs,Date.now(),180000,2,2);
+   // On no-VPN handsets, run the first four independent public feeds together so a slow local endpoint cannot consume the panel deadline.
+   return collectFreshTradeSources(orderedJobs,Date.now(),180000,2,mode==="fallback"?4:2);
   })();
+ const resilientPromise=promise.then(samples=>{
+  // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
+  if(!samples.length&&recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);
+  return samples;
+ },error=>{if(recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);throw error;});
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
- recentCexTradeCache.set(base,{at:now,promise});
- return promise;
+ recentCexTradeCache.set(base,{at:now,promise:resilientPromise});
+ return resilientPromise;
 }
 export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");

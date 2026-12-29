@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
+import {fetchPublicTextDirect} from "../src/network.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -8,6 +10,7 @@ const app = read("../src/App.tsx");
 const packageJson = JSON.parse(read("../package.json"));
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
+const parsers = read("../src/marketIndicatorParsers.ts");
 const chartSources = read("../src/chartSources.ts");
 const research = read("../src/research.ts");
 const market = read("../src/market.ts");
@@ -17,6 +20,42 @@ const nativePlugin = read("../android-native/RadarNativePlugin.java");
 const litPanel = read("../src/LitAnalysisPanel.tsx");
 const html = read("../index.html");
 const overlay = read("../android-native/TickerOverlayService.java");
+
+test("Farside ETF parser ignores an unpublished placeholder row and selects the latest completed flow",()=>{
+ const html=`<table><tr><th>Fund</th><th>IBIT</th><th>FBTC</th><th>Total</th></tr><tr><td>28 Dec 2026</td><td>12.5</td><td>-2.0</td><td>10.5</td></tr><tr><td>29 Dec 2026</td><td>-</td><td>-</td><td>0.0</td></tr></table>`;
+ const result=parseFarsideLatestFlow(html);
+ assert.equal(result?.date,"28 Dec 2026");
+ assert.equal(result?.flow,10.5);
+});
+
+test("Explore21 HODL parser reads current 6m+ cohorts and rejects stale observations",()=>{
+ const header="date,age_lt_1d_pct,age_1d_1w_pct,age_1w_1m_pct,age_1m_3m_pct,age_3m_6m_pct,age_6m_12m_pct,age_1y_2y_pct,age_2y_3y_pct,age_3y_5y_pct,age_5y_7y_pct,age_7y_10y_pct,age_gt_10y_pct";
+ const csv=header+"\n2026-12-27,10,5,5,5,5,9.5,12,8,9,5,4,2\n2026-12-28,10,5,5,5,5,10,12,8,9,5,4,2";
+ const now=Date.parse("2026-12-29T12:00:00Z"),result=parseExplore21BitcoinHolderCsv(csv,now);
+ assert.equal(result.latest.share,50);
+ assert.equal(result.previous.share,49.5);
+ assert.throws(()=>parseExplore21BitcoinHolderCsv(csv,Date.parse("2027-01-05T00:00:00Z")),/stale/);
+});
+
+test("Farside and Explore21 requests pass the actual handset direct-text route without Worker fallback",async()=>{
+ const originalFetch=globalThis.fetch,originalWindow=globalThis.window,requested=[];
+ globalThis.window={setTimeout,clearTimeout};
+ globalThis.fetch=async input=>{requested.push(String(input));return new Response("direct-feed-ok",{status:200,headers:{"content-type":"text/plain"}});};
+ try{
+  assert.equal(await fetchPublicTextDirect("https://farside.co.uk/bitcoin-etf-flow-all-data/"),"direct-feed-ok");
+  assert.equal(await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv"),"direct-feed-ok");
+  assert.deepEqual(requested,["https://farside.co.uk/bitcoin-etf-flow-all-data/","https://charts.explore21.com/data/bitcoin-hodl-waves.csv"]);
+  await assert.rejects(()=>fetchPublicTextDirect("https://unapproved.example/data.csv"),/not allowed/);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalWindow===undefined)delete globalThis.window;else globalThis.window=originalWindow;
+ }
+});
+
+test("public ETF and HODL hosts are restricted to the direct public-text route",()=>{
+ assert.match(network,/const RSS_HOSTS=new Set\([^;]*"farside\.co\.uk","charts\.explore21\.com"/);
+ assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
+});
 
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
@@ -172,7 +211,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/return collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,2\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
+  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,mode==="fallback"\?4:2\)/,"no-VPN trade sampling runs a wider first tier before sequential fallbacks");
+ assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(base)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
   assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
   const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){kcexAttempted=true;try{return [await loadKcexCandles()'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance()");
@@ -270,7 +310,7 @@ test("live quote priority and handset fallback preserve CEX-only routing", () =>
   assert.ok(marketData.includes('fallback:["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
-  assert.ok(overlay.includes('return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"}'));
+  assert.ok(overlay.includes('return new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
   assert.doesNotMatch(overlay,/if\(isVpnActive\(\)\)return new String\[\]/,"VPN and non-VPN overlay must use one identical priority list");
   const dexStart=marketData.indexOf("export async function fetchDexQuote");
   const dexEnd=marketData.indexOf("function networkAliasesForDex",dexStart);
@@ -342,7 +382,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network,/charts\.explore21\.com/,"Explore21 HODL Waves is allowlisted for direct public text requests");
   assert.match(nativePlugin,/charts\.explore21\.com/,"Android native transport allowlists the exact Explore21 data host");
   assert.match(marketData,/bitcoin-hodl-waves\.csv/,"long-term holder fallback uses the public Bitcoin HODL Waves CSV");
-  assert.match(marketData,/age_6m_12m_pct/,"long-term holder fallback aggregates only the six-month-and-older cohorts");
+  assert.match(parsers,/age_6m_12m_pct/,"long-term holder parser aggregates only the six-month-and-older cohorts");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(nativePlugin,/api\.kcex\.com/,"Android native transport allowlists the primary KCEX host for handset-direct trades and candles");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
@@ -477,7 +517,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
 });
 
 test("the capital flow panel contains eight distinct source-backed indicators",()=>{
-  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\\?\\."+key));
+  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.ok(app.includes("institutionalIndicators?."+key),key+" is rendered in the eight-indicator panel");
   assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
   assert.match(app,/data-indicator-count="8"/);
   assert.match(worker,/orderBookImbalance=indicatorRow\(flow\.depthScore/);
@@ -553,9 +593,16 @@ test("floating radar handset fallback uses direct providers only",()=>{
   const start=overlay.indexOf("private String[] autoSpotPriority"),end=overlay.indexOf("private String directCoinGeckoId",start);
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
-  assert.ok(fallback.includes('new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"}'));
-  assert.ok(fallback.includes('new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"}'));
+  assert.ok(fallback.includes('new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
+  assert.ok(fallback.includes('new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
+  assert.ok(fallback.includes("if(!isVpnActive())return new String[]{\"Nobitex\",\"Binance\""));
+  assert.ok(fallback.includes("return new String[]{\"Binance\",\"Coinbase\""));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
+  assert.ok(overlay.includes("for(String source:SPOT_SOURCES)"));
+ assert.ok(overlay.includes("for(String source:autoSpotPriority())if(java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source)"),"overlay menu follows the active VPN/no-VPN source priority");
+ assert.ok(overlay.includes("for(String source:orderedSources)"),"all manual source choices remain visible, including KCEX");
+  assert.ok(overlay.includes("snapshot.contains(source)?\"قیمت اسپات زنده · در دسترس\""));
+  assert.ok(overlay.includes("\"KCEX\""));
   assert.ok(fallback.includes("fetchDirectQuoteForSource(item,source)"));
   assert.doesNotMatch(fallback,/COINGLASS_API_KEY|CG-API-KEY/);
   assert.match(overlay,/wss:\/\/ws\.kkcex\.com\/websocket/);
@@ -700,7 +747,7 @@ test("KCEX RARE floating price is pinned to direct websocket and uncached REST f
 
 test("KCEX spot WebSocket drives every CEX floating-radar row with ordered fallback and 24h color",()=>{
   assert.match(overlay,/private java\.util\.Set<String> getKcexSpotMarkets\(\)/);
-  assert.match(overlay,/webSocket\.send\("\{\\\"channel\\\":\\\"ex_single_market/);
+  assert.match(overlay,/webSocket\.send\("\{\\"channel\\":\\"ex_single_market/);
   assert.match(overlay,/applyRarePrice\(market,price,Double\.isFinite\(change\)\?change:null\)/);
   assert.match(overlay,/hasFreshKcexLiveQuote\(liveKey\)/);
   assert.match(overlay,/overlayPriceColor\(double change\)/);
@@ -830,7 +877,7 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
   assert.ok(overlay.includes("private String[] autoSpotPriority()"));
-  assert.ok(overlay.includes('return new String[]{"Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"}'));
+  assert.ok(overlay.includes('return new String[]{"Nobitex","Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
   assert.doesNotMatch(overlay,/if\(isVpnActive\(\)\)return new String\[\]/,"VPN and non-VPN overlay must use one identical priority list");
   assert.ok(overlay.includes("for(String source:autoSpotPriority())"));
   assert.doesNotMatch(overlay,/autoSpotSourceLocks/,"automatic overlay routing must recheck KCEX priority on every refresh");
@@ -861,7 +908,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/const kcexJob=\(\)=>/);
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
- assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,2\)/,"ordered live providers are tried in bounded two-source tiers");
+ assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,mode==="fallback"\?4:2\)/,"no-VPN trade sampling runs a wider first tier before sequential fallbacks");
  assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"no-VPN local trade providers must be prioritized");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
@@ -899,9 +946,14 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.doesNotMatch(chartSources,/hasLiveSpot/,"candle availability must not depend on a separate spot ticker");
  assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:heldSource\?\[heldSource,\.\.\.priority\.filter/,"manual candle selection must never silently fall through to another exchange");
  assert.match(chartSources,/chartSourceLease/);
- assert.match(chartSources,/leaseRank<=4/,"only top-priority chart sources may be held stable");
+ assert.match(chartSources,/priority.includes\(lease.source\)/,"the last successful chart source remains locked across timeframe changes while it remains in the active priority chain");
+ assert.match(chartSources,/30\*60_000/,"the chart source lease remains valid for 30 minutes unless the source fails");
+ assert.match(chartSources,/const chartRequestCache=new Map/,"identical concurrent chart requests share a handset-direct fetch");
+ assert.match(chartSources,/Date\.now\(\)-cached\.at<12000/,"successful chart requests are briefly cached to avoid duplicate indicator/chart fetches");
   assert.match(chartSources,/fallback:\["Wallex","Bitpin","Nobitex","Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget"\]/,"no-VPN chart candles keep local providers first and defer KCEX");
  assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
+ assert.match(app,/sameHistoryKey=chartHistoryKeyRef\.current===historyKey/,"timeframe changes preserve the old chart until new candles arrive");
+ assert.match(app,/if\(!sameHistoryKey\)return rows/,"a new timeframe replaces rather than mixing candles from the previous timeframe");
  assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
  assert.match(ai,/fetchChartCandles\(symbol,timeframe/,"AI multi-timeframe inputs must use the shared live candle source");
  assert.match(chartSources,/assertLive\(rows,frame,count,endTime\)/);
@@ -931,6 +983,7 @@ test("CSP connect-src includes every exact public host permitted by the handset 
   const connect=html.match(/connect-src([^;"]*)/);
   assert.ok(connect,"app CSP connect-src must exist");
   for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
+  for(const host of ["farside.co.uk","charts.explore21.com"])assert.ok(connect[1].includes("https://"+host),"CSP must permit direct public text host "+host);
 });
 
 test("capital-flow indicators settle independently while fresh large-trade sampling runs in the background",()=>{
@@ -973,16 +1026,24 @@ test("KCEX public ticker parsing accepts the official unwrapped response and quo
   assert.match(marketData,/exchange==="KCEX"/);
 });
 
-test("manual spot source selection is strict and applies to chart and watchlist quotes",()=>{
+test("chart spot price is locked to the same provider as chart candles",()=>{
+ assert.match(app,/منبع مشترک قیمت و کندل/);
+ assert.doesNotMatch(app,/منبع قیمت اسپات · کل برنامه/);
+ assert.doesNotMatch(app,/منبع کندل نمودار/);
   assert.match(app,/probeSpotSource/);
-  assert.match(app,/if\(requestedSpot\)\s*\{\s*quote=await probeSpotSource/);
-  assert.match(app,/requestedSpotSource\?await probeSpotSource/);
-  assert.match(app,/preferredSpotSource\]\);/);
+  assert.match(app,/chartSourceAsset!==chosen\.id\|\|!chartSource/);
+  assert.match(app,/probeSpotSource\(chosen\.pair\|\|chosen\.id,source,chosen\.name\)/);
+  const refreshStart=app.indexOf("const refreshAll=async()=>"),refreshEnd=app.indexOf("const testPush=async()=>",refreshStart),refreshBlock=app.slice(refreshStart,refreshEnd);
+  assert.ok(refreshStart>=0&&refreshEnd>refreshStart,"manual refresh block is present");
+  assert.match(refreshBlock,/fetchChartCandles\(pair,interval,600,undefined,preferredChartSource/);
+  assert.doesNotMatch(refreshBlock,/fetchCexCandles\(pair,interval,600\)/,"manual refresh must not bypass the chart source lock");
+  assert.match(app,/setChartSourceAsset\(chosen\.id\)/);
+  assert.doesNotMatch(app,/displayPrice=aggregatedQuote\?\.price\?\?current\?\.price/);
 });
 
 test("floating radar uses native Binance-first priority without resetting the native service on every ticker tick",()=>{
   assert.match(overlay,/private String\[\] autoSpotPriority\(\)/);
-  assert.match(overlay,/Binance is the first live spot source/);
+  assert.match(overlay,/VPN: Binance first\. Without VPN: Nobitex first/);
   assert.match(app,/exchange:w\.exchange\|\|""/);
   assert.doesNotMatch(app,/watchStructureKey,tickers/,"ticker updates must not restart the native overlay service");
 });

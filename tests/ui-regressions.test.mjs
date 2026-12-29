@@ -142,10 +142,11 @@ test("encrypted backup passwords are masked and can only be revealed by the user
   assert.match(css,/\.backupPasswordToggle/);
 });
 
-test("global spot-source chooser includes local Iranian feeds without mislabeling them as candle feeds",()=>{
-  assert.match(app,/منبع قیمت اسپات · کل برنامه/);
-  assert.match(app,/SPOT_SOURCE_OPTIONS\.map\(source/);
-  assert.match(app,/source==="IranMarketData"\|\|source==="ArzPrice"/);
-  assert.match(app,/منبع کندل نمودار/);
-  assert.match(css,/\.chartSourceMenuSectionTitle/);
+test("chart price and candles use one shared source selector",()=>{
+  assert.match(app,/منبع مشترک قیمت و کندل/);
+  assert.match(app,/قیمت و نمودار: /);
+  assert.doesNotMatch(app,/منبع قیمت اسپات · کل برنامه/);
+  assert.doesNotMatch(app,/منبع کندل نمودار/);
+  assert.ok(app.includes("probeSpotSource(chosen.pair||chosen.id,source,chosen.name)"));
+  assert.ok(css.includes(".chartSourceMenuSectionTitle"));
 });
