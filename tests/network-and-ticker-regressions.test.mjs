@@ -505,10 +505,15 @@ test("oscillator and capital-flow cards show only their title and one of five si
   assert.match(app,/signalVerdict/);
   assert.doesNotMatch(app,/institutionalSource/);
   assert.doesNotMatch(app,/institutionalIndicatorNote/);
-  assert.doesNotMatch(app,/آخرین دریافت:/);
 });
 
 
+test("watchlist unlocks use a 12-hour fetch cadence and distinguish fetch time from provider update time",()=>{
+ assert.match(app,/cachedAge>=43200000/);
+ assert.match(app,/window\.setInterval\(\(\)=>void loadWatchUnlocks\(\),43200000\)/);
+ assert.match(app,/آخرین دریافت:/);
+});
+ 
 test("large-trade and smart-money labels never misrepresent order-flow proxies as identified wallets",()=>{
  assert.match(app,/whales\?\.source\?\.includes\("Nansen"\)\?"جریان نهنگ‌ها":"معاملات درشت"/);
  assert.match(worker,/جریان کیف‌پول هوشمند در دسترس نیست/);
