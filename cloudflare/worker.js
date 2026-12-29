@@ -1353,7 +1353,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
     const etfTask=macroNeeds.etf?(async()=>{
       try{
         const payload=await fetchJson("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",{signal:AbortSignal.timeout(5000)});
-        const rows=Array.isArray(payload?.data)?payload.data.filter(x=>Number.isFinite(Number(x.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(x.date||""))):[];
+        const rows=Array.isArray(payload?.data)?payload.data.filter(x=>Number.isFinite(Number(x.flow))&&/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))):[];
         if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss ETF history unavailable");
         const weekly=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum,x)=>sum+Number(x.flow),0));
         const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(stdValue(sample),meanValue(sample.map(x=>Math.abs(x)))*.35,1),z=Math.tanh(last/scale),latest=rows[rows.length-1];
