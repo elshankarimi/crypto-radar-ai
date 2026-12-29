@@ -26,9 +26,9 @@ function summarizeExchangeTrades(trades:RawTrade[],pair:string,source:string){
 }
 type ExchangeTradeSample={name:string;trades:RawTrade[]};
 const recentCexTradeCache=new Map<string,{at:number;promise:Promise<ExchangeTradeSample[]>}>();
-function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
- // All near-chart windows share one fresh exchange-trade request per symbol; each window is filtered locally below.
- const sampleMaxAgeMs=60*60_000,cacheKey=base,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
+function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindows=false):Promise<ExchangeTradeSample[]>{
+ // No-VPN near-chart windows share one one-hour trade sample per symbol; VPN keeps its existing per-window freshness cache.
+ const sampleMaxAgeMs=shareAcrossWindows?60*60_000:maxAgeMs,cacheKey=shareAcrossWindows?base+":no-vpn":base+":"+maxAgeMs,cached=recentCexTradeCache.get(cacheKey),now=Date.now();if(cached&&now-cached.at<30_000)return cached.promise;
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const kcexJob=()=> (async()=>{
   const payload=await getKcexJson("/data/api/v1/getTrades?market="+encodeURIComponent(base.toLowerCase()+"_usdt"),3500);
@@ -92,8 +92,10 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
  const spec:Record<string,{interval:string;limit:number;coinbase:number;kucoin:string;bybit:string}>={"0.08333333333333333":{interval:"1m",limit:12,coinbase:60,kucoin:"1min",bybit:"1"},"0.25":{interval:"1m",limit:20,coinbase:60,kucoin:"1min",bybit:"1"},"0.5":{interval:"1m",limit:35,coinbase:60,kucoin:"1min",bybit:"1"},"1":{interval:"1m",limit:75,coinbase:60,kucoin:"1min",bybit:"1"},"4":{interval:"1m",limit:260,coinbase:300,kucoin:"1min",bybit:"1"},"8":{interval:"5m",limit:110,coinbase:300,kucoin:"5min",bybit:"5"},"24":{interval:"15m",limit:110,coinbase:900,kucoin:"15min",bybit:"15"},"168":{interval:"1h",limit:180,coinbase:3600,kucoin:"1hour",bybit:"60"},"720":{interval:"1d",limit:31,coinbase:86400,kucoin:"1day",bybit:"D"},"2160":{interval:"1d",limit:93,coinbase:86400,kucoin:"1day",bybit:"D"},"4320":{interval:"1d",limit:180,coinbase:86400,kucoin:"1day",bybit:"D"}};
  const cfg=spec[String(windowHours)];if(!cfg)throw new Error("بازه جریان معاملات پشتیبانی نمی‌شود.");
- // One shared one-hour trade sample is reused across all near-chart windows and filtered to each exact window below.
- const tradeSamplePromise=fetchRecentCexTradeSamples(base);
+ const networkMode=await getNetworkMode();
+ const sampleMaxAgeMs=Math.max(180000,Math.min(windowHours*3600_000,60*60_000));
+ // No-VPN windows share one fresh sample; VPN retains its original per-window cache behavior.
+ const tradeSamplePromise=fetchRecentCexTradeSamples(base,sampleMaxAgeMs,networkMode==="fallback");
  const now=Date.now(),start=now-windowHours*3600_000;
  const loadKcexCandles=async(timeoutMs=4500)=>{
   const kcexInterval:Record<string,string>={"1m":"1min","5m":"5min","15m":"15min","1h":"1hour","1d":"1day"};
