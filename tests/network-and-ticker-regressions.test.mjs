@@ -920,9 +920,12 @@ test("CSP connect-src includes every exact public host permitted by the handset 
   for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
 });
 
-test("capital-flow indicators and large-trade/whale sampling run independently",()=>{
-  assert.ok(app.includes("Promise.allSettled([fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),largeTradeTask])"));
-  assert.ok(app.includes("recentTradeCount=Number(flow?.recentTradeCount"));
+test("capital-flow indicators settle independently while fresh large-trade sampling runs in the background",()=>{
+  assert.ok(app.includes('withRequestDeadline(fetchMarketIndicators(symbol,interval,{kind,chain,address,name}),20000,'));
+  assert.ok(app.includes("void withRequestDeadline(largeTradeTask,20000,"));
+  assert.ok(app.includes("recentTradeCount=Number(flow.recentTradeCount"));
+  assert.ok(app.includes("disabled={institutionalBusy}"));
+  assert.doesNotMatch(app,/Promise\.allSettled\(\[withRequestDeadline\(fetchMarketIndicators[\s\S]{0,300}largeTradeTask/);
 });
 
 test("watchlist retries its own listed CEX directly after the handset priority router fails",()=>{
