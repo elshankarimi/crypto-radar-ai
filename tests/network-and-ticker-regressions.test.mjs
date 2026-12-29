@@ -980,15 +980,19 @@ test("KCEX public GET routes send the documented form content-type through Andro
   assert.match(intelligence,/getTrades\?market=[\s\S]{0,180}application\/x-www-form-urlencoded/);
   assert.match(intelligence,/getKLine\?market=[\s\S]{0,300}application\/x-www-form-urlencoded/);
   assert.match(chartSources,/application\/x-www-form-urlencoded/);
+  assert.match(nativePlugin,/!"content-type"\.equalsIgnoreCase\(key\)/,"native HTTP must forward the KCEX content-type header");
+  assert.match(nativePlugin,/Unsupported direct request content type/,"native HTTP restricts content-type to known safe values");
 });
 
 
-test("KCEX executed-trade flow and large-player indicators are parsed directly in both VPN modes",()=>{
-  assert.match(marketData,/fetchKcexTradeSignals\(base,now,none\)/);
+test("fresh executed trades independently populate capital-flow and large-player indicators",()=>{
+  assert.match(marketData,/fetchKcexTradeSignals\\(base,now,none\\)/);
   assert.ok(marketData.includes('"content-type":"application/x-www-form-urlencoded"'));
-  assert.match(marketData,/trade\?\.type\?\?trade\?\.side/);
-  assert.match(marketData,/kcexSignals\.whales\.score!==null/);
-  assert.match(marketData,/kcexSignals\.spotDemand\.score!==null/);
-  assert.match(app,/executedTradeFlow=!!flow\.directionalSource/);
-  assert.match(app,/whales:\(flow\.whaleSampleCount\?\?0\)>=3\?whales:next\.whales/);
+  assert.match(intelligence,/recentBuyUsd:whaleDirectional\\.buyUsd/);
+  assert.match(intelligence,/recentTradeCount:freshWhaleTrades\\.length/);
+  assert.match(intelligence,/recentDirectionalSource:whaleSource/);
+  assert.match(app,/recentTradeCount=Number\\(flow\\?\\.recentTradeCount/);
+  assert.match(app,/const recentTotal=recentBuy\\+recentSell/);
+  assert.match(app,/source:recentSource/);
+  assert.match(nativePlugin,/!"content-type"\\.equalsIgnoreCase\\(key\\)/);
 });
