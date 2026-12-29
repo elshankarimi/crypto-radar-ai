@@ -172,7 +172,9 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/fetch\("https:\/\/crypto-radar-alerts\.love-elshan\.workers\.dev/);
   assert.doesNotMatch(marketData,/getWithWorkerFallback/);
   assert.match(intelligence,/async function getJsonDirectRetry/);
-  assert.match(intelligence,/return collectFreshTradeSources\(jobs,Date\.now\(\),180000,2,2\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
+  assert.match(intelligence,/return collectFreshTradeSources\(orderedJobs,Date\.now\(\),180000,2,2\)/,"trade samples use the ordered multi-level live handset fallback chain before any Worker fallback");
+  assert.match(intelligence,/mode==="fallback"\?\[kcexJob,bitpinJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
+  assert.match(intelligence,/created_at\?\?trade\?\.time/,"Bitpin executed-trade timestamps must be normalized before freshness checks");
   assert.match(intelligence,/if\(valid\.length<\(mode==="vpn"\?2:1\)\)/,"abnormal CEX volume accepts one verified local source without VPN and requires two sources with VPN");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/recent-trade")<intelligence.indexOf("api.kucoin.com/api/v1/market/histories"),"trade samples must prioritize Bybit before KuCoin");
   assert.ok(intelligence.indexOf("api.bybit.com/v5/market/kline")<intelligence.indexOf("api.kucoin.com/api/v1/market/candles"),"trade-flow candles must prioritize Bybit before KuCoin");
@@ -334,6 +336,10 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData, /derivativesPositioning/);
   assert.match(network,/farside\.co\.uk/,"Farside ETF tables are fetched directly from the handset");
   assert.match(nativePlugin,/farside\.co\.uk/,"Android native transport allowlists Farside directly");
+  assert.match(network,/charts\.explore21\.com/,"Explore21 HODL Waves is allowlisted for direct public text requests");
+  assert.match(nativePlugin,/charts\.explore21\.com/,"Android native transport allowlists the exact Explore21 data host");
+  assert.match(marketData,/bitcoin-hodl-waves\.csv/,"long-term holder fallback uses the public Bitcoin HODL Waves CSV");
+  assert.match(marketData,/age_6m_12m_pct/,"long-term holder fallback aggregates only the six-month-and-older cohorts");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
   assert.match(network,/community-api\.coinmetrics\.io/);
