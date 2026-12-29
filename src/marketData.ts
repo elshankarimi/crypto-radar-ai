@@ -386,7 +386,7 @@ export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker
  }catch{return null;}
 }
 /** Fetch a ticker from the exact CEX selected by the user. */
-export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|rawPair:string,assetName=""):Promise<ExchangeTicker|null>{
+export async function fetchCexTicker(exchange:"KCEX"|"Binance"|"KuCoin"|"Bybit"|"Coinbase"|"Gate.io"|"OKX"|"Bitget"|"MEXC"|rawPair:string,assetName=""):Promise<ExchangeTicker|null>{
  const pair=rawPair.toUpperCase().replace(/[^A-Z0-9_-]/g,"");
  try{
   if(exchange==="Coinbase"){const result=await fetchCoinbaseTicker(pair);if(result)return result;}
