@@ -1,9 +1,10 @@
 name: Public release readiness
 on:
   push:
-    branches: [release/public-10k-readiness-v3.24.0]
+    branches: [main, "chore/public-release-readiness-v3.24.74"]
   pull_request:
-    branches: [feature/lit-analysis]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

@@ -2,11 +2,12 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
-## Release 3.24.26 (current hardening build)
+**Current stable baseline: v3.24.74.** The signed Android APK is available from [GitHub Releases](https://github.com/elshankarimi/crypto-radar-ai/releases/tag/v3.24.74). This is a market-monitoring and analysis tool, not a trading service or a security-certified product. Public repository visibility is for viewing and inspection only; no license is granted to reuse, copy, modify or redistribute the source. See [COPYRIGHT.md](COPYRIGHT.md).
+
+## Historical notes (through v3.24.26)
 - Replaced per-request Durable Object rate-limit calls with Cloudflare's native approximate per-location Rate Limiting binding, and removed the 64-shard-per-minute Durable Object notification fan-out. Device IDs are backfilled once from existing KV records into eight compact KV index shards; the scheduled notification worker reads only eight keys per minute. This avoids Durable Object quota exhaustion while keeping background push fan-out active. Added live health probes for the KV index and native limiter.\n- Floating radar now falls back directly to public CEX spot APIs and DexScreener for all eight assets when Worker quotes are unavailable or stale; quote fallback is bounded to reduce battery/network use. Added Bybit EU proxy support.\n- Fixed Gram/TON ticker migration and resilient Market Pulse quote fallbacks; removed duplicated automatic-notification controls; redesigned the animated app and launcher logos. Also fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
 - Fixed the dominance ticker measuring only its first metric instead of the full group, while retaining opposite-direction scrolling.
 - Redesigned the brand mark as a professional candlestick/radar identity, with a matching Android adaptive launcher vector (no platform mascot).
-- Routed public market REST calls through the Cloudflare Worker first, with direct fallback; added missing CoinMarketCap, BlockchainCenter and Alternative.me proxy hosts, safe CoinGecko demo-key fallback, and longer proxy-aware request timeouts for VPN-free use.
 - Restored Altcoin Season Index by allowing its documented public API through the app CSP.
 - Reworked both market tickers to wrap continuously and fixed touch-pointer pause handling.
 - Added a custom animated crypto radar mark in the app and matching Android adaptive launcher artwork.
@@ -16,9 +17,11 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 - Removed provider attribution from the total-market-cap label, corrected the Android app label to the version-neutral product name, and made AI analysis language follow the selected app language.
 
 ## Market data architecture
-- Binance public WebSocket/REST and Binance spot OHLCV candles.
-- Parallel spot quote checks across Binance, KuCoin and Bybit, with CoinGecko as an aggregated reference.
-- Cloudflare Worker quote proxy supports optional CoinGecko Pro, CoinMarketCap and CoinGlass API credentials. The app selects the newest timestamped valid quote; sources without upstream timestamps are treated as receive-time fallbacks. CoinGlass is used as spot-market aggregation/analytics, not as a substitute for exchange execution prices.
+- Market data is handset-first: supported public quotes, candles, trade-flow, DEX, fundamentals, token-security, news and unlock feeds are requested directly from the phone using the documented provider priority and fallback rules.
+- Android native HTTPS requests are used for approved providers when WebView CORS blocks a direct request; this remains handset-to-provider traffic.
+- The Worker is not the normal market-data transport. It is used for explicitly separate services such as on-demand AI inference, optional cloud alert/device sync, push delivery, operational metadata, and only the fallback routes documented for individual features.
+- Provider coverage, rate limits, freshness and availability vary. A provider returning no data is not treated as a valid price; the app must expose unavailable/stale states rather than fabricate quotes.
+- See [Phone-first data flow and privacy inventory](docs/PHONE_FIRST_DATA_FLOW.md) for the current source inventory and service boundaries.
 - CoinGecko asset identity plus live Binance, KuCoin and Bybit spot instrument metadata is used for CEX discovery. A DEX token is promoted to CEX only after an exact CoinGecko contract/platform match and a matching live USDT spot listing; otherwise it remains DEX. Symbol-only matches are not sufficient for this promotion.
 - DexScreener multi-chain token and pool discovery.
 - Binance CEX and GeckoTerminal DEX OHLCV charts: 5m, 15m, 1h, 4h, 1d, 1w and 1M (weekly and monthly DEX bars are aggregated from daily candles). Bollinger Bands default to 20-period / 2 standard deviations and can be toggled and tuned in the chart.
@@ -58,7 +61,7 @@ Without these secrets, the app still uses public Binance, KuCoin, Bybit and avai
 - On-demand AI market analysis through the configured provider fallback chain, using current indicators, selected timeframe OHLCV, four-year historical comparison, available flow/fundamental/news/security context. Provider keys stay in Cloudflare Worker secrets; one request per IP every 30 seconds; AI calls are manual to control API costs.
 - Dashboard module order controls persisted locally.
 - Touch pull-to-refresh and manual refresh.
-- Android floating ticker for up to 8 watchlist assets; a foreground service stores the list and refreshes CEX/DEX quotes through the Worker every 60 seconds, with handset-side direct CEX/DEX fallback when Worker data is unavailable or stale, even after the app UI is closed (subject to Android/HyperOS background and network policies).
+- Android floating ticker for up to 8 watchlist assets; the foreground service refreshes through the documented handset-direct provider routes, subject to Android/HyperOS background and network policies.
 - Local technical alerts; 24/7 price/percentage push monitoring requires deploying the updated Worker, an FCM service-account secret, configured RADAR_KV binding and Android notification permission. The foreground scan runs while the app is open; server-side flow and high-impact watchlist news pushes require Worker deployment and FCM configuration. News alerts can be toggled in the alert panel.
 
 ## Important boundaries
@@ -75,12 +78,12 @@ npm run build
 GitHub Actions -> Build Android APK -> Run workflow. The generated signed release APK is available as a workflow artifact and is published to GitHub Releases after signature verification. The private keystore stays in GitHub Actions secrets; never commit signing keys.
 
 ## Data and privacy
-Only public market data endpoints are queried. API keys, when configured, belong in Cloudflare Worker secrets. Watchlist and alert data are stored locally and synchronized to the configured Worker for push alerts. Android network routing sends only a binary `networkMode` value (`vpn` or `fallback`) to the Worker; it does not transmit Wi-Fi names, cellular identifiers or precise location.
+Watchlists, alert rules, preferences and signal-journal entries are stored locally. Optional cloud alert sync requires separate in-app consent and can send watchlist and alert configuration to the Worker; device enrollment and FCM registration are separate cloud-notification functions. On-demand AI analysis sends selected market context to the Worker and configured AI provider(s). Direct market-data providers may receive requested asset identifiers and the handset public IP; Worker requests expose request metadata to Cloudflare. The Worker network-routing indicator is a binary `vpn` / `fallback` value and does not contain Wi-Fi names, cellular identifiers or precise location. See [SECURITY.md](SECURITY.md) and [docs/PHONE_FIRST_DATA_FLOW.md](docs/PHONE_FIRST_DATA_FLOW.md). A complete public privacy notice is still under owner review; the current draft is not a final legal notice.
 
 
 ## Deploying the updated alert worker
 
-After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify `GET /health` reports Worker version `3.24.26`, `rateLimiterReadable: true` and `registryReadable: true`, then enable notifications in the Android app and confirm Cloud Sync reports success.
+After merging the feature branch, deploy the updated Worker from the repository root with `npx wrangler deploy`. Keep the existing `RADAR_KV` binding and configure the Cloudflare Worker secret `FCM_SERVICE_ACCOUNT_JSON` with the Firebase service-account JSON. Optionally set `TOKENOMIST_API_KEY` to activate token unlock events. Do not commit the service-account JSON. Verify the deployed Worker's current `/health` response and configured bindings against `SECURITY.md` before enabling cloud notifications. Do not rely on a hard-coded historical Worker version in this README.
 
 
 ## Release 3.22.0
@@ -92,3 +95,8 @@ After merging the feature branch, deploy the updated Worker from the repository 
 ### Optional on-chain flow intelligence
 
 The capital-flow panel aggregates token-pool and trade samples from GeckoTerminal and cross-checks matching liquidity pairs with DexScreener. For labeled whale, Smart Trader, Top PnL and exchange net flows, optionally configure the Cloudflare Worker secret `NANSEN_API_KEY`. The app continues to use public DEX/CEX sources when this secret is not configured. Nansen data is queried only when a verified token contract and supported chain are available.
+
+
+## Source code viewing and rights
+
+This repository is public for source-code viewing and inspection only. No license is granted to copy, reuse, modify, or redistribute the source. See [COPYRIGHT.md](COPYRIGHT.md).
