@@ -1343,7 +1343,7 @@ async function getDerivativesPositioning(symbol) {
     return {fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric,derivativesPositioning:combinedMetric};
   }catch(error){return empty("خطا در دریافت داده مشتقات: "+String(error?.message||error).slice(0,100));}
 }
-async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={}) {
+async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tokenContext={},macroOnly=false) {
   const unavailable=(detail,source)=>indicatorRow(null,null,detail,source,null);
   let etf=unavailable("برای این دارایی داده ETF اسپات قابل اتکا در دسترس نیست","Farside Investors");
   if(symbol==="BTC"||symbol==="ETH"){
@@ -1387,6 +1387,7 @@ async function getInstitutionalIndicators(symbol,env,allowLocalFallback=true,tok
       }else lth=unavailable("منبع عمومی LTH موقتاً پاسخ نداد؛ API اختصاصی نیز تنظیم نشده است","CoinGlass public LTH");
     }
   }
+  if(macroOnly)return {etfFlow:etf,longTermHolders:lth};
   const [flow,dexFlow,derivatives]=await Promise.all([getIranFlowSnapshot(symbol,allowLocalFallback).catch(error=>({spot:unavailable("داده معاملات CEX موجود نیست","Binance · Bybit · OKX"),whales:unavailable("داده معاملات درشت موجود نیست","CEX"),smart:unavailable("داده کافی موجود نیست","CEX"),sourceCount:0,spotBuyUsd:0,spotSellUsd:0,tradeCount:0,largeBuyUsd:0,largeSellUsd:0,largeTradeCount:0,depthScore:null,error:String(error?.message||error)})),getDexAggregatedFlowSnapshot(symbol,tokenContext).catch(()=>null),getDerivativesPositioning(symbol)]);
   const nansenChain=tokenContext.chain||dexFlow?.resolvedChain,nansenAddress=tokenContext.address||dexFlow?.resolvedAddress,nansen=await getNansenFlowIntelligence(nansenChain,nansenAddress,env);
   const buy=Number(flow.spotBuyUsd||0)+Number(dexFlow?.spotBuyUsd||0),sell=Number(flow.spotSellUsd||0)+Number(dexFlow?.spotSellUsd||0),total=buy+sell,scores=[flow.spot?.score,dexFlow?.spotScore].filter(x=>x!==null&&x!==undefined&&Number.isFinite(Number(x))),spotScore=total>0?buy/total*100:scores.length?meanValue(scores):null;
@@ -2281,11 +2282,11 @@ export default {
       const kind=url.searchParams.get("kind")==="dex"?"dex":"cex",chain=String(url.searchParams.get("chain")||"").slice(0,40),address=String(url.searchParams.get("address")||"").slice(0,128),name=String(url.searchParams.get("name")||"").slice(0,80);
       if(address&&!/^[A-Za-z0-9:_-]{1,128}$/.test(address))return response({error:"invalid token address"},400);
       const tokenContext={kind,chain,address,name};
-      const cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address;
+      const macroOnly=url.searchParams.get("macroOnly")==="1",cacheKey="indicators:v9:"+symbol+":"+interval+":"+networkMode+":"+chain+":"+address+(macroOnly?":macro":"");
       const cached=await readEdgeJsonCache(env,cacheKey);if(cached!==null)return response(cached);
       try{
         const allowLocalFallback=networkMode!=="vpn";
-        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext);
+        const indicators=await getInstitutionalIndicators(symbol,env,allowLocalFallback,tokenContext,macroOnly);
         const result={symbol,interval,indicators,updatedAt:now()};
         await writeEdgeJsonCache(env,cacheKey,result,90);
         return response(result);
