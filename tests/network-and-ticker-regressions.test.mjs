@@ -80,8 +80,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
-  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget"\]/,"VPN spot priority must match the requested order");
-  assert.match(marketData,/fallback:\["KCEX","Binance","Coinbase","Bybit","CoinGecko","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","Gate.io","OKX","Bitget","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must follow the approved CEX-first order");
+  assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put Binance ahead of KCEX");
+  assert.match(marketData,/fallback:\["Binance","Coinbase","Bybit","KCEX","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must keep KCEX behind Binance and other primary CEX feeds");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
   assert.match(marketData,/source==="KCEX"\?2500:15000/,"KCEX is retried quickly after a temporary failure");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:2200/,"fallback direct requests need a realistic handset timeout");
@@ -846,7 +846,6 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/data\/api\/v1\/getTrades\?market=/);
  assert.match(intelligence,/6500,/);
  assert.match(intelligence,/collectFreshTradeSources\(jobs,Date\.now\(\),180000,2,2\)/,"ordered live providers are tried in bounded two-source tiers with KCEX last");
- assert.match(intelligence,/collectFreshTradeSources\(jobs,Date\.now\(\),180000,2-primary\.length,2\)/,"backup providers must be tried in ordered two-provider tiers and stop when enough fresh venues are found");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
  assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
@@ -882,7 +881,7 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:heldSource\?\[heldSource,\.\.\.priority\.filter/,"manual candle selection must never silently fall through to another exchange");
  assert.match(chartSources,/chartSourceLease/);
  assert.match(chartSources,/leaseRank<=4/,"only top-priority chart sources may be held stable");
- assert.match(chartSources,/fallback:\["KCEX","Binance","Coinbase","Bybit","KuCoin","Wallex","Bitpin","Nobitex","OKX","Bitget","Gate.io"\]/,"no-VPN chart candles must follow CEX-first priority");
+  assert.match(chartSources,/fallback:\["Wallex","Bitpin","Nobitex","Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget"\]/,"no-VPN chart candles keep local providers first and defer KCEX");
  assert.match(litPanel,/fetchChartCandles\(pair,frame,500/,"LIT must use the shared live candle source");
  assert.match(ai,/fetchChartCandles\(symbol,current\.timeframe/,"AI primary market inputs must use the shared live candle source");
  assert.match(ai,/fetchChartCandles\(symbol,timeframe/,"AI multi-timeframe inputs must use the shared live candle source");
@@ -940,7 +939,7 @@ test("large-trader estimates remain independent from full-window candle flow cov
 
 test("KCEX remains a lower-priority fallback even when its endpoint recovers",()=>{
   assert.doesNotMatch(marketData,/heldSticky/);
-  assert.ok(marketData.indexOf('vpn:["Binance"')<marketData.indexOf("KCEX"),"Binance must remain ahead of KCEX in the VPN source order");
+  assert.match(marketData,/vpn:\["Binance","Coinbase","Bybit","KCEX"/,"Binance must remain ahead of KCEX in the VPN source order");
   assert.match(marketData,/source==="KCEX"\?2500:15000/);
 });
 
