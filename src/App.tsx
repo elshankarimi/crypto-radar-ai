@@ -1,5 +1,5 @@
 import {fetchMarketDirect,fetchWorkerFallback,getNetworkMode} from "./network";
-import {fetchChartCandles,probeChartCandleSources,CHART_CANDLE_SOURCES,type ChartCandleSource} from "./chartSources";
+import {fetchChartCandles,probeChartCandleSources,type ChartCandleSource} from "./chartSources";
 import {translateDom,type AppLanguage} from "./i18n";
 import {normalizeBackupPayload} from "./backup";
 import {decryptBackupJson,encryptBackupJson,isEncryptedBackup} from "./backup-crypto";
