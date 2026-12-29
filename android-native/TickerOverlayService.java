@@ -40,6 +40,8 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -75,6 +77,9 @@ public class TickerOverlayService extends Service {
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private ExecutorService sourceScanIo;
+  private final AtomicBoolean refreshInProgress=new AtomicBoolean(false);
+  private ConnectivityManager connectivityManager;
+  private ConnectivityManager.NetworkCallback networkCallback;
   private PowerManager.WakeLock cpuWakeLock;
   private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
@@ -144,6 +149,18 @@ public class TickerOverlayService extends Service {
     wm=(WindowManager)getSystemService(WINDOW_SERVICE);
     io=Executors.newFixedThreadPool(4);
     sourceScanIo=Executors.newFixedThreadPool(2);
+    connectivityManager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+    if(Build.VERSION.SDK_INT>=24&&connectivityManager!=null){
+      networkCallback=new ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(Network network){
+          handler.post(()->{if(!serviceDestroyed&&getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false)){android.util.Log.i("CryptoRadarOverlay","Default network available; resuming handset quote refresh");ensureRareSocket();refreshQuotes();}});
+        }
+        @Override public void onLost(Network network){
+          handler.post(()->{if(!serviceDestroyed&&getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false)){closeRareSocket();scheduleRareReconnect();}});
+        }
+      };
+      try{connectivityManager.registerDefaultNetworkCallback(networkCallback);}catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Could not register network callback",error);networkCallback=null;}
+    }
     renewCpuWakeLock();
     handler.postDelayed(wakeLockRenewal,8*60_000L);
     createChannel();
@@ -456,23 +473,32 @@ public class TickerOverlayService extends Service {
   }
 
   private void refreshQuotes(){
+    if(serviceDestroyed||!getSharedPreferences("radar_overlay",MODE_PRIVATE).getBoolean("enabled",false))return;
+    if(!refreshInProgress.compareAndSet(false,true)){android.util.Log.d("CryptoRadarOverlay","Skipping overlapping quote refresh; previous cycle is still active");return;}
     final List<JSONObject> snapshot=new ArrayList<>();
     synchronized(items){for(JSONObject item:items){try{snapshot.add(new JSONObject(item.toString()));}catch(Exception ignored){}}}
-    if(io==null||io.isShutdown())return;
+    if(io==null||io.isShutdown()||snapshot.isEmpty()){refreshInProgress.set(false);return;}
     final String manualSource=getSelectedSource();
-    final List<JSONObject> batchItems=new ArrayList<>(),individualItems=new ArrayList<>();
+    final List<JSONObject> refreshItems=new ArrayList<>();
     for(JSONObject item:snapshot){
       String itemKey=stableItemKey(item);
       boolean freshKcex=hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource));
-      if("cex".equalsIgnoreCase(item.optString("kind"))&&!freshKcex)batchItems.add(item);
-      else if(!freshKcex)individualItems.add(item);
+      if(!freshKcex)refreshItems.add(item);
     }
-    // Refresh all quotes through handset-direct providers only; never queue market data on Worker.
-    for(JSONObject item:batchItems){
-      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
-    }
-    for(JSONObject item:individualItems){
-      io.execute(()->applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource));
+    if(refreshItems.isEmpty()){refreshInProgress.set(false);return;}
+    final AtomicInteger pending=new AtomicInteger(refreshItems.size());
+    // Refresh all quotes through handset-direct providers only; cap each cycle to one in-flight request per asset.
+    for(JSONObject item:refreshItems){
+      try{
+        io.execute(()->{
+          try{applyQuoteResult(item,stableItemKey(item),fetchQuote(item),manualSource);}
+          catch(RuntimeException error){android.util.Log.w("CryptoRadarOverlay","Background quote refresh failed for "+item.optString("symbol"),error);}
+          finally{if(pending.decrementAndGet()==0)refreshInProgress.set(false);}
+        });
+      }catch(RuntimeException rejected){
+        android.util.Log.w("CryptoRadarOverlay","Background quote refresh task was rejected",rejected);
+        if(pending.decrementAndGet()==0)refreshInProgress.set(false);
+      }
     }
   }
 
@@ -1170,6 +1196,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
     serviceDestroyed=true;closeRareSocket();
+    if(connectivityManager!=null&&networkCallback!=null){try{connectivityManager.unregisterNetworkCallback(networkCallback);}catch(RuntimeException ignored){}networkCallback=null;}
     if(rareSocketClient!=null){rareSocketClient.dispatcher().executorService().shutdown();rareSocketClient.connectionPool().evictAll();}
     if(io!=null)io.shutdownNow();
     if(sourceScanIo!=null)sourceScanIo.shutdownNow();
