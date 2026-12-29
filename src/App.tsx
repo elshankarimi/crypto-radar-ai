@@ -42,11 +42,44 @@ function MarketMetricsStrip({language}:{language:AppLanguage}){
 function AppUpdatePanel(){
  const currentVersion=APP_VERSION;
  const [release,setRelease]=useState<any>(null),[checking,setChecking]=useState(false),[busy,setBusy]=useState(false),[statusText,setStatusText]=useState(""),[error,setError]=useState("");
- const check=useCallback(async()=>{setChecking(true);setError("");try{const endpoints=["https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release","https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=10"];const responses=await Promise.allSettled(endpoints.map(async endpoint=>{const isWorker=endpoint.startsWith("https://crypto-radar-alerts.love-elshan.workers.dev/");const r=isWorker?await fetchWorkerFallback("/api/app/latest-release",{headers:{Accept:"application/vnd.github+json"}},12000):await fetch(endpoint,{cache:"no-store",headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw Error("HTTP "+r.status);return r.json();}));const candidates=responses.filter((x:any)=>x.status==="fulfilled").flatMap((x:any)=>Array.isArray(x.value)?x.value:[x.value]).filter((x:any)=>!x.draft&&!x.prerelease&&/^v?\d+\.\d+\.\d+$/.test(String(x.tag_name||""))).map((d:any)=>{const v=String(d.tag_name).replace(/^v/,"");const expectedName="Crypto-Radar-AI-"+v+".apk",expectedUrl="https://github.com/elshankarimi/crypto-radar-ai/releases/download/"+String(d.tag_name)+"/"+expectedName;const asset=(d.assets||[]).find((x:any)=>x.name===expectedName&&Number(x.size)>1000000&&x.browser_download_url===expectedUrl);return asset?{...d,assets:[asset]}:null;}).filter(Boolean);candidates.sort((a:any,b:any)=>String(b.tag_name).replace(/^v/,"").localeCompare(String(a.tag_name).replace(/^v/,""),undefined,{numeric:true}));const d=candidates[0];if(!d)throw Error("نسخه انتشار دارای فایل APK امضاشده پیدا نشد.");const v=String(d.tag_name).replace(/^v/,"");setRelease(d);setStatusText(v.localeCompare(currentVersion,undefined,{numeric:true})>0?(d.prerelease?"نسخه آزمایشی "+v+" برای بررسی آماده است.":"نسخه جدید "+v+" آماده است."):"برنامه به‌روز است · نسخه "+currentVersion);}catch(e:any){setError(e?.message||"بررسی به‌روزرسانی ناموفق بود.");}finally{setChecking(false);}},[]);
- useEffect(()=>{void check();const t=window.setInterval(()=>void check(),43200000);return()=>window.clearInterval(t);},[check]);
+ const activeCheck=useRef<AbortController|null>(null);
+ const check=useCallback(async()=>{
+  activeCheck.current?.abort();
+  const controller=new AbortController();
+  activeCheck.current=controller;
+  const timeout=window.setTimeout(()=>controller.abort(),9000);
+  setChecking(true);setError("");setStatusText("در حال بررسی نسخه جدید…");
+  try{
+   const endpoints=["https://crypto-radar-alerts.love-elshan.workers.dev/api/app/latest-release","https://api.github.com/repos/elshankarimi/crypto-radar-ai/releases?per_page=10"];
+   const responses=await Promise.allSettled(endpoints.map(async endpoint=>{
+    const isWorker=endpoint.startsWith("https://crypto-radar-alerts.love-elshan.workers.dev/");
+    const init:RequestInit={cache:"no-store",signal:controller.signal,headers:{Accept:"application/vnd.github+json"}};
+    const r=isWorker?await fetchWorkerFallback("/api/app/latest-release",init,8500):await fetch(endpoint,init);
+    if(!r.ok)throw Error("HTTP "+r.status);
+    return r.json();
+   }));
+   if(controller.signal.aborted)throw new Error("مهلت بررسی نسخه تمام شد؛ اتصال اینترنت یا دسترسی به منابع بروزرسانی را بررسی کن.");
+   const candidates=responses.filter((x:any)=>x.status==="fulfilled").flatMap((x:any)=>Array.isArray(x.value)?x.value:[x.value]).filter((x:any)=>!x.draft&&!x.prerelease&&/^v?\\d+\\.\\d+\\.\\d+$/.test(String(x.tag_name||""))).map((d:any)=>{
+    const v=String(d.tag_name).replace(/^v/,""),expectedName="Crypto-Radar-AI-"+v+".apk",expectedUrl="https://github.com/elshankarimi/crypto-radar-ai/releases/download/"+String(d.tag_name)+"/"+expectedName;
+    const asset=(d.assets||[]).find((x:any)=>x.name===expectedName&&Number(x.size)>1000000&&x.browser_download_url===expectedUrl);
+    return asset?{...d,assets:[asset]}:null;
+   }).filter(Boolean);
+   candidates.sort((a:any,b:any)=>String(b.tag_name).replace(/^v/,"").localeCompare(String(a.tag_name).replace(/^v/,""),undefined,{numeric:true}));
+   const d=candidates[0];
+   if(!d)throw Error("نسخه انتشار دارای فایل APK امضاشده پیدا نشد.");
+   const v=String(d.tag_name).replace(/^v/,"");
+   setRelease(d);setStatusText(v.localeCompare(currentVersion,undefined,{numeric:true})>0?(d.prerelease?"نسخه آزمایشی "+v+" برای بررسی آماده است.":"نسخه جدید "+v+" آماده است."):"برنامه به‌روز است · نسخه "+currentVersion);
+  }catch(e:any){
+   if(activeCheck.current===controller)setError(controller.signal.aborted?"مهلت بررسی نسخه تمام شد؛ اتصال اینترنت یا دسترسی به منابع بروزرسانی را بررسی کن.":e?.message||"بررسی به‌روزرسانی ناموفق بود.");
+  }finally{
+   window.clearTimeout(timeout);
+   if(activeCheck.current===controller){activeCheck.current=null;setChecking(false);}
+  }
+ },[]);
+ useEffect(()=>{void check();const t=window.setInterval(()=>void check(),43200000);return()=>{window.clearInterval(t);activeCheck.current?.abort();};},[check]);
  const version=String(release?.tag_name||"").replace(/^v/,""),hasUpdate=!!release&&version.split(".").map(Number).join(".")!==currentVersion.split(".").map(Number).join(".")&&version.localeCompare(currentVersion,undefined,{numeric:true})>0,asset=release?.assets?.[0];
  const download=async()=>{if(!asset)return;setBusy(true);setError("");try{if(Capacitor.isNativePlatform())await RadarNative.openReleaseDownload({url:asset.browser_download_url});else window.open(asset.browser_download_url,"_blank","noopener,noreferrer");setStatusText("صفحه دریافت نسخه رسمی باز شد؛ پس از دانلود، فایل را از مدیر فایل اندروید باز و نصب را تأیید کن.");}catch(e:any){setError(e?.message||"بازکردن صفحه دریافت نسخه رسمی ناموفق بود.");}finally{setBusy(false);}};
- return <section className="appUpdatePanel" aria-live="polite"><div className="appUpdateInfo"><ShieldCheck size={14}/><span>نسخه فعلی {currentVersion}</span><span className={"appUpdateStatus "+(error?"appUpdateErrorState":release?(hasUpdate?"appUpdateOutdated":"appUpdateCurrent"):"")}>{error||statusText||"بررسی خودکار نسخه‌های جدید"}</span></div><div className="appUpdateActions"><button type="button" onClick={()=>void check()} disabled={checking||busy}><RefreshCw size={13} className={checking?"spin":""}/>{checking?"در حال بررسی":"بررسی نسخه"}</button>{hasUpdate&&asset&&<button type="button" className="appUpdatePrimary" onClick={()=>void download()} disabled={busy}><Download size={13}/>{busy?"در حال بازکردن…":"دریافت نسخه "+version}</button>}</div></section>;
+ return <section className="appUpdatePanel" aria-live="polite"><div className="appUpdateInfo"><ShieldCheck size={14}/><span>نسخه فعلی {currentVersion}</span><span className={"appUpdateStatus "+(error?"appUpdateErrorState":release?(hasUpdate?"appUpdateOutdated":"appUpdateCurrent"):"")}>{error||statusText||"بررسی خودکار نسخه‌های جدید"}</span></div><div className="appUpdateActions"><button type="button" onClick={()=>void check()} disabled={busy}><RefreshCw size={13} className={checking?"spin":""}/>{checking?"بررسی مجدد":"بررسی نسخه"}</button>{hasUpdate&&asset&&<button type="button" className="appUpdatePrimary" onClick={()=>void download()} disabled={busy}><Download size={13}/>{busy?"در حال بازکردن…":"دریافت نسخه "+version}</button>}</div></section>;
 }
 
 function withRequestDeadline<T>(promise:Promise<T>,timeoutMs:number,label:string):Promise<T>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error(label)),timeoutMs);promise.then(value=>{window.clearTimeout(timer);resolve(value);},error=>{window.clearTimeout(timer);reject(error);});});}
