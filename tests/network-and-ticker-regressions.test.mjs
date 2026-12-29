@@ -350,7 +350,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/await derivativesPromise!/,"no-VPN spot-flow early return still awaits independent derivatives data");
   assert.match(marketData,/Coin Metrics Community API/,"long-term holder data is attributed to its public source");
   assert.match(app,/largeTradeTask=kind==="cex"\?fetchTradeFlow\(symbol,24\):chain&&address\?fetchDexTradeFlow\(chain,address,24\)/,"large-trade indicator uses actual CEX/DEX executed trade samples");
-  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/,"large-trade card is gated by a fresh executed-trade sample independent of candle coverage");
+  assert.match(app,/recentTradeCount=Number\(flow\.recentTradeCount/,"large-trade card is gated by a fresh executed-trade sample independent of candle coverage");
   assert.match(worker, /getDerivativesPositioning/);
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
@@ -943,7 +943,7 @@ test("KCEX executed-trade parser accepts documented arrays and wrapped public pa
 test("large-trader estimates remain independent from full-window candle flow coverage",()=>{
   assert.match(intelligence,/const whaleDirectional=freshWhaleTrades\.length>=3\?summarizeExchangeTrades/);
   assert.match(intelligence,/recentTradeCount:freshWhaleTrades\.length/);
-  assert.match(app,/recentTradeCount=Number\(flow\?\.recentTradeCount/);
+  assert.match(app,/recentTradeCount=Number\(flow\.recentTradeCount/);
 });
 
 test("KCEX remains a lower-priority fallback even when its endpoint recovers",()=>{
@@ -1012,7 +1012,7 @@ test("fresh executed trades independently populate capital-flow and large-player
   assert.ok(intelligence.includes("recentTradeCount:freshWhaleTrades.length"));
   assert.ok(intelligence.includes("recentDirectionalSource:whaleSource"));
   assert.ok(app.includes("recentTradeCount=Number(flow.recentTradeCount"));
-  assert.ok(app.includes("const recentTotal=recentBuy+recentSell"));
+  assert.ok(app.includes("recentTotal=recentBuy+recentSell"));
   assert.ok(app.includes("source:recentSource"));
   assert.ok(nativePlugin.includes('!"content-type".equalsIgnoreCase(key)'));
 });
