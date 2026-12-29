@@ -52,9 +52,9 @@ test("Farside and Explore21 requests pass the actual handset direct-text route w
  }
 });
 
-test("public ETF and HODL feed hosts are included in the handset HTTPS allowlist",()=>{
- assert.match(network,/"farside\.co\.uk"/);
- assert.match(network,/"charts\.explore21\.com"/);
+test("public ETF and HODL hosts are restricted to the direct public-text route",()=>{
+ assert.match(network,/const RSS_HOSTS=new Set\([^;]*"farside\.co\.uk","charts\.explore21\.com"/);
+ assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
 });
 
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
@@ -983,6 +983,7 @@ test("CSP connect-src includes every exact public host permitted by the handset 
   const connect=html.match(/connect-src([^;"]*)/);
   assert.ok(connect,"app CSP connect-src must exist");
   for(const host of hosts)assert.ok(connect[1].includes("https://"+host),"CSP must permit the already allowlisted public API host "+host);
+  for(const host of ["farside.co.uk","charts.explore21.com"])assert.ok(connect[1].includes("https://"+host),"CSP must permit direct public text host "+host);
 });
 
 test("capital-flow indicators settle independently while fresh large-trade sampling runs in the background",()=>{
