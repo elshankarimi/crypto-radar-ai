@@ -2222,7 +2222,7 @@ export default {
         if (!releasePage.ok) return response({ error: "release page unavailable", upstreamStatus: releasePage.status }, 502);
         const html = await releasePage.text();
         const finalUrl = String(releasePage.url || "");
-        const tagMatch = (finalUrl + "\\n" + html).match(/\\/releases\\/tag\\/(v?\\d+\\.\\d+\\.\\d+)/);
+        const tagMatch = (finalUrl + "\n" + html).match(/\/releases\/tag\/(v?\d+\.\d+\.\d+)/);
         if (!tagMatch) return response({ error: "stable release tag unavailable" }, 503);
         const tag = tagMatch[1];
         const expectedName = "Crypto-Radar-AI-" + tag.replace(/^v/, "") + ".apk";
