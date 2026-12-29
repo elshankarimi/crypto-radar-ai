@@ -723,7 +723,7 @@ export default function App(){
    <small>Gitleaks: موفق · اسکن اسرار و اعتبارنامه‌ها در شاخه ممیزی</small>
    <small>npm audit --audit-level=moderate: موفق · آسیب‌پذیری با شدت Moderate یا بالاتر مانع CI نشد.</small>
    <small>ساخت TypeScript/Vite، ۱۶۹ تست واحد، بررسی syntax Worker و پیکربندی صف: موفق</small>
-   <small>تحلیل‌های CodeQL برای Java/Kotlin، Python، JavaScript/TypeScript و Actions موفق شدند؛ فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
+   <small>آخرین اجرای تکمیل‌شده CodeQL برای Java/Kotlin، Python، JavaScript/TypeScript و Actions موفق بود؛ تحلیل commit فعلی هنوز در حال اجراست و فهرست هشدارهای باز جداگانه قابل راستی‌آزمایی نبود.</small>
   </div>
   <div className="researchBlock">
    <b>آزمون‌هایی که هنوز تکمیل نشده‌اند</b>
