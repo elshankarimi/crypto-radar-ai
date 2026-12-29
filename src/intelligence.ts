@@ -76,9 +76,9 @@ function fetchRecentCexTradeSamples(base:string):Promise<ExchangeTradeSample[]>{
   })();
  const resilientPromise=promise.then(samples=>{
   // Do not cache an empty failure result: the next refresh must be allowed to retry immediately.
-  if(!samples.length)recentCexTradeCache.delete(base);
+  if(!samples.length&&recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);
   return samples;
- },error=>{recentCexTradeCache.delete(base);throw error;});
+ },error=>{if(recentCexTradeCache.get(base)?.promise===resilientPromise)recentCexTradeCache.delete(base);throw error;});
  if(recentCexTradeCache.size>=80){const oldest=recentCexTradeCache.keys().next().value;if(oldest)recentCexTradeCache.delete(oldest);}
  recentCexTradeCache.set(base,{at:now,promise:resilientPromise});
  return resilientPromise;
