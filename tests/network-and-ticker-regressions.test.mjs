@@ -9,6 +9,7 @@ const app = read("../src/App.tsx");
 const packageJson = JSON.parse(read("../package.json"));
 const css = read("../src/style.css");
 const marketData = read("../src/marketData.ts");
+const parsers = read("../src/marketIndicatorParsers.ts");
 const chartSources = read("../src/chartSources.ts");
 const research = read("../src/research.ts");
 const market = read("../src/market.ts");
@@ -365,7 +366,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(network,/charts\.explore21\.com/,"Explore21 HODL Waves is allowlisted for direct public text requests");
   assert.match(nativePlugin,/charts\.explore21\.com/,"Android native transport allowlists the exact Explore21 data host");
   assert.match(marketData,/bitcoin-hodl-waves\.csv/,"long-term holder fallback uses the public Bitcoin HODL Waves CSV");
-  assert.match(marketData,/age_6m_12m_pct/,"long-term holder fallback aggregates only the six-month-and-older cohorts");
+  assert.match(parsers,/age_6m_12m_pct/,"long-term holder parser aggregates only the six-month-and-older cohorts");
   assert.match(nativePlugin,/api\.coinmetrics\.io/,"Android native transport allowlists Coin Metrics directly");
   assert.match(nativePlugin,/api\.kcex\.com/,"Android native transport allowlists the primary KCEX host for handset-direct trades and candles");
   assert.match(network,/api\.coinmetrics\.io/,"Coin Metrics community metrics are allowlisted for direct handset requests");
@@ -500,7 +501,7 @@ test("capital flow indicators use multi-aggregator DEX data and optional Nansen 
 });
 
 test("the capital flow panel contains eight distinct source-backed indicators",()=>{
-  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.match(app,new RegExp("institutionalIndicators\?\."+key));
+  for(const key of ["etfFlow","longTermHolders","whales","spotDemand","orderBookImbalance","fundingRate","openInterest","longShortRatio"])assert.ok(app.includes("institutionalIndicators?."+key),key+" is rendered in the eight-indicator panel");
   assert.ok(worker.includes("fundingRate:fundingMetric,openInterest:oiMetric,longShortRatio:ratioMetric"));
   assert.match(app,/data-indicator-count="8"/);
   assert.match(worker,/orderBookImbalance=indicatorRow\(flow\.depthScore/);
