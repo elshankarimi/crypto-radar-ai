@@ -16,12 +16,12 @@
 - The current source includes `SECURITY.md`, `docs/PHONE_FIRST_DATA_FLOW.md`, an isolated-staging load-test workflow, a public-readiness workflow, and automated secret scanning.
 - The previous documented staging load attempt (run 52151370731) stopped at health preflight with Cloudflare HTTP 429 / Error 1027. The 1,000-device and 1,000-concurrent-quote phases did not run. This is not a measured capacity failure and is not a successful load test.
 - The repository contains no root `LICENSE` file. Public visibility alone does not grant reuse, modification, or redistribution rights. Do not add a license until the owner selects one.
-- The existing README contains stale version and architecture statements (including references to 3.24.26 and Worker-first market-data routing). These must be reconciled with v3.24.74 and the current phone-first data-flow document before treating the README as launch documentation.
+- The README now identifies v3.24.74 as the stable baseline, documents handset-first market-data routing, and links to the current security/data-flow notes. Historical release notes remain clearly labeled as historical; the owner should still review all remaining feature descriptions against the shipped APK before broad distribution.
 
 ## Release gates
 
 ### 1. Product and documentation
-- [ ] Replace stale release/version statements and reconcile README architecture claims with the current source and `docs/PHONE_FIRST_DATA_FLOW.md`.
+- [x] Update the README's current version and correct its market-data routing/privacy descriptions; final owner review of historical feature notes remains required.
 - [ ] Publish a complete, accessible privacy notice before broad distribution. The draft in `docs/PRIVACY_POLICY_DRAFT.md` is not a legal review and must not be published as final until the controller/contact, jurisdictions, retention periods, and processor terms are confirmed.
 - [ ] Add support/contact and vulnerability-reporting contact details.
 - [ ] Owner chooses a software license. Until then, preserve the current default copyright position; do not imply that the public repository is open-source or grant rights.
