@@ -306,7 +306,7 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     assert.equal(vpnResponse.status, 200);
     const vpnBody = await vpnResponse.json();
     assert.deepEqual(vpnBody.quotes[0].errors.map(item => item.source), [
-      "KCEX", "Binance", "Coinbase", "Bybit", "CoinGecko", "CoinGlass", "KuCoin",
+      "Binance", "Coinbase", "Bybit", "KCEX", "CoinGecko", "CoinGlass", "KuCoin",
       "Tabdeal", "Nobitex", "Wallex", "Bitpin"
     ]);
 
@@ -343,8 +343,8 @@ test("global market quote Durable Object follows the exact VPN and no-VPN provid
     assert.ok(fallbackCalls > 0, "fallback mode must actually attempt its configured providers");
     assert.equal(fallbackBody.quotes[0].selected, null, JSON.stringify(fallbackBody));
     assert.deepEqual(fallbackBody.quotes[0].errors.map(item => item.source), [
-      "KCEX", "CoinGecko", "Nobitex", "Bitpin", "Tabdeal", "Wallex",
-      "CoinPaprika", "CoinMarketCap", "CoinGlass"
+      "Nobitex", "Bitpin", "Tabdeal", "Wallex", "Binance", "Coinbase", "Bybit", "KCEX",
+      "CoinGecko", "CoinPaprika", "CoinMarketCap", "CoinGlass"
     ]);
   } finally {
     globalThis.fetch = previousFetch;

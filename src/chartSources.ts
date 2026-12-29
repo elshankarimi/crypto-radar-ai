@@ -3,7 +3,7 @@ import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles} from ".
 
 export type ChartCandleSource="KCEX"|"Wallex"|"Nobitex"|"Bitpin"|"Binance"|"Coinbase"|"Bybit"|"KuCoin"|"Gate.io"|"OKX"|"Bitget";
 export type ChartCandleResult={source:ChartCandleSource;rows:number[][]};
-const PRIORITY={vpn:["KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["KCEX","Binance","Coinbase","Bybit","KuCoin","Wallex","Bitpin","Nobitex","OKX","Bitget","Gate.io"]} as const;
+const PRIORITY={vpn:["Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["Wallex","Bitpin","Nobitex","Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget"]} as const;
 const FRAME_MS:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 const validPair=(pair:string)=>/^[A-Z0-9]{2,20}$/.test(pair);
 const normalize=(rows:any[],endTime?:number)=>rows.map((r:any[])=>r.map(Number)).filter((r:number[])=>r.length>=6&&r.slice(0,6).every(Number.isFinite)&&r[0]>0&&r[4]>0&&(!endTime||r[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
@@ -26,7 +26,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  const base=pair.replace(/(USDT|USDC|USD)$/,""),quote=pair.slice(base.length)||"USDT",count=Math.max(20,Math.min(1000,limit)),end=endTime?Math.floor(endTime/1000):Math.floor(Date.now()/1000);
  if(source==="KCEX"){
   const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
-  const j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});
+  let j:any;try{j=await direct("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}catch{j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}
   let rows=normalize((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")rows=aggregate(rows,"4h");return assertLive(rows,frame,count,endTime);
  }
