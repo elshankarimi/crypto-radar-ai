@@ -488,7 +488,7 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.match(worker,/api\.binance\.com\/api\/v3\/ticker\/24hr\?symbol=/);
   assert.match(worker,/\["KCEX",async\(\)=>/);
   assert.match(worker,/\["CoinGecko",async\(\)=>/);
-  assert.match(worker,/api\.kcex\.com\/data\/api\/v1\/getTicker/);
+  assert.match(worker,/fetchKcexJson\("\/data\/api\/v1\/getTicker/);
   assert.match(worker,/api\.kkcex\.com/,"legacy documented KCEX REST hostname must remain as fallback");
   assert.match(worker,/api\.dexscreener\.com\/latest\/dex\/tokens/);
   assert.match(worker,/market-quote",1200,60,undefined,true/);
@@ -658,7 +658,7 @@ test("GeckoTerminal network map includes Ethereum contract metadata",()=>{
 
  
 test("CEX trade flow prioritizes Binance and Coinbase live trades, with KCEX as a late fallback",()=>{
- assert.ok(intelligence.includes("https://api.kcex.com/data/api/v1/getTrades?market="));
+ assert.match(intelligence,/getKcexJson\("\/data\/api\/v1\/getTrades\?market=/);
  assert.ok(intelligence.indexOf("name:\"Binance\"")<intelligence.indexOf("name:\"Coinbase\""));
  assert.ok(intelligence.indexOf("()=>kcexJob()")>intelligence.indexOf("const jobs=["),"KCEX must be the final trade provider fallback");
  assert.match(intelligence,/sell:String\(t\.side\)\.toLowerCase\(\)==="buy"/,"Coinbase public trades report maker side, so taker direction must be inverted");
