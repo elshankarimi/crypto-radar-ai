@@ -439,7 +439,6 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
  const orderBook=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق سمت خرید","نسبت ارزش دلاری سفارش‌های خرید به مجموع عمق خرید و فروش","Binance Spot Order Book",now);
  return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,...directDerivatives,fetchedAt:now};
- }catch{return null;}
 }
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
 /** Live Coinbase spot ticker plus rolling 24h stats for a selected Coinbase product. */
