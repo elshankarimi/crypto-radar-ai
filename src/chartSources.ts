@@ -106,12 +106,12 @@ export async function fetchChartCandles(rawPair:string,frame:string,limit=600,en
  if(!signal){const cached=chartRequestCache.get(requestKey);if(cached&&Date.now()-cached.at<12000)return cached.promise;}
  const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],ranked=rankProviders("candles",mode==="vpn"?"vpn":"direct",priority),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&ranked.includes(lease.source)?lease.source:undefined;
  // Manual choice is strict. Auto mode keeps the last successful live provider across timeframe changes until it fails.
- const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...priority.filter(s=>s!==heldSource)]:[...priority];
+ const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...ranked.filter(s=>s!==heldSource)]:[...ranked];
  const request=(async()=>{
   let lastError:unknown=null;
   for(const source of ordered){
-   try{const rows=await fromSource(source,pair,frame,limit,endTime,signal);if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+30*60_000});return {source,rows};}
-   catch(error){lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}
+   try{const started=Date.now(),rows=await fromSource(source,pair,frame,limit,endTime,signal),latest=rows[rows.length-1]?.[0]||0,age=Math.max(0,Date.now()-latest),freshness=Math.max(0,1-age/Math.max(FRAME_MS[frame]||3600000,20*60_000)),completeness=Math.min(1,rows.length/Math.max(1,limit)),quality=Math.min(1,0.55*freshness+0.45*completeness);recordProviderSuccess("candles",mode==="vpn"?"vpn":"direct",source,Date.now()-started,{quality,freshness,completeness});if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+30*60_000});return {source,rows};}
+   catch(error){recordProviderFailure("candles",mode==="vpn"?"vpn":"direct",source);lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}
   }
   throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
  })();
