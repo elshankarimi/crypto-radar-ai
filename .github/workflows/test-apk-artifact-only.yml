@@ -1,7 +1,7 @@
 name: Build signed Android test APK (artifact only)
 on:
   push:
-    branches: [feat/security-privacy-audit-panel-v3.24.74]
+    branches: [feat/security-privacy-audit-panel-v3.24.74, feat/adaptive-provider-router-v3.24.76]
   workflow_dispatch:
 permissions:
   contents: read
@@ -168,9 +168,9 @@ jobs:
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
-          name: crypto-radar-ai-v3.24.75-test-apk
+          name: crypto-radar-ai-${{ github.run_id }}-test-apk
           path: |
-            Crypto-Radar-AI-3.24.75.apk
-            Crypto-Radar-AI-3.24.75.apk.sha256
+            Crypto-Radar-AI-*.apk
+            Crypto-Radar-AI-*.apk.sha256
           if-no-files-found: error
           retention-days: 14

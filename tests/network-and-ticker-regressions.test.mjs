@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
 import {fetchPublicTextDirect} from "../src/network.ts";
 import {collectFreshTradeSources} from "../src/tradeFreshness.ts";
+import {rankProviders,recordProviderFailure,recordProviderSuccess,resetProviderHealthForTests} from "../src/providerRouter.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -56,6 +57,49 @@ test("Farside and Explore21 requests pass the actual handset direct-text route w
 test("public ETF and HODL hosts are restricted to the direct public-text route",()=>{
  assert.match(network,/const RSS_HOSTS=new Set\([^;]*"farside\.co\.uk","charts\.explore21\.com"/);
  assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
+});
+
+test("floating radar preserves two additional decimal places for every token price tier",()=>{
+ assert.match(overlay,/int precision=numeric>=0\.01\?5:numeric>=0\.001\?7:numeric>=0\.0001\?8:11;/);
+ assert.match(overlay,/new java\.math\.BigDecimal\(raw\)/);
+ assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)/);
+});
+
+test("adaptive provider routing balances latency with freshness and completeness",()=>{
+ resetProviderHealthForTests();
+ const priority=["A","B"];
+ recordProviderSuccess("spot","direct","A",40,{quality:0.2,freshness:0.1,completeness:0.2});
+ recordProviderSuccess("spot","direct","B",500,{quality:1,freshness:1,completeness:1});
+ assert.equal(rankProviders("spot","direct",priority)[0],"B","a slower but materially fresher and more complete source should outrank a fast poor-quality source");
+ resetProviderHealthForTests();
+});
+
+test("adaptive provider routing learns independent health by capability and network path",()=>{
+ resetProviderHealthForTests();
+ const priority=["A","B","C"];
+ assert.deepEqual(rankProviders("spot","direct",priority),["A","B","C"]);
+ recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");
+ assert.equal(rankProviders("spot","direct",priority)[0],"B");
+ assert.equal(rankProviders("spot","vpn",priority)[0],"A","VPN health must not inherit direct-route failures");
+ recordProviderSuccess("candles","direct","C",90);
+ assert.equal(rankProviders("candles","direct",priority)[0],"A","candle health must remain independent from spot health");
+ resetProviderHealthForTests();
+});
+
+test("all provider capabilities use independent route-aware quality ranking",()=>{
+ assert.match(marketData,/rankProviders\("derivatives",path,priority\)/,"derivatives choose providers using their own VPN/direct quality history");
+ assert.match(marketData,/XOOMAR/,"free cached multi-venue derivatives source is available as a ranked fallback");
+ assert.match(intelligence,/api\/public\/onchain-whales/,"on-chain whale DEX swaps are fetched directly from a public no-key feed");
+ assert.match(intelligence,/amountUsd\)>=250000/,"the public on-chain feed enforces its disclosed $250k minimum threshold");
+ assert.match(app,/onchainWhaleFlow\?\.tradeCount/,"the UI distinguishes on-chain whale swaps from exchange trade samples");
+ assert.match(marketData,/recordProviderSuccess\("derivatives",path,provider/,"derivatives update quality, freshness and completeness after validation");
+ assert.match(marketData,/rankProviders\("onchain",path,priority\)/,"ETF and holder sources use an independent on-chain capability ranking");
+ assert.match(research,/rankProviders\("unlocks",path,priority\)/,"unlock sources use their own VPN/direct ranking");
+ assert.match(research,/recordProviderSuccess\("unlocks",path,provider/,"unlock source quality is updated after schema validation");
+ assert.match(app,/rankProviders\("sentiment",path/,"sentiment providers use their own route-specific ranking");
+ assert.match(market,/rankProviders\("dex",path,priority\)/,"DEX discovery has an independent provider ranking");
+ assert.match(market,/recordProviderSuccess\("dex",path,provider/,"DEX quality is based on valid matches and liquidity coverage");
+ assert.match(read("../src/providerRouter.ts"),/"sentiment"\|"dex"/,"router exposes dedicated sentiment and DEX capabilities");
 });
 
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
@@ -122,7 +166,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
   assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put KCEX ahead of Binance");
   assert.match(marketData,/fallback:\["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must preserve Nobitex, Bitpin, Tabdeal, Wallex local order before global providers");
-  assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
+  assert.match(marketData,/ranked=rankProviders\("spot",mode==="vpn"\?"vpn":"direct",priority\).*ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.ranked\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.ranked\]/,"automatic spot routing must always probe the configured priority head first");
   assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:1500/,"no-VPN source detection must fail over quickly");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
@@ -155,7 +199,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(research,/successfulFeeds/);
   assert.match(research,/directNewsFailureUntil/);
   assert.match(research,/fetchMarketDirect\("https:\/\/tokenunlocks\.org\/api\/unlocks\.json"/);
-  assert.match(research,/if\(!publicAvailable\)/);
+   assert.match(research,/if\(!configuredSources\.length\)/,"unlock lookups report unavailability when all handset-direct public providers fail");
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
@@ -174,7 +218,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
   assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"only missing macro indicators may use Worker as a last resort");
+   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market and on-chain indicators must remain handset-direct without Worker fallback");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.doesNotMatch(market,/fetchWorkerFallback/,"DEX search must not use Worker");
   assert.match(worker,/api\/market\/search-dex/);
@@ -191,7 +235,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/source=CoinGlass/,"handset quote routing must not call the Worker-backed CoinGlass route");
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
-  assert.match(marketData,/const directOk=jobs\.some/);
+  assert.match(marketData,/const hasDirectSpot=Array\.isArray\(kline\)/,"spot coverage is validated independently from derivatives and macro sources");
  assert.match(marketData,/api\.kcex\.com/);
  assert.match(marketData,/api\.kkcex\.com/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
@@ -217,7 +261,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
  assert.match(intelligence,/shareAcrossWindows\?base\+":no-vpn"/,"no-VPN near-chart windows must share one in-flight trade sample per symbol");
  assert.match(intelligence,/if\(mode==="fallback"\)\{[\s\S]{0,250}loadKcexCandles\(2200\)[\s\S]{0,150}loadBinance\(3000\)[\s\S]{0,80}return \[\];/,"no-VPN candle supplementation must have a bounded direct-only budget");
  assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
-  assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
+  assert.match(intelligence,/rankProviders\("trades",path,priority\)\.map\(name=>async\(\)=>/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
   const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance(3000)]");
   assert.ok(localCandlePriority>=0&&localCandlePriority<globalCandleFallback,"without VPN, KCEX and short-timeout Binance candle supplements must run before returning the real-trade sample");
@@ -351,16 +395,16 @@ test("oscillator panel contains the selected eight technical indicators", () => 
   assert.match(capitalPanel, /capitalFlowVerdictBadge/);
 });
 
-test("ETF and long-term-holder panels use handset-first public data with a cached macro-only fallback",()=>{
+test("ETF and long-term-holder panels use handset-direct public data without Worker fallback",()=>{
   assert.match(marketData,/www\.coinboss\.com\/api\/etf\/flows/,"BTC and ETH ETF flows use a no-key direct public API first");
   assert.match(network,/www\.coinboss\.com/,"CoinBoss ETF host is allowlisted for handset direct requests");
   assert.match(nativePlugin,/www\.coinboss\.com/,"Android native transport allowlists the direct ETF API host");
   assert.match(html,/https:\/\/www\.coinboss\.com/,"CSP permits the direct ETF API host");
-  assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?"+query'),"only missing macro indicators may use the Worker fallback");
-  assert.match(marketData,/macroOnly=1/);
-  assert.match(worker,/macroOnly=url\.searchParams\.get\("macroOnly"\)==="1"/);
-  assert.match(worker,/if\(macroOnly\)return \{etfFlow:etf,longTermHolders:lth\}/,"macro fallback must not fetch spot flow, derivatives or wallet intelligence");
-  assert.match(worker,/getCoinGlassPublicLth\(\)/,"Worker fallback uses the public CoinGlass LTH summary");
+  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"macro market data no longer falls back through Worker");
+
+
+
+
 });
 
 test("important-news pushes use a neutral title and reject low-impact generic headlines",()=>{
@@ -375,8 +419,8 @@ test("important-news pushes use a neutral title and reject low-impact generic he
 test("no-VPN executed-trade probes prioritize local exchanges with bounded parallel discovery",()=>{
   assert.match(intelligence,/encodeURIComponent\(base\+"_USDT"\),3500\)/,"Wallex must use its underscore pair and a realistic direct timeout");
   assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
-  assert.match(marketData,/Promise\.allSettled\(providers\.map\(load=>load\(\)\)\)/,"capital-flow local trade and book probes run concurrently");
-  assert.match(marketData,/fallbackDerivatives=networkMode==="fallback"\?await derivativesPromise!:null/);
+  assert.match(marketData,/rankProviders\("trades","direct",priority\)/,"local no-VPN trade sources use route-specific learned rankings");
+  assert.match(marketData,/const derivativesPromise=asset\.kind==="dex"\?Promise\.resolve/,"DEX assets do not trigger irrelevant CEX derivatives probes");
   assert.match(marketData,/open-interest-history/,"OKX provides an additional public open-interest fallback");
   assert.match(marketData,/long-short-account-ratio/,"OKX provides an additional public long-short fallback");
   assert.match(marketData,/funding-rate-history/,"OKX provides an additional public funding fallback");
@@ -445,10 +489,10 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/,"institutional indicators remain direct-only unless direct KCEX trades supplied a valid spot signal");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"Worker is a last-resort fallback only for missing macro indicators");
-  assert.match(marketData,/needEtf=.*needLth=/,"the macro fallback requests only the metric that failed on the handset");
-  assert.match(worker,/if\(macroOnly\)\{[\s\S]{0,1500}CoinBoss public ETF flows/,"the macro-only Worker path avoids unrelated trade and derivatives fetches");
+  assert.match(marketData,/if\(!hasDirectSpot&&kcexSignals\.spotDemand\.score===null\)return/,"missing direct spot coverage is reported without synthesizing institutional data");
+   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market and on-chain indicators must remain handset-direct without Worker fallback");
+
+
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -702,7 +746,7 @@ test("TD Sequential is drawn over the selected chart and all flow verdicts use s
 
 test("floating radar price formatting caps decimals according to the token price band",()=>{
   assert.match(overlay,/private String formatOverlayPrice\(String raw\)/);
-  assert.match(overlay,/numeric>=0\.01\?3:numeric>=0\.001\?5:numeric>=0\.0001\?6:9/);
+  assert.match(overlay,/numeric>=0\.01\?5:numeric>=0\.001\?7:numeric>=0\.0001\?8:11/);
   assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)\.stripTrailingZeros\(\)\.toPlainString\(\)/);
   assert.match(overlay,/formatOverlayPrice\(item\.optString\("price","—"\)\)/);
   assert.match(overlay,/formatOverlayPrice\(current\.optString\("price","—"\)\)/);
@@ -942,7 +986,7 @@ test("Binance-first handset candle routing defers KCEX and keeps Worker disabled
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
  assert.ok(!marketData.includes('fetchWorkerFallback("/api/market/candles?'),"market candle routing must remain handset-direct");
- assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?'),"only missing macro indicators may use Worker as a last resort");
+  assert.ok(!marketData.includes('fetchWorkerFallback("/api/market/indicators?'),"market indicators must remain handset-direct");
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
@@ -952,7 +996,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
  assert.match(intelligence,/timeout=4500/,"KCEX adapter has a bounded 4.5-second default timeout");
  assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"trade sampling probes a bounded priority batch and stops before lower-priority tiers when a fresh sample is found");
   assert.match(intelligence,/sampleMaxAgeMs=Math\.max\(180000,Math\.min\(windowHours\*3600_000,60\*60_000\)\)/,"executed-trade freshness must follow the selected flow window, capped at one hour");
- assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"no-VPN local public trade providers must be prioritized ahead of global CEX fallbacks");
+ assert.match(intelligence,/rankProviders\("trades",path,priority\)\.map\(name=>async\(\)=>/,"executed-trade providers use adaptive route-specific ranking");
  assert.match(intelligence,/const freshWhaleTrades=sampled\.filter/,"whale data is drawn from a separate fresh executed-trade window");
  assert.match(intelligence,/largeTradeFloor=\["BTC","ETH","BNB","SOL"\]\.includes\(pair\.toUpperCase\(\)\)\?25000:1000/,"large-order threshold adapts to asset liquidity class");
  assert.match(intelligence,/now-900000/,"whale sample freshness window is bounded to 15 minutes");
@@ -987,10 +1031,10 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.doesNotMatch(app,/setPreferredChartSource\(result\.source\)/,"automatic fallback must not overwrite a manual chart source");
  assert.match(chartSources,/export async function probeChartCandleSources/);
  assert.doesNotMatch(chartSources,/hasLiveSpot/,"candle availability must not depend on a separate spot ticker");
- assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:heldSource\?\[heldSource,\.\.\.priority\.filter/,"manual candle selection must never silently fall through to another exchange");
- assert.match(chartSources,/chartSourceLease/);
- assert.match(chartSources,/priority.includes\(lease.source\)/,"the last successful chart source remains locked across timeframe changes while it remains in the active priority chain");
- assert.match(chartSources,/30\*60_000/,"the chart source lease remains valid for 30 minutes unless the source fails");
+ assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:\[\.\.\.ranked\]/,"manual candle selection must never silently fall through to another exchange");
+ assert.match(chartSources,/ranked=rankProviders\("candles"/,"chart routing uses independent cached quality ranking");
+ assert.match(chartSources,/recordProviderSuccess\("candles"/,"validated candle quality updates the router");
+ assert.match(chartSources,/recordProviderFailure\("candles"/,"failed candle sources cool down independently");
  assert.match(chartSources,/const chartRequestCache=new Map/,"identical concurrent chart requests share a handset-direct fetch");
  assert.match(chartSources,/Date\.now\(\)-cached\.at<12000/,"successful chart requests are briefly cached to avoid duplicate indicator/chart fetches");
   assert.match(chartSources,/fallback:\["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"\]/,"no-VPN chart candles keep local providers first and defer KCEX");
@@ -1175,7 +1219,7 @@ test("floating radar keeps background refresh single-flight and resumes after ne
 test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions before global CEX feeds",()=>{
   assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
-  assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
+  assert.match(intelligence,/rankProviders\("trades",path,priority\)/);
   assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"the first valid local source wins by configured priority and global tiers are skipped");
   assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);

@@ -1,5 +1,6 @@
-import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback} from "./network";
+import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
+import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
   website:string|null; github:string|null; twitter:string|null; reddit:string|null;
@@ -175,34 +176,42 @@ export type UnlockDigest = {available:boolean;tokenFound?:boolean;sources?:strin
 export async function fetchTokenUnlocks(symbol:string,name:string):Promise<UnlockDigest>{
  const normalized=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!/^[A-Z0-9]{1,30}$/.test(normalized))throw new Error("نماد توکن برای بررسی آزادسازی معتبر نیست.");
  const wantedName=norm(name||""),providers:Array<{provider:string;events:UnlockEvent[];token?:UnlockDigest["token"]}>=[];
- const now=Date.now(),limit=now+180*86400000;
- const [eventResult,tokenResult,patternResult]=await Promise.allSettled([
-  fetchMarketDirect("https://tokenunlocks.org/api/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json()),
-  fetchMarketDirect("https://tokenunlocks.org/api/tokens.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json()),
-  fetchMarketDirect("https://pattern.plus/api/v1/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(10000)}).then(r=>r.json())
- ]);
- const publicAvailable=(eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events))||(patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data));
- if(!publicAvailable){
-  return {available:false,tokenFound:false,events:[],reason:"منابع عمومی مستقیم آزادسازی توکن در دسترس نیستند.",source:"",sources:[],configuredSources:[],updatedAt:Date.now()};
+ const now=Date.now(),limit=now+180*86400000,path=(await getNetworkMode())==="vpn"?"vpn":"direct",priority=["TokenUnlocks.org","PatternPlus"] as const,ordered=rankProviders("unlocks",path,priority),configuredSources:string[]=[];
+ let publicRows:any[]=[],tokenRows:any[]=[];
+ for(const provider of ordered){
+  const started=Date.now();
+  try{
+   if(provider==="TokenUnlocks.org"){
+    const [eventPayload,tokenPayload]=await Promise.all([
+     fetchMarketDirect("https://tokenunlocks.org/api/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(7000)}).then(async r=>{if(!r.ok)throw Error("TokenUnlocks events HTTP "+r.status);return r.json();}),
+     fetchMarketDirect("https://tokenunlocks.org/api/tokens.json",{cache:"no-store",signal:AbortSignal.timeout(7000)}).then(async r=>{if(!r.ok)throw Error("TokenUnlocks tokens HTTP "+r.status);return r.json();})
+    ]);
+    if(!Array.isArray(eventPayload?.events))throw Error("TokenUnlocks event schema invalid");
+    publicRows=eventPayload.events;
+    tokenRows=Array.isArray(tokenPayload?.tokens)?tokenPayload.tokens:Array.isArray(tokenPayload?.data)?tokenPayload.data:Array.isArray(tokenPayload)?tokenPayload:[];
+    configuredSources.push(provider);
+    const completeness=Math.min(1,(publicRows.length?0.65:0)+(tokenRows.length?0.35:0)),freshness=.7;
+    recordProviderSuccess("unlocks",path,provider,Date.now()-started,{quality:.65*completeness+.35*freshness,freshness,completeness});
+    const matches=tokenRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),token=matches.find((item:any)=>wantedName&&norm(String(item.name||""))===wantedName)||(matches.length===1?matches[0]:null),symbolRows=publicRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),idRows=token?.id?symbolRows.filter((item:any)=>!item.id||String(item.id)===String(token.id)):[],nameRows=token?.name?symbolRows.filter((item:any)=>norm(String(item.name||""))===norm(String(token.name||""))):[],selected=idRows.length?idRows:nameRows.length?nameRows:matches.length===1?symbolRows:[];
+    const events=selected.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.usd||0),pctCirc:Number(item.pctCirc||0),allocations:item.streams?[String(item.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);
+    if(token||selected.length)providers.push({provider,events,token:token?{id:String(token.id||token.slug||""),name:String(token.name||name),symbol:String(token.symbol||normalized),lastUpdatedDate:token.lastUpdatedDate?String(token.lastUpdatedDate):undefined}:selected[0]?{id:String(selected[0].id||""),name:String(selected[0].name||name),symbol:normalized}:undefined});
+   }else{
+    const payload=await fetchMarketDirect("https://pattern.plus/api/v1/unlocks.json",{cache:"no-store",signal:AbortSignal.timeout(7000)}).then(async r=>{if(!r.ok)throw Error("PatternPlus HTTP "+r.status);return r.json();});
+    const rows=Array.isArray(payload?.data)?payload.data:[];if(!Array.isArray(payload?.data))throw Error("PatternPlus unlock schema invalid");
+    configuredSources.push(provider);
+    const symbolMatches=rows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),exact=symbolMatches.filter((item:any)=>!name||norm(String(item.name||""))===wantedName),selected=exact.length?exact:symbolMatches.length===1?symbolMatches:[];
+    const events=selected.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.value_usd||0),pctCirc:Number(item.pct_circulating||0)/100,allocations:[...(Array.isArray(item.categories)?item.categories:[]),...(Array.isArray(item.basis)?item.basis:[])].map(String).slice(0,8),precision:"PatternPlus"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);
+    const completeness=Math.min(1,rows.length/100),freshness=.7;
+    recordProviderSuccess("unlocks",path,provider,Date.now()-started,{quality:.65*completeness+.35*freshness,freshness,completeness});
+    if(selected.length)providers.push({provider,events,token:{id:String(selected[0].token||""),name:String(selected[0].name||name),symbol:normalized}});
+   }
+  }catch{recordProviderFailure("unlocks",path,provider);}
  }
- const publicRows=eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?eventResult.value.events:[];
- const tokenRows=tokenResult.status==="fulfilled"?(Array.isArray(tokenResult.value?.tokens)?tokenResult.value.tokens:Array.isArray(tokenResult.value?.data)?tokenResult.value.data:Array.isArray(tokenResult.value)?tokenResult.value:[]):[];
- const matches=tokenRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized);
- const token=matches.find((item:any)=>wantedName&&norm(String(item.name||""))===wantedName)||(matches.length===1?matches[0]:null);
- const symbolRows=publicRows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized);
- const idRows=token?.id?symbolRows.filter((item:any)=>!item.id||String(item.id)===String(token.id)):[];
- const nameRows=token?.name?symbolRows.filter((item:any)=>norm(String(item.name||""))===norm(String(token.name||""))):[];
- const selected=idRows.length?idRows:nameRows.length?nameRows:matches.length===1?symbolRows:[];
- const tokenEvents=selected.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.usd||0),pctCirc:Number(item.pctCirc||0),allocations:item.streams?[String(item.streams)+" vesting streams"]:[],precision:"TokenUnlocks.org"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);
- if(token||selected.length)providers.push({provider:"TokenUnlocks.org",events:tokenEvents,token:token?{id:String(token.id||token.slug||""),name:String(token.name||name),symbol:String(token.symbol||normalized),lastUpdatedDate:token.lastUpdatedDate?String(token.lastUpdatedDate):undefined}:selected[0]?{id:String(selected[0].id||""),name:String(selected[0].name||name),symbol:normalized}:undefined});
- if(patternResult.status==="fulfilled"){
-  const rows=Array.isArray(patternResult.value?.data)?patternResult.value.data:[],symbolMatches=rows.filter((item:any)=>String(item.symbol||"").toUpperCase()===normalized),exact=symbolMatches.filter((item:any)=>!name||norm(String(item.name||""))===wantedName),selectedPattern=exact.length?exact:symbolMatches.length===1?symbolMatches:[];
-  if(selectedPattern.length){const events=selectedPattern.map((item:any)=>({date:String(item.date||""),tokenAmount:Number(item.amount||0),usdValue:Number(item.value_usd||0),pctCirc:Number(item.pct_circulating||0)/100,allocations:[...(Array.isArray(item.categories)?item.categories:[]),...(Array.isArray(item.basis)?item.basis:[])].map(String).slice(0,8),precision:"PatternPlus"})).filter((item:UnlockEvent)=>item.date&&Number.isFinite(Date.parse(item.date))&&Date.parse(item.date)>=now&&Date.parse(item.date)<=limit);providers.push({provider:"PatternPlus",events,token:{id:String(selectedPattern[0].token||""),name:String(selectedPattern[0].name||name),symbol:normalized}});}
- }
+ if(!configuredSources.length)return {available:false,tokenFound:false,events:[],reason:"منابع عمومی مستقیم آزادسازی توکن در دسترس نیستند.",source:"",sources:[],configuredSources:[],updatedAt:Date.now()};
  const merged=new Map<string,UnlockEvent>();
  for(const provider of providers)for(const event of provider.events){const timestamp=Date.parse(event.date);if(!Number.isFinite(timestamp)||timestamp<now||timestamp>limit)continue;const key=new Date(timestamp).toISOString().slice(0,16),old=merged.get(key);if(!old||Number(event.usdValue||0)>Number(old.usdValue||0))merged.set(key,{...event,date:new Date(timestamp).toISOString(),allocations:[...new Set([...(old?.allocations||[]),...(event.allocations||[])])].slice(0,8)});}
- const events=[...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)),sources=providers.map(item=>item.provider),configuredSources=[eventResult.status==="fulfilled"&&Array.isArray(eventResult.value?.events)?"TokenUnlocks.org":null,patternResult.status==="fulfilled"&&Array.isArray(patternResult.value?.data)?"PatternPlus":null].filter(Boolean) as string[];
- return {available:configuredSources.length>0,tokenFound:providers.length>0,token:providers[0]?.token,events,source:sources.join(" + ")||configuredSources.join(" + "),sources,configuredSources,updatedAt:Date.now(),sourceUpdatedAt:providers[0]?.token?.lastUpdatedDate??null,refreshCadence:sources.includes("TokenUnlocks.org")?"daily":undefined,reason:providers.length?(events.length?undefined:"No confirmed event in the next 180 days from direct public providers"):"Direct public unlock feeds responded but no unambiguous token match was found"};
+ const events=[...merged.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date)),sources=providers.map(item=>item.provider);
+ return {available:true,tokenFound:providers.length>0,token:providers[0]?.token,events,source:sources.join(" + ")||configuredSources.join(" + "),sources,configuredSources,updatedAt:Date.now(),sourceUpdatedAt:providers[0]?.token?.lastUpdatedDate??null,refreshCadence:sources.includes("TokenUnlocks.org")?"daily":undefined,reason:providers.length?(events.length?undefined:"No confirmed event in the next 180 days from direct public providers"):"Direct public unlock feeds responded but no unambiguous token match was found"};
 }
 
 

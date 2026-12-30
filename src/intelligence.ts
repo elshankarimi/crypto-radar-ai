@@ -1,8 +1,9 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchBitpinCandles} from "./marketData";
 import {collectFreshTradeSources,filterFreshExecutedTrades,normalizeTradeTimestamp} from "./tradeFreshness";
+import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
-export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;};
+export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;onchainWhaleFlow?:{buyUsd:number;sellUsd:number;netUsd:number;tradeCount:number;walletCount:number;latestAt:number;ageMs:number;chain:string;source:string;coverageNote:string;};};
 const CG="https://api.coingecko.com/api/v3";
 async function getJson(url:string,timeout=14000,extraHeaders:Record<string,string>={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);try{const r=await fetchMarketDirect(url,{signal:c.signal,cache:"no-store",headers:{accept:"application/json",...extraHeaders}});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}finally{clearTimeout(t);}}
 async function getKcexJson(path:string,timeout=4500){let lastError:unknown;for(const host of ["https://api.kcex.com","https://api.kkcex.com"]){try{return await getJson(host+path,timeout,{"content-type":"application/x-www-form-urlencoded"});}catch(error){lastError=error;}}throw lastError||new Error("KCEX public REST unavailable");}
@@ -73,8 +74,14 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindo
    const mode=await getNetworkMode();
    // Without VPN, try the local-direct KCEX and Bitpin trade feeds first; this avoids timing out before regionally reachable venues are reached.
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
-   const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
-   // Probe one provider at a time in strict network-mode priority; stop immediately on the first fresh executed-trade sample.
+   const path=mode==="vpn"?"vpn":"direct";
+   const jobByName:Record<string,()=>Promise<ExchangeTradeSample>>={Nobitex:nobitexJob,Wallex:wallexJob,Bitpin:bitpinJob,KCEX:kcexJob,Binance:jobs[0],Coinbase:jobs[1],Bybit:jobs[2],KuCoin:jobs[3],MEXC:jobs[4],OKX:jobs[5],"Gate.io":jobs[6]};
+   const priority=mode==="fallback"?["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io"]:["Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io","KCEX"];
+   const orderedJobs=rankProviders("trades",path,priority).map(name=>async()=>{
+    const started=Date.now();try{const sample=await jobByName[name](),checkedAt=Date.now(),freshTrades=filterFreshExecutedTrades(sample.trades,checkedAt,sampleMaxAgeMs);if(freshTrades.length<3)throw Error("Insufficient fresh executed trades");const latestAt=Math.max(...freshTrades.map(trade=>trade.time)),freshness=Math.max(0,1-(checkedAt-latestAt)/sampleMaxAgeMs),completeness=Math.min(1,freshTrades.length/30),quality=0.6*freshness+0.4*completeness;recordProviderSuccess("trades",path,name,checkedAt-started,{quality,freshness,completeness});return sample;}
+    catch(error){recordProviderFailure("trades",path,name);throw error;}
+   });
+   // Probe a bounded priority batch; cached health changes the order without a network preflight.
    return collectFreshTradeSources(orderedJobs,Date.now(),sampleMaxAgeMs,1,3);
   })();
  const resilientPromise=promise.then(samples=>{
@@ -299,5 +306,20 @@ export async function fetchDexTradeFlow(chain:string,address:string,windowHours:
  if(!trades.length)throw new Error("در این بازه معامله واقعی قابل‌تأییدی از استخر دریافت نشد.");
  const buyUsd=trades.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),sellUsd=trades.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0),total=buyUsd+sellUsd;
  const amounts=trades.map((x:any)=>x.usd).sort((a:number,b:number)=>a-b),threshold=Math.max(500,amounts[Math.floor((amounts.length-1)*.9)]||0),large=trades.filter((x:any)=>x.usd>=threshold),largeBuyUsd=large.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),largeSellUsd=large.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0);
- return {symbol:String(pool.attributes?.name||tokenAddress.slice(0,8)),windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total>0?buyUsd/total:0,largeBuyUsd,largeSellUsd,largeTradeCount:large.length,whaleBuyCount:large.filter((x:any)=>x.kind==="buy").length,whaleSellCount:large.filter((x:any)=>x.kind==="sell").length,tradeCount:trades.length,coverage:"sampled",sampleNote:"معاملات واقعی GeckoTerminal در بازه دقیق "+windowHours+" ساعت؛ فقط معاملات بازگشتی API عمومی، نه کل معاملات بازار.",updatedAt:Date.now(),marketKind:"DEX",source:"GeckoTerminal",sources:["GeckoTerminal"],sourceCount:1,directionalSource:"GeckoTerminal"};
+ let onchainWhaleFlow:FlowSnapshot["onchainWhaleFlow"];
+ const coinLobsterChain=network==="eth"?"ethereum":network;
+ if(["ethereum","base","arbitrum"].includes(coinLobsterChain)&&windowHours>=4){
+  const path=(await getNetworkMode())==="vpn"?"vpn":"direct",provider=rankProviders("onchain",path,["CoinLobster"] as const)[0],started=Date.now();
+  try{
+   const payload=await getJson("https://coinlobster.com/api/public/onchain-whales?limit=200&chain="+encodeURIComponent(coinLobsterChain),6500),rows=Array.isArray(payload?.whales)?payload.whales:null;
+   if(payload?.success!==true||!rows)throw Error("CoinLobster on-chain whale schema invalid");
+   const matching=rows.filter((row:any)=>String(row?.tokenAddress||"").toLowerCase()===tokenAddress.toLowerCase()&&Number(row?.amountUsd)>=250000&&Number(row?.timestamp)>=start&&Number(row?.timestamp)<=now+30000&&Number(row?.timestamp)>0);
+   if(matching.length){
+    const latestAt=Math.max(...matching.map((row:any)=>Number(row.timestamp))),ageMs=Math.max(0,now-latestAt),buyUsd=matching.filter((row:any)=>row.isBuy===true).reduce((sum:number,row:any)=>sum+Number(row.amountUsd),0),sellUsd=matching.filter((row:any)=>row.isBuy===false).reduce((sum:number,row:any)=>sum+Number(row.amountUsd),0),walletCount=new Set(matching.map((row:any)=>String(row.wallet||"").toLowerCase()).filter(Boolean)).size,freshness=Math.max(0,1-ageMs/(2*3600_000)),completeness=Math.min(1,matching.length/5);
+    onchainWhaleFlow={buyUsd,sellUsd,netUsd:buyUsd-sellUsd,tradeCount:matching.length,walletCount,latestAt,ageMs,chain:coinLobsterChain,source:"CoinLobster public on-chain DEX swaps",coverageNote:"فقط سوآپ‌های DEX با ارزش حداقل ۲۵۰٬۰۰۰ دلار در Ethereum/Base/Arbitrum؛ فید عمومی حدود یک ساعت تأخیر دارد و نمونه کامل همه تراکنش‌ها یا همه زنجیره‌ها نیست."};
+    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.55*freshness+.45*completeness,freshness,completeness});
+   }else recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.25,freshness:.5,completeness:.1});
+  }catch{recordProviderFailure("onchain",path,provider);}
+ }
+ return {symbol:String(pool.attributes?.name||tokenAddress.slice(0,8)),windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total>0?buyUsd/total:0,largeBuyUsd,largeSellUsd,largeTradeCount:large.length,whaleBuyCount:large.filter((x:any)=>x.kind==="buy").length,whaleSellCount:large.filter((x:any)=>x.kind==="sell").length,tradeCount:trades.length,coverage:"sampled",sampleNote:"معاملات واقعی GeckoTerminal در بازه دقیق "+windowHours+" ساعت؛ فقط معاملات بازگشتی API عمومی، نه کل معاملات بازار.",updatedAt:Date.now(),marketKind:"DEX",source:"GeckoTerminal",sources:["GeckoTerminal",...(onchainWhaleFlow?["CoinLobster on-chain"]:[])],sourceCount:onchainWhaleFlow?2:1,directionalSource:"GeckoTerminal",onchainWhaleFlow};
 }
