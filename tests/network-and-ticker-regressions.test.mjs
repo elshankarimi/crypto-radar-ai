@@ -1225,3 +1225,13 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
   assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
 });
+
+test("chart displays three timeframe-specific resistance levels with pivot and ATR fallback",()=>{
+  assert.match(app,/function calculateResistanceLevels\(candles:ChartCandle\[\],baseResistance:number\)/);
+  assert.match(app,/p\.high>=candles\[i-1\]\.high&&p\.high>=candles\[i-2\]\.high&&p\.high>=candles\[i\+1\]\.high&&p\.high>=candles\[i\+2\]\.high/);
+  assert.match(app,/fallbackStep=Math\.max\(atr\*1\.5,base\*\.008\)/);
+  assert.match(app,/return \[base,\.\.\.selected\]\.slice\(0,3\)/);
+  assert.match(app,/labels=\["R1","R2","R3"\]/);
+  assert.match(app,/resistanceLevels=\{chartResistanceLevels\}/);
+  assert.match(app,/\.\.\.resistanceLevels\],W=1000/,"all resistance lines are included in the chart price scale");
+});
