@@ -199,7 +199,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(research,/successfulFeeds/);
   assert.match(research,/directNewsFailureUntil/);
   assert.match(research,/fetchMarketDirect\("https:\/\/tokenunlocks\.org\/api\/unlocks\.json"/);
-  assert.match(research,/if\(!publicAvailable\)/);
+   assert.match(research,/if\(!configuredSources\.length\)/,"unlock lookups report unavailability when all handset-direct public providers fail");
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
@@ -218,7 +218,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchBitpinCandles/);
   assert.match(litPanel,/fetchBitpinCandles/);
   assert.doesNotMatch(litPanel,/fetchEmergencyCexCandles/,"LIT candle transport must remain handset-direct");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"only missing macro indicators may use Worker as a last resort");
+   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market and on-chain indicators must remain handset-direct without Worker fallback");
   assert.match(intelligence,/fetchBitpinCandles/);
   assert.doesNotMatch(market,/fetchWorkerFallback/,"DEX search must not use Worker");
   assert.match(worker,/api\/market\/search-dex/);
@@ -395,16 +395,16 @@ test("oscillator panel contains the selected eight technical indicators", () => 
   assert.match(capitalPanel, /capitalFlowVerdictBadge/);
 });
 
-test("ETF and long-term-holder panels use handset-first public data with a cached macro-only fallback",()=>{
+test("ETF and long-term-holder panels use handset-direct public data without Worker fallback",()=>{
   assert.match(marketData,/www\.coinboss\.com\/api\/etf\/flows/,"BTC and ETH ETF flows use a no-key direct public API first");
   assert.match(network,/www\.coinboss\.com/,"CoinBoss ETF host is allowlisted for handset direct requests");
   assert.match(nativePlugin,/www\.coinboss\.com/,"Android native transport allowlists the direct ETF API host");
   assert.match(html,/https:\/\/www\.coinboss\.com/,"CSP permits the direct ETF API host");
-  assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?"+query'),"only missing macro indicators may use the Worker fallback");
-  assert.match(marketData,/macroOnly=1/);
-  assert.match(worker,/macroOnly=url\.searchParams\.get\("macroOnly"\)==="1"/);
-  assert.match(worker,/if\(macroOnly\)return \{etfFlow:etf,longTermHolders:lth\}/,"macro fallback must not fetch spot flow, derivatives or wallet intelligence");
-  assert.match(worker,/getCoinGlassPublicLth\(\)/,"Worker fallback uses the public CoinGlass LTH summary");
+  assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"macro market data no longer falls back through Worker");
+
+
+
+
 });
 
 test("important-news pushes use a neutral title and reject low-impact generic headlines",()=>{
@@ -419,8 +419,8 @@ test("important-news pushes use a neutral title and reject low-impact generic he
 test("no-VPN executed-trade probes prioritize local exchanges with bounded parallel discovery",()=>{
   assert.match(intelligence,/encodeURIComponent\(base\+"_USDT"\),3500\)/,"Wallex must use its underscore pair and a realistic direct timeout");
   assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"local providers are probed in one bounded priority batch and the first valid feed wins");
-  assert.match(marketData,/Promise\.allSettled\(providers\.map\(load=>load\(\)\)\)/,"capital-flow local trade and book probes run concurrently");
-  assert.match(marketData,/fallbackDerivatives=networkMode==="fallback"\?await derivativesPromise!:null/);
+  assert.match(marketData,/rankProviders\("trades","direct",priority\)/,"local no-VPN trade sources use route-specific learned rankings");
+  assert.match(marketData,/const derivativesPromise=asset\.kind==="dex"\?Promise\.resolve/,"DEX assets do not trigger irrelevant CEX derivatives probes");
   assert.match(marketData,/open-interest-history/,"OKX provides an additional public open-interest fallback");
   assert.match(marketData,/long-short-account-ratio/,"OKX provides an additional public long-short fallback");
   assert.match(marketData,/funding-rate-history/,"OKX provides an additional public funding fallback");
@@ -489,9 +489,9 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(worker, /networkMode/);
   assert.match(network, /getNetworkMode/);
   assert.match(marketData,/api\.binance\.com\/api\/v3\/klines/);
-  assert.match(marketData,/if\(!directOk&&kcexSignals\.spotDemand\.score===null\)return/,"institutional indicators remain direct-only unless direct KCEX trades supplied a valid spot signal");
-  assert.match(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"Worker is a last-resort fallback only for missing macro indicators");
-  assert.match(marketData,/needEtf=.*needLth=/,"the macro fallback requests only the metric that failed on the handset");
+  assert.match(marketData,/if\(!hasDirectSpot&&kcexSignals\.spotDemand\.score===null\)return/,"missing direct spot coverage is reported without synthesizing institutional data");
+   assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market and on-chain indicators must remain handset-direct without Worker fallback");
+
   assert.match(worker,/if\(macroOnly\)\{[\s\S]{0,1500}CoinBoss public ETF flows/,"the macro-only Worker path avoids unrelated trade and derivatives fetches");
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
