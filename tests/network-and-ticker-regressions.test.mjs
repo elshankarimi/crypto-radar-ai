@@ -167,7 +167,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(marketData,/vpn:\["Binance","KCEX","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put Binance ahead of KCEX");
   assert.match(marketData,/fallback:\["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must preserve Nobitex, Bitpin, Tabdeal, Wallex local order before global providers");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must preserve the configured strict provider priority");
-  assert.match(marketData,/for\(let offset=0;offset<ordered\.length;offset\+=3\)/,"spot providers are probed in small concurrent priority batches to bound latency");
+  assert.match(marketData,/for\(let offset=1;offset<ordered\.length;offset\+=3\)/,"fallback providers are probed only after the preferred source fails");
   assert.match(marketData,/for\(const result of results\)if\(result\.quote\)return result\.quote/,"the highest-priority valid provider wins regardless of response completion order");
   assert.match(marketData,/source==="KCEX"\?2500:5000/,"spot provider retry backoff is bounded and allows recovered preferred sources to be re-probed quickly");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?900:800/,"preferred source probes use shorter bounded timeouts");
