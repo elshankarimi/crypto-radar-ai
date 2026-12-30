@@ -307,7 +307,7 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
      bybitGet("/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1")
     ]);
     if(f.status==="fulfilled"&&f.value?.retCode===0)funding=f.value.result?.list?.[0]||null;
-    if(oi.status==="fulfilled"&&oi.value?.retCode===0&&Array.isArray(oi.value.result?.list))oiRows=oi.value.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter(row=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a,b)=>a.at-b.at);
+    if(oi.status==="fulfilled"&&oi.value?.retCode===0&&Array.isArray(oi.value.result?.list))oiRows=oi.value.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter((row:{value:number;at:number})=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a:{value:number;at:number},b:{value:number;at:number})=>a.at-b.at);
     if(ratio.status==="fulfilled"&&ratio.value?.retCode===0){const row=ratio.value.result?.list?.[0];ls=Number(row?.sellRatio)>0?Number(row.buyRatio)/Number(row.sellRatio):NaN;}
    }else if(provider==="MEXC"){
     const result=await get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000),data=result?.data&&typeof result.data==="object"&&!Array.isArray(result.data)?result.data:null;
@@ -334,7 +334,7 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
      get("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(base)+"&period=1H",7000)
     ]);
     if(f.status==="fulfilled"&&f.value?.code==="0")funding=f.value.data?.[0]||null;
-    if(oi.status==="fulfilled"&&oi.value?.code==="0"&&Array.isArray(oi.value.data))oiRows=oi.value.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter(row=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a,b)=>a.at-b.at);
+    if(oi.status==="fulfilled"&&oi.value?.code==="0"&&Array.isArray(oi.value.data))oiRows=oi.value.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter((row:{value:number;at:number})=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a:{value:number;at:number},b:{value:number;at:number})=>a.at-b.at);
     if(ratio.status==="fulfilled"&&ratio.value?.code==="0"&&Array.isArray(ratio.value.data))ls=Number(ratio.value.data[0]?.[1]);
    }
    const fundingValid=Number.isFinite(Number(funding?.fundingRate)),oiValid=oiValue>0||oiRows.length>0,lsValid=Number.isFinite(ls)&&ls>0,validCount=[fundingValid,oiValid,lsValid].filter(Boolean).length;
@@ -352,7 +352,7 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
  const fundingData=fundingSource?byProvider.get(fundingSource)?.funding:null,funding=Number(fundingData?.fundingRate);
  const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%",fundingSource==="XOOMAR"?"نرخ funding معادل ۸ساعته؛ میانه چند صرافی از داده عمومی XOOMAR. اعتبارسنجی تازگی با زمان به‌روزرسانی منبع انجام شده؛ Data: XOOMAR (xoomar.com).":"نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource+" Futures",now):none;
  const oiSource=ranked.find(name=>{const data=byProvider.get(name);return data&&(data.oiValue>0||data.oiRows.length>0);});
- const oiData=oiSource?byProvider.get(oiSource):undefined,oiRows=oiData?.oiRows||[],latestOi=oiRows[oiRows.length-1],oi=oiData?.oiValue>0?oiData.oiValue:latestOi?.value??NaN;
+ const oiData=oiSource?byProvider.get(oiSource):undefined,oiRows=oiData?.oiRows||[],latestOi=oiRows[oiRows.length-1],oi=oiData&&oiData.oiValue>0?oiData.oiValue:latestOi?.value??NaN;
  let oiTrend:number|null=null,oiIntervalMs=0;
  if(oiRows.length>=2){const first=oiRows[0],last=latestOi;if(first.value>0&&last.at>first.at){oiTrend=(last.value-first.value)/first.value*100;oiIntervalMs=last.at-first.at;}}
  if(oiTrend===null&&Number.isFinite(oi)&&oi>0){const history=(directOpenInterestHistory.get(base)||[]).filter(point=>now-point.at<=24*3600_000),previous=history[history.length-1];if(previous&&previous.value>0){oiTrend=(oi-previous.value)/previous.value*100;oiIntervalMs=now-previous.at;}history.push({at:now,value:oi});while(history.length>24)history.shift();directOpenInterestHistory.set(base,history);}
@@ -439,6 +439,21 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
  const orderBook=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق سمت خرید","نسبت ارزش دلاری سفارش‌های خرید به مجموع عمق خرید و فروش","Binance Spot Order Book",now);
  return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,...directDerivatives,fetchedAt:now};
+ }catch{return null;}
+}
+export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
+/** Live Coinbase spot ticker plus rolling 24h stats for a selected Coinbase product. */
+export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker|null>{
+ const pair=rawPair.toUpperCase().replace(/[^A-Z0-9_-]/g,"");
+ if(!/^[A-Z0-9]{2,15}-(USD|USDT|USDC)$/.test(pair))return null;
+ try{
+  const [ticker,stats]=await Promise.all([
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",5500),
+   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",5500).catch(()=>null)
+  ]);
+  const price=safeNum(ticker?.price);if(!price)return null;
+  const open=safeNum(stats?.open),change=open?(price-open)/open*100:0;
+  return {price,change:Number.isFinite(change)?change:0,high:safeNum(stats?.high)||price,low:safeNum(stats?.low)||price,volume:safeNum(stats?.volume)||0,sourceTime:Date.parse(ticker?.time)||null};
  }catch{return null;}
 }
 /** Fetch a ticker from the exact CEX selected by the user. */
