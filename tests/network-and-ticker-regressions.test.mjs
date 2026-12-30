@@ -952,12 +952,13 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
-  assert.ok(quoteCode.includes("for(const source of ordered"));
+  assert.ok(quoteCode.includes("for(let offset=0;offset<ordered.length;offset+=3)"),"spot sources are checked in bounded priority batches");
   assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
   assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
   assert.ok(quoteCode.includes('source==="KCEX"?2500:5000'),"spot retry backoff is short enough to recheck recovered preferred providers");
   assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?1200:1000"));
-  assert.ok(quoteCode.includes("Promise.all(batch.map"),"spot providers are probed in bounded concurrent batches");\n  assert.ok(quoteCode.includes("for(const result of results)if(result.quote)return result.quote"),"the first valid source in configured priority order wins");
+  assert.ok(quoteCode.includes("Promise.all(batch.map"),"spot providers are probed in bounded concurrent batches");
+  assert.ok(quoteCode.includes("for(const result of results)if(result.quote)return result.quote"),"the first valid source in configured priority order wins");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
