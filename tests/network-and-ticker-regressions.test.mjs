@@ -59,7 +59,13 @@ test("public ETF and HODL hosts are restricted to the direct public-text route",
  assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
 });
 
-test("floating radar preserves two additional decimal places for every token price tier",()=>{\n assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);\n assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);\n assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);\n});\n\ntest("adaptive provider routing balances latency with freshness and completeness",()=>{
+test("floating radar preserves two additional decimal places for every token price tier",()=>{
+ assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);
+ assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);
+ assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);
+});
+
+test("adaptive provider routing balances latency with freshness and completeness",()=>{
  resetProviderHealthForTests();
  const priority=["A","B"];
  recordProviderSuccess("spot","direct","A",40,{quality:0.2,freshness:0.1,completeness:0.2});
@@ -68,7 +74,19 @@ test("floating radar preserves two additional decimal places for every token pri
  resetProviderHealthForTests();
 });
 
-test("adaptive provider routing learns independent health by capability and network path",()=>{\n resetProviderHealthForTests();\n const priority=["A","B","C"];\n assert.deepEqual(rankProviders("spot","direct",priority),["A","B","C"]);\n recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");\n assert.equal(rankProviders("spot","direct",priority)[0],"B");\n assert.equal(rankProviders("spot","vpn",priority)[0],"A","VPN health must not inherit direct-route failures");\n recordProviderSuccess("candles","direct","C",90);\n assert.equal(rankProviders("candles","direct",priority)[0],"A","candle health must remain independent from spot health");\n resetProviderHealthForTests();\n});\n\ntest("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
+test("adaptive provider routing learns independent health by capability and network path",()=>{
+ resetProviderHealthForTests();
+ const priority=["A","B","C"];
+ assert.deepEqual(rankProviders("spot","direct",priority),["A","B","C"]);
+ recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");
+ assert.equal(rankProviders("spot","direct",priority)[0],"B");
+ assert.equal(rankProviders("spot","vpn",priority)[0],"A","VPN health must not inherit direct-route failures");
+ recordProviderSuccess("candles","direct","C",90);
+ assert.equal(rankProviders("candles","direct",priority)[0],"A","candle health must remain independent from spot health");
+ resetProviderHealthForTests();
+});
+
+test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
   const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
   const end = source.indexOf("private boolean isVpnActive()", start);
