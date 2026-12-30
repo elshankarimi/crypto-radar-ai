@@ -58,7 +58,7 @@ test("public ETF and HODL hosts are restricted to the direct public-text route",
  assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
 });
 
-test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
+test("floating radar preserves two additional decimal places for every token price tier",()=>{\n assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);\n assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);\n assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);\n});\n\ntest("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
   const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
   const end = source.indexOf("private boolean isVpnActive()", start);
