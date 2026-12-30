@@ -88,6 +88,10 @@ test("adaptive provider routing learns independent health by capability and netw
 
 test("all provider capabilities use independent route-aware quality ranking",()=>{
  assert.match(marketData,/rankProviders\("derivatives",path,priority\)/,"derivatives choose providers using their own VPN/direct quality history");
+ assert.match(marketData,/XOOMAR/,"free cached multi-venue derivatives source is available as a ranked fallback");
+ assert.match(intelligence,/api\/public\/onchain-whales/,"on-chain whale DEX swaps are fetched directly from a public no-key feed");
+ assert.match(intelligence,/amountUsd\)>=250000/,"the public on-chain feed enforces its disclosed $250k minimum threshold");
+ assert.match(app,/onchainWhaleFlow\?\.tradeCount/,"the UI distinguishes on-chain whale swaps from exchange trade samples");
  assert.match(marketData,/recordProviderSuccess\("derivatives",path,provider/,"derivatives update quality, freshness and completeness after validation");
  assert.match(marketData,/rankProviders\("onchain",path,priority\)/,"ETF and holder sources use an independent on-chain capability ranking");
  assert.match(research,/rankProviders\("unlocks",path,priority\)/,"unlock sources use their own VPN/direct ranking");
