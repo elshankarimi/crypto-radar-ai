@@ -1232,8 +1232,8 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
 test("chart shows only distinct important confirmed resistance zones for the selected timeframe",()=>{
   assert.ok(app.includes("function calculateResistanceLevels(candles:ChartCandle[])"));
   assert.ok(app.includes("h<candles[i-1].high||h<candles[i-2].high||h<candles[i+1].high||h<candles[i+2].high"));
-  assert.ok(app.includes("clusterTolerance=Math.max(current*.006,medianRange*.75)"),"nearby pivot highs must be grouped into one resistance zone");
-  assert.ok(app.includes("minLevelGap=Math.max(current*.012,medianRange*1.5)"),"separate displayed resistance lines must have meaningful price separation");
+  assert.ok(app.includes("clusterTolerance=Math.max(current*.005,medianRange*.5)"),"nearby pivot highs must be grouped into one resistance zone");
+  assert.ok(app.includes("minLevelGap=Math.max(current*.01,medianRange*.6)"),"separate displayed resistance lines must have meaningful price separation");
   assert.ok(app.includes("g.pivots.length>=2||g.pivots[0].rejection>=.015"),"a resistance must have repeated independent reactions or one unusually strong rejection");
   assert.ok(app.includes("return selected.sort((a,b)=>a-b)"),"only available distinct levels are returned, nearest first");
   assert.ok(!app.includes("fallbackStep=Math.max"),"resistance levels must never be fabricated from ATR spacing");
