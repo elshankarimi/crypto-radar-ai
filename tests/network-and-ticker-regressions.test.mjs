@@ -1230,16 +1230,16 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
 });
 
 test("chart shows only confirmed real resistance pivots and centers their price labels",()=>{
-  assert.match(app,/function calculateResistanceLevels\\(candles:ChartCandle\\[\\]\\)/);
-  assert.match(app,/h>=candles\\[i-1\\]\\.high&&h>=candles\\[i-2\\]\\.high&&h>=candles\\[i\\+1\\]\\.high&&h>=candles\\[i\\+2\\]\\.high/);
-  assert.doesNotMatch(app,/fallbackStep=Math\\.max/,"resistance levels must never be fabricated from ATR spacing");
-  assert.match(app,/return selected/);
-  assert.match(app,/textAnchor="middle"/);
-  assert.match(app,/resistanceLevels=\\{chartResistanceLevels\\}/);
-  assert.match(app,/\\.\\.\\.resistanceLevels\\],W=1000/,"real resistance lines remain included in the chart price scale");
+  assert.ok(app.includes("function calculateResistanceLevels(candles:ChartCandle[])"));
+  assert.ok(app.includes("h>=candles[i-1].high&&h>=candles[i-2].high&&h>=candles[i+1].high&&h>=candles[i+2].high"));
+  assert.ok(!app.includes("fallbackStep=Math.max"),"resistance levels must never be fabricated from ATR spacing");
+  assert.ok(app.includes("return selected"));
+  assert.ok(app.includes('textAnchor="middle"'));
+  assert.ok(app.includes("resistanceLevels={chartResistanceLevels}"));
+  assert.ok(app.includes("...resistanceLevels],W=1000"),"real resistance lines remain included in the chart price scale");
 });
 
 test("timeframe changes reset the chart to the newest candles without future offset",()=>{
-  assert.match(app,/setPanOffset\\(0\\);setVisibleCount\\(150\\)/);
-  assert.match(app,/resetKey=\\{selected\\+"\\|"+interval\\}/);
+  assert.ok(app.includes("setPanOffset(0);setVisibleCount(150)"));
+  assert.ok(app.includes('resetKey={selected+"|"+interval}'));
 });
