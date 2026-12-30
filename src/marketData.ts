@@ -49,7 +49,7 @@ async function getArzPriceRows(timeoutMs:number){if(arzPriceCache&&Date.now()-ar
 async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",preferredSource?:QuoteSource,onlySource=false,persistLock=true):Promise<AggregatedQuote|null>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)return null;
- const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?2000:1500,ranked=rankProviders("spot",mode==="vpn"?"vpn":"direct",priority),ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...ranked.filter(source=>source!==preferredSource)]:[...ranked];
+ const mode=await getNetworkMode(),priority=mode==="vpn"?SPOT_SOURCE_PRIORITY.vpn:SPOT_SOURCE_PRIORITY.fallback,sourceTimeout=mode==="vpn"?1200:1000,ordered=onlySource&&preferredSource?[preferredSource]:preferredSource?[preferredSource,...priority.filter(source=>source!==preferredSource)]:[...priority];
  const fresh=(price:number,source:QuoteSource,sourceTime:number|null,market:AggregatedQuote["market"],change=0,maxAgeMs=120000):AggregatedQuote|null=>{
   if(!safeNum(price)||sourceTime&&(Date.now()-sourceTime>maxAgeMs||sourceTime>Date.now()+30000))return null;
   const receivedAt=Date.now();return {symbol:base,price,change,source,sourceTime,receivedAt,ageMs:sourceTime?Math.max(0,receivedAt-sourceTime):null,quality:sourceTime?"exchange-timestamp":"receive-time",market};
@@ -71,13 +71,40 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
   ArzPrice:async()=>{const rows=await getArzPriceRows(sourceTimeout),matches=rows.filter((r:any)=>{const s=String(r.symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");return [base,base+"USD",base+"USDT"].includes(s)&&String(r.unit||r.currency||"").toLowerCase()==="usd";}),row=matches.length===1?matches[0]:matches.find((r:any)=>String(r.symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"")===base),price=Number(row?.price),sourceTime=parseSourceTime(row?.timestamp);return safeNum(price)&&sourceTime?{price,change:Number(row.changePercent)||0,sourceTime,market:"aggregated",maxAgeMs:5*60_000}:null;},
   IranMarketData:async()=>{const payload=await getIranMarketRows(sourceTimeout),categories=payload?.data?.categories||{},rows=Object.values(categories).flatMap((v:any)=>Array.isArray(v)?v:[]),valid=(r:any)=>r&&!r.stale&&!((r.quality||[]).some((q:any)=>["stale","spike"].includes(String(q))))&&parseSourceTime(r.timestamp),direct=rows.find((r:any)=>r.symbol===base+"_USD"&&r.currency==="USD"&&valid(r)),local=rows.find((r:any)=>r.symbol===base+"_IRR"&&valid(r)),usdt=rows.find((r:any)=>r.symbol==="USDT_IRR"&&valid(r));if(direct){const sourceTime=parseSourceTime(direct.timestamp);return {price:Number(direct.price),change:Number(direct.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}if(local&&usdt&&Number(usdt.price)>0){const sourceTime=parseSourceTime(local.timestamp);return {price:Number(local.price)/Number(usdt.price),change:Number(local.change_pct)||0,sourceTime,market:"aggregated",maxAgeMs:45*60_000};}return null;}
  };
- for(const source of ordered){
-  const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
-  if(!onlySource&&cooldown!==undefined&&cooldown>Date.now())continue;
-  if(!loader)continue;
-  const attemptStartedAt=Date.now();try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){const age=quote.ageMs??0,freshness=quote.sourceTime?Math.max(0,1-age/120000):0.55,quality=quote.quality==="exchange-timestamp"?0.95:0.65,completeness=quote.change!==undefined?1:0.8;recordProviderSuccess("spot",mode==="vpn"?"vpn":"direct",source,Date.now()-attemptStartedAt,{quality,freshness,completeness});if(persistLock)sourceCooldownUntil.delete(cooldownKey);return quote;}recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?60000:15000));}
-  catch{recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:15000));}
+ // Preserve the configured priority as the source of truth. Adaptive health scores
+ // must never promote a lower-priority exchange over an available preferred source.
+ // Probe small priority batches concurrently, then choose the first valid result in
+ // configured order. This bounds worst-case selection time without fanning out to
+ // every provider for each watchlist asset.
+ for(let offset=0;offset<ordered.length;offset+=3){
+  const batch=ordered.slice(offset,offset+3);
+  const results=await Promise.all(batch.map(async source=>{
+   const cooldownKey=mode+":"+source+":"+base,loader=loaders[source];
+   if(!loader)return {source,quote:null as AggregatedQuote|null,latency:0};
+   const attemptStartedAt=Date.now();
+   try{
+    const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;
+    const latency=Date.now()-attemptStartedAt;
+    if(quote){
+     const age=quote.ageMs??0,freshness=quote.sourceTime?Math.max(0,1-age/120000):0.55,quality=quote.quality==="exchange-timestamp"?0.95:0.65,completeness=quote.change!==undefined?1:0.8;
+     recordProviderSuccess("spot",mode==="vpn"?"vpn":"direct",source,latency,{quality,freshness,completeness});
+     if(persistLock)sourceCooldownUntil.delete(cooldownKey);
+    }else{
+     recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);
+     if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:5000));
+    }
+    return {source,quote,latency};
+   }catch{
+    recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);
+    if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:5000));
+    return {source,quote:null as AggregatedQuote|null,latency:Date.now()-attemptStartedAt};
+   }
+  }));
+  // Promise results retain batch order; lower-priority fast responses cannot win
+  // while a higher-priority provider in the same batch is still being validated.
+  for(const result of results)if(result.quote)return result.quote;
  }
+
  return null;
 }
 // Coalesce simultaneous requests for the same asset across the chart, watchlist, and floating radar.

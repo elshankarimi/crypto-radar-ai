@@ -166,9 +166,11 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
   assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put KCEX ahead of Binance");
   assert.match(marketData,/fallback:\["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must preserve Nobitex, Bitpin, Tabdeal, Wallex local order before global providers");
-  assert.match(marketData,/ranked=rankProviders\("spot",mode==="vpn"\?"vpn":"direct",priority\).*ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.ranked\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.ranked\]/,"automatic spot routing must always probe the configured priority head first");
-  assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
-  assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:1500/,"no-VPN source detection must fail over quickly");
+  assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must preserve the configured strict provider priority");
+  assert.match(marketData,/for\(let offset=0;offset<ordered\.length;offset\+=3\)/,"spot providers are probed in small concurrent priority batches to bound latency");
+  assert.match(marketData,/for\(const result of results\)if\(result\.quote\)return result\.quote/,"the highest-priority valid provider wins regardless of response completion order");
+  assert.match(marketData,/source==="KCEX"\?2500:5000/,"spot provider retry backoff is bounded and allows recovered preferred sources to be re-probed quickly");
+  assert.match(marketData,/sourceTimeout=mode==="vpn"\?1200:1000/,"spot source probes use short bounded timeouts");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
@@ -952,12 +954,13 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
-  assert.ok(quoteCode.includes("for(const source of ordered"));
+  assert.ok(quoteCode.includes("for(let offset=0;offset<ordered.length;offset+=3)"),"spot sources are checked in bounded priority batches");
   assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
   assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
-  assert.ok(quoteCode.includes('source==="KCEX"?60000:15000'),"KCEX is retried quickly after a temporary failure");
-  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?2000:1500"));
-  assert.ok(!quoteCode.includes("Promise.all"),"spot providers must be attempted serially in the configured order");
+  assert.ok(quoteCode.includes('source==="KCEX"?2500:5000'),"spot retry backoff is short enough to recheck recovered preferred providers");
+  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?1200:1000"));
+  assert.ok(quoteCode.includes("Promise.all(batch.map"),"spot providers are probed in bounded concurrent batches");
+  assert.ok(quoteCode.includes("for(const result of results)if(result.quote)return result.quote"),"the first valid source in configured priority order wins");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
   assert.ok(quoteCode.includes('mode+":"+source+":"+base'),"provider cooldowns must be isolated by network mode and asset");
   assert.ok(marketData.includes("cdn.jsdelivr.net/gh/iran-market/iran-market.github.io"),"Iran Market Data must have its documented CDN mirror fallback");
@@ -1102,7 +1105,7 @@ test("large-trader estimates remain independent from full-window candle flow cov
 test("KCEX remains first-priority when its endpoint is available",()=>{
   assert.doesNotMatch(marketData,/heldSticky/);
   assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit"/,"KCEX must remain ahead of Binance in the VPN source order");
-  assert.match(marketData,/source==="KCEX"\?60000:15000/);
+  assert.match(marketData,/source==="KCEX"\?2500:5000/);
 });
 
 
