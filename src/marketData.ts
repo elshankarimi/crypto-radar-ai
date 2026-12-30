@@ -398,16 +398,17 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   consume(await probe(ranked.slice(0,2)));
   if(!selected&&ranked.length>2)consume(await probe(ranked.slice(2)));
   selected=selected||bookOnly;
-  if(selected){
-   const trades=selected.trades,notionals=trades.map(t=>t.price*t.quantity).filter(n=>Number.isFinite(n)&&n>0),buyUsd=trades.filter(t=>t.side==="buy").reduce((sum,t)=>sum+t.price*t.quantity,0),sellUsd=trades.filter(t=>t.side==="sell").reduce((sum,t)=>sum+t.price*t.quantity,0),total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
+  const selectedCandidate=selected as {source:string;trades:LocalTrade[];book?:any}|null;
+  if(selectedCandidate){
+   const trades=selectedCandidate.trades,notionals=trades.map(t=>t.price*t.quantity).filter(n=>Number.isFinite(n)&&n>0),buyUsd=trades.filter(t=>t.side==="buy").reduce((sum,t)=>sum+t.price*t.quantity,0),sellUsd=trades.filter(t=>t.side==="sell").reduce((sum,t)=>sum+t.price*t.quantity,0),total=buyUsd+sellUsd,buyRatio=total>0?buyUsd/total:null;
    const sumBook=(levels:any[])=>levels.reduce((sum:number,row:any)=>{const price=Number(Array.isArray(row)?row[0]:row?.price),qty=Number(Array.isArray(row)?row[1]:row?.amount);return sum+(price>0&&qty>0?price*qty:0);},0);
-   const bidUsd=sumBook(selected.book?.bids||[]),askUsd=sumBook(selected.book?.asks||[]),bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
+   const bidUsd=sumBook(selectedCandidate.book?.bids||[]),askUsd=sumBook(selectedCandidate.book?.asks||[]),bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
    const median=notionals.length?notionals.slice().sort((a,b)=>a-b)[Math.floor(notionals.length/2)]:0,threshold=Math.max(["BTC","ETH","BNB","SOL"].includes(base)?25000:1000,median*8);
    const largeBuys=trades.filter(t=>t.side==="buy"&&t.price*t.quantity>=threshold).length,largeSells=trades.filter(t=>t.side==="sell"&&t.price*t.quantity>=threshold).length;
-   const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش خرید به فروش در معاملات عمومی اجراشده "+selected.source,selected.source+" public trades",now);
-   const smartAccumulation=largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه تازه معاملات اجراشده "+selected.source,selected.source+" public trades",now):none;
-   const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش",selected.source+" public order book",now);
-   const whales=smartAccumulation.score===null?none:scoreIndicator(smartAccumulation.score,largeBuys+largeSells+" معامله درشت · "+selected.source,"نمونه عمومی معاملات اجراشده؛ این داده هویت اشخاص یا کیف‌پول‌ها را مشخص نمی‌کند.",selected.source+" public trades",now);
+   const spotDemand=buyRatio===null?none:scoreIndicator(50+(buyRatio-.5)*160,Math.round(buyRatio*100)+"% خرید در معاملات","نسبت ارزش خرید به فروش در معاملات عمومی اجراشده "+selectedCandidate.source,selectedCandidate.source+" public trades",now);
+   const smartAccumulation=largeBuys+largeSells?scoreIndicator(50+Math.max(-35,Math.min(35,(largeBuys-largeSells)*12)),largeBuys+" خرید بزرگ / "+largeSells+" فروش بزرگ","برآورد معاملات بزرگ از نمونه تازه معاملات اجراشده "+selectedCandidate.source,selectedCandidate.source+" public trades",now):none;
+   const orderBookImbalance=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق خرید","نسبت ارزش سفارش‌های خرید به مجموع عمق خرید و فروش",selectedCandidate.source+" public order book",now);
+   const whales=smartAccumulation.score===null?none:scoreIndicator(smartAccumulation.score,largeBuys+largeSells+" معامله درشت · "+selectedCandidate.source,"نمونه عمومی معاملات اجراشده؛ این داده هویت اشخاص یا کیف‌پول‌ها را مشخص نمی‌کند.",selectedCandidate.source+" public trades",now);
    if(total>0||bookTotal>0)return {...(await macroFields()),whales,spotDemand,smartAccumulation,orderBookImbalance,...(await derivativesPromise!),fetchedAt:now};
   }
   const kcexSignals=await loadKcexSignals();
