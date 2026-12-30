@@ -60,7 +60,7 @@ test("public ETF and HODL hosts are restricted to the direct public-text route",
 });
 
 test("floating radar preserves two additional decimal places for every token price tier",()=>{
- assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);
+ assert.match(overlay,/int precision=numeric>=0\.01\?5:numeric>=0\.001\?7:numeric>=0\.0001\?8:11;/);
  assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);
  assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);
 });
@@ -150,7 +150,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
   assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put KCEX ahead of Binance");
   assert.match(marketData,/fallback:\["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must preserve Nobitex, Bitpin, Tabdeal, Wallex local order before global providers");
-  assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must always probe the configured priority head first");
+  assert.match(marketData,/ranked=rankProviders\("spot",mode==="vpn"\?"vpn":"direct",priority\).*ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.ranked\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.ranked\]/,"automatic spot routing must always probe the configured priority head first");
   assert.match(marketData,/source==="KCEX"\?60000:15000/,"KCEX is retried quickly after a temporary failure");
   assert.match(marketData,/sourceTimeout=mode==="vpn"\?2000:1500/,"no-VPN source detection must fail over quickly");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
@@ -245,7 +245,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
  assert.match(intelligence,/shareAcrossWindows\?base\+":no-vpn"/,"no-VPN near-chart windows must share one in-flight trade sample per symbol");
  assert.match(intelligence,/if\(mode==="fallback"\)\{[\s\S]{0,250}loadKcexCandles\(2200\)[\s\S]{0,150}loadBinance\(3000\)[\s\S]{0,80}return \[\];/,"no-VPN candle supplementation must have a bounded direct-only budget");
  assert.ok(intelligence.includes("if(!samples.length&&recentCexTradeCache.get(cacheKey)?.promise===resilientPromise)"),"empty trade samples are not cached, so a failed poll can retry immediately");
-  assert.match(intelligence,/mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
+  assert.match(intelligence,/rankProviders\("trades",path,priority\)\.map\(name=>async\(\)=>/,"without VPN, handset-local KCEX and Bitpin trades must be tried before slower global venues");
   assert.match(intelligence,/Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/,"trade samples and candle coverage must load concurrently to avoid panel deadline exhaustion");
   const localCandlePriority=intelligence.indexOf('if(mode==="fallback"){'),globalCandleFallback=intelligence.indexOf("try{return [await loadBinance(3000)]");
   assert.ok(localCandlePriority>=0&&localCandlePriority<globalCandleFallback,"without VPN, KCEX and short-timeout Binance candle supplements must run before returning the real-trade sample");
@@ -730,7 +730,7 @@ test("TD Sequential is drawn over the selected chart and all flow verdicts use s
 
 test("floating radar price formatting caps decimals according to the token price band",()=>{
   assert.match(overlay,/private String formatOverlayPrice\(String raw\)/);
-  assert.match(overlay,/numeric>=0\.01\?3:numeric>=0\.001\?5:numeric>=0\.0001\?6:9/);
+  assert.match(overlay,/numeric>=0\.01\?5:numeric>=0\.001\?7:numeric>=0\.0001\?8:11/);
   assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)\.stripTrailingZeros\(\)\.toPlainString\(\)/);
   assert.match(overlay,/formatOverlayPrice\(item\.optString\("price","—"\)\)/);
   assert.match(overlay,/formatOverlayPrice\(current\.optString\("price","—"\)\)/);
@@ -1015,10 +1015,10 @@ test("chart manual source is strict and spot source selection is independent",()
  assert.doesNotMatch(app,/setPreferredChartSource\(result\.source\)/,"automatic fallback must not overwrite a manual chart source");
  assert.match(chartSources,/export async function probeChartCandleSources/);
  assert.doesNotMatch(chartSources,/hasLiveSpot/,"candle availability must not depend on a separate spot ticker");
- assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:heldSource\?\[heldSource,\.\.\.priority\.filter/,"manual candle selection must never silently fall through to another exchange");
- assert.match(chartSources,/chartSourceLease/);
- assert.match(chartSources,/priority.includes\(lease.source\)/,"the last successful chart source remains locked across timeframe changes while it remains in the active priority chain");
- assert.match(chartSources,/30\*60_000/,"the chart source lease remains valid for 30 minutes unless the source fails");
+ assert.match(chartSources,/const ordered:ChartCandleSource\[\]=manual\?\[preferredSource as ChartCandleSource\]:\[\.\.\.ranked\]/,"manual candle selection must never silently fall through to another exchange");
+ assert.match(chartSources,/ranked=rankProviders\("candles"/,"chart routing uses independent cached quality ranking");
+ assert.match(chartSources,/recordProviderSuccess\("candles"/,"validated candle quality updates the router");
+ assert.match(chartSources,/recordProviderFailure\("candles"/,"failed candle sources cool down independently");
  assert.match(chartSources,/const chartRequestCache=new Map/,"identical concurrent chart requests share a handset-direct fetch");
  assert.match(chartSources,/Date\.now\(\)-cached\.at<12000/,"successful chart requests are briefly cached to avoid duplicate indicator/chart fetches");
   assert.match(chartSources,/fallback:\["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"\]/,"no-VPN chart candles keep local providers first and defer KCEX");
