@@ -178,8 +178,8 @@ function calculateResistanceLevels(candles:ChartCandle[]):number[]{
  // group nearby reactions and keep separate resistance zones visually distinct.
  const trueRanges=candles.slice(1).map((c,i)=>Math.max(c.high-c.low,Math.abs(c.high-candles[i].close),Math.abs(c.low-candles[i].close))).filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
  const medianRange=trueRanges.length?trueRanges[Math.floor(trueRanges.length/2)]:current*.004;
- const clusterTolerance=Math.max(current*.006,medianRange*.75);
- const minLevelGap=Math.max(current*.012,medianRange*1.5);
+ const clusterTolerance=Math.max(current*.005,medianRange*.5);
+ const minLevelGap=Math.max(current*.01,medianRange*.6);
  const pivots:Array<{price:number;index:number;rejection:number}>=[];
  // A pivot is confirmed only after two candles on both sides. Small local
  // wiggles are discarded; the remaining pivots must show a measurable rejection.
