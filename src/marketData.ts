@@ -1,5 +1,5 @@
 import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
-import {fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
+import {fetchMarketDirect,fetchPublicTextDirect,getNetworkMode} from "./network";
 import type { Candle } from "./analysis";
 import { compareQuoteFreshness } from "./quoteFreshness";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "./marketIndicatorParsers";
