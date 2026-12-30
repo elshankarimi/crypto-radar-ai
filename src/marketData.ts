@@ -382,7 +382,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   // Market/on-chain indicators remain handset-direct; unavailable public coverage is reported honestly instead of proxying through Worker.
   return {etfFlow:directEtf,longTermHolders:directLth};
  };
- const derivativesPromise=fetchDirectDerivatives(base,now,none),emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
+ const derivativesPromise=asset.kind==="dex"?Promise.resolve({fundingRate:none,openInterest:none,longShortRatio:none,derivativesPositioning:none}):fetchDirectDerivatives(base,now,none),emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT",freshCutoff=now-15*60_000;
   type LocalTrade={price:number;quantity:number;side:"buy"|"sell";time:number};
