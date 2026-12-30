@@ -171,25 +171,57 @@ function detectRsiDivergence(rows:ReturnType<typeof buildChartSeries>){
 }
 function calculateResistanceLevels(candles:ChartCandle[]):number[]{
  const last=candles[candles.length-1];
- if(!last||candles.length<5)return [];
- const current=Number(last.close),candidates:number[]=[];
+ if(!last||candles.length<12)return [];
+ const current=Number(last.close);
  if(!Number.isFinite(current)||current<=0)return [];
- // Only confirmed five-candle swing highs above the latest close are real resistance.
- // Do not synthesize extra levels from ATR or arbitrary percentage spacing.
+ // Estimate the selected timeframe's normal candle movement; use it only to
+ // group nearby reactions and keep separate resistance zones visually distinct.
+ const trueRanges=candles.slice(1).map((c,i)=>Math.max(c.high-c.low,Math.abs(c.high-candles[i].close),Math.abs(c.low-candles[i].close))).filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
+ const medianRange=trueRanges.length?trueRanges[Math.floor(trueRanges.length/2)]:current*.004;
+ const clusterTolerance=Math.max(current*.006,medianRange*.75);
+ const minLevelGap=Math.max(current*.012,medianRange*1.5);
+ const pivots:Array<{price:number;index:number;rejection:number}>=[];
+ // A pivot is confirmed only after two candles on both sides. Small local
+ // wiggles are discarded; the remaining pivots must show a measurable rejection.
  for(let i=2;i<candles.length-2;i++){
   const h=Number(candles[i].high);
-  if(!Number.isFinite(h)||h<=current*1.0015)continue;
-  if(h>=candles[i-1].high&&h>=candles[i-2].high&&h>=candles[i+1].high&&h>=candles[i+2].high)candidates.push(h);
+  if(!Number.isFinite(h)||h<=current*1.002)continue;
+  if(h<candles[i-1].high||h<candles[i-2].high||h<candles[i+1].high||h<candles[i+2].high)continue;
+  const leftFloor=Math.min(candles[i-1].low,candles[i-2].low);
+  const rightFloor=Math.min(candles[i+1].low,candles[i+2].low);
+  const rejection=Math.max((h-leftFloor)/h,(h-rightFloor)/h);
+  if(rejection<Math.max(.003,medianRange/h*.45))continue;
+  const previous=pivots[pivots.length-1];
+  // Flat/plateau highs in adjacent candles are one reaction, not extra touches.
+  if(previous&&i-previous.index<4&&Math.abs(h-previous.price)/Math.max(h,previous.price)<=clusterTolerance/Math.max(h,previous.price)){
+   if(h>previous.price)pivots[pivots.length-1]={price:h,index:i,rejection:Math.max(rejection,previous.rejection)};
+   continue;
+  }
+  pivots.push({price:h,index:i,rejection});
  }
- candidates.sort((a,b)=>a-b);
+ const groups:Array<{pivots:Array<{price:number;index:number;rejection:number}>;level:number;score:number;latestIndex:number}>=[];
+ for(const pivot of pivots){
+  const group=groups.find(g=>Math.abs(pivot.price-g.level)<=clusterTolerance);
+  if(group){
+   group.pivots.push(pivot);
+   group.level=group.pivots.map(p=>p.price).sort((a,b)=>a-b)[Math.floor(group.pivots.length/2)];
+   group.score=group.pivots.length*4+Math.min(3,group.pivots.reduce((sum,p)=>sum+p.rejection,0)*20);
+   group.latestIndex=Math.max(group.latestIndex,pivot.index);
+  }else groups.push({pivots:[pivot],level:pivot.price,score:4+Math.min(3,pivot.rejection*20),latestIndex:pivot.index});
+ }
+ // Prefer zones tested by at least two independent swings. A single pivot is
+ // retained only when its rejection is unusually strong; otherwise show no line.
+ const important=groups.filter(g=>g.pivots.length>=2||g.pivots[0].rejection>=.015);
+ important.sort((a,b)=>b.score-a.score||b.latestIndex-a.latestIndex);
  const selected:number[]=[];
- for(const level of candidates){
-  if(selected.every(v=>Math.abs(level-v)/Math.max(level,v)>.0025)){
-   selected.push(level);
+ for(const zone of important){
+  if(selected.every(level=>Math.abs(zone.level-level)>=minLevelGap)){
+   selected.push(zone.level);
    if(selected.length===3)break;
   }
  }
- return selected;
+ // R1 is the nearest confirmed important resistance; missing levels stay missing.
+ return selected.sort((a,b)=>a-b);
 }
 const TradingChart=memo(function TradingChart({candles,support,resistanceLevels,chartType,indicators,bbPeriod,bbDeviation,chartHeight,resetKey,historyLoading,onLoadOlder}:{candles:ChartCandle[];support:number;resistanceLevels:number[];chartType:"candles"|"line";indicators:{bb:boolean;ema7:boolean;ema30:boolean;ema200:boolean};bbPeriod:number;bbDeviation:number;chartHeight:number;resetKey:string;historyLoading:boolean;onLoadOlder:()=>Promise<void>}) {
  const [panOffset,setPanOffset]=useState(-18),[visibleCount,setVisibleCount]=useState(150),touchStart=useRef<{x:number;y:number;lastX:number;fraction:number}|null>(null),pinchStart=useRef<{distance:number;visibleCount:number;panOffset:number;anchorFraction:number}|null>(null),firstCandleTime=useRef<number|null>(candles[0]?.time??null),lastCandleTime=useRef<number|null>(candles[candles.length-1]?.time??null),olderRequestedThisGesture=useRef(false);
