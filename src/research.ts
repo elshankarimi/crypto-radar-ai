@@ -1,4 +1,4 @@
-import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback} from "./network";
+import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
 import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
 export type ProjectResearch = {
