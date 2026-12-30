@@ -1,5 +1,6 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchWallexCandles,fetchBitpinCandles,fetchBinanceVisionCandles} from "./marketData";
+import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
 
 export type ChartCandleSource="KCEX"|"Wallex"|"Nobitex"|"Bitpin"|"Binance"|"Coinbase"|"Bybit"|"KuCoin"|"Gate.io"|"OKX"|"Bitget";
 export type ChartCandleResult={source:ChartCandleSource;rows:number[][]};
@@ -103,7 +104,7 @@ export async function fetchChartCandles(rawPair:string,frame:string,limit=600,en
  if(!validPair(pair))throw Error("Invalid chart pair");
  const manual=Boolean(preferredSource&&preferredSource!=="auto"),requestKey=[mode,pair,frame,limit,endTime||"live",manual?preferredSource:"auto",persistLock?"persist":"transient"].join(":");
  if(!signal){const cached=chartRequestCache.get(requestKey);if(cached&&Date.now()-cached.at<12000)return cached.promise;}
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&priority.includes(lease.source)?lease.source:undefined;
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],ranked=rankProviders("candles",mode==="vpn"?"vpn":"direct",priority),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&ranked.includes(lease.source)?lease.source:undefined;
  // Manual choice is strict. Auto mode keeps the last successful live provider across timeframe changes until it fails.
  const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...priority.filter(s=>s!==heldSource)]:[...priority];
  const request=(async()=>{
