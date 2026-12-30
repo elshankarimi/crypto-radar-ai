@@ -170,7 +170,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(marketData,/for\(let offset=0;offset<ordered\.length;offset\+=3\)/,"spot providers are probed in small concurrent priority batches to bound latency");
   assert.match(marketData,/for\(const result of results\)if\(result\.quote\)return result\.quote/,"the highest-priority valid provider wins regardless of response completion order");
   assert.match(marketData,/source==="KCEX"\?2500:5000/,"spot provider retry backoff is bounded and allows recovered preferred sources to be re-probed quickly");
-  assert.match(marketData,/sourceTimeout=mode==="vpn"\?1200:1000/,"spot source probes use short bounded timeouts");
+  assert.match(marketData,/sourceTimeout=mode==="vpn"\?900:800/,"preferred source probes use shorter bounded timeouts");
   assert.match(marketData,/getKcexTickers\(sourceTimeout\)/,"KCEX should use its public all-market ticker endpoint to share one handset request across watchlist assets");
   assert.match(marketData,/fetchBinanceVisionCandles/,"Binance Vision provides a keyless direct candle fallback");
   assert.match(network,/data-api\.binance\.vision/,"Binance public market-data host is allowlisted");
@@ -356,7 +356,7 @@ test("notification fan-out is shard-batched, bounded, and failure-isolated", () 
 
 test("live quote priority and handset fallback preserve CEX-only routing", () => {
   assert.ok(worker.includes('networkMode==="vpn"?["KCEX","Binance","Coinbase","Bybit","CoinGecko","CoinGlass","KuCoin","Tabdeal","Nobitex","Wallex","Bitpin","DexScreener"]:["Nobitex","Bitpin","Tabdeal","Wallex","Binance","Coinbase","Bybit","KCEX","CoinGecko","CoinPaprika","CoinMarketCap","CoinGlass","DexScreener"]'));
-  assert.ok(marketData.includes('vpn:["KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"]'));
+  assert.ok(marketData.includes('vpn:["Binance","KCEX","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"]'));
   assert.ok(marketData.includes('fallback:["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"]'));
   assert.doesNotMatch(marketData,/CoinGlass:async\(\)=>[\s\S]{0,500}fetchWorkerFallback/,"handset spot quotes must not depend on Worker-backed CoinGlass");
   assert.doesNotMatch(marketData,/fetchMarketEmergencyFallback/);
@@ -954,11 +954,11 @@ test("spot quote routing enforces separate sequential VPN and no-VPN priorities"
   const quoteStart=marketData.indexOf("async function fetchAggregatedQuoteUncached");
   const quoteEnd=marketData.indexOf("\nconst quoteRequestsInFlight",quoteStart);
   const quoteCode=marketData.slice(quoteStart,quoteEnd);
-  assert.ok(quoteCode.includes("for(let offset=0;offset<ordered.length;offset+=3)"),"spot sources are checked in bounded priority batches");
+  assert.ok(quoteCode.includes("const preferred=await probe(ordered[0])"),"the network-specific preferred source is checked alone first");
   assert.ok(quoteCode.includes("ordered=onlySource&&preferredSource"));
   assert.ok(!quoteCode.includes("sticky"),"automatic spot routing must not honor stale provider locks");
   assert.ok(quoteCode.includes('source==="KCEX"?2500:5000'),"spot retry backoff is short enough to recheck recovered preferred providers");
-  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?1200:1000"));
+  assert.ok(quoteCode.includes("sourceTimeout=mode===\"vpn\"?900:800"));
   assert.ok(quoteCode.includes("Promise.all(batch.map"),"spot providers are probed in bounded concurrent batches");
   assert.ok(quoteCode.includes("for(const result of results)if(result.quote)return result.quote"),"the first valid source in configured priority order wins");
   assert.ok(!quoteCode.includes("fetchWorkerFallback"),"live spot quote routing must stay handset-direct without Worker dependency");
@@ -1104,7 +1104,7 @@ test("large-trader estimates remain independent from full-window candle flow cov
 
 test("KCEX remains first-priority when its endpoint is available",()=>{
   assert.doesNotMatch(marketData,/heldSticky/);
-  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit"/,"KCEX must remain ahead of Binance in the VPN source order");
+  assert.match(marketData,/vpn:\["Binance","KCEX","Coinbase","Bybit"/,"Binance must be the first VPN spot source");
   assert.match(marketData,/source==="KCEX"\?2500:5000/);
 });
 
@@ -1229,12 +1229,17 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
   assert.match(marketData,/freshCutoff=now-15\*60_000/,"institutional spot indicators must reject stale local trades");
 });
 
-test("chart displays three timeframe-specific resistance levels with pivot and ATR fallback",()=>{
-  assert.match(app,/function calculateResistanceLevels\(candles:ChartCandle\[\],baseResistance:number\)/);
-  assert.match(app,/h>=candles\[i-1\]\.high&&h>=candles\[i-2\]\.high&&h>=candles\[i\+1\]\.high&&h>=candles\[i\+2\]\.high/);
-  assert.match(app,/fallbackStep=Math\.max\(atr\*1\.5,base\*\.008\)/);
-  assert.match(app,/return \[base,\.\.\.selected\]\.slice\(0,3\)/);
-  assert.match(app,/labels=\["R1","R2","R3"\]/);
-  assert.match(app,/resistanceLevels=\{chartResistanceLevels\}/);
-  assert.match(app,/\.\.\.resistanceLevels\],W=1000/,"all resistance lines are included in the chart price scale");
+test("chart shows only confirmed real resistance pivots and centers their price labels",()=>{
+  assert.match(app,/function calculateResistanceLevels\\(candles:ChartCandle\\[\\]\\)/);
+  assert.match(app,/h>=candles\\[i-1\\]\\.high&&h>=candles\\[i-2\\]\\.high&&h>=candles\\[i\\+1\\]\\.high&&h>=candles\\[i\\+2\\]\\.high/);
+  assert.doesNotMatch(app,/fallbackStep=Math\\.max/,"resistance levels must never be fabricated from ATR spacing");
+  assert.match(app,/return selected/);
+  assert.match(app,/textAnchor="middle"/);
+  assert.match(app,/resistanceLevels=\\{chartResistanceLevels\\}/);
+  assert.match(app,/\\.\\.\\.resistanceLevels\\],W=1000/,"real resistance lines remain included in the chart price scale");
+});
+
+test("timeframe changes reset the chart to the newest candles without future offset",()=>{
+  assert.match(app,/setPanOffset\\(0\\);setVisibleCount\\(150\\)/);
+  assert.match(app,/resetKey=\\{selected\\+"\\|"+interval\\}/);
 });
