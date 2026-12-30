@@ -87,7 +87,6 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  throw Error("Unknown candle provider");
 }
 const availabilityCache=new Map<string,{at:number;sources:ChartCandleSource[]}>();
-const chartSourceLease=new Map<string,{source:ChartCandleSource;until:number}>();
 const spotProbeCache=new Map<string,{at:number;available:boolean}>();
 function rememberCache<T>(cache:Map<string,T>,key:string,value:T,max=160){if(!cache.has(key)&&cache.size>=max){const oldest=cache.keys().next().value;if(oldest)cache.delete(oldest);}cache.set(key,value);}
 export async function probeChartCandleSources(rawPair:string,frame:string):Promise<ChartCandleSource[]>{
@@ -104,14 +103,14 @@ export async function fetchChartCandles(rawPair:string,frame:string,limit=600,en
  if(!validPair(pair))throw Error("Invalid chart pair");
  const manual=Boolean(preferredSource&&preferredSource!=="auto"),requestKey=[mode,pair,frame,limit,endTime||"live",manual?preferredSource:"auto",persistLock?"persist":"transient"].join(":");
  if(!signal){const cached=chartRequestCache.get(requestKey);if(cached&&Date.now()-cached.at<12000)return cached.promise;}
- const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],ranked=rankProviders("candles",mode==="vpn"?"vpn":"direct",priority),leaseKey=mode+":"+pair,lease=chartSourceLease.get(leaseKey),heldSource=!manual&&lease&&lease.until>Date.now()&&ranked.includes(lease.source)?lease.source:undefined;
- // Manual choice is strict. Auto mode keeps the last successful live provider across timeframe changes until it fails.
- const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:heldSource?[heldSource,...ranked.filter(s=>s!==heldSource)]:[...ranked];
+ const priority=(mode==="vpn"?PRIORITY.vpn:PRIORITY.fallback) as readonly ChartCandleSource[],ranked=rankProviders("candles",mode==="vpn"?"vpn":"direct",priority);
+ // Manual selection is strict; automatic selection follows the locally learned quality/latency ranking.
+ const ordered:ChartCandleSource[]=manual?[preferredSource as ChartCandleSource]:[...ranked];
  const request=(async()=>{
   let lastError:unknown=null;
   for(const source of ordered){
-   try{const started=Date.now(),rows=await fromSource(source,pair,frame,limit,endTime,signal),latest=rows[rows.length-1]?.[0]||0,age=Math.max(0,Date.now()-latest),freshness=Math.max(0,1-age/Math.max(FRAME_MS[frame]||3600000,20*60_000)),completeness=Math.min(1,rows.length/Math.max(1,limit)),quality=Math.min(1,0.55*freshness+0.45*completeness);recordProviderSuccess("candles",mode==="vpn"?"vpn":"direct",source,Date.now()-started,{quality,freshness,completeness});if(persistLock&&!manual)chartSourceLease.set(leaseKey,{source,until:Date.now()+30*60_000});return {source,rows};}
-   catch(error){recordProviderFailure("candles",mode==="vpn"?"vpn":"direct",source);lastError=error;if(source===heldSource)chartSourceLease.delete(leaseKey);if(manual)break;}
+   try{const started=Date.now(),rows=await fromSource(source,pair,frame,limit,endTime,signal),latest=rows[rows.length-1]?.[0]||0,age=Math.max(0,Date.now()-latest),freshness=Math.max(0,1-age/Math.max(FRAME_MS[frame]||3600000,20*60_000)),completeness=Math.min(1,rows.length/Math.max(1,limit)),quality=Math.min(1,0.55*freshness+0.45*completeness);recordProviderSuccess("candles",mode==="vpn"?"vpn":"direct",source,Date.now()-started,{quality,freshness,completeness});return {source,rows};}
+   catch(error){recordProviderFailure("candles",mode==="vpn"?"vpn":"direct",source);lastError=error;if(manual)break;}
   }
   throw lastError instanceof Error?lastError:new Error("No live direct chart source available");
  })();
