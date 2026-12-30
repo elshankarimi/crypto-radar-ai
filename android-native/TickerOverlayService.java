@@ -977,7 +977,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private String[] autoSpotPriority(){
     // VPN: Binance first. Without VPN: Nobitex first, then the global CEX chain and all supported public fallbacks.
     if(!isVpnActive())return new String[]{"Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
-    return new String[]{"KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
+    return new String[]{"Binance","KCEX","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","MEXC","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"};
   }
   private JSONObject fetchDirectCexQuote(JSONObject item,boolean includeDexScreener){
     String symbol=item.optString("symbol","").toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]","");
