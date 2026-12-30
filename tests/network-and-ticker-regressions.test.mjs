@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import {parseFarsideLatestFlow,parseExplore21BitcoinHolderCsv} from "../src/marketIndicatorParsers.ts";
 import {fetchPublicTextDirect} from "../src/network.ts";
 import {collectFreshTradeSources} from "../src/tradeFreshness.ts";
+import {rankProviders,recordProviderFailure,recordProviderSuccess,resetProviderHealthForTests} from "../src/providerRouter.ts";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const network = read("../src/network.ts");
 const worker = read("../cloudflare/worker.js");
@@ -58,7 +59,7 @@ test("public ETF and HODL hosts are restricted to the direct public-text route",
  assert.doesNotMatch(network,/const ALLOWED=new Set\([^;]*"farside\.co\.uk"/);
 });
 
-test("floating radar preserves two additional decimal places for every token price tier",()=>{\n assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);\n assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);\n assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);\n});\n\ntest("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
+test("floating radar preserves two additional decimal places for every token price tier",()=>{\n assert.match(overlay,/int precision=numeric>=0\\.01\\?5:numeric>=0\\.001\\?7:numeric>=0\\.0001\\?8:11;/);\n assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);\n assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);\n});\n\ntest("adaptive provider routing learns independent health by capability and network path",()=>{\n resetProviderHealthForTests();\n const priority=["A","B","C"] as const;\n assert.deepEqual(rankProviders("spot","direct",priority),["A","B","C"]);\n recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");recordProviderFailure("spot","direct","A");\n assert.equal(rankProviders("spot","direct",priority)[0],"B");\n assert.equal(rankProviders("spot","vpn",priority)[0],"A","VPN health must not inherit direct-route failures");\n recordProviderSuccess("candles","direct","C",90);\n assert.equal(rankProviders("candles","direct",priority)[0],"A","candle health must remain independent from spot health");\n resetProviderHealthForTests();\n});\n\ntest("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
   const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
   const end = source.indexOf("private boolean isVpnActive()", start);
@@ -1175,7 +1176,7 @@ test("floating radar keeps background refresh single-flight and resumes after ne
 test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions before global CEX feeds",()=>{
   assert.match(intelligence,/nobitexJob[\s\S]{0,300}apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(intelligence,/wallexJob[\s\S]{0,300}api\.wallex\.ir\/v1\/trades/);
-  assert.match(intelligence,/orderedJobs=mode==="fallback"\?\[nobitexJob,wallexJob,bitpinJob,kcexJob/);
+  assert.match(intelligence,/rankProviders\("trades",path,priority\)/);
   assert.match(intelligence,/collectFreshTradeSources\(orderedJobs,Date\.now\(\),sampleMaxAgeMs,1,3\)/,"the first valid local source wins by configured priority and global tiers are skipped");
   assert.match(marketData,/apiv2\.nobitex\.ir\/v2\/trades/);
   assert.match(marketData,/api\.wallex\.ir\/v1\/trades/);
