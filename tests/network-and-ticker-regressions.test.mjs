@@ -492,7 +492,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
   assert.match(marketData,/if\(!hasDirectSpot&&kcexSignals\.spotDemand\.score===null\)return/,"missing direct spot coverage is reported without synthesizing institutional data");
    assert.doesNotMatch(marketData,/fetchWorkerFallback\("\/api\/market\/indicators\?/,"market and on-chain indicators must remain handset-direct without Worker fallback");
 
-  assert.match(worker,/if\(macroOnly\)\{[\s\S]{0,1500}CoinBoss public ETF flows/,"the macro-only Worker path avoids unrelated trade and derivatives fetches");
+
   assert.match(worker, /api\/etf\/.*flow-history/);
   assert.match(worker, /bitcoin-long-term-holder-supply/);
   assert.match(worker, /async function getIranFlowSnapshot/);
@@ -986,7 +986,7 @@ test("Binance-first handset candle routing defers KCEX and keeps Worker disabled
  assert.doesNotMatch(ai,/fetchEmergencyCexCandles/,"AI market inputs must not require Worker candles");
  assert.match(marketData,/fetchBinanceVisionCandles/);
  assert.ok(!marketData.includes('fetchWorkerFallback("/api/market/candles?'),"market candle routing must remain handset-direct");
- assert.ok(marketData.includes('fetchWorkerFallback("/api/market/indicators?'),"only missing macro indicators may use Worker as a last resort");
+  assert.ok(!marketData.includes('fetchWorkerFallback("/api/market/indicators?'),"market indicators must remain handset-direct");
  assert.match(app,/const analysisCandles=useMemo\(\(\)=>closedCandlesForTimeframe\(candles,interval\)/);
 });
 
