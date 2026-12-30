@@ -262,40 +262,70 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
 
 const directOpenInterestHistory=new Map<string,Array<{at:number;value:number}>>();
 async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalIndicator):Promise<Pick<MarketIndicatorsBundle,"fundingRate"|"openInterest"|"longShortRatio"|"derivativesPositioning">>{
- const pair=base+"USDT",mexcPair=base+"_USDT",bybitGet=async(path:string)=>{try{return await get("https://api.bybit.com"+path,7000);}catch{return get("https://api.bybit.eu"+path,7000);}};
- const jobs=await Promise.allSettled([
-  get("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=1",7000),
-  get("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(pair),7000),
-  get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",7000),
-  bybitGet("/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=1"),
-  bybitGet("/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=24"),
-  bybitGet("/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1"),
-  get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000),
-  get("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&limit=1",7000),
-  get("https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&period=1H&limit=24",7000),
-  get("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(base)+"&period=1H",7000)
- ]);
- const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
- const binanceFunding=value(0),binanceOi=value(1),binanceLs=value(2),bybitFunding=value(3),bybitOi=value(4),bybitLs=value(5),mexc=value(6),okxFunding=value(7),okxOi=value(8),okxLs=value(9),mexcData=mexc?.data&&typeof mexc.data==="object"&&!Array.isArray(mexc.data)?mexc.data:null;
- const binanceFundingRow=Array.isArray(binanceFunding)?binanceFunding[0]:null,bybitFundingRow=bybitFunding?.retCode===0?bybitFunding.result?.list?.[0]:null,okxFundingRow=okxFunding?.code==="0"?okxFunding.data?.[0]:null;
- const mexcFresh=mexcData&&Number(mexc?.code)===0&&Number(mexcData.timestamp)>0&&now-Number(mexcData.timestamp)<5*60_000&&Number(mexcData.timestamp)<=now+30_000;
- const funding=Number(binanceFundingRow?.fundingRate??bybitFundingRow?.fundingRate??okxFundingRow?.fundingRate??(mexcFresh?mexcData.fundingRate:NaN)),fundingSource=binanceFundingRow?"Binance Futures":bybitFundingRow?"Bybit Linear":okxFundingRow?"OKX Swap":"MEXC Futures";
- const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource,now):none;
- const bybitOiRows=bybitOi?.retCode===0&&Array.isArray(bybitOi.result?.list)?bybitOi.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter((row:any)=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],bybitOiLatest=bybitOiRows[bybitOiRows.length-1];
- const okxOiRows=okxOi?.code==="0"&&Array.isArray(okxOi.data)?okxOi.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter((row:any)=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a:any,b:any)=>a.at-b.at):[],okxOiLatest=okxOiRows[okxOiRows.length-1];
- const oi=Number(binanceOi?.openInterest??bybitOiLatest?.value??okxOiLatest?.value??(mexcFresh?mexcData.holdVol:NaN));
- const oiSource=Number.isFinite(Number(binanceOi?.openInterest))?"Binance Futures":bybitOiLatest?"Bybit Linear":okxOiLatest?"OKX Swap":"MEXC Futures";
+ const pair=base+"USDT",mexcPair=base+"_USDT",path=(await getNetworkMode())==="vpn"?"vpn":"direct";
+ type ProviderData={funding:any;oiRows:Array<{value:number;at:number}>;oiValue:number;ls:number};
+ const fetchProvider=async(provider:"Binance"|"Bybit"|"MEXC"|"OKX"):Promise<ProviderData>=>{
+  const started=Date.now();let funding:any=null,oiRows:Array<{value:number;at:number}>=[],oiValue=NaN,ls=NaN;
+  try{
+   if(provider==="Binance"){
+    const [f,oi,ratio]=await Promise.allSettled([
+     get("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=1",7000),
+     get("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(pair),7000),
+     get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",7000)
+    ]);
+    if(f.status==="fulfilled"&&Array.isArray(f.value)&&f.value.length)funding=f.value[0];
+    if(oi.status==="fulfilled"&&Number(oi.value?.openInterest)>0)oiValue=Number(oi.value.openInterest);
+    if(ratio.status==="fulfilled"&&Array.isArray(ratio.value)&&ratio.value.length)ls=Number(ratio.value[0]?.longShortRatio);
+   }else if(provider==="Bybit"){
+    const bybitGet=async(endpoint:string)=>{try{return await get("https://api.bybit.com"+endpoint,7000);}catch{return get("https://api.bybit.eu"+endpoint,7000);}};
+    const [f,oi,ratio]=await Promise.allSettled([
+     bybitGet("/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=1"),
+     bybitGet("/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=24"),
+     bybitGet("/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1")
+    ]);
+    if(f.status==="fulfilled"&&f.value?.retCode===0)funding=f.value.result?.list?.[0]||null;
+    if(oi.status==="fulfilled"&&oi.value?.retCode===0&&Array.isArray(oi.value.result?.list))oiRows=oi.value.result.list.map((row:any)=>({value:Number(row?.openInterest),at:Number(row?.timestamp)})).filter(row=>row.value>0&&row.at>0&&now-row.at<48*3600_000).sort((a,b)=>a.at-b.at);
+    if(ratio.status==="fulfilled"&&ratio.value?.retCode===0){const row=ratio.value.result?.list?.[0];ls=Number(row?.sellRatio)>0?Number(row.buyRatio)/Number(row.sellRatio):NaN;}
+   }else if(provider==="MEXC"){
+    const result=await get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000),data=result?.data&&typeof result.data==="object"&&!Array.isArray(result.data)?result.data:null;
+    const timestamp=Number(data?.timestamp),fresh=Number(result?.code)===0&&timestamp>0&&now-timestamp<5*60_000&&timestamp<=now+30_000;
+    if(fresh){funding=Number.isFinite(Number(data.fundingRate))?{fundingRate:data.fundingRate,timestamp}:null;oiValue=Number(data.holdVol);}
+   }else{
+    const [f,oi,ratio]=await Promise.allSettled([
+     get("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&limit=1",7000),
+     get("https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&period=1H&limit=24",7000),
+     get("https://www.okx.com/api/v5/rubik/stat/contracts/long-short-account-ratio?ccy="+encodeURIComponent(base)+"&period=1H",7000)
+    ]);
+    if(f.status==="fulfilled"&&f.value?.code==="0")funding=f.value.data?.[0]||null;
+    if(oi.status==="fulfilled"&&oi.value?.code==="0"&&Array.isArray(oi.value.data))oiRows=oi.value.data.map((row:any)=>({value:Number(row?.[1]??row?.oi??row?.oiContracts),at:Number(row?.[0]??row?.ts)})).filter(row=>row.value>0&&row.at>0&&now-(row.at>1e12?row.at:row.at*1000)<48*3600_000).sort((a,b)=>a.at-b.at);
+    if(ratio.status==="fulfilled"&&ratio.value?.code==="0"&&Array.isArray(ratio.value.data))ls=Number(ratio.value.data[0]?.[1]);
+   }
+   const fundingValid=Number.isFinite(Number(funding?.fundingRate)),oiValid=oiValue>0||oiRows.length>0,lsValid=Number.isFinite(ls)&&ls>0,validCount=[fundingValid,oiValid,lsValid].filter(Boolean).length;
+   if(!validCount)throw Error(provider+" derivatives returned no valid metric");
+   const completeness=validCount/3,freshness=0.85,quality=0.55*completeness+0.45*freshness;
+   recordProviderSuccess("derivatives",path,provider,Date.now()-started,{quality,freshness,completeness});
+   return {funding,oiRows,oiValue,ls};
+  }catch(error){recordProviderFailure("derivatives",path,provider);throw error;}
+ };
+ const priority=["Binance","Bybit","MEXC","OKX"] as const,ranked=rankProviders("derivatives",path,priority);
+ const settled=await Promise.allSettled(ranked.map(provider=>fetchProvider(provider)));
+ const byProvider=new Map<string,ProviderData>();settled.forEach((result,index)=>{if(result.status==="fulfilled")byProvider.set(ranked[index],result.value);});
+ const ordered=ranked.map(name=>byProvider.get(name)).filter((value):value is ProviderData=>Boolean(value));
+ const fundingSource=ranked.find(name=>{const data=byProvider.get(name);return data&&Number.isFinite(Number(data.funding?.fundingRate));});
+ const fundingData=fundingSource?byProvider.get(fundingSource)?.funding:null,funding=Number(fundingData?.fundingRate);
+ const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource+" Futures",now):none;
+ const oiSource=ranked.find(name=>{const data=byProvider.get(name);return data&&(data.oiValue>0||data.oiRows.length>0);});
+ const oiData=oiSource?byProvider.get(oiSource):undefined,oiRows=oiData?.oiRows||[],latestOi=oiRows[oiRows.length-1],oi=oiData?.oiValue>0?oiData.oiValue:latestOi?.value??NaN;
  let oiTrend:number|null=null,oiIntervalMs=0;
- if(bybitOiRows.length>=2){const first=bybitOiRows[0],last=bybitOiLatest;if(first.value>0&&last.at>first.at){oiTrend=(last.value-first.value)/first.value*100;oiIntervalMs=last.at-first.at;}}
- if(oiTrend===null&&Number.isFinite(oi)&&oi>0){const history=(directOpenInterestHistory.get(base)||[]).filter(point=>now-point.at<=24*3600_000);const previous=history[history.length-1];if(previous&&previous.value>0){oiTrend=(oi-previous.value)/previous.value*100;oiIntervalMs=now-previous.at;}history.push({at:now,value:oi});while(history.length>24)history.shift();directOpenInterestHistory.set(base,history);}
- const oiTrendText=oiTrend===null?"؛ روند پس از نمونه بعدی محاسبه می‌شود": " · "+(oiTrend>=0?"+":"")+oiTrend.toFixed(2)+"٪ نسبت به "+Math.max(1,Math.round(oiIntervalMs/60000))+" دقیقه قبل";
+ if(oiRows.length>=2){const first=oiRows[0],last=latestOi;if(first.value>0&&last.at>first.at){oiTrend=(last.value-first.value)/first.value*100;oiIntervalMs=last.at-first.at;}}
+ if(oiTrend===null&&Number.isFinite(oi)&&oi>0){const history=(directOpenInterestHistory.get(base)||[]).filter(point=>now-point.at<=24*3600_000),previous=history[history.length-1];if(previous&&previous.value>0){oiTrend=(oi-previous.value)/previous.value*100;oiIntervalMs=now-previous.at;}history.push({at:now,value:oi});while(history.length>24)history.shift();directOpenInterestHistory.set(base,history);}
+ const oiTrendText=oiTrend===null?"؛ روند پس از نمونه بعدی محاسبه می‌شود":" · "+(oiTrend>=0?"+":"")+oiTrend.toFixed(2)+"٪ نسبت به "+Math.max(1,Math.round(oiIntervalMs/60000))+" دقیقه قبل";
  const oiScore=oiTrend===null?50:50+Math.max(-40,Math.min(40,oiTrend*3));
- const openInterest=Number.isFinite(oi)&&oi>0?scoreIndicator(oiScore,oi.toLocaleString("en-US",{maximumFractionDigits:2})+" قرارداد"+oiTrendText,"مقدار و تغییر Open Interest در همین نشست؛ واحد قرارداد صرافی است و به‌تنهایی ارزش دلاری محسوب نمی‌شود",oiSource,now):none;
- const lsRow=Array.isArray(binanceLs)?binanceLs[0]:null,bybitLsRow=bybitLs?.retCode===0?bybitLs.result?.list?.[0]:null;
- const okxLsRow=okxLs?.code==="0"&&Array.isArray(okxLs.data)?okxLs.data[0]:null;
- const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):okxLsRow?.[1]));
- const longShortRatio=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه",("Binance Futures / Bybit / OKX"),now):none;
- const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit / OKX",now):none;
+ const openInterest=Number.isFinite(oi)&&oi>0?scoreIndicator(oiScore,oi.toLocaleString("en-US",{maximumFractionDigits:2})+" قرارداد"+oiTrendText,"مقدار و تغییر Open Interest؛ واحد قرارداد صرافی است و به‌تنهایی ارزش دلاری محسوب نمی‌شود",oiSource+" Derivatives",now):none;
+ const lsSource=ranked.find(name=>{const data=byProvider.get(name);return data&&Number.isFinite(data.ls)&&data.ls>0;});
+ const longShort=lsSource?Number(byProvider.get(lsSource)?.ls):NaN;
+ const longShortRatio=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه",lsSource+" Derivatives",now):none;
+ const derivativeScores=[fundingRate.score,longShortRatio.score].filter((x):x is number=>x!==null),derivativesPositioning=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Adaptive public derivatives providers",now):none;
  return {fundingRate,openInterest,longShortRatio,derivativesPositioning};
 }
 
