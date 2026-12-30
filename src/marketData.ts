@@ -345,9 +345,16 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
   }catch(error){recordProviderFailure("derivatives",path,provider);throw error;}
  };
  const priority=["Binance","Bybit","MEXC","OKX","XOOMAR"] as const,ranked=rankProviders("derivatives",path,priority);
- const settled=await Promise.allSettled(ranked.map(provider=>fetchProvider(provider)));
- const byProvider=new Map<string,ProviderData>();settled.forEach((result,index)=>{if(result.status==="fulfilled")byProvider.set(ranked[index],result.value);});
- const ordered=ranked.map(name=>byProvider.get(name)).filter((value):value is ProviderData=>Boolean(value));
+ const byProvider=new Map<string,ProviderData>();
+ const collect=async(providers:readonly ("Binance"|"Bybit"|"MEXC"|"OKX"|"XOOMAR")[])=>{
+  const settled=await Promise.allSettled(providers.map(provider=>fetchProvider(provider)));
+  settled.forEach((result,index)=>{if(result.status==="fulfilled")byProvider.set(providers[index],result.value);});
+ };
+ // Start with the two best locally ranked sources. Probe another only when a metric is still missing.
+ await collect(ranked.slice(0,2));
+ const hasMetric=(field:"funding"|"oi"|"ls")=>ranked.some(name=>{const data=byProvider.get(name);return Boolean(data&&(field==="funding"?Number.isFinite(Number(data.funding?.fundingRate)):field==="oi"?data.oiValue>0||data.oiRows.length>0:Number.isFinite(data.ls)&&data.ls>0));});
+ for(const provider of ranked.slice(2)){if(hasMetric("funding")&&hasMetric("oi")&&hasMetric("ls"))break;try{byProvider.set(provider,await fetchProvider(provider));}catch{}}
+
  const fundingSource=ranked.find(name=>{const data=byProvider.get(name);return data&&Number.isFinite(Number(data.funding?.fundingRate));});
  const fundingData=fundingSource?byProvider.get(fundingSource)?.funding:null,funding=Number(fundingData?.fundingRate);
  const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%",fundingSource==="XOOMAR"?"نرخ funding معادل ۸ساعته؛ میانه چند صرافی از داده عمومی XOOMAR. اعتبارسنجی تازگی با زمان به‌روزرسانی منبع انجام شده؛ Data: XOOMAR (xoomar.com).":"نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource+" Futures",now):none;
