@@ -342,7 +342,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
    return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
   }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
  };
- const derivativesPromise=networkMode==="fallback"?fetchDirectDerivatives(base,now,none):null,emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
+ const derivativesPromise=fetchDirectDerivatives(base,now,none),emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
   const market=base+"_USDT",freshCutoff=now-15*60_000;
   type LocalTrade={price:number;quantity:number;side:"buy"|"sell";time:number};
@@ -387,27 +387,12 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const pair=base+"USDT";
  const jobs=await Promise.allSettled([
   getBinanceSpot("/api/v3/klines?symbol="+encodeURIComponent(pair)+"&interval=1h&limit=24",10000),
-  getBinanceSpot("/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",10000),
-  get("https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(pair)+"&limit=1",10000),
-  get("https://fapi.binance.com/fapi/v1/openInterest?symbol="+encodeURIComponent(pair),10000),
-  get("https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",10000),
-  get("https://api.bybit.com/v5/market/funding/history?category=linear&symbol="+encodeURIComponent(pair)+"&limit=1",10000),
-  get("https://api.bybit.com/v5/market/open-interest?category=linear&symbol="+encodeURIComponent(pair)+"&intervalTime=1h&limit=1",10000),
-  get("https://api.bybit.com/v5/market/account-ratio?category=linear&symbol="+encodeURIComponent(pair)+"&period=1h&limit=1",10000)
+  getBinanceSpot("/api/v3/depth?symbol="+encodeURIComponent(pair)+"&limit=100",10000)
  ]);
- const value=(i:number)=>jobs[i].status==="fulfilled"?(jobs[i] as PromiseFulfilledResult<any>).value:null;
- const kline=value(0),depth=value(1),binanceFunding=value(2),binanceOi=value(3),binanceLs=value(4),bybitFunding=value(5),bybitOi=value(6),bybitLs=value(7);
+ const kline=jobs[0].status==="fulfilled"?jobs[0].value:null,depth=jobs[1].status==="fulfilled"?jobs[1].value:null;
  const hasDirectSpot=Array.isArray(kline)&&kline.length>0||Array.isArray(depth?.bids)&&Array.isArray(depth?.asks),kcexSignals=hasDirectSpot?emptyKcexSignals:await loadKcexSignals();
- const fallbackDerivatives=networkMode==="fallback"?await derivativesPromise!:null;
- const directOk=jobs.some((job,i)=>job.status==="fulfilled"&&(
-  i===0&&Array.isArray(value(i))&&value(i).length>0 ||
-  i===1&&Array.isArray(value(i)?.bids) ||
-  i===2&&Array.isArray(value(i))&&value(i).length>0 ||
-  i===3&&Number(value(i)?.openInterest)>0 ||
-  i===4&&Array.isArray(value(i))&&value(i).length>0 ||
-  i>=5&&Number(value(i)?.retCode)===0&&Array.isArray(value(i)?.result?.list)&&value(i).result.list.length>0
- ));
- if(!directOk&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,fundingRate:fallbackDerivatives?.fundingRate||none,openInterest:fallbackDerivatives?.openInterest||none,longShortRatio:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
+ const directDerivatives=await derivativesPromise;
+ if(!hasDirectSpot&&kcexSignals.spotDemand.score===null)return {...(await macroFields()),whales:none,spotDemand:none,smartAccumulation:none,orderBookImbalance:none,...directDerivatives,fetchedAt:now};
  let buyQuote=0,totalQuote=0;
  if(Array.isArray(kline))for(const row of kline){const q=Number(row?.[7]),t=Number(row?.[10]);if(Number.isFinite(q)&&q>0){totalQuote+=q;if(Number.isFinite(t)&&t>=0)buyQuote+=t;}}
  const buyRatio=totalQuote>0?buyQuote/totalQuote:null;
@@ -419,31 +404,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  }
  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
  const orderBook=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق سمت خرید","نسبت ارزش دلاری سفارش‌های خرید به مجموع عمق خرید و فروش","Binance Spot Order Book",now);
- const fundingRow=Array.isArray(binanceFunding)?binanceFunding[0]:null,bybitFundingRow=bybitFunding?.retCode===0?bybitFunding.result?.list?.[0]:null;
- const funding=Number(fundingRow?.fundingRate??bybitFundingRow?.fundingRate),fundingAvailable=Number.isFinite(funding);
- const fundingScore=fundingAvailable?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingRow?"Binance Futures":"Bybit Linear",now):none;
- const oi=Number(binanceOi?.openInterest??(bybitOi?.retCode===0?bybitOi.result?.list?.[0]?.openInterest:NaN));
- const oiIndicator=Number.isFinite(oi)&&oi>0?scoreIndicator(50,oi.toLocaleString("en-US",{maximumFractionDigits:2}),"مقدار باز قراردادهای مشتقه؛ بدون تاریخچه مقایسه‌ای سیگنال جهت‌دار صادر نمی‌شود",binanceOi?.openInterest?"Binance Futures":"Bybit Linear",now):none;
- const lsRow=Array.isArray(binanceLs)?binanceLs[0]:null,bybitLsRow=bybitLs?.retCode===0?bybitLs.result?.list?.[0]:null;
- const longShort=Number(lsRow?.longShortRatio??(Number(bybitLsRow?.sellRatio)>0?Number(bybitLsRow?.buyRatio)/Number(bybitLsRow?.sellRatio):NaN));
- const lsIndicator=Number.isFinite(longShort)&&longShort>0?scoreIndicator(50+Math.max(-40,Math.min(40,(longShort-1)*35)),longShort.toFixed(3),"نسبت حساب‌های لانگ به شورت در بازار مشتقه","Binance / Bybit",now):none;
- const derivativeScores=[fundingScore.score,lsIndicator.score].filter((x):x is number=>x!==null),derivative=derivativeScores.length?scoreIndicator(derivativeScores.reduce((a,b)=>a+b,0)/derivativeScores.length,"Funding + Long/Short","ترکیب نرخ تأمین مالی و نسبت حساب‌های لانگ/شورت","Binance Futures / Bybit",now):none;
- return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,fundingRate:fundingScore.score!==null?fundingScore:fallbackDerivatives?.fundingRate||none,openInterest:oiIndicator.score!==null?oiIndicator:fallbackDerivatives?.openInterest||none,longShortRatio:lsIndicator.score!==null?lsIndicator:fallbackDerivatives?.longShortRatio||none,derivativesPositioning:derivative.score!==null?derivative:fallbackDerivatives?.derivativesPositioning||none,fetchedAt:now};
-}
-
-export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
-/** Live Coinbase spot ticker plus rolling 24h stats for a selected Coinbase product. */
-export async function fetchCoinbaseTicker(rawPair:string):Promise<ExchangeTicker|null>{
- const pair=rawPair.toUpperCase().replace(/[^A-Z0-9_-]/g,"");
- if(!/^[A-Z0-9]{2,15}-(USD|USDT|USDC)$/.test(pair))return null;
- try{
-  const [ticker,stats]=await Promise.all([
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/ticker",5500),
-   get("https://api.exchange.coinbase.com/products/"+encodeURIComponent(pair)+"/stats",5500).catch(()=>null)
-  ]);
-  const price=safeNum(ticker?.price);if(!price)return null;
-  const open=safeNum(stats?.open),change=open?(price-open)/open*100:0;
-  return {price,change:Number.isFinite(change)?change:0,high:safeNum(stats?.high)||price,low:safeNum(stats?.low)||price,volume:safeNum(stats?.volume)||0,sourceTime:Date.parse(ticker?.time)||null};
+ return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,...directDerivatives,fetchedAt:now};
  }catch{return null;}
 }
 /** Fetch a ticker from the exact CEX selected by the user. */
