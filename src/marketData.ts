@@ -376,6 +376,7 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
   return {etfFlow:directEtf,longTermHolders:directLth};
  };
  const derivativesPromise=fetchDirectDerivatives(base,now,none),emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
+ try{
  if(networkMode==="fallback"){
   const market=base+"_USDT",freshCutoff=now-15*60_000;
   type LocalTrade={price:number;quantity:number;side:"buy"|"sell";time:number};
