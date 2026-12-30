@@ -682,7 +682,7 @@ test("floating radar handset fallback uses direct providers only",()=>{
   assert.ok(start>=0&&end>start,"ordered direct CEX fallback must exist");
   const fallback=overlay.slice(start,end);
   assert.ok(fallback.includes('return new String[]{"Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","Bitget","MEXC","OKX","CoinGecko","ArzPrice","IranMarketData","CoinPaprika","CoinMarketCap"}'));
-  assert.ok(fallback.includes('return new String[]{"KCEX","Binance","Coinbase","Bybit"'));
+  assert.ok(fallback.includes('return new String[]{"Binance","KCEX","Coinbase","Bybit"'));
   assert.ok(fallback.includes("for(String source:autoSpotPriority())"));
   assert.ok(overlay.includes("snapshot.contains(source)&&java.util.Arrays.asList(SPOT_SOURCES).contains(source)"),"native manual source menu only lists live providers");
   assert.ok(overlay.includes("for(String source:orderedSources)"));
