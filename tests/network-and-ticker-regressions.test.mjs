@@ -235,7 +235,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.doesNotMatch(marketData,/source=CoinGlass/,"handset quote routing must not call the Worker-backed CoinGlass route");
   assert.doesNotMatch(marketData,/CG-API-KEY|COINGLASS_API_KEY/,"CoinGlass credentials must never be embedded in the APK");
   assert.match(marketData,/export async function fetchMarketIndicators/);
-  assert.match(marketData,/const directOk=jobs\.some/);
+  assert.match(marketData,/const hasDirectSpot=Array\.isArray\(kline\)/,"spot coverage is validated independently from derivatives and macro sources");
  assert.match(marketData,/api\.kcex\.com/);
  assert.match(marketData,/api\.kkcex\.com/);
   assert.match(app,/fetchAggregatedQuote\(asset\.symbol\.toUpperCase\(\),asset\.name\)/);
