@@ -61,8 +61,8 @@ test("public ETF and HODL hosts are restricted to the direct public-text route",
 
 test("floating radar preserves two additional decimal places for every token price tier",()=>{
  assert.match(overlay,/int precision=numeric>=0\.01\?5:numeric>=0\.001\?7:numeric>=0\.0001\?8:11;/);
- assert.match(overlay,/new java\\.math\\.BigDecimal\\(raw\\)/);
- assert.match(overlay,/setScale\\(precision,java\\.math\\.RoundingMode\\.HALF_UP\\)/);
+ assert.match(overlay,/new java\.math\.BigDecimal\(raw\)/);
+ assert.match(overlay,/setScale\(precision,java\.math\.RoundingMode\.HALF_UP\)/);
 });
 
 test("adaptive provider routing balances latency with freshness and completeness",()=>{
