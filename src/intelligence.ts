@@ -78,7 +78,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindo
    const jobByName:Record<string,()=>Promise<ExchangeTradeSample>>={Nobitex:nobitexJob,Wallex:wallexJob,Bitpin:bitpinJob,KCEX:kcexJob,Binance:jobs[0],Coinbase:jobs[1],Bybit:jobs[2],KuCoin:jobs[3],MEXC:jobs[4],OKX:jobs[5],"Gate.io":jobs[6]};
    const priority=mode==="fallback"?["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io"]:["Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io","KCEX"];
    const orderedJobs=rankProviders("trades",path,priority).map(name=>async()=>{
-    const started=Date.now();try{const sample=await jobByName[name]();if(filterFreshExecutedTrades(sample.trades,Date.now(),sampleMaxAgeMs).length<3)throw Error("Insufficient fresh executed trades");recordProviderSuccess("trades",path,name,Date.now()-started);return sample;}
+    const started=Date.now();try{const sample=await jobByName[name](),checkedAt=Date.now(),freshTrades=filterFreshExecutedTrades(sample.trades,checkedAt,sampleMaxAgeMs);if(freshTrades.length<3)throw Error("Insufficient fresh executed trades");const latestAt=Math.max(...freshTrades.map(trade=>trade.time)),freshness=Math.max(0,1-(checkedAt-latestAt)/sampleMaxAgeMs),completeness=Math.min(1,freshTrades.length/30),quality=0.6*freshness+0.4*completeness;recordProviderSuccess("trades",path,name,checkedAt-started,{quality,freshness,completeness});return sample;}
     catch(error){recordProviderFailure("trades",path,name);throw error;}
    });
    // Probe a bounded priority batch; cached health changes the order without a network preflight.
