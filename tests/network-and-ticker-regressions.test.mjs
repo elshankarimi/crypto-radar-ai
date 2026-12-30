@@ -86,6 +86,18 @@ test("adaptive provider routing learns independent health by capability and netw
  resetProviderHealthForTests();
 });
 
+test("all provider capabilities use independent route-aware quality ranking",()=>{
+ assert.match(marketData,/rankProviders\("derivatives",path,priority\)/,"derivatives choose providers using their own VPN/direct quality history");
+ assert.match(marketData,/recordProviderSuccess\("derivatives",path,provider/,"derivatives update quality, freshness and completeness after validation");
+ assert.match(marketData,/rankProviders\("onchain",path,priority\)/,"ETF and holder sources use an independent on-chain capability ranking");
+ assert.match(research,/rankProviders\("unlocks",path,priority\)/,"unlock sources use their own VPN/direct ranking");
+ assert.match(research,/recordProviderSuccess\("unlocks",path,provider/,"unlock source quality is updated after schema validation");
+ assert.match(app,/rankProviders\("sentiment",path/,"sentiment providers use their own route-specific ranking");
+ assert.match(market,/rankProviders\("dex",path,priority\)/,"DEX discovery has an independent provider ranking");
+ assert.match(market,/recordProviderSuccess\("dex",path,provider/,"DEX quality is based on valid matches and liquidity coverage");
+ assert.match(read("../src/providerRouter.ts"),/"sentiment"\|"dex"/,"router exposes dedicated sentiment and DEX capabilities");
+});
+
 test("floating radar HTTP client enforces HTTPS host allowlist, no redirects and a response cap", () => {
   const source = readFileSync(new URL("../android-native/TickerOverlayService.java", import.meta.url), "utf8");
   const start = source.indexOf("private String requestPublicText(String url,int connectTimeout,int readTimeout)");
