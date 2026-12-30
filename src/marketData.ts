@@ -283,10 +283,11 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
  return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21 / CoinGlass");
 }
 const directOpenInterestHistory=new Map<string,Array<{at:number;value:number}>>();
+const xoomarDerivativeCache=new Map<string,{at:number;value:any}>();
 async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalIndicator):Promise<Pick<MarketIndicatorsBundle,"fundingRate"|"openInterest"|"longShortRatio"|"derivativesPositioning">>{
  const pair=base+"USDT",mexcPair=base+"_USDT",path=(await getNetworkMode())==="vpn"?"vpn":"direct";
  type ProviderData={funding:any;oiRows:Array<{value:number;at:number}>;oiValue:number;ls:number};
- const fetchProvider=async(provider:"Binance"|"Bybit"|"MEXC"|"OKX"):Promise<ProviderData>=>{
+ const fetchProvider=async(provider:"Binance"|"Bybit"|"MEXC"|"OKX"|"XOOMAR"):Promise<ProviderData>=>{
   const started=Date.now();let funding:any=null,oiRows:Array<{value:number;at:number}>=[],oiValue=NaN,ls=NaN;
   try{
    if(provider==="Binance"){
@@ -312,6 +313,20 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
     const result=await get("https://contract.mexc.com/api/v1/contract/ticker?symbol="+encodeURIComponent(mexcPair),7000),data=result?.data&&typeof result.data==="object"&&!Array.isArray(result.data)?result.data:null;
     const timestamp=Number(data?.timestamp),fresh=Number(result?.code)===0&&timestamp>0&&now-timestamp<5*60_000&&timestamp<=now+30_000;
     if(fresh){funding=Number.isFinite(Number(data.fundingRate))?{fundingRate:data.fundingRate,timestamp}:null;oiValue=Number(data.holdVol);}
+   }else if(provider==="XOOMAR"){
+    let payload=xoomarDerivativeCache.get(base);
+    if(!payload||now-payload.at>60_000){
+     const response=await get("https://xoomar.com/api/markets/funding-rates/"+encodeURIComponent(base.toLowerCase()),6500);
+     const updatedAt=Date.parse(String(response?.updatedAt||""));
+     if(!response?.data||!Number.isFinite(updatedAt)||now-updatedAt>5*60_000||updatedAt>now+30000)throw Error("XOOMAR derivatives data stale or invalid");
+     payload={at:now,value:response};xoomarDerivativeCache.set(base,payload);
+     if(xoomarDerivativeCache.size>100){const oldest=xoomarDerivativeCache.keys().next().value;if(oldest)xoomarDerivativeCache.delete(oldest);}
+    }
+    const rows=Array.isArray(payload.value?.data?.current)?payload.value.data.current.filter((row:any)=>String(row?.baseAsset||"").toUpperCase()===base):[];
+    const median=(values:number[])=>{const sorted=values.filter(Number.isFinite).sort((a,b)=>a-b);return sorted.length?sorted[Math.floor(sorted.length/2)]:NaN;};
+    const funding8h=median(rows.map((row:any)=>Number(row?.fundingRate8h))),ratio=median(rows.map((row:any)=>Number(row?.longShortRatio)));
+    if(Number.isFinite(funding8h))funding={fundingRate:funding8h,timestamp:Date.parse(String(payload.value.updatedAt))};
+    ls=ratio;
    }else{
     const [f,oi,ratio]=await Promise.allSettled([
      get("https://www.okx.com/api/v5/public/funding-rate-history?instId="+encodeURIComponent(base+"-USDT-SWAP")+"&limit=1",7000),
@@ -329,13 +344,13 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
    return {funding,oiRows,oiValue,ls};
   }catch(error){recordProviderFailure("derivatives",path,provider);throw error;}
  };
- const priority=["Binance","Bybit","MEXC","OKX"] as const,ranked=rankProviders("derivatives",path,priority);
+ const priority=["Binance","Bybit","MEXC","OKX","XOOMAR"] as const,ranked=rankProviders("derivatives",path,priority);
  const settled=await Promise.allSettled(ranked.map(provider=>fetchProvider(provider)));
  const byProvider=new Map<string,ProviderData>();settled.forEach((result,index)=>{if(result.status==="fulfilled")byProvider.set(ranked[index],result.value);});
  const ordered=ranked.map(name=>byProvider.get(name)).filter((value):value is ProviderData=>Boolean(value));
  const fundingSource=ranked.find(name=>{const data=byProvider.get(name);return data&&Number.isFinite(Number(data.funding?.fundingRate));});
  const fundingData=fundingSource?byProvider.get(fundingSource)?.funding:null,funding=Number(fundingData?.fundingRate);
- const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%","نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource+" Futures",now):none;
+ const fundingRate=Number.isFinite(funding)?scoreIndicator(50-Math.max(-40,Math.min(40,funding*100000)),(funding*100).toFixed(4)+"%",fundingSource==="XOOMAR"?"نرخ funding معادل ۸ساعته؛ میانه چند صرافی از داده عمومی XOOMAR. اعتبارسنجی تازگی با زمان به‌روزرسانی منبع انجام شده؛ Data: XOOMAR (xoomar.com).":"نرخ تأمین مالی قرارداد دائمی؛ مثبت شدید می‌تواند نشانه ازدحام لانگ باشد",fundingSource+" Futures",now):none;
  const oiSource=ranked.find(name=>{const data=byProvider.get(name);return data&&(data.oiValue>0||data.oiRows.length>0);});
  const oiData=oiSource?byProvider.get(oiSource):undefined,oiRows=oiData?.oiRows||[],latestOi=oiRows[oiRows.length-1],oi=oiData?.oiValue>0?oiData.oiValue:latestOi?.value??NaN;
  let oiTrend:number|null=null,oiIntervalMs=0;
