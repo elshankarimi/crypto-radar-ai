@@ -74,7 +74,7 @@ async function fetchAggregatedQuoteUncached(rawSymbol:string,assetName="",prefer
   const cooldownKey=mode+":"+source+":"+base,cooldown=sourceCooldownUntil.get(cooldownKey),loader=loaders[source];
   if(!onlySource&&cooldown!==undefined&&cooldown>Date.now())continue;
   if(!loader)continue;
-  const attemptStartedAt=Date.now();try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){recordProviderSuccess("spot",mode==="vpn"?"vpn":"direct",source,Date.now()-attemptStartedAt);if(persistLock)sourceCooldownUntil.delete(cooldownKey);return quote;}recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?60000:15000));}
+  const attemptStartedAt=Date.now();try{const value=await loader(),quote=value?fresh(value.price,source as QuoteSource,value.sourceTime??null,value.market||"CEX",value.change||0,value.maxAgeMs||120000):null;if(quote){const age=quote.ageMs??0,freshness=quote.sourceTime?Math.max(0,1-age/120000):0.55,quality=quote.quality==="exchange-timestamp"?0.95:0.65,completeness=quote.change!==undefined?1:0.8;recordProviderSuccess("spot",mode==="vpn"?"vpn":"direct",source,Date.now()-attemptStartedAt,{quality,freshness,completeness});if(persistLock)sourceCooldownUntil.delete(cooldownKey);return quote;}recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?60000:15000));}
   catch{recordProviderFailure("spot",mode==="vpn"?"vpn":"direct",source);if(persistLock)sourceCooldownUntil.set(cooldownKey,Date.now()+(source==="KCEX"?2500:15000));}
  }
  return null;
