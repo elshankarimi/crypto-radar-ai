@@ -357,12 +357,8 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{
   const [directEtf,directLth]=await macroPromise;
-  if(directEtf.score!==null&&directLth.score!==null)return {etfFlow:directEtf,longTermHolders:directLth};
-  try{
-   const query="symbol="+encodeURIComponent(base)+"&interval="+encodeURIComponent(interval)+"&networkMode="+networkMode+"&kind="+(asset.kind==="dex"?"dex":"cex")+"&chain="+encodeURIComponent(asset.chain||"")+"&address="+encodeURIComponent(asset.address||"")+"&name="+encodeURIComponent(asset.name||"")+"&macroOnly=1&needEtf="+(directEtf.score===null?"1":"0")+"&needLth="+(directLth.score===null?"1":"0");
-   const response=await fetchWorkerFallback("/api/market/indicators?"+query,{},11500),payload=await response.json(),server=payload?.indicators||{};
-   return {etfFlow:directEtf.score!==null?directEtf:server.etfFlow||directEtf,longTermHolders:directLth.score!==null?directLth:server.longTermHolders||directLth};
-  }catch{return {etfFlow:directEtf,longTermHolders:directLth};}
+  // Market/on-chain indicators remain handset-direct; unavailable public coverage is reported honestly instead of proxying through Worker.
+  return {etfFlow:directEtf,longTermHolders:directLth};
  };
  const derivativesPromise=fetchDirectDerivatives(base,now,none),emptyKcexSignals:KcexTradeSignals={spotDemand:none,smartAccumulation:none,whales:none},loadKcexSignals=()=>asset.kind==="dex"?Promise.resolve(emptyKcexSignals):fetchKcexTradeSignals(base,now,none);
  if(networkMode==="fallback"){
