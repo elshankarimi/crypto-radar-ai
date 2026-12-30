@@ -27,7 +27,7 @@ type RadarNativeBridge={openReleaseDownload(options:{url:string}):Promise<{opene
 const RadarNative=registerPlugin<RadarNativeBridge>("RadarNative");
 
 // v3.24.26: refreshed 180-day unlocks, eight-row floating radar and handset-side live quote fallbacks.
-const APP_VERSION="3.24.77";
+const APP_VERSION="3.24.78";
 
 function MarketMetricsStrip({language}:{language:AppLanguage}){
  const [metrics,setMetrics]=useState<{btc:number|null;alt:number|null;fear:number|null;cap:number|null}>({btc:null,alt:null,fear:null,cap:null});
