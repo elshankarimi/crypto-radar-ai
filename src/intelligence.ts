@@ -1,6 +1,7 @@
 import {fetchMarketDirect,getNetworkMode} from "./network";
 import {fetchBitpinCandles} from "./marketData";
 import {collectFreshTradeSources,filterFreshExecutedTrades,normalizeTradeTimestamp} from "./tradeFreshness";
+import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
 export type FundamentalSnapshot={id:string;name:string;symbol:string;marketCap:number|null;fdv:number|null;circulating:number|null;totalSupply:number|null;maxSupply:number|null;volume24h:number|null;marketCapFdv:number|null;athChange:number|null;source:string;sources:string[];updatedAt:number;};
 export type FlowSnapshot={symbol:string;windowHours:number;buyUsd:number;sellUsd:number;netUsd:number;buyRatio:number;largeBuyUsd:number;largeSellUsd:number;largeTradeCount:number;whaleBuyCount?:number;whaleSellCount?:number;tradeCount:number;coverage:"sampled"|"unavailable";sampleNote:string;updatedAt:number;marketKind?:"CEX"|"DEX";source?:string;sources?:string[];sourceCount?:number;buyCount?:number;sellCount?:number;volumeUsd?:number;directionalSource?:string;whaleSampleCount?:number;whaleSource?:string;whaleSampleNote?:string;recentBuyUsd?:number;recentSellUsd?:number;recentTradeCount?:number;recentDirectionalSource?:string;recentLargeBuyUsd?:number;recentLargeSellUsd?:number;recentLargeTradeCount?:number;recentLastTradeAt?:number;recentSourceCount?:number;};
 const CG="https://api.coingecko.com/api/v3";
@@ -73,8 +74,14 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindo
    const mode=await getNetworkMode();
    // Without VPN, try the local-direct KCEX and Bitpin trade feeds first; this avoids timing out before regionally reachable venues are reached.
    // VPN retains the global CEX priority. Both paths accept only fresh, timestamped executed trades.
-   const orderedJobs=mode==="fallback"?[nobitexJob,wallexJob,bitpinJob,kcexJob,...jobs.slice(0,-1)]:jobs;
-   // Probe one provider at a time in strict network-mode priority; stop immediately on the first fresh executed-trade sample.
+   const path=mode==="vpn"?"vpn":"direct";
+   const jobByName:Record<string,()=>Promise<ExchangeTradeSample>>={Nobitex:nobitexJob,Wallex:wallexJob,Bitpin:bitpinJob,KCEX:kcexJob,Binance:jobs[0],Coinbase:jobs[1],Bybit:jobs[2],KuCoin:jobs[3],MEXC:jobs[4],OKX:jobs[5],"Gate.io":jobs[6]};
+   const priority=mode==="fallback"?["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io"]:["Binance","Coinbase","Bybit","KuCoin","MEXC","OKX","Gate.io","KCEX"];
+   const orderedJobs=rankProviders("trades",path,priority).map(name=>async()=>{
+    const started=Date.now();try{const sample=await jobByName[name]();if(filterFreshExecutedTrades(sample.trades,Date.now(),sampleMaxAgeMs).length<3)throw Error("Insufficient fresh executed trades");recordProviderSuccess("trades",path,name,Date.now()-started);return sample;}
+    catch(error){recordProviderFailure("trades",path,name);throw error;}
+   });
+   // Probe a bounded priority batch; cached health changes the order without a network preflight.
    return collectFreshTradeSources(orderedJobs,Date.now(),sampleMaxAgeMs,1,3);
   })();
  const resilientPromise=promise.then(samples=>{
