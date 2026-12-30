@@ -1,4 +1,4 @@
-export type ProviderCategory="spot"|"candles"|"trades"|"derivatives"|"onchain"|"unlocks"|"sentiment";
+export type ProviderCategory="spot"|"candles"|"trades"|"derivatives"|"onchain"|"unlocks"|"sentiment"|"dex";
 export type ProviderNetworkPath="vpn"|"direct";
 type ProviderHealth={samples:number;successes:number;failures:number;ewmaLatencyMs:number;ewmaQuality:number;ewmaFreshness:number;ewmaCompleteness:number;lastSuccessAt:number;lastFailureAt:number;consecutiveFailures:number;cooldownUntil:number;};
 export type ProviderQuality={quality?:number;freshness?:number;completeness?:number};
