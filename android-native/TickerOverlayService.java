@@ -660,7 +660,7 @@ public class TickerOverlayService extends Service {
   private String formatOverlayPrice(String raw){
     try{
       java.math.BigDecimal value=new java.math.BigDecimal(raw);double numeric=value.doubleValue();
-      int precision=numeric>=0.01?3:numeric>=0.001?5:numeric>=0.0001?6:9;
+      int precision=numeric>=0.01?5:numeric>=0.001?7:numeric>=0.0001?8:11;
       return value.setScale(precision,java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }catch(Exception ignored){return raw==null||raw.isEmpty()?"—":raw;}
   }
