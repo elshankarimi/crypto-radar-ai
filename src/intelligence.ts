@@ -307,18 +307,19 @@ export async function fetchDexTradeFlow(chain:string,address:string,windowHours:
  const buyUsd=trades.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),sellUsd=trades.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0),total=buyUsd+sellUsd;
  const amounts=trades.map((x:any)=>x.usd).sort((a:number,b:number)=>a-b),threshold=Math.max(500,amounts[Math.floor((amounts.length-1)*.9)]||0),large=trades.filter((x:any)=>x.usd>=threshold),largeBuyUsd=large.filter((x:any)=>x.kind==="buy").reduce((s:number,x:any)=>s+x.usd,0),largeSellUsd=large.filter((x:any)=>x.kind==="sell").reduce((s:number,x:any)=>s+x.usd,0);
  let onchainWhaleFlow:FlowSnapshot["onchainWhaleFlow"];
- if(["ethereum","base","arbitrum"].includes(network)&&windowHours>=4){
-  const path=(await getNetworkMode())==="vpn"?"vpn":"direct",started=Date.now();
+ const coinLobsterChain=network==="eth"?"ethereum":network;
+ if(["ethereum","base","arbitrum"].includes(coinLobsterChain)&&windowHours>=4){
+  const path=(await getNetworkMode())==="vpn"?"vpn":"direct",provider=rankProviders("onchain",path,["CoinLobster"] as const)[0],started=Date.now();
   try{
-   const payload=await getJson("https://coinlobster.com/api/public/onchain-whales?limit=200&chain="+encodeURIComponent(network),6500),rows=Array.isArray(payload?.whales)?payload.whales:null;
+   const payload=await getJson("https://coinlobster.com/api/public/onchain-whales?limit=200&chain="+encodeURIComponent(coinLobsterChain),6500),rows=Array.isArray(payload?.whales)?payload.whales:null;
    if(payload?.success!==true||!rows)throw Error("CoinLobster on-chain whale schema invalid");
    const matching=rows.filter((row:any)=>String(row?.tokenAddress||"").toLowerCase()===tokenAddress.toLowerCase()&&Number(row?.amountUsd)>=250000&&Number(row?.timestamp)>=start&&Number(row?.timestamp)<=now+30000&&Number(row?.timestamp)>0);
    if(matching.length){
     const latestAt=Math.max(...matching.map((row:any)=>Number(row.timestamp))),ageMs=Math.max(0,now-latestAt),buyUsd=matching.filter((row:any)=>row.isBuy===true).reduce((sum:number,row:any)=>sum+Number(row.amountUsd),0),sellUsd=matching.filter((row:any)=>row.isBuy===false).reduce((sum:number,row:any)=>sum+Number(row.amountUsd),0),walletCount=new Set(matching.map((row:any)=>String(row.wallet||"").toLowerCase()).filter(Boolean)).size,freshness=Math.max(0,1-ageMs/(2*3600_000)),completeness=Math.min(1,matching.length/5);
-    onchainWhaleFlow={buyUsd,sellUsd,netUsd:buyUsd-sellUsd,tradeCount:matching.length,walletCount,latestAt,ageMs,chain:network,source:"CoinLobster public on-chain DEX swaps",coverageNote:"فقط سوآپ‌های DEX با ارزش حداقل ۲۵۰٬۰۰۰ دلار در Ethereum/Base/Arbitrum؛ فید عمومی حدود یک ساعت تأخیر دارد و نمونه کامل همه تراکنش‌ها یا همه زنجیره‌ها نیست."};
-    recordProviderSuccess("onchain",path,"CoinLobster",Date.now()-started,{quality:.55*freshness+.45*completeness,freshness,completeness});
+    onchainWhaleFlow={buyUsd,sellUsd,netUsd:buyUsd-sellUsd,tradeCount:matching.length,walletCount,latestAt,ageMs,chain:coinLobsterChain,source:"CoinLobster public on-chain DEX swaps",coverageNote:"فقط سوآپ‌های DEX با ارزش حداقل ۲۵۰٬۰۰۰ دلار در Ethereum/Base/Arbitrum؛ فید عمومی حدود یک ساعت تأخیر دارد و نمونه کامل همه تراکنش‌ها یا همه زنجیره‌ها نیست."};
+    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.55*freshness+.45*completeness,freshness,completeness});
    }else recordProviderSuccess("onchain",path,"CoinLobster",Date.now()-started,{quality:.25,freshness:.5,completeness:.1});
-  }catch{recordProviderFailure("onchain",path,"CoinLobster");}
+  }catch{recordProviderFailure("onchain",path,provider);}
  }
  return {symbol:String(pool.attributes?.name||tokenAddress.slice(0,8)),windowHours,buyUsd,sellUsd,netUsd:buyUsd-sellUsd,buyRatio:total>0?buyUsd/total:0,largeBuyUsd,largeSellUsd,largeTradeCount:large.length,whaleBuyCount:large.filter((x:any)=>x.kind==="buy").length,whaleSellCount:large.filter((x:any)=>x.kind==="sell").length,tradeCount:trades.length,coverage:"sampled",sampleNote:"معاملات واقعی GeckoTerminal در بازه دقیق "+windowHours+" ساعت؛ فقط معاملات بازگشتی API عمومی، نه کل معاملات بازار.",updatedAt:Date.now(),marketKind:"DEX",source:"GeckoTerminal",sources:["GeckoTerminal",...(onchainWhaleFlow?["CoinLobster on-chain"]:[])],sourceCount:onchainWhaleFlow?2:1,directionalSource:"GeckoTerminal",onchainWhaleFlow};
 }
