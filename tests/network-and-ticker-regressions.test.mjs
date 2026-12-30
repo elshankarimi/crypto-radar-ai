@@ -164,7 +164,7 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(network,/async function isUsableDirectResponse/,"direct transport must reject unusable successful responses such as HTML challenge pages");
   assert.ok(network.indexOf("nativeResponse=await nativeDirectRequest")<network.indexOf("webResponse=await fetch"),"Android must use direct native HTTP first, then WebView as an on-device fallback");
   assert.match(network,/networkModeCache.*2000/,"VPN state should be briefly cached to avoid repeated native bridge probes during concurrent quote polling");
-  assert.match(marketData,/vpn:\["KCEX","Binance","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put KCEX ahead of Binance");
+  assert.match(marketData,/vpn:\["Binance","KCEX","Coinbase","Bybit","OKX","KuCoin","Gate.io","Bitget","CoinGecko","Tabdeal","Nobitex","Wallex","Bitpin"\]/,"VPN spot priority must put KCEX ahead of Binance");
   assert.match(marketData,/fallback:\["Nobitex","Bitpin","Tabdeal","Wallex","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget","CoinGecko","ArzPrice","IranMarketData"\]/,"no-VPN spot priority must preserve Nobitex, Bitpin, Tabdeal, Wallex local order before global providers");
   assert.match(marketData,/ordered=onlySource&&preferredSource\?\[preferredSource\]:preferredSource\?\[preferredSource,\.\.\.priority\.filter\(source=>source!==preferredSource\)\]:\[\.\.\.priority\]/,"automatic spot routing must preserve the configured strict provider priority");
   assert.match(marketData,/for\(let offset=0;offset<ordered\.length;offset\+=3\)/,"spot providers are probed in small concurrent priority batches to bound latency");
