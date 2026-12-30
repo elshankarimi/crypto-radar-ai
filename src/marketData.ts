@@ -207,24 +207,33 @@ async function fetchKcexTradeSignals(base:string,now:number,none:InstitutionalIn
 const macroIndicatorCache=new Map<string,{at:number;value:InstitutionalIndicator}>();
 function cacheMacroIndicator(key:string,value:InstitutionalIndicator,ttl:number){macroIndicatorCache.set(key,{at:Date.now(),value});if(macroIndicatorCache.size>24){const oldest=macroIndicatorCache.keys().next().value;if(oldest)macroIndicatorCache.delete(oldest);}return value;}
 async function fetchEtfFlowIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
- const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key);
+ const benchmark=base==="ETH"?"ETH":"BTC",key="etf:"+benchmark,cached=macroIndicatorCache.get(key),path=(await getNetworkMode())==="vpn"?"vpn":"direct";
  if(cached&&now-cached.at<15*60_000)return cached.value;
- try{
-  const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",4000),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(row?.date||""))):[];
-  if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss public ETF flow history unavailable");
-  const weekly:number[]=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum:number,row:any)=>sum+Number(row.flow),0));
-  const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(Math.sqrt(sample.reduce((sum,value)=>sum+value*value,0)/sample.length),1),z=Math.tanh(last/scale),latest=rows[rows.length-1],timestamp=Date.parse(String(latest.date)+"T00:00:00Z");
-  const detail=base===benchmark?"جریان خالص ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss با اتکا به گزارش روزانه صندوق‌ها.":"شاخص کلان ETF اسپات بیت‌کوین برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
-  return cacheMacroIndicator(key,scoreIndicator(50+35*z,(last>0?"+":"")+last.toFixed(1)+" میلیون دلار / ۷ جلسه · "+latest.date,detail,"CoinBoss public ETF flow API · "+benchmark,timestamp),15*60_000);
- }catch{
+ const priority=["CoinBoss","Farside"] as const,ordered=rankProviders("onchain",path,priority);
+ for(const provider of ordered){
+  const started=Date.now();
   try{
-   const path=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+path,{},1800),latest=parseFarsideLatestFlow(html);
+   if(provider==="CoinBoss"){
+    const payload=await get("https://www.coinboss.com/api/etf/flows?asset="+benchmark+"&days=90",4000),rows=Array.isArray(payload?.data)?payload.data.filter((row:any)=>Number.isFinite(Number(row?.flow))&&/^\d{4}-\d{2}-\d{2}$/.test(String(row?.date||""))):[];
+    if(payload?.success!==true||rows.length<7)throw new Error("CoinBoss public ETF flow history unavailable");
+    const weekly:number[]=[];for(let i=6;i<rows.length;i++)weekly.push(rows.slice(i-6,i+1).reduce((sum:number,row:any)=>sum+Number(row.flow),0));
+    const sample=weekly.slice(-45),last=sample[sample.length-1],scale=Math.max(Math.sqrt(sample.reduce((sum,value)=>sum+value*value,0)/sample.length),1),z=Math.tanh(last/scale),latest=rows[rows.length-1],timestamp=Date.parse(String(latest.date)+"T00:00:00Z");
+    if(!Number.isFinite(timestamp)||now-timestamp>14*86400_000)throw new Error("CoinBoss ETF data is stale");
+    const freshness=Math.max(0,1-(now-timestamp)/(14*86400_000)),completeness=Math.min(1,rows.length/30);
+    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.65*freshness+.35*completeness,freshness,completeness});
+    const detail=base===benchmark?"جریان خالص ETF اسپات در ۷ جلسه معاملاتی اخیر؛ میلیون دلار، داده عمومی CoinBoss با اتکا به گزارش روزانه صندوق‌ها.":"شاخص کلان ETF اسپات "+benchmark+" برای زمینه بازار؛ جریان ETF این دارایی به‌صورت مستقل گزارش نشده است.";
+    return cacheMacroIndicator(key,scoreIndicator(50+35*z,(last>0?"+":"")+last.toFixed(1)+" میلیون دلار / ۷ جلسه · "+latest.date,detail,"CoinBoss public ETF flow API · "+benchmark,timestamp),15*60_000);
+   }
+   const pathName=benchmark==="ETH"?"ethereum-etf-flow-all-data/":"bitcoin-etf-flow-all-data/",html=await fetchPublicTextDirect("https://farside.co.uk/"+pathName,{},1800),latest=parseFarsideLatestFlow(html);
    if(!latest||now-latest.timestamp>14*86400_000)throw new Error("Farside ETF table has no recent numeric total");
+   const freshness=Math.max(0,1-(now-latest.timestamp)/(14*86400_000));
+   recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.9*freshness+.1,freshness,completeness:1});
    const score=50+Math.sign(latest.flow)*Math.min(45,Math.log10(Math.abs(latest.flow)+1)*15),date=new Date(latest.timestamp).toLocaleDateString("en-GB");
-   const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات بیت‌کوین؛ جریان ETF این دارایی مستقل گزارش نشده است.";
+   const detail=base===benchmark?"جریان خالص روزانه ETFهای اسپات؛ میلیون دلار، منبع عمومی Farside.":"شاخص کلان ETF اسپات "+benchmark+"؛ جریان ETF این دارایی مستقل گزارش نشده است.";
    return cacheMacroIndicator(key,scoreIndicator(score,(latest.flow>0?"+":"")+latest.flow.toFixed(1)+" میلیون دلار · "+date,detail,"Farside Investors · "+benchmark+" spot ETFs",latest.timestamp),15*60_000);
-  }catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منابع مستقیم عمومی در دسترس نیست.","CoinBoss / Farside Investors");}
+  }catch{recordProviderFailure("onchain",path,provider);}
  }
+ return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("داده روزانه ETF از منابع مستقیم عمومی در دسترس نیست.","CoinBoss / Farside Investors");
 }
 async function fetchExplore21BitcoinHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
  const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv",{},1800);
@@ -243,23 +252,36 @@ function parseCoinGlassLongTermHolderSummary(raw:string,base:string,now:number):
  return scoreIndicator(50+changePct*4,(delta>0?"+":"−")+Math.round(Math.abs(delta)).toLocaleString("en-US")+" BTC/۳۰روز","عرضه BTC جابه‌جانشده حداقل ۱۵۵ روز؛ تغییر ۳۰روزه "+changePct.toFixed(2)+"٪. شاخص رفتاری و با تأخیر است"+benchmarkNote,"CoinGlass public LTH · 155d+ via Jina Reader",timestamp);
 }
 async function fetchLongTermHolderIndicator(base:string,now:number):Promise<InstitutionalIndicator>{
- const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key);
+ const requested=base==="BTC"||base==="ETH"?base.toLowerCase():"btc",key="lth:"+requested,cached=macroIndicatorCache.get(key),path=(await getNetworkMode())==="vpn"?"vpn":"direct";
  if(cached&&now-cached.at<6*3600_000)return cached.value;
- const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),load=async(asset:string)=>{const params="assets="+encodeURIComponent(asset)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";try{return await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}catch{return get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2000);}};
- try{
-  let asset=requested,payload:any,rows:any[]=[];
-  const validRows=(value:any)=> (Array.isArray(value?.data)?value.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
-  try{payload=await load(asset);rows=validRows(payload);}catch(error){if(asset==="btc")throw error;}
-  if(rows.length<2&&asset!=="btc"){asset="btc";payload=await load(asset);rows=validRows(payload);}
-  if(rows.length<2)throw new Error("Coin Metrics returned insufficient daily supply history");
-  const latest=rows[rows.length-1],previous=rows[rows.length-2],timestamp=Date.parse(latest.time),current=Number(latest.SplyCur)-Number(latest.SplyAct180d),prior=Number(previous.SplyCur)-Number(previous.SplyAct180d),supply=Number(latest.SplyCur);
-  if(!Number.isFinite(current)||!Number.isFinite(prior)||current<0||prior<0||supply<=0||now-timestamp>4*86400_000)throw new Error("Coin Metrics long-term supply data is stale or invalid");
-  const share=current/supply*100,delta=(current-prior)/supply*100,score=50+Math.max(-40,Math.min(40,delta*500)),change=(delta>=0?"+":"")+delta.toFixed(4)+" واحد درصد";
-  const benchmarkNote=base===asset.toUpperCase()?"":"؛ معیار کلان BTC است و رفتار هولدرهای همین آلت‌کوین را نشان نمی‌دهد";
-  return cacheMacroIndicator(key,scoreIndicator(score,share.toFixed(2)+"% عرضه غیرفعال ≥۱۸۰ روز · "+change,"برآورد عرضه‌ای که در ۱۸۰ روز اخیر جابه‌جا نشده؛ تغییر روزانه سهم عرضه، داده روزانه و شاخص رفتاری شبکه"+benchmarkNote,"Coin Metrics Community API · "+asset.toUpperCase(),timestamp),6*3600_000);
- }catch{try{const fallback=await fetchExplore21BitcoinHolderIndicator(base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{try{const text=await fetchPublicTextDirect("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{},3000),fallback=parseCoinGlassLongTermHolderSummary(text,base,now);return cacheMacroIndicator(key,fallback,6*3600_000);}catch{return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21 / CoinGlass");}}}
+ const priority=["CoinMetrics","Explore21","CoinGlass"] as const,ordered=rankProviders("onchain",path,priority);
+ for(const provider of ordered){
+  const started=Date.now();
+  try{
+   if(provider==="CoinMetrics"){
+    const startTime=new Date(now-7*86400_000).toISOString().slice(0,10),endTime=new Date(now).toISOString().slice(0,10),params="assets="+encodeURIComponent(requested)+"&metrics=SplyAct180d%2CSplyCur&frequency=1d&start_time="+startTime+"&end_time="+endTime+"&page_size=10";
+    let payload:any;try{payload=await get("https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2500);}catch{payload=await get("https://api.coinmetrics.io/v4/timeseries/asset-metrics?"+params,2500);}
+    const rows=(Array.isArray(payload?.data)?payload.data:[]).filter((row:any)=>Number(row?.SplyAct180d)>0&&Number(row?.SplyCur)>0&&Date.parse(String(row?.time))>0).sort((a:any,b:any)=>Date.parse(a.time)-Date.parse(b.time));
+    if(rows.length<2)throw new Error("Coin Metrics returned insufficient daily supply history");
+    const latest=rows[rows.length-1],previous=rows[rows.length-2],timestamp=Date.parse(latest.time),current=Number(latest.SplyCur)-Number(latest.SplyAct180d),prior=Number(previous.SplyCur)-Number(previous.SplyAct180d),supply=Number(latest.SplyCur);
+    if(!Number.isFinite(current)||!Number.isFinite(prior)||current<0||prior<0||supply<=0||now-timestamp>4*86400_000)throw new Error("Coin Metrics long-term supply data is stale or invalid");
+    const share=current/supply*100,delta=(current-prior)/supply*100,score=50+Math.max(-40,Math.min(40,delta*500)),change=(delta>=0?"+":"")+delta.toFixed(4)+" واحد درصد",benchmarkNote=base===requested.toUpperCase()?"":"؛ معیار کلان "+requested.toUpperCase()+" است و رفتار هولدرهای همین آلت‌کوین را نشان نمی‌دهد",freshness=Math.max(0,1-(now-timestamp)/(4*86400_000)),completeness=Math.min(1,rows.length/5);
+    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.6*freshness+.4*completeness,freshness,completeness});
+    return cacheMacroIndicator(key,scoreIndicator(score,share.toFixed(2)+"% عرضه غیرفعال ≥۱۸۰ روز · "+change,"برآورد عرضه‌ای که در ۱۸۰ روز اخیر جابه‌جا نشده؛ تغییر روزانه سهم عرضه، داده روزانه و شاخص رفتاری شبکه"+benchmarkNote,"Coin Metrics Community API · "+requested.toUpperCase(),timestamp),6*3600_000);
+   }
+   if(provider==="Explore21"){
+    const csv=await fetchPublicTextDirect("https://charts.explore21.com/data/bitcoin-hodl-waves.csv",{},2200),{latest,previous}=parseExplore21BitcoinHolderCsv(csv,now),delta=latest.share-previous.share,score=50+Math.max(-40,Math.min(40,delta*12)),change=(delta>=0?"+":"")+delta.toFixed(3)+" واحد درصد",benchmarkNote=base==="BTC"?"":"؛ این شاخص فقط بیت‌کوین است و رفتار هولدرهای "+base+" را نشان نمی‌دهد",freshness=Math.max(0,1-(now-latest.timestamp)/(4*86400_000));
+    if(now-latest.timestamp>4*86400_000)throw new Error("Explore21 holder data is stale");
+    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.85*freshness+.15,freshness,completeness:1});
+    return cacheMacroIndicator(key,scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves","Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp),6*3600_000);
+   }
+   const text=await fetchPublicTextDirect("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{},3500),fallback=parseCoinGlassLongTermHolderSummary(text,base,now),freshness=Math.max(0,1-(now-fallback.updatedAt)/(4*86400_000));
+   recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.8*freshness+.2,freshness,completeness:1});
+   return cacheMacroIndicator(key,fallback,6*3600_000);
+  }catch{recordProviderFailure("onchain",path,provider);}
+ }
+ return cached&&now-cached.at<72*3600_000?cached.value:unavailableIndicator("تاریخچه معتبر هولدرهای بلندمدت از منابع عمومی در دسترس نیست؛ مقدار تخمینی ساخته نمی‌شود.","Coin Metrics / Explore21 / CoinGlass");
 }
-
 const directOpenInterestHistory=new Map<string,Array<{at:number;value:number}>>();
 async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalIndicator):Promise<Pick<MarketIndicatorsBundle,"fundingRate"|"openInterest"|"longShortRatio"|"derivativesPositioning">>{
  const pair=base+"USDT",mexcPair=base+"_USDT",path=(await getNetworkMode())==="vpn"?"vpn":"direct";
