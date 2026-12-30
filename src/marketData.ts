@@ -275,7 +275,7 @@ async function fetchLongTermHolderIndicator(base:string,now:number):Promise<Inst
     recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.85*freshness+.15,freshness,completeness:1});
     return cacheMacroIndicator(key,scoreIndicator(score,latest.share.toFixed(2)+"% عرضه BTC در گروه‌های سنی ≥۶ ماه · "+change,"تقریب رفتار هولدرهای بلندمدت از جمع گروه‌های سنی ۶ ماه به بالا (حداقل ۱۸۰ روز) در HODL Waves؛ داده روزانه و مخصوص BTC است"+benchmarkNote+"؛ منبع Explore21 با مجوز CC BY 4.0: https://charts.explore21.com/bitcoin-hodl-waves","Explore21 Bitcoin HODL Waves · CC BY 4.0",latest.timestamp),6*3600_000);
    }
-   const text=await fetchPublicTextDirect("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{},3500),fallback=parseCoinGlassLongTermHolderSummary(text,base,now),freshness=Math.max(0,1-(now-fallback.updatedAt)/(4*86400_000));
+   const text=await fetchPublicTextDirect("https://r.jina.ai/http://www.coinglass.com/pro/onchain/bitcoin-long-term-holder-holdings",{},3500),parsed=parseCoinGlassLongTermHolderSummary(text,base,now),fallback={...parsed,updatedAt:Number(parsed.updatedAt)||now},freshness=Math.max(0,1-(now-fallback.updatedAt)/(4*86400_000));
    recordProviderSuccess("onchain",path,provider,Date.now()-started,{quality:.8*freshness+.2,freshness,completeness:1});
    return cacheMacroIndicator(key,fallback,6*3600_000);
   }catch{recordProviderFailure("onchain",path,provider);}
