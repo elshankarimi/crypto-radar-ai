@@ -1228,7 +1228,7 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
 
 test("chart displays three timeframe-specific resistance levels with pivot and ATR fallback",()=>{
   assert.match(app,/function calculateResistanceLevels\(candles:ChartCandle\[\],baseResistance:number\)/);
-  assert.match(app,/p\.high>=candles\[i-1\]\.high&&p\.high>=candles\[i-2\]\.high&&p\.high>=candles\[i\+1\]\.high&&p\.high>=candles\[i\+2\]\.high/);
+  assert.match(app,/h>=candles\[i-1\]\.high&&h>=candles\[i-2\]\.high&&h>=candles\[i\+1\]\.high&&h>=candles\[i\+2\]\.high/);
   assert.match(app,/fallbackStep=Math\.max\(atr\*1\.5,base\*\.008\)/);
   assert.match(app,/return \[base,\.\.\.selected\]\.slice\(0,3\)/);
   assert.match(app,/labels=\["R1","R2","R3"\]/);
