@@ -256,7 +256,7 @@ public class TickerOverlayService extends Service {
 
   private void setItems(String raw){
     try{
-      if(raw==null||raw.length()>16000)return;
+      if(raw==null||raw.length()>64000)return;
       closeRareSocket();
       synchronized(availableSources){availableSources.clear();}
       sourceScanCompleted=false;lastSourceScanAt=0;
@@ -264,7 +264,7 @@ public class TickerOverlayService extends Service {
       synchronized(items){
         items.clear();
         synchronized(kcexLiveUpdatesAt){kcexLiveUpdatesAt.clear();}
-        for(int i=0;i<Math.min(8,array.length());i++){
+        for(int i=0;i<Math.min(70,array.length());i++){
           JSONObject source=array.getJSONObject(i);
           String symbol=source.optString("symbol","");
           String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
@@ -1069,7 +1069,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setRequestProperty("Accept","application/json");
       if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.71");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.81");
       if(c.getResponseCode()!=200)return null;
       int declared=c.getContentLength();
       if(declared>1_000_000)return null;
