@@ -9,6 +9,7 @@ const html = read("../index.html");
 const logo = read("../public/icon.svg");
 const lit = read("../src/LitAnalysisPanel.tsx");
 const prep = read("../scripts/prepare-android-native.sh");
+const overlay = read("../android-native/TickerOverlayService.java");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
@@ -179,4 +180,15 @@ test("DEX-native restyling preserves Crypto Radar pages and real market-data fea
  assert.match(app,/AIAnalystPanel/);
  assert.match(app,/LitAnalysisPanel/);
  assert.match(app,/calculateResistanceLevels/);
+});
+
+
+test("native floating radar uses the same DEX palette and source-menu surfaces",()=>{
+ assert.match(overlay,/OVERLAY_GRADIENTS=\{\{0xFF07111F,0xFF101D30\}/);
+ assert.match(overlay,/background\.setCornerRadius\(dp\(17\)\)/);
+ assert.match(overlay,/0xFF61E6D0/);
+ assert.match(overlay,/0xFF6BE3A2/);
+ assert.match(overlay,/0xFFFF8294/);
+ assert.match(overlay,/new int\[\]\{0xF207111F,0xF2101D30\}/);
+ assert.match(overlay,/0xFFEDF5FF/);
 });
