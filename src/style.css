@@ -1694,3 +1694,12 @@ button:disabled{cursor:not-allowed}
 .connection.live{color:#6BE3A2}
 .connection.offline{color:#FF8294}
 .chartHistoryStatus,.capitalFlowStatus{font-size:10px}
+
+@supports(padding:max(0px)){
+ .alertModalBackdrop,.marketPulseModalBackdrop,.newsPopupBackdrop{
+  padding-top:max(18px,env(safe-area-inset-top));
+  padding-right:max(18px,env(safe-area-inset-right));
+  padding-bottom:max(18px,env(safe-area-inset-bottom));
+  padding-left:max(18px,env(safe-area-inset-left));
+ }
+}
