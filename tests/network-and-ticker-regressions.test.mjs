@@ -511,7 +511,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 test("floating radar price color follows 24h movement and uses larger bold typography", () => {
   assert.match(overlay, /price\.setTextColor\(overlayPriceColor\(d\)\)/);
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(22f\)\)/);
-  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF42D6A4.*0xFFFF7184.*0xFFFFD54A/);
+  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF6BE3A2.*0xFFFF8294.*0xFFF5C36A/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
@@ -559,8 +559,8 @@ test("main pages can be reordered only after a three-second hold and persist the
 
 test("floating radar heartbeat turns cyan for fresh quotes and red when stale", () => {
   assert.match(overlay, /class PulseLineView extends View/);
-  assert.match(overlay, /0xFF55DDF7/);
-  assert.match(overlay, /0xFFFF4B5D/);
+  assert.match(overlay, /0xFF61E6D0/);
+  assert.match(overlay, /0xFFFF8294/);
   assert.match(overlay, /lastLiveDataAt>0/);
   assert.match(overlay, /lastLiveDataAt=System\.currentTimeMillis\(\)/);
   assert.match(overlay, /postInvalidateDelayed\(55L\)/);
