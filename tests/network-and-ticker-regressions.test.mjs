@@ -1262,7 +1262,7 @@ test("floating radar automatically includes every live watchlist asset above +20
 });
 
 test("chart timeframe changes remount the chart state and resistance levels are timeframe-specific, independent and visible-only",()=>{
- assert.match(app,/key=\{selected\+"\|"+interval\+"\|"+chosen\.id\}/,"changing token or timeframe must discard stale pan/zoom component state");
+ assert.match(app,/key=\{selected\+"\|"+interval+"\|"+chosen\.id\}/);
  assert.match(app,/calculateResistanceLevels\(candles:ChartCandle\[\],interval:Interval\)/,"resistance detection must use the active timeframe");
  assert.match(app,/const settings:Record<Interval,/,"resistance tolerances and spacing must be calibrated per timeframe");
  assert.match(app,/z\.touches>=2\|\|z\.strongest>=cfg\.strong/,"a displayed zone must have independent repeat reactions or a strong rejection");
