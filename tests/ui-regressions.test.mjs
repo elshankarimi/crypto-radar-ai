@@ -201,5 +201,7 @@ test("DEX visual refresh preserves Persian RTL and the existing user-controlled 
  assert.match(app,/pageOrder\.map\(page=>/);
  assert.match(app,/navigatePage\(pageOrder\[/);
  assert.match(css,/\.pageNav button\.active/);
+ assert.match(css,/position:fixed;[\s\S]*?bottom:max\(8px,env\(safe-area-inset-bottom\)\)/);
+ assert.match(css,/padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)/);
  assert.match(html,/viewport-fit=cover/);
 });
