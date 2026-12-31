@@ -57,6 +57,7 @@ public class TickerOverlayService extends Service {
   private WindowManager wm;
   private LinearLayout panel;
   private LinearLayout rowsContainer;
+  private ScrollView rowsScroll;
   private PulseLineView pulseLine;
   private volatile long lastLiveDataAt=0L;
   private WindowManager.LayoutParams params;
@@ -353,14 +354,20 @@ public class TickerOverlayService extends Service {
       panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
       rowsContainer=new LinearLayout(this);
       rowsContainer.setOrientation(LinearLayout.VERTICAL);
-      panel.addView(rowsContainer,new LinearLayout.LayoutParams(-1,-2));
+      rowsScroll=new ScrollView(this);
+      rowsScroll.setFillViewport(false);
+      rowsScroll.setVerticalScrollBarEnabled(true);
+      rowsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+      rowsScroll.addView(rowsContainer,new ScrollView.LayoutParams(-1,-2));
+      int initialRows; synchronized(items){initialRows=items.size();}
+      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,dp(Math.max(60,Math.min(420,initialRows*68))*overlayScale)));
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsContainer.setOnTouchListener(dragTouchListener);
-      try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);
+      try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;rowsScroll=null;throw error;}
     }
     applyOverlayBackground();
     int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
@@ -398,14 +405,14 @@ public class TickerOverlayService extends Service {
         LinearLayout row=new LinearLayout(this);
         row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setOnTouchListener(dragTouchListener);
+        
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
         GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setOnTouchListener(dragTouchListener);
+        
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
         sym.setTextColor(Color.WHITE);
@@ -449,7 +456,7 @@ public class TickerOverlayService extends Service {
         price.setPadding(dp(2*overlayScale),0,dp(2*overlayScale),0);
         price.setIncludeFontPadding(false);
         price.setLetterSpacing(-0.02f);
-        sym.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);
+        
         if(twoLineLayout){
           sym.setTypeface(null,0);sym.setTextSize(responsiveTextSize(10f));
           top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
@@ -1192,7 +1199,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
   }
 
-  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;pulseLine=null;}}
+  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;rowsScroll=null;pulseLine=null;}}
   @Override public void onTaskRemoved(Intent rootIntent){
     scheduleRestart();
     super.onTaskRemoved(rootIntent);
