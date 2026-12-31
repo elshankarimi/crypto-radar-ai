@@ -1671,3 +1671,26 @@ button:disabled{cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* DEX-native status, loading, empty and error states */
+#root{min-height:100dvh}
+.chartEmpty,.rankingEmpty{
+ display:grid;
+ place-items:center;
+ min-height:76px;
+ padding:20px 12px;
+ border:1px dashed #405671;
+ border-radius:12px;
+ background:#16263D;
+ color:#91A5C0;
+ text-align:center;
+ line-height:1.7;
+}
+.aiError,.unlockError,.newsTranslateError,.appUpdateErrorState{color:#FF8294}
+.chartHistoryStatus,.capitalFlowStatus,.capitalFlowRefresh,.unlockRefreshButton{
+ color:#91A5C0;
+}
+.connection.live{color:#6BE3A2}
+.connection.offline{color:#FF8294}
+.chartHistoryStatus,.capitalFlowStatus{font-size:10px}
