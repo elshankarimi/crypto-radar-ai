@@ -907,7 +907,7 @@ test("RARE CEX quote fallback uses fresh CoinPaprika spot exchange markets when 
 });
 
 test("CEX trade flow falls back to fresh executed trades when every candle venue is unavailable",()=>{
- const start=intelligence.indexOf("export async function fetchTradeFlow("),end=intelligence.indexOf("export type AbnormalVolumeSnapshot",start),flow=intelligence.slice(start,end);
+ const start=intelligence.indexOf("async function fetchTradeFlowUncached("),end=intelligence.indexOf("async function fetchDexTradeFlowUncached(",start),flow=intelligence.slice(start,end);
  assert.ok(start>=0&&end>start);
  assert.match(flow,/const \[tradeSources,valid\]=await Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/);
  assert.match(flow,/const sampleVolumeUsd=sampled\.reduce/);
