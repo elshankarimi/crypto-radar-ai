@@ -1688,12 +1688,12 @@ button:disabled{cursor:not-allowed}
  line-height:1.7;
 }
 .aiError,.unlockError,.newsTranslateError,.appUpdateErrorState{color:#FF8294}
-.chartHistoryStatus,.capitalFlowStatus,.capitalFlowRefresh,.unlockRefreshButton{
+.capitalFlowStatus,.capitalFlowRefresh,.unlockRefreshButton{
  color:#91A5C0;
 }
 .connection.live{color:#6BE3A2}
 .connection.offline{color:#FF8294}
-.chartHistoryStatus,.capitalFlowStatus{font-size:10px}
+.capitalFlowStatus{font-size:10px}
 
 @supports(padding:max(0px)){
  .alertModalBackdrop,.marketPulseModalBackdrop,.newsPopupBackdrop{
@@ -1746,3 +1746,20 @@ button:disabled{cursor:not-allowed}
 .searchResultsPanel .iconBtn{min-width:32px;min-height:32px;margin-inline:4px;font-size:18px}
 .searchResultsPanel .alertItem{overflow-wrap:anywhere}
 .searchResultsPanel .cexListingChoice{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin:3px 5px 3px 0}
+
+
+/* v3.24.86: compact chart footer and remove avoidable page/modal whitespace without shrinking touch targets. */
+.chartPanel .chart{margin:0!important;padding:0!important}
+.chartPanel .stats{margin-top:0!important;padding-top:7px!important;gap:6px!important}
+.chartStack{gap:0!important}
+.panel:not(.chartPanel){padding:clamp(11px,2.4vw,15px)}
+.panelHead{margin-bottom:8px;gap:8px}
+.pageNav{margin-block:6px 10px;padding:7px 9px}
+.insightGrid,.flowGrid,.strategyVotes,.verdictGrid{gap:7px}
+.alertModal{padding:14px}
+.alertModalBackdrop{padding:12px}
+@media(max-width:600px){
+ .panel:not(.chartPanel){padding:11px}
+ .alertModalBackdrop{padding:10px}
+ .chartPanel .stats{padding-top:6px!important;gap:5px!important}
+}
