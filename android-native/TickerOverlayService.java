@@ -416,14 +416,14 @@ public class TickerOverlayService extends Service {
         
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
-        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
+        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0xFF16263D);rowBackground.setCornerRadius(dp(11));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
-        sym.setTextColor(Color.WHITE);
+        sym.setTextColor(0xFFEDF5FF);
         sym.setTextSize(responsiveTextSize(9f));
         if(Build.VERSION.SDK_INT>=26)sym.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(10*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         sym.setTypeface(null,0);
@@ -1085,7 +1085,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setRequestProperty("Accept","application/json");
       if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.81");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.82");
       if(c.getResponseCode()!=200)return null;
       int declared=c.getContentLength();
       if(declared>1_000_000)return null;
