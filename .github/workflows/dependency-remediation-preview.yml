@@ -3,7 +3,7 @@ on:
   push:
     branches: [feat/dex-audit-preview]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: dex-audit-preview
   cancel-in-progress: true
@@ -12,8 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -22,6 +20,17 @@ jobs:
         run: npm audit fix --package-lock-only --no-fund --no-progress
       - name: Verify audit result
         run: npm audit --audit-level=moderate
+      - name: Commit only the verified lockfile update on this isolated branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- package-lock.json; then
+            echo "No lockfile changes to commit."
+          else
+            git add package-lock.json
+            git commit -m "fix(deps): apply compatible audit remediations"
+            git push origin HEAD:feat/dex-audit-preview
+          fi
       - name: Save remediation evidence
         if: always()
         run: npm audit --json > npm-audit.json || true
