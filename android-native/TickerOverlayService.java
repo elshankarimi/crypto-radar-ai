@@ -69,7 +69,7 @@ public class TickerOverlayService extends Service {
       switch(event.getActionMasked()){
         case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;moved=false;return true;
         case MotionEvent.ACTION_MOVE:int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;if(Math.abs(dx)>5||Math.abs(dy)>5)moved=true;if(moved){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;
-        case MotionEvent.ACTION_UP:if(view==closeButton&&!moved)stopByUser();return true;
+        case MotionEvent.ACTION_UP:if(!moved){if(view==closeButton)stopByUser();else if(view==sourceButton)showSourceMenu();}return true;
         case MotionEvent.ACTION_CANCEL:return true;
         default:return true;
       }
@@ -345,7 +345,7 @@ public class TickerOverlayService extends Service {
       sourceButton.setPadding(dp(8),dp(6),dp(8),dp(6));
       sourceButton.setBackground(makeSourceChipBackground());
       sourceButton.setContentDescription("انتخاب منبع قیمت اسپات");
-      sourceButton.setOnClickListener(v->showSourceMenu());
+      
       header.addView(sourceButton,new LinearLayout.LayoutParams(0,-2,1));
       pulseLine=new PulseLineView(this);
       header.addView(pulseLine,new LinearLayout.LayoutParams(dp(pulseWidthDp()*overlayScale),dp(18*overlayScale)));
@@ -367,13 +367,13 @@ public class TickerOverlayService extends Service {
       rowsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
       rowsScroll.addView(rowsContainer,new ScrollView.LayoutParams(-1,-2));
       int initialRows; synchronized(items){initialRows=items.size();}
-      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,dp(Math.max(60,Math.min(420,initialRows*68))*overlayScale)));
+      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,0));
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);sourceButton.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsScroll.setOnTouchListener(dragTouchListener);rowsContainer.setOnTouchListener(dragTouchListener);
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;rowsScroll=null;throw error;}
     }
     applyOverlayBackground();
@@ -480,10 +480,10 @@ public class TickerOverlayService extends Service {
           top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
           row.addView(top,new LinearLayout.LayoutParams(-1,-2));
         }
-        rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        row.setOnTouchListener(dragTouchListener);top.setOnTouchListener(dragTouchListener);sym.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
-    if(rowsScroll!=null){int count; synchronized(items){count=items.size();}ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=dp(Math.max(60,Math.min(420,count*68))*overlayScale);rowsScroll.setLayoutParams(scrollParams);}
+    if(rowsScroll!=null){int contentWidth=Math.max(1,params.width-panel.getPaddingLeft()-panel.getPaddingRight());rowsContainer.measure(View.MeasureSpec.makeMeasureSpec(contentWidth,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));int contentHeight=rowsContainer.getMeasuredHeight();int maxHeight=dp(420*overlayScale);ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=Math.min(contentHeight,maxHeight);rowsScroll.setLayoutParams(scrollParams);}
     if(pulseLine!=null)pulseLine.invalidate();
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
