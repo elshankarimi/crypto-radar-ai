@@ -93,7 +93,7 @@ function fetchRecentCexTradeSamples(base:string,maxAgeMs=180000,shareAcrossWindo
  recentCexTradeCache.set(cacheKey,{at:now,promise:resilientPromise});
  return resilientPromise;
 }
-export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<FlowSnapshot>{
+async function fetchTradeFlowUncached(symbol:string,windowHours:number):Promise<FlowSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
  if(!base||base.length<2)throw new Error("نماد معاملاتی نامعتبر است.");
  const pair=base+"USDT",coinbasePair=base+"-USD",kucoinPair=base+"-USDT";
@@ -184,6 +184,31 @@ export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<F
  return {symbol:base,windowHours,buyUsd:directional.buyUsd,sellUsd:directional.sellUsd,netUsd:directional.buyUsd-directional.sellUsd,buyRatio:totalDirectional>0?directional.buyUsd/totalDirectional:0,largeBuyUsd:whaleDirectional.largeBuyUsd??0,largeSellUsd:whaleDirectional.largeSellUsd??0,largeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),whaleBuyCount:whaleDirectional.whaleBuyCount??0,whaleSellCount:whaleDirectional.whaleSellCount??0,whaleSampleCount:whaleDirectional.tradeCount??0,whaleSource:whaleSource||"No fresh executed-trade sample",whaleSampleNote:"نمونه معاملات اجراشده تازه ۱۵ دقیقه اخیر؛ سفارش بزرگ بر اساس میانه اندازه معاملات نمونه است، نه شناسایی کیف‌پول یا هویت معامله‌گر.",tradeCount,coverage:useTradeSample||Boolean(directionalSource)?"sampled":"unavailable",sampleNote:volumeNote+"؛ "+coverageNote,updatedAt:Date.now(),marketKind:"CEX",source:volumeSources.join(" + "),sources:volumeSources,sourceCount:volumeSources.length,volumeUsd,directionalSource,recentBuyUsd:whaleDirectional.buyUsd??0,recentSellUsd:whaleDirectional.sellUsd??0,recentTradeCount:freshWhaleTrades.length,recentDirectionalSource:whaleSource,recentLargeBuyUsd:whaleDirectional.largeBuyUsd??0,recentLargeSellUsd:whaleDirectional.largeSellUsd??0,recentLargeTradeCount:(whaleDirectional.whaleBuyCount??0)+(whaleDirectional.whaleSellCount??0),recentLastTradeAt:freshWhaleTrades.reduce((latest,t)=>Math.max(latest,t.time),0)||undefined,recentSourceCount:freshWhaleSources.length};
 }
 
+/**
+ * Shared short-lived cache for identical flow windows requested by separate panels.
+ * Pending requests are single-flight; failures are not cached.
+ */
+const flowResultCache=new Map<string,{at:number;value:FlowSnapshot}>();
+const flowRequestInflight=new Map<string,Promise<FlowSnapshot>>();
+async function cachedFlowResult(key:string,load:()=>Promise<FlowSnapshot>):Promise<FlowSnapshot>{
+ const now=Date.now(),cached=flowResultCache.get(key);
+ if(cached&&now-cached.at<30_000)return cached.value;
+ const pending=flowRequestInflight.get(key);if(pending)return pending;
+ const request=load();flowRequestInflight.set(key,request);
+ try{
+  const value=await request;flowResultCache.set(key,{at:Date.now(),value});
+  if(flowResultCache.size>100){const oldest=[...flowResultCache.entries()].sort((a,b)=>a[1].at-b[1].at)[0];if(oldest)flowResultCache.delete(oldest[0]);}
+  return value;
+ }finally{if(flowRequestInflight.get(key)===request)flowRequestInflight.delete(key);}
+}
+export async function fetchTradeFlow(symbol:string,windowHours:number):Promise<FlowSnapshot>{
+ const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,""),mode=await getNetworkMode();
+ return cachedFlowResult(["cex",mode,base,String(windowHours)].join("|"),()=>fetchTradeFlowUncached(symbol,windowHours));
+}
+export async function fetchDexTradeFlow(chain:string,address:string,windowHours:number):Promise<FlowSnapshot>{
+ const mode=await getNetworkMode(),network=String(chain||"").toLowerCase(),token=String(address||"").toLowerCase();
+ return cachedFlowResult(["dex",mode,network,token,String(windowHours)].join("|"),()=>fetchDexTradeFlowUncached(chain,address,windowHours));
+}
 export type AbnormalVolumeSnapshot={volumeUsd:number;baselineUsd:number;multiple:number;change24h:number|null;sourceCount:number;sources:string[];abnormal:boolean;};
 export async function fetchAbnormalCexVolume(symbol:string):Promise<AbnormalVolumeSnapshot>{
  const base=symbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,"");
@@ -292,7 +317,7 @@ export async function fetchFundamentalsForAsset(name:string,symbol:string):Promi
 
 /** DEX flow uses pool transaction counts; it never invents USD buy/sell volume. */
 /** DEX trade flow is time-filtered from actual GeckoTerminal swaps; it never substitutes a broader bucket. */
-export async function fetchDexTradeFlow(chain:string,address:string,windowHours:number):Promise<FlowSnapshot>{
+async function fetchDexTradeFlowUncached(chain:string,address:string,windowHours:number):Promise<FlowSnapshot>{
  const aliases:Record<string,string>={ethereum:"eth",eth:"eth",solana:"solana",sol:"solana",bsc:"bsc","56":"bsc",base:"base",arbitrum:"arbitrum","42161":"arbitrum","arbitrum-one":"arbitrum",optimism:"optimism","10":"optimism",polygon:"polygon_pos",polygon_pos:"polygon_pos","137":"polygon_pos",avalanche:"avax",avax:"avax","43114":"avax",sui:"sui",ton:"ton",aptos:"aptos",near:"near",sei:"sei",mantle:"mantle",cronos:"cronos"};
  const network=aliases[String(chain||"").toLowerCase()]||String(chain||"").toLowerCase(),tokenAddress=String(address||"").trim();
  if(!network||!tokenAddress||!Number.isFinite(windowHours)||windowHours<=0)throw new Error("شناسه DEX یا بازه زمانی نامعتبر است.");
