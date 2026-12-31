@@ -1246,3 +1246,24 @@ test("timeframe changes reset the chart to the newest candles without future off
   assert.ok(app.includes("setPanOffset(0);setVisibleCount(150)"));
   assert.ok(app.includes('resetKey={selected+"|"+interval}'));
 });
+
+
+test("floating radar automatically includes every live watchlist asset above +20% and ranks by 24h gain",()=>{
+ assert.match(app,/change>20/,"the automatic radar candidate threshold must be strictly greater than +20%");
+ assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.qualified\]\)/,"automatic gainers must be unioned with manual/default selections");
+ assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
+ assert.match(app,/overlayRankingKey/,"live ranking changes must refresh the native overlay payload");
+ assert.match(app,/slice\(0,70\)/,"the full 70-asset watchlist capacity must be supported");
+ assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/,"native overlay must accept up to the watchlist's 70 assets");
+ assert.match(overlay,/new ScrollView\(this\)/,"the expanded floating radar must remain scrollable on a handset screen");
+});
+
+test("chart timeframe changes remount the chart state and resistance levels are timeframe-specific, independent and visible-only",()=>{
+ assert.match(app,/key=\{selected\+"\|"+interval\+"\|"+chosen\.id\}/,"changing token or timeframe must discard stale pan/zoom component state");
+ assert.match(app,/calculateResistanceLevels\(candles:ChartCandle\[\],interval:Interval\)/,"resistance detection must use the active timeframe");
+ assert.match(app,/const settings:Record<Interval,/,"resistance tolerances and spacing must be calibrated per timeframe");
+ assert.match(app,/z\.touches>=2\|\|z\.strongest>=cfg\.strong/,"a displayed zone must have independent repeat reactions or a strong rejection");
+ assert.match(app,/selected\.every\(level=>Math\.abs\(zone\.price-level\)>=minimumGap\)/,"independent resistance lines must maintain a meaningful price gap");
+ assert.match(app,/visibleResistanceLevels=resistanceLevels\.filter/,"off-chart resistance lines must be hidden instead of distorting chart scaling");
+ assert.match(app,/visibleResistanceLevels\.map\(\(level,index\)=>/,"only visible validated resistance zones may be drawn");
+});
