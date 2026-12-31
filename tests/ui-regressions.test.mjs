@@ -8,6 +8,7 @@ const css = read("../src/style.css");
 const html = read("../index.html");
 const logo = read("../public/icon.svg");
 const lit = read("../src/LitAnalysisPanel.tsx");
+const marketData = read("../src/marketData.ts");
 const prep = read("../scripts/prepare-android-native.sh");
 const overlay = read("../android-native/TickerOverlayService.java");
 
@@ -220,4 +221,21 @@ test("token search prioritizes CEX listings and exposes watch stars, truthful id
   assert.match(app,/verifySearchDexListings\(dex\.value\)/);
   assert.match(css,/\.tokenValidityBadge/);
   assert.match(css,/\.contractCopyButton/);
+});
+
+
+test("chart timeframe changes anchor the newest candle and normalize candle order",()=>{
+ assert.doesNotMatch(app,/useState\(-18\)/);
+ assert.match(app,/const \[panOffset,setPanOffset\]=useState\(0\)/);
+ assert.match(app,/setPanOffset\(0\);setVisibleCount\(150\)/);
+ assert.match(app,/function parseCandles\(rows:unknown\):ChartCandle\[\]\{[\s\S]*?sort\(\(a,b\)=>a\.time-b\.time\)/);
+ assert.doesNotMatch(app,/className="chartHistoryStatus"/);
+ assert.match(css,/\.chartPanel \.stats\{margin-top:0!important;padding-top:7px!important/);
+});
+
+test("institutional market-data requests are deduplicated and cached briefly on-device",()=>{
+ assert.match(marketData,/marketIndicatorCache/);
+ assert.match(marketData,/marketIndicatorInflight/);
+ assert.match(marketData,/now-cached\.at<45_000/);
+ assert.match(marketData,/fetchMarketIndicatorsUncached/);
 });
