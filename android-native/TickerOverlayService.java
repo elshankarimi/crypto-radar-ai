@@ -681,7 +681,7 @@ public class TickerOverlayService extends Service {
     }catch(Exception ignored){return raw==null||raw.isEmpty()?"—":raw;}
   }
 
-  private int overlayPriceColor(double change){return change>0?0xFF6BE3A2:change<0?0xFFFF8294:0xFFFFD54A;}
+  private int overlayPriceColor(double change){return change>0?0xFF6BE3A2:change<0?0xFFFF8294:0xFFF5C36A;}
 
   private void updateItemViews(String key){
     JSONObject current=null;
