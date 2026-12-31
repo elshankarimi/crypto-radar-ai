@@ -9,6 +9,7 @@ const html = read("../index.html");
 const logo = read("../public/icon.svg");
 const lit = read("../src/LitAnalysisPanel.tsx");
 const marketData = read("../src/marketData.ts");
+const intelligence = read("../src/intelligence.ts");
 const prep = read("../scripts/prepare-android-native.sh");
 const overlay = read("../android-native/TickerOverlayService.java");
 
@@ -238,4 +239,13 @@ test("institutional market-data requests are deduplicated and cached briefly on-
  assert.match(marketData,/marketIndicatorInflight/);
  assert.match(marketData,/now-cached\.at<45_000/);
  assert.match(marketData,/fetchMarketIndicatorsUncached/);
+});
+
+
+test("trade-flow panels share identical in-flight and short-lived window results",()=>{
+ assert.match(intelligence,/flowResultCache/);
+ assert.match(intelligence,/flowRequestInflight/);
+ assert.match(intelligence,/now-cached\.at<30_000/);
+ assert.match(intelligence,/fetchTradeFlowUncached/);
+ assert.match(intelligence,/fetchDexTradeFlowUncached/);
 });
