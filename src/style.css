@@ -1703,3 +1703,17 @@ button:disabled{cursor:not-allowed}
   padding-left:max(18px,env(safe-area-inset-left));
  }
 }
+
+/* Normalize legacy visual-mode selectors so every page keeps the DEX surface system. */
+.shell[data-app-theme]{background:transparent;color:var(--dex-text)}
+.shell[data-app-theme]:before,.shell[data-app-theme]:after{display:none!important}
+.shell[data-app-theme] .brandHero{filter:none}
+.shell[data-app-theme] .panel,
+.shell[data-app-theme] .marketCard,
+.shell[data-app-theme] .insight,
+.shell[data-app-theme] .riskLevels>div,
+.shell[data-app-theme] .researchBlock{
+ border-color:var(--dex-line);
+ background:var(--dex-panel);
+ box-shadow:none;
+}
