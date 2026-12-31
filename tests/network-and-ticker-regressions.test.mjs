@@ -1254,7 +1254,7 @@ test("floating radar automatically includes every live watchlist asset above +20
  assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
  assert.match(app,/autoOverlayIds/,"crossing +20% must persistently add the asset to the floating radar");
  assert.match(app,/localStorage\.setItem\("cra-overlay-auto-gainers"/,"automatic membership survives app refreshes");
- assert.match(overlay,/items\.sort\(\(a,b\)=>Double\.compare\(overlayChange\(b\),overlayChange\(a\)\)\)/,"native refreshes preserve descending 24h gain order");
+ assert.match(overlay,/items\.sort\(\(a,b\)->Double\.compare\(overlayChange\(b\),overlayChange\(a\)\)\)/,"native refreshes preserve descending 24h gain order");
  assert.match(overlay,/reorderOverlayRows\(\)/,"live quote changes reorder visible overlay rows");
  assert.match(app,/slice\(0,70\)/,"the full 70-asset watchlist capacity must be supported");
  assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/,"native overlay must accept up to the watchlist's 70 assets");
@@ -1262,7 +1262,7 @@ test("floating radar automatically includes every live watchlist asset above +20
 });
 
 test("chart timeframe changes remount the chart state and resistance levels are timeframe-specific, independent and visible-only",()=>{
- assert.match(app,/key=\{selected\+"\|"+interval+"\|"+chosen\.id\}/);
+ assert.ok(app.includes('key={selected+"|"+interval+"|"+chosen.id}'));
  assert.match(app,/calculateResistanceLevels\(candles:ChartCandle\[\],interval:Interval\)/,"resistance detection must use the active timeframe");
  assert.match(app,/const settings:Record<Interval,/,"resistance tolerances and spacing must be calibrated per timeframe");
  assert.match(app,/z\.touches>=2\|\|z\.strongest>=cfg\.strong/,"a displayed zone must have independent repeat reactions or a strong rejection");
@@ -1275,5 +1275,5 @@ test("chart timeframe changes remount the chart state and resistance levels are 
 test("late chart requests cannot overwrite candles after a timeframe switch",()=>{
  assert.match(app,/chartHistoryKeyRef\.current!==historyKey/);
  assert.match(app,/chartHistoryKeyRef\.current!==requestKey/);
- assert.match(app,/key=\{selected\+"\|"+interval+"\|"+chosen\.id\}/);
+ assert.ok(app.includes('key={selected+"|"+interval+"|"+chosen.id}'));
 });
