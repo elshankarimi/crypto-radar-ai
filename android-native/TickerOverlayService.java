@@ -1163,7 +1163,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   private void addSourceMenuRow(LinearLayout menu,String source,String detail,boolean selected,boolean enabled){
     LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(10),dp(8),dp(10),dp(8));row.setGravity(Gravity.CENTER_VERTICAL);
     GradientDrawable rowBg=new GradientDrawable();rowBg.setColor(selected?0x5561E6D0:0x1FFFFFFF);rowBg.setCornerRadius(dp(11));row.setBackground(rowBg);
-    TextView name=new TextView(this);name.setText((selected?"✓  ":"")+" "+source);name.setTextColor(selected?0xFF78A9FF:0xFFF2F7FC);name.setTextSize(12);name.setTypeface(null,selected?1:0);
+    TextView name=new TextView(this);name.setText((selected?"✓  ":"")+" "+source);name.setTextColor(selected?0xFF61E6D0:0xFFEDF5FF);name.setTextSize(12);name.setTypeface(null,selected?1:0);
     TextView sub=new TextView(this);sub.setText(detail);sub.setTextColor(0xFF91A5C0);sub.setTextSize(9);
     row.addView(name);row.addView(sub);
     if(enabled)row.setOnClickListener(v->{
