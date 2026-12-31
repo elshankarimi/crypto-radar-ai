@@ -57,6 +57,7 @@ public class TickerOverlayService extends Service {
   private WindowManager wm;
   private LinearLayout panel;
   private LinearLayout rowsContainer;
+  private ScrollView rowsScroll;
   private PulseLineView pulseLine;
   private volatile long lastLiveDataAt=0L;
   private WindowManager.LayoutParams params;
@@ -256,7 +257,7 @@ public class TickerOverlayService extends Service {
 
   private void setItems(String raw){
     try{
-      if(raw==null||raw.length()>16000)return;
+      if(raw==null||raw.length()>64000)return;
       closeRareSocket();
       synchronized(availableSources){availableSources.clear();}
       sourceScanCompleted=false;lastSourceScanAt=0;
@@ -264,7 +265,7 @@ public class TickerOverlayService extends Service {
       synchronized(items){
         items.clear();
         synchronized(kcexLiveUpdatesAt){kcexLiveUpdatesAt.clear();}
-        for(int i=0;i<Math.min(8,array.length());i++){
+        for(int i=0;i<Math.min(70,array.length());i++){
           JSONObject source=array.getJSONObject(i);
           String symbol=source.optString("symbol","");
           String kind=source.optString("kind","").toLowerCase(Locale.ROOT);
@@ -283,10 +284,17 @@ public class TickerOverlayService extends Service {
           }
           items.add(safe);
         }
+        items.sort((a,b)->Double.compare(overlayChange(b),overlayChange(a)));
       }
       persistItems();
     }catch(Exception ignored){}
   }
+
+  private double overlayChange(JSONObject item){try{return Double.parseDouble(item.optString("change","0"));}catch(Exception ignored){return Double.NEGATIVE_INFINITY;}}
+
+  private void sortOverlayItems(){synchronized(items){items.sort((a,b)->Double.compare(overlayChange(b),overlayChange(a)));}}
+
+  private void reorderOverlayRows(){if(rowsContainer==null)return;final int scrollY=rowsScroll==null?0:rowsScroll.getScrollY();Map<String,View> byKey=new HashMap<>();for(int i=0;i<rowsContainer.getChildCount();i++){View row=rowsContainer.getChildAt(i);Object tag=row.getTag();if(tag instanceof String)byKey.put((String)tag,row);}rowsContainer.removeAllViews();synchronized(items){for(JSONObject item:items){View row=byKey.get(stableItemKey(item));if(row!=null)rowsContainer.addView(row);}}if(rowsScroll!=null)rowsScroll.post(()->rowsScroll.scrollTo(0,scrollY));}
 
   private void loadSavedItems(){
     String raw=getSharedPreferences("radar_overlay",MODE_PRIVATE).getString("items","[]");
@@ -353,14 +361,20 @@ public class TickerOverlayService extends Service {
       panel.addView(header,new LinearLayout.LayoutParams(-1,-2));
       rowsContainer=new LinearLayout(this);
       rowsContainer.setOrientation(LinearLayout.VERTICAL);
-      panel.addView(rowsContainer,new LinearLayout.LayoutParams(-1,-2));
+      rowsScroll=new ScrollView(this);
+      rowsScroll.setFillViewport(false);
+      rowsScroll.setVerticalScrollBarEnabled(true); // Keep the 70-asset radar scrollable within the handset overlay.
+      rowsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+      rowsScroll.addView(rowsContainer,new ScrollView.LayoutParams(-1,-2));
+      int initialRows; synchronized(items){initialRows=items.size();}
+      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,dp(Math.max(60,Math.min(420,initialRows*68))*overlayScale)));
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsContainer.setOnTouchListener(dragTouchListener);
-      try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;throw error;}
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);
+      try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;rowsScroll=null;throw error;}
     }
     applyOverlayBackground();
     int sidePadding=dp(Math.max(4,Math.min(12,overlayWidth/20f))*overlayScale);
@@ -396,16 +410,17 @@ public class TickerOverlayService extends Service {
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         boolean twoLineLayout=true;
         LinearLayout row=new LinearLayout(this);
+        row.setTag(viewKey);
         row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setOnTouchListener(dragTouchListener);
+        
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
         GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setOnTouchListener(dragTouchListener);
+        
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
         sym.setTextColor(Color.WHITE);
@@ -449,7 +464,7 @@ public class TickerOverlayService extends Service {
         price.setPadding(dp(2*overlayScale),0,dp(2*overlayScale),0);
         price.setIncludeFontPadding(false);
         price.setLetterSpacing(-0.02f);
-        sym.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);
+        
         if(twoLineLayout){
           sym.setTypeface(null,0);sym.setTextSize(responsiveTextSize(10f));
           top.addView(sym,new LinearLayout.LayoutParams(0,-2,1.0f));
@@ -468,6 +483,7 @@ public class TickerOverlayService extends Service {
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
+    if(rowsScroll!=null){int count; synchronized(items){count=items.size();}ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=dp(Math.max(60,Math.min(420,count*68))*overlayScale);rowsScroll.setLayoutParams(scrollParams);}
     if(pulseLine!=null)pulseLine.invalidate();
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
@@ -523,8 +539,8 @@ public class TickerOverlayService extends Service {
         current.put("updatedAt",System.currentTimeMillis());
       }catch(Exception ignored){}
     }
-    lastLiveDataAt=System.currentTimeMillis();persistItems();
-    handler.post(()->{updateItemViews(itemKey);if(pulseLine!=null)pulseLine.invalidate();});
+    sortOverlayItems();lastLiveDataAt=System.currentTimeMillis();persistItems();
+    handler.post(()->{updateItemViews(itemKey);reorderOverlayRows();if(pulseLine!=null)pulseLine.invalidate();});
   }
 
   private java.util.Set<String> getKcexSpotMarkets(){
@@ -1069,7 +1085,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setRequestProperty("Accept","application/json");
       if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.71");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.81");
       if(c.getResponseCode()!=200)return null;
       int declared=c.getContentLength();
       if(declared>1_000_000)return null;
@@ -1192,7 +1208,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("items",array.toString()).apply();
   }
 
-  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;pulseLine=null;}}
+  private void removePanel(){if(panel!=null){try{if(wm!=null)wm.removeView(panel);}catch(Exception ignored){}panel=null;rowsContainer=null;rowsScroll=null;pulseLine=null;}}
   @Override public void onTaskRemoved(Intent rootIntent){
     scheduleRestart();
     super.onTaskRemoved(rootIntent);
