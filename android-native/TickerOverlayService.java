@@ -75,6 +75,27 @@ public class TickerOverlayService extends Service {
       }
     }
   };
+  private final View.OnTouchListener rowsDragTouchListener=new View.OnTouchListener(){
+    private int startX,startY,originX,originY;private boolean dragging;
+    @Override public boolean onTouch(View view,MotionEvent event){
+      if(params==null||wm==null||panel==null)return false;
+      switch(event.getActionMasked()){
+        case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;dragging=false;return false;
+        case MotionEvent.ACTION_MOVE:
+          int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;
+          boolean horizontal=Math.abs(dx)>5&&Math.abs(dx)>Math.abs(dy);
+          boolean verticalAtScrollEdge=Math.abs(dy)>5&&rowsScroll!=null&&!rowsScroll.canScrollVertically(dy>0?-1:1);
+          if(!dragging&&(horizontal||verticalAtScrollEdge)){
+            dragging=true;
+            MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);view.onTouchEvent(cancel);cancel.recycle();
+          }
+          if(dragging){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}
+          return false;
+        case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:boolean wasDragging=dragging;dragging=false;return wasDragging;
+        default:return dragging;
+      }
+    }
+  };
   private final Handler handler=new Handler(Looper.getMainLooper());
   private ExecutorService io;
   private ExecutorService sourceScanIo;
@@ -372,7 +393,7 @@ public class TickerOverlayService extends Service {
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);sourceButton.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsScroll.setOnTouchListener(dragTouchListener);rowsContainer.setOnTouchListener(dragTouchListener);
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);sourceButton.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsScroll.setOnTouchListener(rowsDragTouchListener);
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;rowsScroll=null;throw error;}
     }
     applyOverlayBackground();
@@ -479,7 +500,7 @@ public class TickerOverlayService extends Service {
           top.addView(pct,new LinearLayout.LayoutParams(-2,-2));
           row.addView(top,new LinearLayout.LayoutParams(-1,-2));
         }
-        row.setOnTouchListener(dragTouchListener);top.setOnTouchListener(dragTouchListener);sym.setOnTouchListener(dragTouchListener);pct.setOnTouchListener(dragTouchListener);price.setOnTouchListener(dragTouchListener);rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
     if(rowsScroll!=null){int contentWidth=Math.max(1,params.width-panel.getPaddingLeft()-panel.getPaddingRight());rowsContainer.measure(View.MeasureSpec.makeMeasureSpec(contentWidth,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));int contentHeight=rowsContainer.getMeasuredHeight();int maxHeight=dp(420*overlayScale);ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=Math.min(contentHeight,maxHeight);rowsScroll.setLayoutParams(scrollParams);}
