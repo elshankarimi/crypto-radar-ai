@@ -1259,6 +1259,7 @@ test("floating radar automatically includes every live watchlist asset above +20
  assert.match(app,/slice\(0,70\)/,"the full 70-asset watchlist capacity must be supported");
  assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/,"native overlay must accept up to the watchlist's 70 assets");
  assert.match(overlay,/new ScrollView\(this\)/,"the expanded floating radar must remain scrollable on a handset screen");
+ assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)[\s\S]{0,250}\[overlayOn,overlayCount,overlaySelectedIds,autoOverlayIds/,"the native overlay must receive the new row list immediately when a live watchlist asset crosses +20%");
 });
 
 test("chart timeframe changes remount the chart state and resistance levels are timeframe-specific, independent and visible-only",()=>{
