@@ -284,10 +284,17 @@ public class TickerOverlayService extends Service {
           }
           items.add(safe);
         }
+        items.sort((a,b)->Double.compare(overlayChange(b),overlayChange(a)));
       }
       persistItems();
     }catch(Exception ignored){}
   }
+
+  private double overlayChange(JSONObject item){try{return Double.parseDouble(item.optString("change","0"));}catch(Exception ignored){return Double.NEGATIVE_INFINITY;}}
+
+  private void sortOverlayItems(){synchronized(items){items.sort((a,b)->Double.compare(overlayChange(b),overlayChange(a)));}}
+
+  private void reorderOverlayRows(){if(rowsContainer==null)return;final int scrollY=rowsScroll==null?0:rowsScroll.getScrollY();Map<String,View> byKey=new HashMap<>();for(int i=0;i<rowsContainer.getChildCount();i++){View row=rowsContainer.getChildAt(i);Object tag=row.getTag();if(tag instanceof String)byKey.put((String)tag,row);}rowsContainer.removeAllViews();synchronized(items){for(JSONObject item:items){View row=byKey.get(stableItemKey(item));if(row!=null)rowsContainer.addView(row);}}if(rowsScroll!=null)rowsScroll.post(()->rowsScroll.scrollTo(0,scrollY));}
 
   private void loadSavedItems(){
     String raw=getSharedPreferences("radar_overlay",MODE_PRIVATE).getString("items","[]");
@@ -403,6 +410,7 @@ public class TickerOverlayService extends Service {
         boolean stale=updated<=0||System.currentTimeMillis()-updated>120_000L;
         boolean twoLineLayout=true;
         LinearLayout row=new LinearLayout(this);
+        row.setTag(viewKey);
         row.setOrientation(twoLineLayout?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         
@@ -475,6 +483,7 @@ public class TickerOverlayService extends Service {
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
+    if(rowsScroll!=null){int count; synchronized(items){count=items.size();}ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=dp(Math.max(60,Math.min(420,count*68))*overlayScale);rowsScroll.setLayoutParams(scrollParams);}
     if(pulseLine!=null)pulseLine.invalidate();
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
@@ -530,8 +539,8 @@ public class TickerOverlayService extends Service {
         current.put("updatedAt",System.currentTimeMillis());
       }catch(Exception ignored){}
     }
-    lastLiveDataAt=System.currentTimeMillis();persistItems();
-    handler.post(()->{updateItemViews(itemKey);if(pulseLine!=null)pulseLine.invalidate();});
+    sortOverlayItems();lastLiveDataAt=System.currentTimeMillis();persistItems();
+    handler.post(()->{updateItemViews(itemKey);reorderOverlayRows();if(pulseLine!=null)pulseLine.invalidate();});
   }
 
   private java.util.Set<String> getKcexSpotMarkets(){
