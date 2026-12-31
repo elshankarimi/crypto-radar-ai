@@ -1267,3 +1267,10 @@ test("chart timeframe changes remount the chart state and resistance levels are 
  assert.match(app,/visibleResistanceLevels=resistanceLevels\.filter/,"off-chart resistance lines must be hidden instead of distorting chart scaling");
  assert.match(app,/visibleResistanceLevels\.map\(\(level,index\)=>/,"only visible validated resistance zones may be drawn");
 });
+
+
+test("late chart requests cannot overwrite candles after a timeframe switch",()=>{
+ assert.match(app,/chartHistoryKeyRef\.current!==historyKey/);
+ assert.match(app,/chartHistoryKeyRef\.current!==requestKey/);
+ assert.match(app,/key=\{selected\+"\\|"+interval\+"\\|"+chosen\.id\}/);
+});
