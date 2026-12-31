@@ -1735,3 +1735,14 @@ button:disabled{cursor:not-allowed}
   box-shadow:0 8px 26px rgba(0,0,0,.28);
  }
 }
+
+/* CEX-first token search metadata and touch-friendly actions */
+.tokenValidityBadge,.tokenCexBadge{display:inline-flex;align-items:center;gap:4px;margin:4px 5px;padding:3px 7px;border:1px solid var(--border,#29415f);border-radius:999px;font-size:10px;font-weight:700;line-height:1.4;vertical-align:middle}
+.tokenValidityBadge{color:#74dfad;background:rgba(48,180,120,.09);border-color:rgba(74,190,135,.28)}
+.tokenCexBadge.listed{color:#74dfad;background:rgba(48,180,120,.09);border-color:rgba(74,190,135,.28)}
+.tokenCexBadge.unknown{color:var(--muted,#91a5c0);background:rgba(145,165,192,.07)}
+.contractCopyButton{display:inline-flex;align-items:center;gap:6px;max-width:100%;margin:3px 0;padding:5px 7px;border:1px solid var(--border,#29415f);border-radius:7px;background:rgba(120,169,255,.07);color:var(--text,#edf5ff);font:inherit;font-size:10px;overflow-wrap:anywhere;word-break:break-all;text-align:left;cursor:pointer}
+.contractCopyButton:active{transform:scale(.98)}
+.searchResultsPanel .iconBtn{min-width:32px;min-height:32px;margin-inline:4px;font-size:18px}
+.searchResultsPanel .alertItem{overflow-wrap:anywhere}
+.searchResultsPanel .cexListingChoice{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;margin:3px 5px 3px 0}
