@@ -1388,8 +1388,8 @@ body{
  padding:7px;
  border:1px solid var(--dex-line);
  border-radius:14px;
- background:rgba(11,23,39,.97);
- backdrop-filter:blur(14px);
+ background:#0B1727;
+ backdrop-filter:none;
  scrollbar-width:none;
 }
 .pageNav::-webkit-scrollbar{display:none}
@@ -1587,7 +1587,7 @@ button{font-family:inherit;touch-action:manipulation}
 .researchBlock>a,.researchPanel .insight a,.researchPanel .alertItem a,.unlockPanel a{color:var(--dex-cyan)}
 .smartSignalList{border-color:#71552B;background:#302719;color:#F3D69E}
 .smartSignalList>div,.smartSignalList b{color:#F3D69E}
-.alertModalBackdrop,.marketPulseModalBackdrop,.newsPopupBackdrop{background:rgba(4,10,19,.78);backdrop-filter:blur(5px)}
+.alertModalBackdrop,.marketPulseModalBackdrop,.newsPopupBackdrop{background:rgba(4,10,19,.82);backdrop-filter:none}
 .alertModal,.marketPulseModal,.newsPopup{
  border:1px solid var(--dex-line);
  border-radius:17px;
