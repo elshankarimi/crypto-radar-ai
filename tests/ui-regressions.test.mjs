@@ -186,6 +186,8 @@ test("DEX-native restyling preserves Crypto Radar pages and real market-data fea
 test("native floating radar uses the same DEX palette and source-menu surfaces",()=>{
  assert.match(overlay,/OVERLAY_GRADIENTS=\{\{0xFF07111F,0xFF101D30\}/);
  assert.match(overlay,/background\.setCornerRadius\(dp\(17\)\)/);
+ assert.match(overlay,/rowBackground\.setColor\(0xFF16263D\)/);
+ assert.match(overlay,/rowBackground\.setCornerRadius\(dp\(11\)\)/);
  assert.match(overlay,/0xFF61E6D0/);
  assert.match(overlay,/0xFF6BE3A2/);
  assert.match(overlay,/0xFFFF8294/);
