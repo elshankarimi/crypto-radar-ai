@@ -366,7 +366,6 @@ public class TickerOverlayService extends Service {
       rowsScroll.setVerticalScrollBarEnabled(true); // Keep the 70-asset radar scrollable within the handset overlay.
       rowsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
       rowsScroll.addView(rowsContainer,new ScrollView.LayoutParams(-1,-2));
-      int initialRows; synchronized(items){initialRows=items.size();}
       panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,0));
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;
