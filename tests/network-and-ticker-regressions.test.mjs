@@ -1230,16 +1230,16 @@ test("no-VPN trade flow prioritizes fresh public Nobitex and Wallex executions b
 });
 
 test("chart shows only distinct important confirmed resistance zones for the selected timeframe",()=>{
-  assert.ok(app.includes("function calculateResistanceLevels(candles:ChartCandle[])"));
-  assert.ok(app.includes("h<candles[i-1].high||h<candles[i-2].high||h<candles[i+1].high||h<candles[i+2].high"));
-  assert.ok(app.includes("clusterTolerance=Math.max(current*.005,medianRange*.5)"),"nearby pivot highs must be grouped into one resistance zone");
-  assert.ok(app.includes("minLevelGap=Math.max(current*.01,medianRange*.6)"),"separate displayed resistance lines must have meaningful price separation");
-  assert.ok(app.includes("g.pivots.length>=2||g.pivots[0].rejection>=.015"),"a resistance must have repeated independent reactions or one unusually strong rejection");
-  assert.ok(app.includes("return selected.sort((a,b)=>a-b)"),"only available distinct levels are returned, nearest first");
-  assert.ok(!app.includes("fallbackStep=Math.max"),"resistance levels must never be fabricated from ATR spacing");
-  assert.ok(app.includes('textAnchor="middle"'));
-  assert.ok(app.includes("resistanceLevels={chartResistanceLevels}"));
-  assert.ok(app.includes("...resistanceLevels],W=1000"),"real resistance lines remain included in the chart price scale");
+ assert.ok(app.includes("function calculateResistanceLevels(candles:ChartCandle[],interval:Interval)"));
+ assert.ok(app.includes("const settings:Record<Interval,"));
+ assert.ok(app.includes("z.touches>=2||z.strongest>=cfg.strong"),"a zone requires independent reactions or a strong rejection");
+ assert.ok(app.includes("selected.every(level=>Math.abs(zone.price-level)>=minimumGap)"),"displayed resistance zones must be separated");
+ assert.ok(app.includes("visibleResistanceLevels=resistanceLevels.filter"),"off-chart levels are hidden");
+ assert.ok(app.includes("visibleResistanceLevels.map((level,index)=>"),"only visible validated levels are drawn");
+ assert.ok(app.includes("...visibleResistanceLevels],W=1000"),"only visible resistance zones affect chart scaling");
+ assert.ok(!app.includes("fallbackStep=Math.max"),"resistance levels must never be fabricated from ATR spacing");
+ assert.ok(app.includes('textAnchor="middle"'));
+ assert.ok(app.includes("resistanceLevels={chartResistanceLevels}"));
 });
 
 test("timeframe changes reset the chart to the newest candles without future offset",()=>{
@@ -1250,9 +1250,12 @@ test("timeframe changes reset the chart to the newest candles without future off
 
 test("floating radar automatically includes every live watchlist asset above +20% and ranks by 24h gain",()=>{
  assert.match(app,/change>20/,"the automatic radar candidate threshold must be strictly greater than +20%");
- assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.qualified\]\)/,"automatic gainers must be unioned with manual/default selections");
+ assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.latest\.autoOverlayIds\]\)/,"automatic gainers must be unioned with manual/default selections");
  assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
- assert.match(app,/overlayRankingKey/,"live ranking changes must refresh the native overlay payload");
+ assert.match(app,/autoOverlayIds/,"crossing +20% must persistently add the asset to the floating radar");
+ assert.match(app,/localStorage\.setItem\("cra-overlay-auto-gainers"/,"automatic membership survives app refreshes");
+ assert.match(overlay,/items\.sort\(\(a,b\)=>Double\.compare\(overlayChange\(b\),overlayChange\(a\)\)\)/,"native refreshes preserve descending 24h gain order");
+ assert.match(overlay,/reorderOverlayRows\(\)/,"live quote changes reorder visible overlay rows");
  assert.match(app,/slice\(0,70\)/,"the full 70-asset watchlist capacity must be supported");
  assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/,"native overlay must accept up to the watchlist's 70 assets");
  assert.match(overlay,/new ScrollView\(this\)/,"the expanded floating radar must remain scrollable on a handset screen");
