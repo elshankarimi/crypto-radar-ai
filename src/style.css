@@ -1717,3 +1717,21 @@ button:disabled{cursor:not-allowed}
  background:var(--dex-panel);
  box-shadow:none;
 }
+
+/* Mobile navigation follows the DEX native bottom-tab pattern without reordering pages. */
+@media(max-width:700px){
+ .shell{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+ .pageNav{
+  position:fixed;
+  top:auto;
+  bottom:max(8px,env(safe-area-inset-bottom));
+  left:50%;
+  right:auto;
+  transform:translateX(-50%);
+  width:calc(100% - 24px);
+  max-width:1096px;
+  margin:0;
+  z-index:100;
+  box-shadow:0 8px 26px rgba(0,0,0,.28);
+ }
+}
