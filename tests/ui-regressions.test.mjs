@@ -150,3 +150,33 @@ test("chart price and candles use one shared source selector",()=>{
   assert.ok(app.includes("probeSpotSource(chosen.pair||chosen.id,source,chosen.name)"));
   assert.ok(css.includes(".chartSourceMenuSectionTitle"));
 });
+
+
+test("Crypto Radar uses the DEX Autopilot native palette, card geometry and mobile spacing",()=>{
+ assert.match(css,/--dex-bg:#07111F/);
+ assert.match(css,/--dex-panel:#101D30/);
+ assert.match(css,/--dex-panel-2:#16263D/);
+ assert.match(css,/--dex-line:#263A55/);
+ assert.match(css,/--dex-text:#EDF5FF/);
+ assert.match(css,/--dex-muted:#91A5C0/);
+ assert.match(css,/--dex-cyan:#61E6D0/);
+ assert.match(css,/border-radius:17px/);
+ assert.match(css,/border-radius:15px/);
+ assert.match(css,/border-radius:22px/);
+ assert.match(css,/viewport-fit=cover/);
+ assert.match(css,/env\(safe-area-inset-top\)/);
+ assert.match(css,/env\(safe-area-inset-bottom\)/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
+
+test("DEX-native restyling preserves Crypto Radar pages and real market-data features",()=>{
+ for(const marker of ['className="pageNav"','className="marketPulseShell"','className="panel chartPanel"','className="panel watchPanel"','className="panel verdictPanel"','className="panel intelligencePanel"','className="panel researchPanel"','className="panel overlaySettingsPanel"','className="panel alertRulesGrid"']){
+  assert.ok(app.includes(marker)||app.includes(marker.replace('className="panel alertRulesGrid"','className="alertRulesGrid"')),marker);
+ }
+ assert.match(app,/fetchAggregatedQuote/);
+ assert.match(app,/fetchChartCandles/);
+ assert.match(app,/fetchTradeFlow/);
+ assert.match(app,/AIAnalystPanel/);
+ assert.match(app,/LitAnalysisPanel/);
+ assert.match(app,/calculateResistanceLevels/);
+});
