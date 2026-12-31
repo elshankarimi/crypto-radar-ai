@@ -527,7 +527,7 @@ test("floating radar price color follows 24h movement and uses larger bold typog
   assert.match(overlay, /pct\.setAutoSizeTextTypeUniformWithConfiguration/);
   assert.match(overlay, /dragTouchListener/);
   assert.match(overlay, /panel\.setOnTouchListener\(dragTouchListener\)/);
-  assert.match(overlay, /rowsContainer\.setOnTouchListener\(dragTouchListener\)/);
+  assert.match(overlay,/rowsScroll\.setVerticalScrollBarEnabled\(true\)/);
   assert.match(overlay, /responsiveTextSize\(float base\)/);
 });
 
@@ -633,9 +633,9 @@ test("RARE floating quote uses the shared handset-direct multi-source chain",()=
   assert.match(worker,/market-indicators",60,60,undefined,true/);
 });
 
-test("floating radar renders all eight assets with a bold centered second price line",()=>{
+test("floating radar renders up to seventy assets with a bold centered second price line",()=>{
   assert.match(overlay,/boolean twoLineLayout=true/);
-  assert.match(overlay,/Math\.min\(8,array\.length\(\)\)/);
+  assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/);
   assert.match(overlay,/row\.setOrientation\(twoLineLayout\?LinearLayout\.VERTICAL:LinearLayout\.HORIZONTAL\)/);
   assert.match(overlay,/price\.setGravity\(Gravity\.CENTER\)/);
   assert.match(overlay,/price\.setTextSize\(responsiveTextSize\(22f\)\)/);
@@ -1249,7 +1249,7 @@ test("timeframe changes reset the chart to the newest candles without future off
 
 
 test("floating radar automatically includes every live watchlist asset above +20% and ranks by 24h gain",()=>{
- assert.match(app,/change>20/,"the automatic radar candidate threshold must be strictly greater than +20%");
+ assert.match(app,/Number\(q\.change\)>20/,"the automatic CEX candidate threshold must be strictly greater than +20%");
  assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.latest\.autoOverlayIds\]\)/,"automatic gainers must be unioned with manual/default selections");
  assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
  assert.match(app,/autoOverlayIds/,"crossing +20% must persistently add the asset to the floating radar");
@@ -1275,5 +1275,5 @@ test("chart timeframe changes remount the chart state and resistance levels are 
 test("late chart requests cannot overwrite candles after a timeframe switch",()=>{
  assert.match(app,/chartHistoryKeyRef\.current!==historyKey/);
  assert.match(app,/chartHistoryKeyRef\.current!==requestKey/);
- assert.match(app,/key=\{selected\+"\\|"+interval\+"\\|"+chosen\.id\}/);
+ assert.match(app,/key=\{selected\+"\|"+interval+"\|"+chosen\.id\}/);
 });
