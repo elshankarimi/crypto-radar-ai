@@ -194,3 +194,12 @@ test("native floating radar uses the same DEX palette and source-menu surfaces",
  assert.match(overlay,/new int\[\]\{0xF207111F,0xF2101D30\}/);
  assert.match(overlay,/0xFFEDF5FF/);
 });
+
+
+test("DEX visual refresh preserves Persian RTL and the existing user-controlled page order",()=>{
+ assert.match(app,/dir=\{language==="fa"\?"rtl":"ltr"\}/);
+ assert.match(app,/pageOrder\.map\(page=>/);
+ assert.match(app,/navigatePage\(pageOrder\[/);
+ assert.match(css,/\.pageNav button\.active/);
+ assert.match(html,/viewport-fit=cover/);
+});
