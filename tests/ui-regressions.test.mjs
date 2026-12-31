@@ -205,3 +205,19 @@ test("DEX visual refresh preserves Persian RTL and the existing user-controlled 
  assert.match(css,/padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)/);
  assert.match(html,/viewport-fit=cover/);
 });
+
+test("token search prioritizes CEX listings and exposes watch stars, truthful identity status, chain and copyable contract",()=>{
+  assert.match(app,/CEX · منابع متمرکز/);
+  assert.match(app,/DEX · منابع غیرمتمرکز/);
+  assert.match(app,/toggleCexSearchWatch\(c,x\)/);
+  assert.match(app,/toggleDexSearchWatch\(t\)/);
+  assert.match(app,/✓ فهرست فعال CEX/);
+  assert.match(app,/✓ هویت بازار/);
+  assert.match(app,/این نشان، تأیید امنیت یا بی‌خطر بودن قرارداد نیست/);
+  assert.match(app,/CHAIN_LABELS\[t\.chainId\]\|\|t\.chainId/);
+  assert.match(app,/copyTokenContract\(t\.address\)/);
+  assert.match(app,/navigator\.clipboard\.writeText\(address\)/);
+  assert.match(app,/verifySearchDexListings\(dex\.value\)/);
+  assert.match(css,/\.tokenValidityBadge/);
+  assert.match(css,/\.contractCopyButton/);
+});
