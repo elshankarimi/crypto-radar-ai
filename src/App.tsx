@@ -225,6 +225,59 @@ function calculateResistanceLevels(candles:ChartCandle[],interval:Interval):numb
  }
  return selected.sort((a,b)=>a-b);
 }
+function calculateSupportLevel(candles:ChartCandle[],interval:Interval):number{
+ const last=candles[candles.length-1];
+ if(!last||candles.length<40)return 0;
+ const current=Number(last.close);
+ if(!Number.isFinite(current)||current<=0)return 0;
+ const settings:Record<Interval,{cluster:number;gap:number;strong:number;touchGap:number;wing:number}>={
+  "5m":{cluster:.18,gap:.55,strong:.018,touchGap:6,wing:2},
+  "15m":{cluster:.20,gap:.60,strong:.018,touchGap:5,wing:2},
+  "1h":{cluster:.22,gap:.65,strong:.020,touchGap:5,wing:2},
+  "4h":{cluster:.25,gap:.75,strong:.022,touchGap:4,wing:2},
+  "1d":{cluster:.28,gap:.85,strong:.025,touchGap:3,wing:2},
+  "1w":{cluster:.32,gap:1.0,strong:.030,touchGap:2,wing:1},
+  "1M":{cluster:.38,gap:1.15,strong:.035,touchGap:2,wing:1}
+ };
+ const cfg=settings[interval],ranges=candles.slice(1).map((c,i)=>Math.max(c.high-c.low,Math.abs(c.high-candles[i].close),Math.abs(c.low-candles[i].close))).filter(v=>Number.isFinite(v)&&v>0).sort((a,b)=>a-b);
+ const atr=ranges.length?ranges[Math.floor(ranges.length*.6)]:current*.004;
+ const tolerance=Math.max(atr*cfg.cluster,current*(interval==="5m"?.0015:interval==="15m"?.0025:interval==="1h"?.0035:interval==="4h"?.005:interval==="1d"?.008:interval==="1w"?.012:.018));
+ const minimumGap=Math.max(atr*cfg.gap,current*(interval==="5m"?.004:interval==="15m"?.005:interval==="1h"?.006:interval==="4h"?.008:interval==="1d"?.012:interval==="1w"?.02:.03));
+ const start=Math.max(0,candles.length-600),data=candles.slice(start),pivots:Array<{price:number;index:number;rejection:number;volume:number}>=[];
+ for(let i=cfg.wing;i<data.length-cfg.wing;i++){
+  const low=Number(data[i].low);
+  if(!Number.isFinite(low)||low>=current*.998)continue;
+  let pivot=true;
+  for(let j=1;j<=cfg.wing;j++)if(low>data[i-j].low||low>data[i+j].low){pivot=false;break;}
+  if(!pivot)continue;
+  const leftHigh=Math.max(...data.slice(Math.max(0,i-4),i).map(c=>c.high));
+  const rightHigh=Math.max(...data.slice(i+1,Math.min(data.length,i+5)).map(c=>c.high));
+  const rejection=Math.max((leftHigh-low)/low,(rightHigh-low)/low);
+  if(!Number.isFinite(rejection)||rejection<Math.max(.004,atr/low*.7))continue;
+  pivots.push({price:low,index:i,rejection,volume:Number(data[i].volume)||0});
+ }
+ const zones:Array<{price:number;pivots:typeof pivots;latest:number}>=[];
+ for(const pivot of pivots){
+  let zone=zones.find(z=>Math.abs(z.price-pivot.price)<=tolerance);
+  if(!zone){zones.push({price:pivot.price,pivots:[pivot],latest:pivot.index});continue;}
+  zone.pivots.push(pivot);
+  const prices=zone.pivots.map(p=>p.price).sort((a,b)=>a-b);
+  zone.price=prices[Math.floor(prices.length/2)];
+  zone.latest=Math.max(zone.latest,pivot.index);
+ }
+ const avgVolume=data.slice(-Math.min(50,data.length)).reduce((sum,c)=>sum+(Number(c.volume)||0),0)/Math.max(1,Math.min(50,data.length));
+ const qualified=zones.map(zone=>{
+  const independent:number[]=[];
+  for(const p of zone.pivots.slice().sort((a,b)=>a.index-b.index))if(!independent.length||p.index-independent[independent.length-1]>=cfg.touchGap)independent.push(p.index);
+  const strongest=Math.max(...zone.pivots.map(p=>p.rejection));
+  const volumeRatio=avgVolume>0?zone.pivots.reduce((sum,p)=>sum+p.volume,0)/zone.pivots.length/avgVolume:1;
+  const recency=zone.latest/Math.max(1,data.length-1);
+  return {...zone,touches:independent.length,strongest,score:independent.length*5+Math.min(5,strongest*100)+Math.min(2,Math.max(0,volumeRatio-1))*.5+recency};
+ }).filter(z=>z.price<current*.998&&(z.touches>=2||z.strongest>=cfg.strong)&&current-z.price>=minimumGap);
+ if(!qualified.length)return 0;
+ qualified.sort((a,b)=>b.score-a.score||Math.abs(current-a.price)-Math.abs(current-b.price));
+ return qualified[0].price;
+}
 const TradingChart=memo(function TradingChart({candles,support,resistanceLevels,chartType,indicators,bbPeriod,bbDeviation,chartHeight,resetKey,historyLoading,onLoadOlder}:{candles:ChartCandle[];support:number;resistanceLevels:number[];chartType:"candles"|"line";indicators:{bb:boolean;ema7:boolean;ema30:boolean;ema200:boolean};bbPeriod:number;bbDeviation:number;chartHeight:number;resetKey:string;historyLoading:boolean;onLoadOlder:()=>Promise<void>}) {
  const [panOffset,setPanOffset]=useState(-18),[visibleCount,setVisibleCount]=useState(150),touchStart=useRef<{x:number;y:number;lastX:number;fraction:number}|null>(null),pinchStart=useRef<{distance:number;visibleCount:number;panOffset:number;anchorFraction:number}|null>(null),firstCandleTime=useRef<number|null>(candles[0]?.time??null),lastCandleTime=useRef<number|null>(candles[candles.length-1]?.time??null),olderRequestedThisGesture=useRef(false);
  const allRows=useMemo(()=>buildChartSeries(candles),[candles]),minVisibleBars=Math.min(30,allRows.length),maxVisibleBars=Math.min(300,allRows.length),visibleBars=Math.max(minVisibleBars,Math.min(maxVisibleBars,visibleCount)),futureBars=Math.max(12,Math.ceil(visibleBars*.12)),maxPan=Math.max(0,allRows.length-visibleBars),minPan=-futureBars*2,offset=Math.max(minPan,Math.min(panOffset,maxPan)),visibleEnd=allRows.length-offset,visibleStart=Math.max(0,visibleEnd-visibleBars),rows=allRows.slice(visibleStart,visibleEnd);
@@ -645,7 +698,7 @@ export default function App(){
  useEffect(()=>{if(!startupReady)return;let active=true;dexChangeCursor.current=0;const refreshDexChanges=async()=>{const all=watch.filter(w=>w.kind==="dex"&&w.chain&&w.address);if(!all.length)return;const start=dexChangeCursor.current%all.length,assets=Array.from({length:Math.min(10,all.length)},(_,i)=>all[(start+i)%all.length]);dexChangeCursor.current=(start+assets.length)%all.length;const results=await Promise.allSettled(assets.map(w=>fetchDexChange24h(w.chain!,w.address!)));if(!active)return;setWatch(prev=>{let changed=false;const values=new Map(assets.map((w,i)=>[w.id,results[i]]));const next=prev.map(w=>{const result=values.get(w.id);if(w.kind!=="dex"||!result||result.status!=="fulfilled"||result.value===null||result.value===w.change)return w;changed=true;return {...w,change:result.value};});return changed?next:prev;});};const initial=window.setTimeout(()=>void refreshDexChanges(),25000),timer=window.setInterval(()=>void refreshDexChanges(),60000);return()=>{active=false;clearTimeout(initial);clearInterval(timer);};},[startupReady,dexWatchKey]);
  
  const sortedTop=useMemo(()=>[...top].sort((a,b)=>rankingSort==="volume"?(b.volume24h||0)-(a.volume24h||0):rankingSort==="gainers"?b.change24h-a.change24h:a.change24h-b.change24h),[top,rankingSort]);
- const chartSupport=candles.length?Math.min(...candles.slice(-60).map(c=>c.low)):0;const chartResistanceLevels=useMemo(()=>calculateResistanceLevels(candles,interval),[candles,interval]);
+ const chartSupport=useMemo(()=>calculateSupportLevel(candles,interval),[candles,interval]);const chartResistanceLevels=useMemo(()=>calculateResistanceLevels(candles,interval),[candles,interval]);
  const filtered=useMemo(()=>{const items=watch.filter(w=>(w.symbol+" "+w.name+" "+(w.chain||"")).toLowerCase().includes(query.toLowerCase()));if(watchSort==="manual")return items;const changeOf=(w:WatchItem)=>{const value=(w.kind==="cex"?tickers[w.id]?.change:undefined)??w.change;return typeof value==="number"&&Number.isFinite(value)?value:null;};return items.sort((a,b)=>{const av=changeOf(a),bv=changeOf(b);if(av===null)return bv===null?0:1;if(bv===null)return -1;return watchSort==="gainers"?bv-av:av-bv;});},[watch,query,tickers,watchSort]);
  const searchGlobalWatch=async()=>{const q=query.trim();if(!q||externalBusy)return;setExternalBusy(true);setExternalResults([]);setExternalCexResults([]);const [global,dex,cex]=await Promise.allSettled([searchExternalCoins(q),searchDexTokens(q),searchCexAssets(q)]);if(global.status==="fulfilled")setExternalResults(global.value);if(cex.status==="fulfilled")setExternalCexResults(cex.value);if(dex.status==="fulfilled"&&/^(0x[0-9a-f]{12,}|[1-9A-HJ-NP-Za-km-z]{28,})$/i.test(q))setExternalCexResults(await searchCexAssets(q,dex.value));setExternalBusy(false);};
  const ensureWatchCapacity=(id:string)=>{if(watch.some(x=>x.id===id))return true;if(watch.length>=MAX_WATCHLIST){setError("ظرفیت واچ‌لیست تکمیل است؛ حداکثر ۷۰ دارایی می‌توان اضافه کرد.");return false;}return true;};
