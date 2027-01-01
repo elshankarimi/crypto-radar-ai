@@ -69,9 +69,30 @@ public class TickerOverlayService extends Service {
       switch(event.getActionMasked()){
         case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;moved=false;return true;
         case MotionEvent.ACTION_MOVE:int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;if(Math.abs(dx)>5||Math.abs(dy)>5)moved=true;if(moved){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}}return true;
-        case MotionEvent.ACTION_UP:if(view==closeButton&&!moved)stopByUser();return true;
+        case MotionEvent.ACTION_UP:if(!moved){if(view==closeButton)stopByUser();else if(view==sourceButton)showSourceMenu();}return true;
         case MotionEvent.ACTION_CANCEL:return true;
         default:return true;
+      }
+    }
+  };
+  private final View.OnTouchListener rowsDragTouchListener=new View.OnTouchListener(){
+    private int startX,startY,originX,originY;private boolean dragging;
+    @Override public boolean onTouch(View view,MotionEvent event){
+      if(params==null||wm==null||panel==null)return false;
+      switch(event.getActionMasked()){
+        case MotionEvent.ACTION_DOWN:startX=(int)event.getRawX();startY=(int)event.getRawY();originX=params.x;originY=params.y;dragging=false;return false;
+        case MotionEvent.ACTION_MOVE:
+          int dx=(int)event.getRawX()-startX,dy=(int)event.getRawY()-startY;
+          boolean horizontal=Math.abs(dx)>5&&Math.abs(dx)>Math.abs(dy);
+          boolean verticalAtScrollEdge=Math.abs(dy)>5&&rowsScroll!=null&&!rowsScroll.canScrollVertically(dy>0?-1:1);
+          if(!dragging&&(horizontal||verticalAtScrollEdge)){
+            dragging=true;
+            MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);view.onTouchEvent(cancel);cancel.recycle();
+          }
+          if(dragging){params.x=originX-dx;params.y=originY+dy;try{wm.updateViewLayout(panel,params);}catch(RuntimeException ignored){}return true;}
+          return false;
+        case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:boolean wasDragging=dragging;dragging=false;return wasDragging;
+        default:return dragging;
       }
     }
   };
@@ -116,7 +137,7 @@ public class TickerOverlayService extends Service {
       super.onDraw(canvas);
       float width=getWidth(),height=getHeight();if(width<=0||height<=0)return;
       boolean live=lastLiveDataAt>0&&System.currentTimeMillis()-lastLiveDataAt<=REFRESH_MS*2;
-      int color=live?0xFF55DDF7:0xFFFF4B5D;
+      int color=live?0xFF61E6D0:0xFFFF8294;
       linePaint.setColor(color);glowPaint.setColor(color);glowPaint.setAlpha(58);
       float baseline=height*.52f,amplitude=Math.max(dp(3),height*.34f),period=dp(29);
       float phase=(SystemClock.uptimeMillis()%1500L)/1500f*period;
@@ -134,10 +155,10 @@ public class TickerOverlayService extends Service {
   }
 
   private int overlayColorIndex=0;
-  private static final int[][] OVERLAY_GRADIENTS={{0xFF0B1220,0xFF1D3553},{0xFF071F20,0xFF104B43},{0xFF17132B,0xFF39265D},{0xFF111827,0xFF263449},{0xFF2A101C,0xFF54253A},{0xFF082432,0xFF13546A},{0xFF2A1D0B,0xFF59401A},{0xFF2B1422,0xFF66314C},{0xFF0D1D3A,0xFF234A83},{0xFF092C2A,0xFF176B63},{0xFF161E2C,0xFF3A485D},{0xFF23142D,0xFF56356C}};
+  private static final int[][] OVERLAY_GRADIENTS={{0xFF07111F,0xFF101D30},{0xFF071F20,0xFF104B43},{0xFF17132B,0xFF39265D},{0xFF111827,0xFF263449},{0xFF2A101C,0xFF54253A},{0xFF082432,0xFF13546A},{0xFF2A1D0B,0xFF59401A},{0xFF2B1422,0xFF66314C},{0xFF0D1D3A,0xFF234A83},{0xFF092C2A,0xFF176B63},{0xFF161E2C,0xFF3A485D},{0xFF23142D,0xFF56356C}};
   private int[] overlayGradient(){return OVERLAY_GRADIENTS[Math.floorMod(overlayColorIndex,OVERLAY_GRADIENTS.length)];}
   private int overlayBackgroundColor(){return overlayGradient()[0];}
-  private void applyOverlayBackground(){if(panel!=null){int[] colors=overlayGradient();int alpha=Math.max(0,Math.min(255,overlayOpacity*255/100));GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.argb(alpha,Color.red(colors[0]),Color.green(colors[0]),Color.blue(colors[0])),Color.argb(alpha,Color.red(colors[1]),Color.green(colors[1]),Color.blue(colors[1]))});background.setCornerRadius(dp(15));background.setStroke(dp(1),Color.argb(Math.min(190,alpha),120,180,210));panel.setBackground(background);panel.setElevation(dp(10));panel.setClipToOutline(true);}}
+  private void applyOverlayBackground(){if(panel!=null){int[] colors=overlayGradient();int alpha=Math.max(0,Math.min(255,overlayOpacity*255/100));GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{Color.argb(alpha,Color.red(colors[0]),Color.green(colors[0]),Color.blue(colors[0])),Color.argb(alpha,Color.red(colors[1]),Color.green(colors[1]),Color.blue(colors[1]))});background.setCornerRadius(dp(17));background.setStroke(dp(1),Color.argb(Math.min(190,alpha),38,58,85));panel.setBackground(background);panel.setElevation(dp(4));panel.setClipToOutline(true);}}
   private void cycleOverlayColor(){
     overlayColorIndex=(overlayColorIndex+1)%OVERLAY_GRADIENTS.length;
     getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putInt("colorIndex",overlayColorIndex).apply();
@@ -328,7 +349,7 @@ public class TickerOverlayService extends Service {
       header.setGravity(Gravity.CENTER_VERTICAL);
       TextView title=new TextView(this);
       title.setText("RADAR");
-      title.setTextColor(0xFF66E2BC);
+      title.setTextColor(0xFF61E6D0);
       title.setTextSize(10*overlayScale);
       title.setPadding(2,0,2,0);
       title.setTypeface(null,0);
@@ -337,7 +358,7 @@ public class TickerOverlayService extends Service {
       title.setIncludeFontPadding(false);
       header.addView(title,new LinearLayout.LayoutParams(-2,-2));
       sourceButton=new TextView(this);
-      sourceButton.setTextColor(0xFF8DEBFF);
+      sourceButton.setTextColor(0xFF78A9FF);
       sourceButton.setTextSize(9*overlayScale);
       sourceButton.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.BOLD));
       sourceButton.setGravity(Gravity.CENTER);
@@ -345,13 +366,13 @@ public class TickerOverlayService extends Service {
       sourceButton.setPadding(dp(8),dp(6),dp(8),dp(6));
       sourceButton.setBackground(makeSourceChipBackground());
       sourceButton.setContentDescription("انتخاب منبع قیمت اسپات");
-      sourceButton.setOnClickListener(v->showSourceMenu());
+      
       header.addView(sourceButton,new LinearLayout.LayoutParams(0,-2,1));
       pulseLine=new PulseLineView(this);
       header.addView(pulseLine,new LinearLayout.LayoutParams(dp(pulseWidthDp()*overlayScale),dp(18*overlayScale)));
       TextView close=new TextView(this);
       close.setText("×");
-      close.setTextColor(0xFFFF7887);
+      close.setTextColor(0xFFFF8294);
       close.setTextSize(20*overlayScale);
       close.setGravity(Gravity.CENTER);
       close.setContentDescription("بستن نمایشگر شناور");
@@ -366,14 +387,13 @@ public class TickerOverlayService extends Service {
       rowsScroll.setVerticalScrollBarEnabled(true); // Keep the 70-asset radar scrollable within the handset overlay.
       rowsScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
       rowsScroll.addView(rowsContainer,new ScrollView.LayoutParams(-1,-2));
-      int initialRows; synchronized(items){initialRows=items.size();}
-      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,dp(Math.max(60,Math.min(420,initialRows*68))*overlayScale)));
+      panel.addView(rowsScroll,new LinearLayout.LayoutParams(-1,0));
       params=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
       params.gravity=Gravity.TOP|Gravity.END;
       params.x=18;
       params.y=140;
       params.width=dp(overlayWidth*overlayScale);
-      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);
+      panel.setOnTouchListener(dragTouchListener);header.setOnTouchListener(dragTouchListener);title.setOnTouchListener(dragTouchListener);sourceButton.setOnTouchListener(dragTouchListener);pulseLine.setOnTouchListener(dragTouchListener);rowsScroll.setOnTouchListener(rowsDragTouchListener);
       try{wm.addView(panel,params);}catch(RuntimeException error){panel=null;rowsContainer=null;rowsScroll=null;throw error;}
     }
     applyOverlayBackground();
@@ -416,14 +436,14 @@ public class TickerOverlayService extends Service {
         
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
-        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0x18FFFFFF);rowBackground.setCornerRadius(dp(7));row.setBackground(rowBackground);
+        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0xFF16263D);rowBackground.setCornerRadius(dp(11));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         
         TextView sym=new TextView(this);
         sym.setText(item.optString("symbol"));
-        sym.setTextColor(Color.WHITE);
+        sym.setTextColor(0xFFEDF5FF);
         sym.setTextSize(responsiveTextSize(9f));
         if(Build.VERSION.SDK_INT>=26)sym.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(10*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         sym.setTypeface(null,0);
@@ -431,7 +451,7 @@ public class TickerOverlayService extends Service {
         TextView pct=new TextView(this);
         String displayChange=Math.abs(d)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(d));
         pct.setText((Math.abs(d)<0.01?"":negative?"-":"+")+displayChange+"%");
-        pct.setTextColor(Math.abs(d)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+        pct.setTextColor(Math.abs(d)<0.01?0xFF91A5C0:negative?0xFFFF8294:0xFF6BE3A2);
         pct.setTextSize(responsiveTextSize(9f));
         if(Build.VERSION.SDK_INT>=26)pct.setAutoSizeTextTypeUniformWithConfiguration(Math.max(7,Math.round(7*overlayScale)),Math.max(8,Math.round(10*overlayScale)),1,android.util.TypedValue.COMPLEX_UNIT_SP);
         pct.setTypeface(null,1);
@@ -483,7 +503,7 @@ public class TickerOverlayService extends Service {
         rowsContainer.addView(row,new LinearLayout.LayoutParams(-1,-2));
       }
     }
-    if(rowsScroll!=null){int count; synchronized(items){count=items.size();}ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=dp(Math.max(60,Math.min(420,count*68))*overlayScale);rowsScroll.setLayoutParams(scrollParams);}
+    if(rowsScroll!=null){int contentWidth=Math.max(1,params.width-panel.getPaddingLeft()-panel.getPaddingRight());rowsContainer.measure(View.MeasureSpec.makeMeasureSpec(contentWidth,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));int contentHeight=rowsContainer.getMeasuredHeight();int maxHeight=dp(420*overlayScale);ViewGroup.LayoutParams scrollParams=rowsScroll.getLayoutParams();scrollParams.height=Math.min(contentHeight,maxHeight);rowsScroll.setLayoutParams(scrollParams);}
     if(pulseLine!=null)pulseLine.invalidate();
     try{if(panel.getWindowToken()!=null)wm.updateViewLayout(panel,params);}catch(RuntimeException error){throw error;}
   }
@@ -681,7 +701,7 @@ public class TickerOverlayService extends Service {
     }catch(Exception ignored){return raw==null||raw.isEmpty()?"—":raw;}
   }
 
-  private int overlayPriceColor(double change){return change>0?0xFF42D6A4:change<0?0xFFFF7184:0xFFFFD54A;}
+  private int overlayPriceColor(double change){return change>0?0xFF6BE3A2:change<0?0xFFFF8294:0xFFF5C36A;}
 
   private void updateItemViews(String key){
     JSONObject current=null;
@@ -694,7 +714,7 @@ public class TickerOverlayService extends Service {
       boolean negative=current.optBoolean("changeNegative",value<0);
       String shown=Math.abs(value)<0.01?"0.00":String.format(Locale.US,"%.2f",Math.abs(value));
       change.setText((Math.abs(value)<0.01?"":negative?"-":"+")+shown+"%");
-      change.setTextColor(Math.abs(value)<0.01?0xFFB7C4D6:negative?0xFFFF7184:0xFF42D6A4);
+      change.setTextColor(Math.abs(value)<0.01?0xFF91A5C0:negative?0xFFFF8294:0xFF6BE3A2);
     }
   }
 
@@ -1085,7 +1105,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
       c.setRequestProperty("Accept","application/json");
       if("api.kcex.com".equals(host)||"api.kkcex.com".equals(host))c.setRequestProperty("Content-Type","application/x-www-form-urlencoded");
       c.setRequestProperty("Cache-Control","no-cache, no-store, max-age=0");
-      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.81");
+      c.setRequestProperty("User-Agent","CryptoRadarAI/3.24.87");
       if(c.getResponseCode()!=200)return null;
       int declared=c.getContentLength();
       if(declared>1_000_000)return null;
@@ -1121,8 +1141,8 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
 
   private String getSelectedSource(){return selectedSource==null?"AUTO":selectedSource;}
   private GradientDrawable makeSourceChipBackground(){
-    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xCC12364B,0xCC164E63});
-    bg.setCornerRadius(dp(9));bg.setStroke(dp(1),0xAA54C8E8);return bg;
+    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xCC16263D,0xCC101D30});
+    bg.setCornerRadius(dp(11));bg.setStroke(dp(1),0xAA61E6D0);return bg;
   }
   private void updateSourceButton(){
     if(sourceButton==null)return;
@@ -1138,18 +1158,18 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     if(sourceButton==null)return;
     if(sourcePopup!=null){try{sourcePopup.dismiss();}catch(Exception ignored){}sourcePopup=null;}
     LinearLayout menu=new LinearLayout(this);menu.setOrientation(LinearLayout.VERTICAL);menu.setPadding(dp(8),dp(8),dp(8),dp(8));
-    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xF20B1727,0xF21A3650});bg.setCornerRadius(dp(13));bg.setStroke(dp(1),0xCC55C7E8);menu.setBackground(bg);
+    GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xF207111F,0xF2101D30});bg.setCornerRadius(dp(17));bg.setStroke(dp(1),0xCC263A55);menu.setBackground(bg);
     addSourceMenuRow(menu,"AUTO","اولویت خودکار منابع زنده","AUTO".equals(getSelectedSource()),true);
-    TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF8DAFC6);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
+    TextView heading=new TextView(this);heading.setText("منابع زنده برای دارایی اول");heading.setTextColor(0xFF91A5C0);heading.setTextSize(10);heading.setPadding(dp(8),dp(8),dp(8),dp(4));menu.addView(heading);
     java.util.List<String> snapshot;
     synchronized(availableSources){snapshot=new java.util.ArrayList<>(availableSources);}
     if(!sourceScanCompleted){
-      TextView loading=new TextView(this);loading.setText("در حال بررسی سریع منابع زنده…");loading.setTextColor(0xFFB7C9D8);loading.setTextSize(11);loading.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(loading);
+      TextView loading=new TextView(this);loading.setText("در حال بررسی سریع منابع زنده…");loading.setTextColor(0xFFEDF5FF);loading.setTextSize(11);loading.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(loading);
     }else{
       java.util.LinkedHashSet<String> orderedSources=new java.util.LinkedHashSet<>();
       for(String source:autoSpotPriority())if(snapshot.contains(source)&&java.util.Arrays.asList(SPOT_SOURCES).contains(source))orderedSources.add(source);
       if(orderedSources.isEmpty()){
-        TextView empty=new TextView(this);empty.setText("در این لحظه منبع اسپات زنده‌ای برای این نماد تأیید نشد.");empty.setTextColor(0xFFFFC27A);empty.setTextSize(10);empty.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(empty);
+        TextView empty=new TextView(this);empty.setText("در این لحظه منبع اسپات زنده‌ای برای این نماد تأیید نشد.");empty.setTextColor(0xFFF5C36A);empty.setTextSize(10);empty.setPadding(dp(10),dp(14),dp(10),dp(14));menu.addView(empty);
       }
       for(String source:orderedSources){
         String availability=("CoinGecko".equals(source)||"CoinMarketCap".equals(source))?"میانگین بازار · داده زنده تأیید شد":"قیمت اسپات زنده · داده تأیید شد";
@@ -1162,9 +1182,9 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
   }
   private void addSourceMenuRow(LinearLayout menu,String source,String detail,boolean selected,boolean enabled){
     LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(10),dp(8),dp(10),dp(8));row.setGravity(Gravity.CENTER_VERTICAL);
-    GradientDrawable rowBg=new GradientDrawable();rowBg.setColor(selected?0x5539BFE5:0x1FFFFFFF);rowBg.setCornerRadius(dp(8));row.setBackground(rowBg);
-    TextView name=new TextView(this);name.setText((selected?"✓  ":"")+" "+source);name.setTextColor(selected?0xFF8DEBFF:0xFFF2F7FC);name.setTextSize(12);name.setTypeface(null,selected?1:0);
-    TextView sub=new TextView(this);sub.setText(detail);sub.setTextColor(0xFF91A9BD);sub.setTextSize(9);
+    GradientDrawable rowBg=new GradientDrawable();rowBg.setColor(selected?0x5561E6D0:0x1FFFFFFF);rowBg.setCornerRadius(dp(11));row.setBackground(rowBg);
+    TextView name=new TextView(this);name.setText((selected?"✓  ":"")+" "+source);name.setTextColor(selected?0xFF61E6D0:0xFFEDF5FF);name.setTextSize(12);name.setTypeface(null,selected?1:0);
+    TextView sub=new TextView(this);sub.setText(detail);sub.setTextColor(0xFF91A5C0);sub.setTextSize(9);
     row.addView(name);row.addView(sub);
     if(enabled)row.setOnClickListener(v->{
       selectedSource=source;getSharedPreferences("radar_overlay",MODE_PRIVATE).edit().putString("priceSource",source).apply();

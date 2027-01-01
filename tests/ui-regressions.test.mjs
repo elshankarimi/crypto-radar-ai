@@ -8,7 +8,11 @@ const css = read("../src/style.css");
 const html = read("../index.html");
 const logo = read("../public/icon.svg");
 const lit = read("../src/LitAnalysisPanel.tsx");
+const marketData = read("../src/marketData.ts");
+const intelligence = read("../src/intelligence.ts");
+const litPanel = read("../src/LitAnalysisPanel.tsx");
 const prep = read("../scripts/prepare-android-native.sh");
+const overlay = read("../android-native/TickerOverlayService.java");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
@@ -149,4 +153,118 @@ test("chart price and candles use one shared source selector",()=>{
   assert.doesNotMatch(app,/منبع کندل نمودار/);
   assert.ok(app.includes("probeSpotSource(chosen.pair||chosen.id,source,chosen.name)"));
   assert.ok(css.includes(".chartSourceMenuSectionTitle"));
+});
+
+
+test("Crypto Radar uses the DEX Autopilot native palette, card geometry and mobile spacing",()=>{
+ assert.match(css,/--dex-bg:#07111F/);
+ assert.match(css,/--dex-panel:#101D30/);
+ assert.match(css,/--dex-panel-2:#16263D/);
+ assert.match(css,/--dex-line:#263A55/);
+ assert.match(css,/--dex-text:#EDF5FF/);
+ assert.match(css,/--dex-muted:#91A5C0/);
+ assert.match(css,/--dex-cyan:#61E6D0/);
+ assert.match(css,/border-radius:17px/);
+ assert.match(css,/border-radius:15px/);
+ assert.match(css,/border-radius:22px/);
+ assert.match(html,/viewport-fit=cover/);
+ assert.match(css,/env\(safe-area-inset-top\)/);
+ assert.match(css,/env\(safe-area-inset-bottom\)/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+});
+
+test("DEX-native restyling preserves Crypto Radar pages and real market-data features",()=>{
+ for(const marker of ['className="pageNav"','className="marketPulseShell"','className="panel chartPanel"','className="panel watchPanel"','className="panel verdictPanel"','className="panel intelligencePanel"','className="panel researchPanel"','className="panel overlaySettingsPanel"','className="alertRulesGrid"']){
+  assert.ok(app.includes(marker),marker);
+ }
+ assert.match(app,/fetchAggregatedQuote/);
+ assert.match(app,/fetchChartCandles/);
+ assert.match(app,/fetchTradeFlow/);
+ assert.match(app,/AIAnalystPanel/);
+ assert.match(app,/LitAnalysisPanel/);
+ assert.match(app,/calculateResistanceLevels/);
+});
+
+
+test("native floating radar uses the same DEX palette and source-menu surfaces",()=>{
+ assert.match(overlay,/OVERLAY_GRADIENTS=\{\{0xFF07111F,0xFF101D30\}/);
+ assert.match(overlay,/background\.setCornerRadius\(dp\(17\)\)/);
+ assert.match(overlay,/rowBackground\.setColor\(0xFF16263D\)/);
+ assert.match(overlay,/rowBackground\.setCornerRadius\(dp\(11\)\)/);
+ assert.match(overlay,/0xFF61E6D0/);
+ assert.match(overlay,/0xFF6BE3A2/);
+ assert.match(overlay,/0xFFFF8294/);
+ assert.match(overlay,/new int\[\]\{0xF207111F,0xF2101D30\}/);
+ assert.match(overlay,/0xFFEDF5FF/);
+});
+
+
+test("DEX visual refresh preserves Persian RTL and the existing user-controlled page order",()=>{
+ assert.match(app,/dir=\{language==="fa"\?"rtl":"ltr"\}/);
+ assert.match(app,/pageOrder\.map\(page=>/);
+ assert.match(app,/navigatePage\(pageOrder\[/);
+ assert.match(css,/\.pageNav button\.active/);
+ assert.match(css,/position:fixed;[\s\S]*?bottom:max\(8px,env\(safe-area-inset-bottom\)\)/);
+ assert.match(css,/padding-bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)/);
+ assert.match(html,/viewport-fit=cover/);
+});
+
+test("token search prioritizes CEX listings and exposes watch stars, truthful identity status, chain and copyable contract",()=>{
+  assert.match(app,/CEX · منابع متمرکز/);
+  assert.match(app,/DEX · منابع غیرمتمرکز/);
+  assert.match(app,/toggleCexSearchWatch\(c,x\)/);
+  assert.match(app,/toggleDexSearchWatch\(t\)/);
+  assert.match(app,/✓ فهرست فعال CEX/);
+  assert.match(app,/✓ هویت بازار/);
+  assert.match(app,/این نشان، تأیید امنیت یا بی‌خطر بودن قرارداد نیست/);
+  assert.match(app,/CHAIN_LABELS\[t\.chainId\]\|\|t\.chainId/);
+  assert.match(app,/copyTokenContract\(t\.address\)/);
+  assert.match(app,/navigator\.clipboard\.writeText\(address\)/);
+  assert.match(app,/verifySearchDexListings\(dex\.value\)/);
+  assert.match(css,/\.tokenValidityBadge/);
+  assert.match(css,/\.contractCopyButton/);
+});
+
+
+test("chart timeframe changes anchor the newest candle and normalize candle order",()=>{
+ assert.doesNotMatch(app,/useState\(-18\)/);
+ assert.match(app,/const \[panOffset,setPanOffset\]=useState\(0\)/);
+ assert.match(app,/setPanOffset\(0\);setVisibleCount\(150\)/);
+ assert.match(app,/function parseCandles\(rows:unknown\):ChartCandle\[\]\{[\s\S]*?sort\(\(a,b\)=>a\.time-b\.time\)/);
+ assert.doesNotMatch(app,/className="chartHistoryStatus"/);
+ assert.match(css,/\.chartPanel \.chart\{height:auto!important;min-height:0!important/);
+ assert.match(css,/\.chartPanel \.stats\{margin-top:0!important;padding-top:4px!important/);
+ assert.match(app,/firstCandleTime\.current=null;lastCandleTime\.current=null/);
+ assert.match(app,/if\(first===null\)\{firstCandleTime\.current=null;return;\}/);
+ assert.match(app,/if\(!startupReady\|\|pageForPanel\("chart"\)!==activePage\)return/);
+});
+
+test("institutional market-data requests are deduplicated and cached briefly on-device",()=>{
+ assert.match(marketData,/marketIndicatorCache/);
+ assert.match(marketData,/marketIndicatorInflight/);
+ assert.match(marketData,/now-cached\.at<45_000/);
+ assert.match(marketData,/fetchMarketIndicatorsUncached/);
+});
+
+
+test("trade-flow panels share identical in-flight and short-lived window results",()=>{
+ assert.match(intelligence,/flowResultCache/);
+ assert.match(intelligence,/flowRequestInflight/);
+ assert.match(intelligence,/now-cached\.at<30_000/);
+ assert.match(intelligence,/fetchTradeFlowUncached/);
+ assert.match(intelligence,/fetchDexTradeFlowUncached/);
+});
+
+
+test("hidden page engines defer network work until their page is active",()=>{
+ assert.match(litPanel,/useEffect\(\(\)=>\{if\(props\.hidden\)return;/);
+ assert.match(app,/pageForPanel\("smartFlow"\)!==activePage/);
+ assert.match(app,/pageForPanel\("unlocks"\)!==activePage/);
+ assert.match(app,/pageForPanel\("watch"\)!==activePage/);
+ assert.match(app,/pageForPanel\("verdict"\)!==activePage/);
+ assert.match(app,/setStartupReady\(true\)/);
+ assert.match(app,/useEffect\(\(\)=>\{setAlertVerdict\(analysis\?\.bias\|\|"neutral"\);\},\[analysis\?\.bias\]\);/);
+ assert.doesNotMatch(app,/setTimeout\(\(\)=>setStartupReady\(true\),1800\)/);
+ assert.match(app,/Math\.min\(3,rest\.length\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
 });

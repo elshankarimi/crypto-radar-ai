@@ -397,7 +397,7 @@ async function fetchDirectDerivatives(base:string,now:number,none:InstitutionalI
 }
 
 /** Fetch market indicators from public APIs directly on the handset; never proxy market data through Worker. */
-export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
+async function fetchMarketIndicatorsUncached(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
  const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,""),base=symbol.replace(/(USDT|USDC|USD)$/,"");
  if(!base)throw new Error("Invalid market symbol");
  const now=Date.now(),none=unavailableIndicator("این شاخص از مسیر عمومی مستقیم گوشی قابل دریافت نیست."),networkMode=await getNetworkMode(),macroPromise=Promise.all([fetchEtfFlowIndicator(base,now),fetchLongTermHolderIndicator(base,now)]),macroFields=async()=>{
@@ -472,6 +472,28 @@ export async function fetchMarketIndicators(rawSymbol:string,interval:string,ass
  const bookTotal=bidUsd+askUsd,bookRatio=bookTotal>0?bidUsd/bookTotal:null;
  const orderBook=bookRatio===null?none:scoreIndicator(50+(bookRatio-.5)*180,Math.round(bookRatio*100)+"% عمق سمت خرید","نسبت ارزش دلاری سفارش‌های خرید به مجموع عمق خرید و فروش","Binance Spot Order Book",now);
  return {...(await macroFields()),whales:kcexSignals.whales.score!==null?kcexSignals.whales:none,spotDemand:kcexSignals.spotDemand.score!==null?kcexSignals.spotDemand:spotDemand,smartAccumulation:kcexSignals.smartAccumulation,orderBookImbalance:orderBook,...directDerivatives,fetchedAt:now};
+}
+/**
+ * Short handset-local result cache and single-flight deduplication for expensive
+ * institutional indicator fan-out. It reduces duplicate provider calls across
+ * panels while allowing a fresh refresh every 45 seconds; failures are never cached.
+ */
+const marketIndicatorCache=new Map<string,{at:number;value:MarketIndicatorsBundle}>();
+const marketIndicatorInflight=new Map<string,Promise<MarketIndicatorsBundle>>();
+export async function fetchMarketIndicators(rawSymbol:string,interval:string,asset:{kind?:"cex"|"dex";chain?:string;address?:string;name?:string}={}):Promise<MarketIndicatorsBundle>{
+ const symbol=rawSymbol.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/(USDT|USDC|USD)$/,""),mode=await getNetworkMode();
+ if(!symbol)throw new Error("Invalid market symbol");
+ const key=[mode,symbol,interval,asset.kind||"cex",String(asset.chain||"").toLowerCase(),String(asset.address||"").toLowerCase()].join("|");
+ const now=Date.now(),cached=marketIndicatorCache.get(key);
+ if(cached&&now-cached.at<45_000)return cached.value;
+ const pending=marketIndicatorInflight.get(key);if(pending)return pending;
+ const request=fetchMarketIndicatorsUncached(rawSymbol,interval,asset);
+ marketIndicatorInflight.set(key,request);
+ try{
+  const value=await request;marketIndicatorCache.set(key,{at:Date.now(),value});
+  if(marketIndicatorCache.size>60){const oldest=[...marketIndicatorCache.entries()].sort((a,b)=>a[1].at-b[1].at)[0];if(oldest)marketIndicatorCache.delete(oldest[0]);}
+  return value;
+ }finally{if(marketIndicatorInflight.get(key)===request)marketIndicatorInflight.delete(key);}
 }
 export type ExchangeTicker={price:number;change:number;high:number;low:number;volume:number;sourceTime:number|null};
 /** Live Coinbase spot ticker plus rolling 24h stats for a selected Coinbase product. */

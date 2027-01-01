@@ -205,8 +205,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
-  assert.match(app,/rest\.slice\(0,Math\.min\(13,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
-  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
+  assert.match(app,/rest\.slice\(0,Math\.min\(3,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
+  assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/,"watchlist must poll at a short adaptive cadence");
   assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
   assert.match(research,/translateNewsTitlesDirect/,"news translation must use the first-party Worker path");
   assert.match(research,/fetchWorkerFallback\("\/api\/news\/translate"/,"news translation must use the first-party Worker translation endpoint");
@@ -511,7 +511,7 @@ test("institutional digital oscillators use ETF/LTH, external-first spot flow an
 test("floating radar price color follows 24h movement and uses larger bold typography", () => {
   assert.match(overlay, /price\.setTextColor\(overlayPriceColor\(d\)\)/);
   assert.match(overlay, /price\.setTextSize\(responsiveTextSize\(22f\)\)/);
-  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF42D6A4.*0xFFFF7184.*0xFFFFD54A/);
+  assert.match(overlay, /overlayPriceColor\(double change\).*0xFF6BE3A2.*0xFFFF8294.*0xFFF5C36A/);
   assert.match(overlay, /pct\.setTextSize\(responsiveTextSize\(9f\)\)/);
   assert.match(overlay, /price\.setGravity\(Gravity\.START\|Gravity\.CENTER_VERTICAL\)/);
   assert.match(overlay, /sym\.setMaxWidth/);
@@ -559,8 +559,8 @@ test("main pages can be reordered only after a three-second hold and persist the
 
 test("floating radar heartbeat turns cyan for fresh quotes and red when stale", () => {
   assert.match(overlay, /class PulseLineView extends View/);
-  assert.match(overlay, /0xFF55DDF7/);
-  assert.match(overlay, /0xFFFF4B5D/);
+  assert.match(overlay, /0xFF61E6D0/);
+  assert.match(overlay, /0xFFFF8294/);
   assert.match(overlay, /lastLiveDataAt>0/);
   assert.match(overlay, /lastLiveDataAt=System\.currentTimeMillis\(\)/);
   assert.match(overlay, /postInvalidateDelayed\(55L\)/);
@@ -907,7 +907,7 @@ test("RARE CEX quote fallback uses fresh CoinPaprika spot exchange markets when 
 });
 
 test("CEX trade flow falls back to fresh executed trades when every candle venue is unavailable",()=>{
- const start=intelligence.indexOf("export async function fetchTradeFlow("),end=intelligence.indexOf("export type AbnormalVolumeSnapshot",start),flow=intelligence.slice(start,end);
+ const start=intelligence.indexOf("async function fetchTradeFlowUncached("),end=intelligence.indexOf("async function fetchDexTradeFlowUncached(",start),flow=intelligence.slice(start,end);
  assert.ok(start>=0&&end>start);
  assert.match(flow,/const \[tradeSources,valid\]=await Promise\.all\(\[tradeSamplePromise,loadVolumeSources\(\)\]\)/);
  assert.match(flow,/const sampleVolumeUsd=sampled\.reduce/);
@@ -1016,7 +1016,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
- assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
  assert.match(app,/pageForPanel\("intelligence"\)!==activePage/,"flow windows must not poll while their panel is hidden");
  assert.match(app,/setFlowError/,"flow fetch failures must be surfaced instead of silently leaving blank cards");
  assert.match(app,/void withRequestDeadline\(largeTradeTask,20000,/,"large-trade sampling must run independently with a bounded deadline");
@@ -1242,6 +1242,19 @@ test("chart shows only distinct important confirmed resistance zones for the sel
  assert.ok(app.includes("resistanceLevels={chartResistanceLevels}"));
 });
 
+test("chart support is a confirmed demand zone and active EMA values are centered on their lines",()=>{
+ assert.match(app,/function calculateSupportLevel\(candles:ChartCandle\[\],interval:Interval\):number/,"support is calculated independently for each timeframe");
+ assert.match(app,/z\.touches>=2\|\|z\.strongest>=cfg\.strong/,"support requires repeated independent reactions or a strong rejection");
+ assert.match(app,/return qualified\[0\]\.price/,"the displayed support is selected from validated demand zones");
+ assert.match(app,/const chartSupport=useMemo\(\(\)=>calculateSupportLevel\(candles,interval\)/,"support is recalculated from actual candles on timeframe changes");
+ assert.match(app,/visibleSupport>0&&/,"no zero or fabricated support line is drawn");
+ assert.match(app,/EMA 30",enabled:indicators\.ema30,value:ema30\[Math\.floor\(ema30\.length\/2\)\]/,"EMA30 price is taken from the chart midpoint");
+ assert.match(app,/EMA 7",enabled:indicators\.ema7/,"EMA7 price appears only when enabled");
+ assert.match(app,/EMA 200",enabled:indicators\.ema200/,"EMA200 price appears only when enabled");
+ assert.match(app,/textAnchor="middle" fill=\{tag\.color\}/,"EMA price tags are centered on the plotted lines");
+ assert.match(app,/visibleSupport\?\[visibleSupport\]:\[\]/,"visible support participates in chart scaling");
+});
+
 test("timeframe changes reset the chart to the newest candles without future offset",()=>{
   assert.ok(app.includes("setPanOffset(0);setVisibleCount(150)"));
   assert.ok(app.includes('resetKey={selected+"|"+interval}'));
@@ -1259,6 +1272,7 @@ test("floating radar automatically includes every live watchlist asset above +20
  assert.match(app,/slice\(0,70\)/,"the full 70-asset watchlist capacity must be supported");
  assert.match(overlay,/Math\.min\(70,array\.length\(\)\)/,"native overlay must accept up to the watchlist's 70 assets");
  assert.match(overlay,/new ScrollView\(this\)/,"the expanded floating radar must remain scrollable on a handset screen");
+ assert.match(app,/RadarNative\.startOverlay\(getOverlayPayload\(\)\)[\s\S]{0,250}\[overlayOn,overlayCount,overlaySelectedIds,autoOverlayIds/,"the native overlay must receive the new row list immediately when a live watchlist asset crosses +20%");
 });
 
 test("chart timeframe changes remount the chart state and resistance levels are timeframe-specific, independent and visible-only",()=>{
