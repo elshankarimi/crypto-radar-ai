@@ -306,6 +306,8 @@ test("support and resistance levels require meaningful relative volume",()=>{
 test("floating radar auto-adds assets only after a fresh positive 24-hour move of at least 20 percent",()=>{
  assert.match(app,/Number\(q\.change\)>=20/);
  assert.match(app,/Date\.now\(\)-q\.receivedAt<120000/);
+ assert.match(app,/dexChangeFreshAt\[w\.id\]/);
+ assert.match(app,/Math\.ceil\(watch\.filter\(item=>item\.kind==="dex"\)\.length\/10\)\*60000/);
  assert.match(app,/cra-overlay-auto-gainers/);
  assert.match(app,/\.\.\.latest\.autoOverlayIds/);
 });
@@ -330,10 +332,10 @@ test("TD Sequential uses perfected setups, qualified countdown 13 and closed cha
 
 
 test("leading forecast percentage is based on walk-forward historical outcomes, not confidence alone",()=>{
- assert.match(analysis,/export function estimateLeadingForecast/);
- assert.match(analysis,/const historical=analyze\(rows\.slice\(0,end\)\)/);
- assert.match(analysis,/future=rows\[end\+horizon-1\]\.close/);
- assert.match(analysis,/if\(samples<20\)return null/);
+ assert.match(forecast,/export function estimateLeadingForecast/);
+ assert.match(forecast,/const historical=features\(rows,end\)/);
+ assert.match(forecast,/future=rows\[end\+horizon-1\]\.close/);
+ assert.match(forecast,/if\(nearest.length<20\)return null/);
  assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
  assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
  assert.match(app,/اصلاحی .*leadingForecast\.bearishProbability/);
