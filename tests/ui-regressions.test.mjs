@@ -291,14 +291,16 @@ test("Bollinger parameters are available in a collapsible chart-styled drawer",(
  assert.match(css,/\.bbSettingsToggle/);
 });
 
-test("watchlist renders two complete tokens on each compact horizontal row",()=>{
- assert.match(app,/className="watchPairRow"/);
- assert.match(app,/className=\{`watchPairToken/);
- assert.match(app,/title="تنظیم هشدار قیمت"/);
- assert.match(app,/title="حذف از واچ‌لیست"/);
- assert.match(css,/\.watchRowsScroll\{display:flex;flex-direction:column/);
- assert.match(css,/\.watchPairRow\{display:flex;align-items:center/);
- assert.match(css,/\.watchPairDivider\{flex:0 1 24px/);
+test("watchlist is always left-to-right in Persian and English with exact half-width token slots",()=>{
+ assert.match(app,/className="watchRowsScroll" dir="ltr"/);
+ assert.match(app,/className="watchPairRow" dir="ltr"/);
+ assert.match(app,/className=\{`watchPairToken[^}]*`\} dir="ltr"/);
+ assert.match(app,/w\.symbol\.toLowerCase\(\)/);
+ assert.match(app,/title="Add price alert"/);
+ assert.match(app,/title="Remove from watchlist"/);
+ assert.match(css,/direction:ltr!important;text-align:left!important/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) 1px minmax\(0,1fr\)/);
+ assert.match(css,/\.watchPairToken \.watchSelect\{[^}]*text-align:left!important;direction:ltr!important/);
 });
 
 test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
