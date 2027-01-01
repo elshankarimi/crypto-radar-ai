@@ -543,7 +543,7 @@ export default function App(){
    asset={kind:"cex",symbol:chosen.symbol,name:chosen.name,exchange,pair,canonicalId:"cex:"+exchange.toLowerCase()+":"+pair};
   }
   const preferredHours:Record<string,number>={"5m":1/12,"15m":.25,"1h":1,"4h":4,"1d":24,"1w":168,"1M":720};
-  const flowCandidates=flowSnapshots.filter(item=>item?.coverage==="sampled"&&item.marketKind===marketKind&&Number.isSafeInteger(item.updatedAt)&&item.updatedAt>0);
+  const flowCandidates=flowSnapshots.filter((item):item is FlowSnapshot=>item!==null&&item.coverage==="sampled"&&item.marketKind===marketKind&&Number.isSafeInteger(item.updatedAt)&&item.updatedAt>0);
   flowCandidates.sort((a,b)=>Math.abs(a.windowHours-(preferredHours[interval]||1))-Math.abs(b.windowHours-(preferredHours[interval]||1))||b.updatedAt-a.updatedAt);
   const exportFlow=flowCandidates[0]||null;
   const evidenceTimes=[mainChartEvidence,oscillatorEvidence,tdEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence]
