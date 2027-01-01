@@ -291,16 +291,19 @@ test("Bollinger parameters are available in a collapsible chart-styled drawer",(
  assert.match(css,/\.bbSettingsToggle/);
 });
 
-test("watchlist is always left-to-right in Persian and English with exact half-width token slots",()=>{
+test("watchlist uses two independent vertical columns split after one global sort",()=>{
  assert.match(app,/className="watchRowsScroll" dir="ltr" lang="en"/);
- assert.match(app,/className="watchPairRow" dir="ltr" lang="en"/);
+ assert.ok(app.includes('[filtered.slice(0,Math.ceil(filtered.length/2)),filtered.slice(Math.ceil(filtered.length/2))]'));
+ assert.ok(app.includes('className="watchColumn" dir="ltr" lang="en"'));
  assert.ok(app.includes('className={`watchPairToken ${selected===w.id?"chosen":""}`} dir="ltr" lang="en"'));
+ assert.match(app,/const filtered=useMemo/);
+ assert.match(app,/watchSort==="gainers"\?bv-av:av-bv/);
  assert.match(app,/w\.symbol\.toLowerCase\(\)/);
  assert.match(app,/title="Add price alert"/);
  assert.match(app,/title="Remove from watchlist"/);
- assert.match(css,/direction:ltr!important;text-align:left!important/);
- assert.match(css,/grid-template-columns:minmax\(0,1fr\) 1px minmax\(0,1fr\)/);
- assert.match(css,/\.watchPairToken \.watchSelect\{[^}]*text-align:left!important;direction:ltr!important/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(css,/\.watchColumn:first-child\{border-right:1px solid/);
+ assert.match(css,/\.watchPairToken \.watchSelect\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto/);
 });
 
 test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
