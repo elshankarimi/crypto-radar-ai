@@ -51,19 +51,15 @@ export function calculateTDSequential(input:Candle[]):TDSequentialMark[]{
   }
 
   if(i<2)continue;
-  if(buyActive&&i>buyActivationIndex&&current.close<=rows[i-2].low){
-   buyCountdown++;
-   if(buyCountdown===8)buyCount8Close=current.close;
-   if(buyCountdown===13&&Number.isFinite(buyCount8Close)&&current.close<=buyCount8Close){
-    marks.push({time:current.time,direction:"buy",countdown:13});buyActive=false;
-   }
+  if(buyActive&&i>buyActivationIndex){
+   if(buyCountdown<13&&current.close<=rows[i-2].low){buyCountdown++;if(buyCountdown===8)buyCount8Close=current.close;}
+   // Once countdown 13 is reached, defer the signal until its close qualifier is met.
+   if(buyCountdown===13&&Number.isFinite(buyCount8Close)&&current.close<=buyCount8Close){marks.push({time:current.time,direction:"buy",countdown:13});buyActive=false;}
   }
-  if(sellActive&&i>sellActivationIndex&&current.close>=rows[i-2].high){
-   sellCountdown++;
-   if(sellCountdown===8)sellCount8Close=current.close;
-   if(sellCountdown===13&&Number.isFinite(sellCount8Close)&&current.close>=sellCount8Close){
-    marks.push({time:current.time,direction:"sell",countdown:13});sellActive=false;
-   }
+  if(sellActive&&i>sellActivationIndex){
+   if(sellCountdown<13&&current.close>=rows[i-2].high){sellCountdown++;if(sellCountdown===8)sellCount8Close=current.close;}
+   // Keep the 13-count pending until its close qualifier is satisfied.
+   if(sellCountdown===13&&Number.isFinite(sellCount8Close)&&current.close>=sellCount8Close){marks.push({time:current.time,direction:"sell",countdown:13});sellActive=false;}
   }
  }
  return marks;
