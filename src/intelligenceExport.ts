@@ -30,6 +30,8 @@ export type CryptoRadarExportInput = {
   verdictUpdatedAt?: number | null;
   unlockEvents?: BridgeUnlockEvent[];
   now?: number;
+  appVersion?: string;
+  snapshotId?: string;
 };
 
 const optionalNumber = (value: unknown): number | null =>
@@ -75,10 +77,10 @@ export function buildCryptoRadarIntelligenceExport(input: CryptoRadarExportInput
     producer: {
       app: "Crypto Radar AI",
       repository: "elshankarimi/crypto-radar-ai",
-      appVersion: "3.24.74",
+      appVersion: input.appVersion ?? "3.24.74",
       exportAdapterVersion: 1
     },
-    snapshotId: `cra-${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    snapshotId: input.snapshotId ?? `cra-${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     createdAt: now,
     asset: { ...input.asset },
     market: {
@@ -89,7 +91,7 @@ export function buildCryptoRadarIntelligenceExport(input: CryptoRadarExportInput
         sourceTime: quote.sourceTime,
         receivedAt: quote.receivedAt,
         quality: quote.quality,
-        market: quote.market
+        market: input.asset.kind === "cex" ? "CEX" : "DEX"
       },
       timeframe: input.timeframe,
       lastClosedCandleAt: input.lastClosedCandleAt ?? null
