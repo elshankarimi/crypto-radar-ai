@@ -1763,3 +1763,17 @@ button:disabled{cursor:not-allowed}
  .alertModalBackdrop{padding:10px}
  .chartPanel .stats{padding-top:4px!important;gap:5px!important}
 }
+
+
+/* Compact two-token watchlist rows; preserve per-token alert and remove actions. */
+.watchRowsScroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start;max-height:520px;overflow-y:auto}
+.watchRowsScroll .watchRow{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:5px;border:1px solid rgba(139,169,204,.13);border-radius:9px;background:rgba(13,22,36,.62)}
+.watchRowsScroll .watchSelect{width:100%;min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:5px;padding:2px}
+.watchRowsScroll .watchSparkline{display:none}
+.watchRowsScroll .coinPrice{min-width:0;font-size:10px;text-align:end}
+.watchRowsScroll .coinName{min-width:0}
+.watchRowsScroll .coinName b{font-size:10px}
+.watchRowsScroll .coinName small,.watchRowsScroll .coinPrice small{font-size:9px}
+.watchRowsScroll .watchTools{justify-content:flex-end;gap:4px}
+.watchRowsScroll .watchTools button{min-width:24px;min-height:23px;padding:2px 5px}
+@media(max-width:420px){.watchRowsScroll{gap:4px}.watchRowsScroll .watchRow{padding:4px}.watchRowsScroll .watchSelect{grid-template-columns:18px minmax(0,1fr) auto;gap:3px}.watchRowsScroll .coin{width:18px;height:18px}.watchRowsScroll .coinPrice{font-size:9px}}
