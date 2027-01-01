@@ -305,3 +305,21 @@ test("floating radar auto-adds assets only after a fresh positive 24-hour move o
  assert.match(app,/cra-overlay-auto-gainers/);
  assert.match(app,/\.\.\.latest\.autoOverlayIds/);
 });
+
+
+test("floating radar watchdog detects a stopped native service and restarts it",()=>{
+ assert.match(app,/overlayStatus\(\):Promise<\{enabled:boolean;running:boolean\}>/);
+ assert.match(app,/state\?\.enabled&&!state\?\.running/);
+ assert.match(app,/window\.setInterval\(\(\)=>void check\(\),15000\)/);
+ assert.match(native,/\.put\("running",TickerOverlayService\.serviceAlive\)/);
+ assert.match(overlay,/public static volatile boolean serviceAlive=false/);
+});
+
+test("TD Sequential uses perfected setups, qualified countdown 13 and closed chart candles",()=>{
+ assert.match(td,/bar8\.low<=Math\.min\(a\.low,b\.low\)/);
+ assert.match(td,/bar8\.high>=Math\.max\(a\.high,b\.high\)/);
+ assert.match(td,/current\.close<=buyCount8Close/);
+ assert.match(td,/current\.close>=sellCount8Close/);
+ assert.match(app,/calculateTDSequential\(tdCandles\)/);
+ assert.match(app,/tdCandles=\{analysisCandles\}/);
+});
