@@ -16,8 +16,20 @@ export function rsi(values:number[],period=14){
 function clamp(value:number,min=-1,max=1){return Math.max(min,Math.min(max,value));}
 function moneyFlowIndex(rows:Candle[],period=14){if(rows.length<period+1)return 50;let positive=0,negative=0;for(let i=rows.length-period;i<rows.length;i++){const cur=rows[i],prev=rows[i-1],tp=(cur.high+cur.low+cur.close)/3,prior=(prev.high+prev.low+prev.close)/3,flow=tp*Math.max(0,cur.volume);if(tp>prior)positive+=flow;else if(tp<prior)negative+=flow;}return positive+negative===0?50:negative===0?100:100-100/(1+positive/negative);}
 function stochasticRsi(values:number[],period=14){if(values.length<period+15)return {current:50,previous:50};const series:number[]=[];for(let i=Math.max(14,values.length-period-1);i<values.length;i++)series.push(rsi(values.slice(0,i+1)));const window=series.slice(-period),previousWindow=series.slice(-period-1,-1),value=(w:number[])=>{const lo=Math.min(...w),hi=Math.max(...w);return hi===lo?50:((w[w.length-1]-lo)/(hi-lo))*100;};return {current:value(window),previous:previousWindow.length?value(previousWindow):value(window)};}
+export function normalizeAnalysisCandles(input:unknown):Candle[]{
+ if(!Array.isArray(input))return [];
+ const byTime=new Map<number,Candle>();
+ for(const value of input){
+  if(!value||typeof value!=="object")continue;
+  const c=value as Candle;
+  if(![c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)||c.time<=0||c.open<=0||c.high<=0||c.low<=0||c.close<=0||c.volume<0)continue;
+  if(c.high<Math.max(c.open,c.close,c.low)||c.low>Math.min(c.open,c.close,c.high))continue;
+  byTime.set(c.time,{time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume});
+ }
+ return [...byTime.values()].sort((a,b)=>a.time-b.time);
+}
 export function analyze(candles:Candle[]):IndicatorSnapshot|null{
- const rows=candles.filter(c=>[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite)&&c.high>=c.low&&c.close>0).slice(-300);
+ const rows=normalizeAnalysisCandles(candles).slice(-300);
  if(rows.length<60)return null;
  const closes=rows.map(c=>c.close),last=rows[rows.length-1],r=rsi(closes);
  const e20=ema(closes,20),e50=ema(closes,50),e100=ema(closes,100);
@@ -74,20 +86,21 @@ export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neu
 
 export type BacktestSummary={trades:number;winningTrades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};
 export function backtestEnsemble(candles:Candle[],costPct=0.15):BacktestSummary{
- const returns:number[]=[],testStart=Math.max(60,Math.floor(candles.length*.7));
- // Rolling walk-forward: every decision sees only candles available before its entry.
- for(let i=testStart;i<candles.length-3;i+=3){
-  const snapshot=analyze(candles.slice(0,i));
+ const rows=normalizeAnalysisCandles(candles),cost=Number.isFinite(costPct)?Math.max(0,Math.min(5,costPct)):.15;
+ const returns:number[]=[],testStart=Math.max(60,Math.floor(rows.length*.7));
+ // Rolling walk-forward: every decision sees only valid, unique candles available before entry.
+ for(let i=testStart;i<rows.length-3;i+=3){
+  const snapshot=analyze(rows.slice(0,i));
   if(!snapshot||Math.abs(snapshot.ensembleScore)<.22||snapshot.confidence<30)continue;
-  const entry=candles[i].open,exit=candles[i+3].close;
+  const entry=rows[i].open,exit=rows[i+3].close;
   if(!Number.isFinite(entry)||entry<=0||!Number.isFinite(exit))continue;
   const gross=((exit-entry)/entry)*(snapshot.bias==="bearish"?-1:1)*100;
-  returns.push(gross-costPct);
+  returns.push(gross-cost);
  }
  const wins=returns.filter(x=>x>0),losses=returns.filter(x=>x<0),grossWin=wins.reduce((a,x)=>a+x,0),grossLoss=Math.abs(losses.reduce((a,x)=>a+x,0));
  let equity=1,peak=1,maxDrawdown=0;
  for(const r of returns){equity*=Math.max(.000001,1+r/100);peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak*100);}
- return {trades:returns.length,winningTrades:wins.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:candles.length,testCandles:Math.max(0,candles.length-testStart),maxDrawdown,costPct};
+ return {trades:returns.length,winningTrades:wins.length,winRate:returns.length?wins.length/returns.length*100:0,averageReturn:returns.length?returns.reduce((a,x)=>a+x,0)/returns.length:0,profitFactor:grossLoss?grossWin/grossLoss:grossWin?Infinity:0,sampleCandles:rows.length,testCandles:Math.max(0,rows.length-testStart),maxDrawdown,costPct:cost};
 }
 
 
@@ -95,8 +108,9 @@ export type FourYearCycleComparison={sampleCandles:number;currentReturnPct:numbe
 const stddev=(values:number[])=>{if(values.length<2)return 0;const avg=mean(values);return Math.sqrt(mean(values.map(x=>(x-avg)**2)));};
 /** Compares aligned percentage returns, avoiding raw-price-scale distortion. */
 export function compareFourYearCycle(current:Candle[],historical:Candle[]):FourYearCycleComparison|null{
- if(current.length<20||historical.length<20)return null;
- const n=Math.min(current.length,historical.length),a=current.slice(-n),b=historical.slice(-n);
+ const currentRows=normalizeAnalysisCandles(current),historicalRows=normalizeAnalysisCandles(historical);
+ if(currentRows.length<20||historicalRows.length<20)return null;
+ const n=Math.min(currentRows.length,historicalRows.length),a=currentRows.slice(-n),b=historicalRows.slice(-n);
  const returns=(rows:Candle[])=>rows.slice(1).map((c,i)=>rows[i].close>0?(c.close/rows[i].close-1)*100:0).filter(Number.isFinite);
  const x=returns(a),y=returns(b),m=Math.min(x.length,y.length);if(m<19)return null;
  const xx=x.slice(-m),yy=y.slice(-m),mx=mean(xx),my=mean(yy),cov=mean(xx.map((v,i)=>(v-mx)*(yy[i]-my))),sx=stddev(xx),sy=stddev(yy),corr=sx>0&&sy>0?Math.max(-1,Math.min(1,cov/(sx*sy))):null;
