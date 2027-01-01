@@ -547,7 +547,7 @@ export default function App(){
   flowCandidates.sort((a,b)=>Math.abs(a.windowHours-(preferredHours[interval]||1))-Math.abs(b.windowHours-(preferredHours[interval]||1))||b.updatedAt-a.updatedAt);
   const exportFlow=flowCandidates[0]||null;
   const evidenceTimes=[mainChartEvidence,oscillatorEvidence,tdEvidence,leadingEvidence,capitalFlowEvidence,tradeFlowEvidence,litEvidence]
-   .filter((item):item is SignalEvidence=>Boolean(item)&&Number.isSafeInteger(item.updatedAt)&&item.updatedAt>0)
+   .filter((item):item is SignalEvidence=>item!==null&&Number.isSafeInteger(item.updatedAt)&&item.updatedAt>0)
    .map(item=>item.updatedAt);
   const verdictUpdatedAt=evidenceTimes.length?Math.min(...evidenceTimes):null;
   const timeframeMs:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000};
@@ -570,9 +570,8 @@ export default function App(){
    });
    const filename="crypto-radar-"+chosen.symbol.toLowerCase()+"-"+now+".json";
    const content=JSON.stringify(snapshot,null,2);
-   const file=new File([content],filename,{type:"application/json"});
-   const canShare=typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]});
-   if(canShare)await navigator.share({files:[file],title:"Crypto Radar AI Intelligence"});
+   const canShare=typeof File==="function"&&typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[new File([content],filename,{type:"application/json"})]});
+   if(canShare){const file=new File([content],filename,{type:"application/json"});await navigator.share({files:[file],title:"Crypto Radar AI Intelligence"});}
    else{
     const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));
     const link=document.createElement("a");link.href=url;link.download=filename;link.style.display="none";
