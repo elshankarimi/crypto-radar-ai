@@ -205,8 +205,8 @@ test("market data remains handset-direct with bounded connection recovery",()=>{
   assert.match(ai,/fetchCexCandlesPhoneFirst/);
   assert.match(marketData,/export async function fetchBitpinCandles/);
   assert.match(app,/fetchBitpinCandles\(base\+"_"\+quote/);
-  assert.match(app,/rest\.slice\(0,Math\.min\(13,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
-  assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/,"watchlist must poll at a short adaptive cadence");
+  assert.match(app,/rest\.slice\(0,Math\.min\(3,rest\.length\)\)/,"watchlist scheduler must use bounded fair batches");
+  assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/,"watchlist must poll at a short adaptive cadence");
   assert.match(app,/selectedAsset/,"the currently selected asset must receive priority refreshes");
   assert.match(research,/translateNewsTitlesDirect/,"news translation must use the first-party Worker path");
   assert.match(research,/fetchWorkerFallback\("\/api\/news\/translate"/,"news translation must use the first-party Worker translation endpoint");
