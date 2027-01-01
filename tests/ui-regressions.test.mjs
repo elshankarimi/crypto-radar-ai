@@ -302,9 +302,9 @@ test("watchlist renders two complete tokens on each compact horizontal row",()=>
 });
 
 test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
- assert.match(app,/const flowContext=chosen\\.id/);
- assert.match(app,/flowContextRef\.current!==flowContext/);
- assert.doesNotMatch(app,/setFlowSnapshots\(\[\]\);setFlowError\(""\);/);
+ assert.ok(app.includes('const flowContext=chosen.id+"|"+interval'));
+ assert.ok(app.includes("if(flowContextRef.current!==flowContext)"));
+ assert.ok(app.includes('setFlowSnapshots([]);setFlowError("");'));
 });
 
 test("support and resistance levels require meaningful relative volume",()=>{
