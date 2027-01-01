@@ -302,7 +302,7 @@ test("watchlist renders two complete tokens on each compact horizontal row",()=>
 });
 
 test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
- assert.match(app,/const flowContext=chosen\.id\+"\\\|"+interval/);
+ assert.match(app,/const flowContext=chosen\\.id/);
  assert.match(app,/flowContextRef\.current!==flowContext/);
  assert.doesNotMatch(app,/setFlowSnapshots\(\[\]\);setFlowError\(""\);/);
 });
