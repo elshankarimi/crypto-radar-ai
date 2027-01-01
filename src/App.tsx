@@ -181,6 +181,12 @@ const TokenSearchBox=memo(function TokenSearchBox({inputRef,busy,onSearch}:{inpu
 function detectRsiDivergence(rows:ReturnType<typeof buildChartSeries>){
  const data=rows.slice(-80);if(data.length<12)return "none" as const;const lows:number[]=[],highs:number[]=[];for(let i=2;i<data.length-2;i++){if(data[i].low<=data[i-1].low&&data[i].low<=data[i-2].low&&data[i].low<=data[i+1].low&&data[i].low<=data[i+2].low)lows.push(i);if(data[i].high>=data[i-1].high&&data[i].high>=data[i-2].high&&data[i].high>=data[i+1].high&&data[i].high>=data[i+2].high)highs.push(i);}const lo=lows.slice(-2),hi=highs.slice(-2);let bullishAt=-1,bearishAt=-1;if(lo.length===2){const p=data[lo[0]],q=data[lo[1]];if(q.low<p.low*.997&&q.rsi>p.rsi+2)bullishAt=lo[1];}if(hi.length===2){const p=data[hi[0]],q=data[hi[1]];if(q.high>p.high*1.003&&q.rsi<p.rsi-2)bearishAt=hi[1];}return bullishAt<0&&bearishAt<0?"none":bullishAt>bearishAt?"bullish":"bearish";
 }
+function localPivotVolumeRatio(candles:ChartCandle[],index:number):number{
+ const baseline=candles.slice(Math.max(0,index-20),index).map(c=>Number(c.volume)).filter(v=>Number.isFinite(v)&&v>0);
+ if(baseline.length<10)return 0;
+ const average=baseline.reduce((sum,value)=>sum+value,0)/baseline.length,pivotVolume=Number(candles[index]?.volume)||0;
+ return average>0?pivotVolume/average:0;
+}
 function calculateResistanceLevels(candles:ChartCandle[],interval:Interval):number[]{
  const last=candles[candles.length-1];
  if(!last||candles.length<30)return [];
@@ -198,7 +204,7 @@ function calculateResistanceLevels(candles:ChartCandle[],interval:Interval):numb
   "1M":{cluster:.38,gap:1.15,strong:.035,touchGap:2}
  };
  const cfg=settings[interval],tolerance=Math.max(atr*cfg.cluster,current*(interval==="5m"?.0015:interval==="15m"?.0025:interval==="1h"?.0035:interval==="4h"?.005:interval==="1d"?.008:interval==="1w"?.012:.018)),minimumGap=Math.max(atr*cfg.gap,current*(interval==="5m"?.004:interval==="15m"?.005:interval==="1h"?.006:interval==="4h"?.008:interval==="1d"?.012:interval==="1w"?.02:.03));
- const pivots:Array<{price:number;index:number;rejection:number;volume:number}>=[];
+ const pivots:Array<{price:number;index:number;rejection:number;volumeRatio:number}>=[];
  const wing=interval==="1w"||interval==="1M"?1:2;
  for(let i=wing;i<candles.length-wing;i++){
   const h=Number(candles[i].high);
@@ -209,7 +215,7 @@ function calculateResistanceLevels(candles:ChartCandle[],interval:Interval):numb
   const leftLow=Math.min(...candles.slice(Math.max(0,i-4),i).map(c=>c.low)),rightLow=Math.min(...candles.slice(i+1,Math.min(candles.length,i+5)).map(c=>c.low));
   const rejection=Math.max((h-leftLow)/h,(h-rightLow)/h);
   if(!Number.isFinite(rejection)||rejection<Math.max(.004,atr/h*.7))continue;
-  pivots.push({price:h,index:i,rejection,volume:Number(candles[i].volume)||0});
+  pivots.push({price:h,index:i,rejection,volumeRatio:localPivotVolumeRatio(candles,i)});
  }
  const zones:Array<{price:number;pivots:typeof pivots;score:number;latest:number}>=[];
  for(const pivot of pivots){
@@ -220,12 +226,11 @@ function calculateResistanceLevels(candles:ChartCandle[],interval:Interval):numb
   zone.price=prices[Math.floor(prices.length/2)];
   zone.latest=Math.max(zone.latest,pivot.index);
  }
- const avgVolume=candles.slice(-Math.min(50,candles.length)).reduce((sum,c)=>sum+(Number(c.volume)||0),0)/Math.max(1,Math.min(50,candles.length));
  const important=zones.map(zone=>{
   const independent:number[]=[];
   for(const p of zone.pivots.sort((a,b)=>a.index-b.index))if(!independent.length||p.index-independent[independent.length-1]>=cfg.touchGap)independent.push(p.index);
   const strongest=Math.max(...zone.pivots.map(p=>p.rejection));
-  const volumeRatio=avgVolume>0?zone.pivots.reduce((sum,p)=>sum+p.volume,0)/zone.pivots.length/avgVolume:0;
+  const volumeRatio=zone.pivots.reduce((sum,p)=>sum+p.volumeRatio,0)/Math.max(1,zone.pivots.length);
   const recency=zone.latest/Math.max(1,candles.length-1);
   return {...zone,touches:independent.length,strongest,volumeRatio,score:independent.length*5+Math.min(5,strongest*100)+Math.min(3,volumeRatio)*1.5+recency};
  }).filter(z=>z.price>current*1.002&&(z.touches>=2||z.strongest>=cfg.strong)&&z.volumeRatio>=1.25);
@@ -257,7 +262,7 @@ function calculateSupportLevel(candles:ChartCandle[],interval:Interval):number{
  const atr=ranges.length?ranges[Math.floor(ranges.length*.6)]:current*.004;
  const tolerance=Math.max(atr*cfg.cluster,current*(interval==="5m"?.0015:interval==="15m"?.0025:interval==="1h"?.0035:interval==="4h"?.005:interval==="1d"?.008:interval==="1w"?.012:.018));
  const minimumGap=Math.max(atr*cfg.gap,current*(interval==="5m"?.004:interval==="15m"?.005:interval==="1h"?.006:interval==="4h"?.008:interval==="1d"?.012:interval==="1w"?.02:.03));
- const start=Math.max(0,candles.length-600),data=candles.slice(start),pivots:Array<{price:number;index:number;rejection:number;volume:number}>=[];
+ const start=Math.max(0,candles.length-600),data=candles.slice(start),pivots:Array<{price:number;index:number;rejection:number;volumeRatio:number}>=[];
  for(let i=cfg.wing;i<data.length-cfg.wing;i++){
   const low=Number(data[i].low);
   if(!Number.isFinite(low)||low>=current*.998)continue;
@@ -268,7 +273,7 @@ function calculateSupportLevel(candles:ChartCandle[],interval:Interval):number{
   const rightHigh=Math.max(...data.slice(i+1,Math.min(data.length,i+5)).map(c=>c.high));
   const rejection=Math.max((leftHigh-low)/low,(rightHigh-low)/low);
   if(!Number.isFinite(rejection)||rejection<Math.max(.004,atr/low*.7))continue;
-  pivots.push({price:low,index:i,rejection,volume:Number(data[i].volume)||0});
+  pivots.push({price:low,index:i,rejection,volumeRatio:localPivotVolumeRatio(data,i)});
  }
  const zones:Array<{price:number;pivots:typeof pivots;latest:number}>=[];
  for(const pivot of pivots){
@@ -279,12 +284,11 @@ function calculateSupportLevel(candles:ChartCandle[],interval:Interval):number{
   zone.price=prices[Math.floor(prices.length/2)];
   zone.latest=Math.max(zone.latest,pivot.index);
  }
- const avgVolume=data.slice(-Math.min(50,data.length)).reduce((sum,c)=>sum+(Number(c.volume)||0),0)/Math.max(1,Math.min(50,data.length));
  const qualified=zones.map(zone=>{
   const independent:number[]=[];
   for(const p of zone.pivots.slice().sort((a,b)=>a.index-b.index))if(!independent.length||p.index-independent[independent.length-1]>=cfg.touchGap)independent.push(p.index);
   const strongest=Math.max(...zone.pivots.map(p=>p.rejection));
-  const volumeRatio=avgVolume>0?zone.pivots.reduce((sum,p)=>sum+p.volume,0)/zone.pivots.length/avgVolume:1;
+  const volumeRatio=zone.pivots.reduce((sum,p)=>sum+p.volumeRatio,0)/Math.max(1,zone.pivots.length);
   const recency=zone.latest/Math.max(1,data.length-1);
   return {...zone,touches:independent.length,strongest,volumeRatio,score:independent.length*5+Math.min(5,strongest*100)+Math.min(2,Math.max(0,volumeRatio-1))*.5+recency};
  }).filter(z=>z.price<current*.998&&(z.touches>=2||z.strongest>=cfg.strong)&&z.volumeRatio>=1.25&&current-z.price>=minimumGap);
