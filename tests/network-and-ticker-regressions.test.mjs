@@ -733,7 +733,7 @@ test("floating radar quote routing enforces the requested live-source priority",
 });
 
 test("TD Sequential is drawn over the selected chart and all flow verdicts use selected timeframe",()=>{
- assert.match(app,/calculateTDSequential\(allRows\)/);
+ assert.match(app,/calculateTDSequential\(tdCandles\)/,"TD markers use closed, validated candles");
  assert.match(app,/TD9/);
  assert.match(app,/TD13/);
  assert.match(app,/BUY/);
