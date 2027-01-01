@@ -1,0 +1,129 @@
+{
+  "schema": "org.crypto-radar-ai.intelligence",
+  "schemaVersion": 1,
+  "producer": {
+    "app": "Crypto Radar AI",
+    "repository": "elshankarimi/crypto-radar-ai",
+    "appVersion": "3.24.74",
+    "exportAdapterVersion": 1
+  },
+  "snapshotId": "cra-contract-fixture-v1",
+  "createdAt": 1800000000000,
+  "asset": {
+    "kind": "dex",
+    "symbol": "TEST",
+    "name": "Test Token",
+    "chain": "base",
+    "address": "0x00000000000000000000000000000000000000ab",
+    "canonicalId": "dex:base:0x00000000000000000000000000000000000000ab",
+    "poolAddress": "0x00000000000000000000000000000000000000cd"
+  },
+  "market": {
+    "quote": {
+      "price": 1.25,
+      "change24hPct": 5,
+      "source": "DexScreener",
+      "sourceTime": 1799999999000,
+      "receivedAt": 1799999999500,
+      "quality": "exchange-timestamp",
+      "market": "DEX"
+    },
+    "timeframe": "15m",
+    "lastClosedCandleAt": 1799999999000
+  },
+  "technical": {
+    "rsi14": 58,
+    "ema20": 1.2,
+    "ema50": 1.1,
+    "macd": 0.03,
+    "macdSignal": 0.02,
+    "macdHistogram": 0.01,
+    "atr": 0.05,
+    "mfi14": 60,
+    "stochRsi": 55,
+    "ensembleScore": 0.4,
+    "bias": "bullish",
+    "confidence": 80,
+    "agreement": 75,
+    "leadingScore": 0.3,
+    "leadingBias": "bullish",
+    "leadingConfidence": 70,
+    "strategies": [
+      {
+        "name": "momentum",
+        "score": 0.4,
+        "weight": 1,
+        "rationale": "typed source fixture"
+      }
+    ],
+    "lastClosedCandleAt": 1799999999000
+  },
+  "flow": {
+    "coverage": "sampled",
+    "windowHours": 1,
+    "buyUsd": 1200,
+    "sellUsd": 800,
+    "netUsd": 400,
+    "buyRatio": 0.6,
+    "largeBuyUsd": 200,
+    "largeSellUsd": 100,
+    "largeTradeCount": 2,
+    "largeBuyCount": 1,
+    "largeSellCount": 1,
+    "tradeCount": 24,
+    "marketKind": "DEX",
+    "source": "DexScreener",
+    "sources": [
+      "DexScreener",
+      "GeckoTerminal"
+    ],
+    "sourceCount": 2,
+    "updatedAt": 1799999998000,
+    "sampleNote": "two-source DEX sample"
+  },
+  "institutional": {
+    "fetchedAt": null,
+    "indicators": {}
+  },
+  "verdict": {
+    "bias": "bullish",
+    "score": 0.4,
+    "confidence": 80,
+    "agreement": 75,
+    "status": "ready",
+    "evidenceCount": 3,
+    "groupCount": 2,
+    "updatedAt": 1799999999000,
+    "reason": "typed source fixture"
+  },
+  "context": {
+    "unlockEvents": [
+      {
+        "assetCanonicalId": "dex:base:0x00000000000000000000000000000000000000ab",
+        "eventAt": 1800086400000,
+        "amount": 1000,
+        "unit": "TEST",
+        "source": "UnlockCalendar",
+        "sourceTime": 1799999995000,
+        "circulatingSupplyPct": 0.02
+      }
+    ],
+    "notes": []
+  },
+  "provenance": {
+    "sourceTimestamps": [
+      {
+        "source": "DexScreener",
+        "observedAt": 1799999999000
+      },
+      {
+        "source": "DexScreener",
+        "observedAt": 1799999998000
+      }
+    ],
+    "missingFields": [
+      "institutional"
+    ],
+    "warnings": []
+  }
+}
