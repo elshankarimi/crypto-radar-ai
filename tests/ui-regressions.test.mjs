@@ -325,3 +325,15 @@ test("TD Sequential uses perfected setups, qualified countdown 13 and closed cha
  assert.match(app,/calculateTDSequential\(tdCandles\)/);
  assert.match(app,/tdCandles=\{analysisCandles\}/);
 });
+
+
+test("leading forecast percentage is based on walk-forward historical outcomes, not confidence alone",()=>{
+ assert.match(analysis,/export function estimateLeadingForecast/);
+ assert.match(analysis,/const historical=analyze\(rows\.slice\(0,end\)\)/);
+ assert.match(analysis,/const future=rows\[end\+horizon-1\]\.close/);
+ assert.match(analysis,/if\(samples<20\)return null/);
+ assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
+ assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
+ assert.match(app,/اصلاحی .*leadingForecast\.bearishProbability/);
+ assert.match(css,/\.leadingProbabilityButton/);
+});
