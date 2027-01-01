@@ -291,11 +291,20 @@ test("Bollinger parameters are available in a collapsible chart-styled drawer",(
  assert.match(css,/\.bbSettingsToggle/);
 });
 
-test("watchlist is compacted into two columns and hides per-token sparklines",()=>{
- assert.match(css,/\.watchRowsScroll\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
- assert.match(css,/\.watchRowsScroll \.watchSparkline\{display:none\}/);
+test("watchlist renders two complete tokens on each compact horizontal row",()=>{
+ assert.match(app,/className="watchPairRow"/);
+ assert.match(app,/className=\{`watchPairToken/);
  assert.match(app,/title="تنظیم هشدار قیمت"/);
- assert.match(app,/className="remove"/);
+ assert.match(app,/title="حذف از واچ‌لیست"/);
+ assert.match(css,/\.watchRowsScroll\{display:flex;flex-direction:column/);
+ assert.match(css,/\.watchPairRow\{display:flex;align-items:center/);
+ assert.match(css,/\.watchPairDivider\{flex:0 1 24px/);
+});
+
+test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
+ assert.match(app,/const flowContext=chosen\.id\+"\\\|"+interval/);
+ assert.match(app,/flowContextRef\.current!==flowContext/);
+ assert.doesNotMatch(app,/setFlowSnapshots\(\[\]\);setFlowError\(""\);/);
 });
 
 test("support and resistance levels require meaningful relative volume",()=>{
