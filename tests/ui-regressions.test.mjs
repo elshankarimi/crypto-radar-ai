@@ -346,8 +346,8 @@ test("leading forecast percentage is based on walk-forward historical outcomes, 
  assert.match(forecast,/sampleStride=Math\.max\(2,horizon\)/);
  assert.match(forecast,/if\(nearest.length<20\)return null/);
  assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
- assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
- assert.match(app,/اصلاحی .*leadingForecast\.bearishProbability/);
+ assert.match(app,/صعودی .*leadingForecast!?\.bullishProbability/);
+ assert.match(app,/اصلاحی .*leadingForecast!?\.bearishProbability/);
  assert.match(app,/leadingForecast\.samples>=25/);
  assert.match(app,/Math\.max\(leadingForecast\.bullishProbability,leadingForecast\.bearishProbability\)>=55/);
  assert.match(app,/leadingForecastQualified&&<button/,"only show directional percentages after a strict evidence gate");
