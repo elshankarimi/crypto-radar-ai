@@ -10,6 +10,7 @@ const logo = read("../public/icon.svg");
 const lit = read("../src/LitAnalysisPanel.tsx");
 const marketData = read("../src/marketData.ts");
 const intelligence = read("../src/intelligence.ts");
+const litPanel = read("../src/LitAnalysisPanel.tsx");
 const prep = read("../scripts/prepare-android-native.sh");
 const overlay = read("../android-native/TickerOverlayService.java");
 
@@ -231,7 +232,11 @@ test("chart timeframe changes anchor the newest candle and normalize candle orde
  assert.match(app,/setPanOffset\(0\);setVisibleCount\(150\)/);
  assert.match(app,/function parseCandles\(rows:unknown\):ChartCandle\[\]\{[\s\S]*?sort\(\(a,b\)=>a\.time-b\.time\)/);
  assert.doesNotMatch(app,/className="chartHistoryStatus"/);
- assert.match(css,/\.chartPanel \.stats\{margin-top:0!important;padding-top:7px!important/);
+ assert.match(css,/\.chartPanel \.chart\{height:auto!important;min-height:0!important/);
+ assert.match(css,/\.chartPanel \.stats\{margin-top:0!important;padding-top:4px!important/);
+ assert.match(app,/firstCandleTime\.current=null;lastCandleTime\.current=null/);
+ assert.match(app,/if\(first===null\)\{firstCandleTime\.current=null;return;\}/);
+ assert.match(app,/if\(!startupReady\|\|pageForPanel\("chart"\)!==activePage\)return/);
 });
 
 test("institutional market-data requests are deduplicated and cached briefly on-device",()=>{
@@ -248,4 +253,16 @@ test("trade-flow panels share identical in-flight and short-lived window results
  assert.match(intelligence,/now-cached\.at<30_000/);
  assert.match(intelligence,/fetchTradeFlowUncached/);
  assert.match(intelligence,/fetchDexTradeFlowUncached/);
+});
+
+
+test("hidden page engines defer network work until their page is active",()=>{
+ assert.match(litPanel,/useEffect\(\(\)=>\{if\(props\.hidden\)return;/);
+ assert.match(app,/pageForPanel\("smartFlow"\)!==activePage/);
+ assert.match(app,/pageForPanel\("unlocks"\)!==activePage/);
+ assert.match(app,/pageForPanel\("watch"\)!==activePage/);
+ assert.match(app,/pageForPanel\("verdict"\)!==activePage/);
+ assert.match(app,/setStartupReady\(true\)/);
+ assert.match(app,/Math\.min\(3,rest\.length\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
 });
