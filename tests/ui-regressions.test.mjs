@@ -13,6 +13,10 @@ const intelligence = read("../src/intelligence.ts");
 const litPanel = read("../src/LitAnalysisPanel.tsx");
 const prep = read("../scripts/prepare-android-native.sh");
 const overlay = read("../android-native/TickerOverlayService.java");
+const native = read("../android-native/RadarNativePlugin.java");
+const td = read("../src/tdSequential.ts");
+const analysis = read("../src/analysis.ts");
+const forecast = read("../src/forecast.ts");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
@@ -270,4 +274,98 @@ test("hidden page engines defer network work until their page is active",()=>{
  assert.doesNotMatch(app,/setTimeout\(\(\)=>setStartupReady\(true\),1800\)/);
  assert.match(app,/Math\.min\(3,rest\.length\)/);
  assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
+});
+
+
+test("EMA labels use the last visible value at the plotted line endpoint",()=>{
+ assert.match(app,/value:ema7\[ema7\.length-1\]/);
+ assert.match(app,/value:ema30\[ema30\.length-1\]/);
+ assert.match(app,/value:ema200\[ema200\.length-1\]/);
+ assert.doesNotMatch(app,/value:ema(?:7|30|200)\[Math\.floor\(ema(?:7|30|200)\.length\/2\)\]/);
+});
+
+test("Bollinger parameters are available in a collapsible chart-styled drawer",()=>{
+ assert.match(app,/bbSettingsOpen,setBbSettingsOpen/);
+ assert.match(app,/bbSettingsToggle/);
+ assert.match(app,/hidden=\{!bbSettingsOpen\}/);
+ assert.match(css,/\.bbSettingsToggle/);
+});
+
+test("watchlist uses two independent vertical columns split after one global sort",()=>{
+ assert.match(app,/className="watchRowsScroll" dir="ltr" lang="en"/);
+ assert.ok(app.includes('[filtered.slice(0,Math.ceil(filtered.length/2)),filtered.slice(Math.ceil(filtered.length/2))]'));
+ assert.ok(app.includes('className="watchColumn" dir="ltr" lang="en"'));
+ assert.ok(app.includes('className={`watchPairToken ${selected===w.id?"chosen":""}`} dir="ltr" lang="en"'));
+ assert.match(app,/const filtered=useMemo/);
+ assert.match(app,/watchSort==="gainers"\?bv-av:av-bv/);
+ assert.match(app,/w\.symbol\.toLowerCase\(\)/);
+ assert.match(app,/title="Add price alert"/);
+ assert.match(app,/title="Remove from watchlist"/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(css,/\.watchPanel \.watchRowsScroll\{display:grid!important;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)!important/);
+ assert.match(css,/\.watchColumn:first-child\{border-right:1px solid/);
+ assert.match(css,/\.watchPairToken \.watchSelect\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto/);
+});
+
+test("trade-flow snapshots survive page switches and reset only when asset or timeframe changes",()=>{
+ assert.ok(app.includes('const flowContext=chosen.id+"|"+interval'));
+ assert.ok(app.includes("if(flowContextRef.current!==flowContext)"));
+ assert.ok(app.includes('setFlowSnapshots([]);setFlowError("");'));
+});
+
+test("support and resistance levels require meaningful relative volume",()=>{
+ assert.match(app,/z\.volumeRatio>=1\.25/);
+ assert.match(app,/function localPivotVolumeRatio\(candles:ChartCandle\[\],index:number\)/);
+ assert.match(app,/candles\.slice\(Math\.max\(0,index-20\),index\)/);
+ assert.match(app,/const volumeRatio=zone\.pivots\.reduce\(\(sum,p\)=>sum\+p\.volumeRatio,0\)/);
+ assert.doesNotMatch(app,/avgVolume=candles\.slice\(-Math\.min\(50/);
+});
+
+test("floating radar auto-adds assets only after a fresh positive 24-hour move of at least 20 percent",()=>{
+ assert.match(app,/Number\(q\.change\)>=20/);
+ assert.match(app,/Date\.now\(\)-q\.receivedAt<120000/);
+ assert.match(app,/dexChangeFreshAt\[w\.id\]/);
+ assert.match(app,/document\.visibilityState!=="visible"/,"pause DEX change polling while backgrounded");
+ assert.match(app,/Math\.ceil\(watch\.filter\(item=>item\.kind==="dex"\)\.length\/10\)\*60000/);
+ assert.match(app,/cra-overlay-auto-gainers/);
+ assert.match(app,/\.\.\.latest\.autoOverlayIds/);
+});
+
+
+test("floating radar watchdog detects a stopped native service and restarts it",()=>{
+ assert.match(app,/overlayStatus\(\):Promise<\{enabled:boolean;running:boolean\}>/);
+ assert.match(app,/state\?\.enabled&&!state\?\.running/);
+ assert.match(app,/window\.setInterval\(\(\)=>void check\(\),15000\)/);
+ assert.match(native,/\.put\("running",TickerOverlayService\.serviceAlive\)/);
+ assert.match(overlay,/public static volatile boolean serviceAlive=false/);
+});
+
+test("TD Sequential uses perfected setups, qualified countdown 13 and closed chart candles",()=>{
+ assert.match(td,/bar8\.low<=Math\.min\(a\.low,b\.low\)/);
+ assert.match(td,/bar8\.high>=Math\.max\(a\.high,b\.high\)/);
+ assert.match(td,/current\.close<=buyCount8Close/);
+ assert.match(td,/current\.close>=sellCount8Close/);
+ assert.match(td,/buyCountdown<13/,"unqualified buy TD13 must remain pending");
+ assert.match(td,/sellCountdown<13/,"unqualified sell TD13 must remain pending");
+ assert.match(app,/calculateTDSequential\(tdCandles\)/);
+ assert.match(app,/tdCandles=\{analysisCandles\}/);
+});
+
+
+test("leading forecast percentage is based on walk-forward historical outcomes, not confidence alone",()=>{
+ assert.match(forecast,/export function estimateLeadingForecast/);
+ assert.match(forecast,/const historical=features\(rows,end\)/);
+ assert.match(forecast,/future=rows\[end\+horizon-1\]\.close/);
+ assert.match(forecast,/liveContextBars=60/);
+ assert.match(forecast,/lastTrainingEnd=rows\.length-liveContextBars-horizon/);
+ assert.match(forecast,/sampleStride=Math\.max\(2,horizon\)/);
+ assert.match(forecast,/if\(nearest.length<20\)return null/);
+ assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
+ assert.match(app,/صعودی .*leadingForecast!?\.bullishProbability/);
+ assert.match(app,/اصلاحی .*leadingForecast!?\.bearishProbability/);
+ assert.match(app,/leadingForecast\.samples>=25/);
+ assert.match(app,/Math\.max\(leadingForecast\.bullishProbability,leadingForecast\.bearishProbability\)>=55/);
+ assert.match(app,/leadingForecastQualified&&<button/,"only show directional percentages after a strict evidence gate");
+ assert.match(app,/برتری آماری کافی برای نمایش پیش‌بینی معتبر وجود ندارد/);
+ assert.match(css,/\.leadingProbabilityButton/);
 });

@@ -50,6 +50,7 @@ import okhttp3.WebSocketListener;
 import okio.ByteString;
 
 public class TickerOverlayService extends Service {
+  public static volatile boolean serviceAlive=false;
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
   private static final String WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
   private static final long REFRESH_MS=5_000L;
@@ -248,6 +249,7 @@ public class TickerOverlayService extends Service {
     android.content.SharedPreferences prefs=getSharedPreferences("radar_overlay",MODE_PRIVATE);
     if(intent==null&&!prefs.getBoolean("enabled",false)){stopSelf();return START_NOT_STICKY;}
     serviceDestroyed=false;
+    serviceAlive=true;
     prefs.edit().putBoolean("enabled",true).apply();
     cancelScheduledRestart(this);
     if(Build.VERSION.SDK_INT>=26&&!foregroundStarted){
@@ -1245,7 +1247,7 @@ private String normalizeCoinName(String value){return value==null?"":value.toLow
     scheduleRestart();
     handler.removeCallbacks(refreshTask);
     handler.removeCallbacks(wakeLockRenewal);
-    serviceDestroyed=true;closeRareSocket();
+    serviceDestroyed=true;serviceAlive=false;closeRareSocket();
     if(connectivityManager!=null&&networkCallback!=null){try{connectivityManager.unregisterNetworkCallback(networkCallback);}catch(RuntimeException ignored){}networkCallback=null;}
     if(rareSocketClient!=null){rareSocketClient.dispatcher().executorService().shutdown();rareSocketClient.connectionPool().evictAll();}
     if(io!=null)io.shutdownNow();

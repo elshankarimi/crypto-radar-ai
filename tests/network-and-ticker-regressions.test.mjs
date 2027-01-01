@@ -733,7 +733,7 @@ test("floating radar quote routing enforces the requested live-source priority",
 });
 
 test("TD Sequential is drawn over the selected chart and all flow verdicts use selected timeframe",()=>{
- assert.match(app,/calculateTDSequential\(allRows\)/);
+ assert.match(app,/calculateTDSequential\(tdCandles\)/,"TD markers use closed, validated candles");
  assert.match(app,/TD9/);
  assert.match(app,/TD13/);
  assert.match(app,/BUY/);
@@ -1248,7 +1248,7 @@ test("chart support is a confirmed demand zone and active EMA values are centere
  assert.match(app,/return qualified\[0\]\.price/,"the displayed support is selected from validated demand zones");
  assert.match(app,/const chartSupport=useMemo\(\(\)=>calculateSupportLevel\(candles,interval\)/,"support is recalculated from actual candles on timeframe changes");
  assert.match(app,/visibleSupport>0&&/,"no zero or fabricated support line is drawn");
- assert.match(app,/EMA 30",enabled:indicators\.ema30,value:ema30\[Math\.floor\(ema30\.length\/2\)\]/,"EMA30 price is taken from the chart midpoint");
+ assert.match(app,/EMA 30",enabled:indicators\.ema30,value:ema30\[ema30\.length-1\]/,"EMA30 price is taken from the final visible line endpoint");
  assert.match(app,/EMA 7",enabled:indicators\.ema7/,"EMA7 price appears only when enabled");
  assert.match(app,/EMA 200",enabled:indicators\.ema200/,"EMA200 price appears only when enabled");
  assert.match(app,/textAnchor="middle" fill=\{tag\.color\}/,"EMA price tags are centered on the plotted lines");
@@ -1262,7 +1262,7 @@ test("timeframe changes reset the chart to the newest candles without future off
 
 
 test("floating radar automatically includes every live watchlist asset above +20% and ranks by 24h gain",()=>{
- assert.match(app,/Number\(q\.change\)>20/,"the automatic CEX candidate threshold must be strictly greater than +20%");
+ assert.match(app,/Number\(q\.change\)>=20/,"the automatic radar candidate threshold must include +20% and above");
  assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.latest\.autoOverlayIds\]\)/,"automatic gainers must be unioned with manual/default selections");
  assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
  assert.match(app,/autoOverlayIds/,"crossing +20% must persistently add the asset to the floating radar");

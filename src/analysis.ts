@@ -82,6 +82,7 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
  if(adx<18)notes.push("قدرت روند پایین است؛ سیگنال‌های شکست با احتیاط ارزیابی شوند");
  return {rsi:r,ema20:e20,ema50:e50,macd,signal,histogram,atr,score:Math.round(ensembleScore*4),bias,notes,ensembleScore,confidence,agreement,strategies,mfi:mfiValue,stochRsi:stoch.current,leadingScore,leadingBias,leadingConfidence,leadingNotes};
 }
+
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
 
 export type BacktestSummary={trades:number;winningTrades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};

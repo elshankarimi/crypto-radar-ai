@@ -168,7 +168,7 @@ public class RadarNativePlugin extends Plugin {
           connection.setReadTimeout(timeoutMs);
           connection.setUseCaches(false);
           // Match the known-good Android overlay transport: several public exchanges reject generic clients.
-          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.89");
+          connection.setRequestProperty("User-Agent", "CryptoRadarAI/3.24.90");
           connection.setRequestProperty("Accept", "application/json, application/rss+xml, application/xml, text/xml, */*");
           if (suppliedHeaders != null) {
             java.util.Iterator<String> keys = suppliedHeaders.keys();
@@ -266,7 +266,7 @@ public class RadarNativePlugin extends Plugin {
   }
   @PluginMethod public void overlayStatus(PluginCall call) {
     boolean enabled=getContext().getSharedPreferences("radar_overlay",Context.MODE_PRIVATE).getBoolean("enabled",false);
-    call.resolve(new JSObject().put("enabled",enabled));
+    call.resolve(new JSObject().put("enabled",enabled).put("running",TickerOverlayService.serviceAlive));
   }
   @PluginMethod public void showNotification(PluginCall call) {
     String title=call.getString("title");
