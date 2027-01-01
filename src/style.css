@@ -1774,21 +1774,20 @@ button:disabled{cursor:not-allowed}
 }
 
 
-/* Two tokens per physical row; each token keeps name, live price/change and both actions inline. */
-.watchRowsScroll{display:flex;flex-direction:column;gap:5px;max-height:520px;overflow-y:auto;overflow-x:hidden}
-.watchPairRow{display:flex;align-items:center;gap:5px;min-width:0;padding:4px 3px;border-bottom:1px solid rgba(38,58,85,.48)}
-.watchPairToken{display:flex;align-items:center;flex:1 1 0;min-width:0;gap:3px;padding:2px 3px;border-radius:7px}
+/* Watchlist is always LTR, including Persian app mode: exact 50/50 token slots. */
+.watchRowsScroll{display:flex;flex-direction:column;gap:4px;max-height:520px;overflow-y:auto;overflow-x:hidden;direction:ltr!important;text-align:left!important}
+.watchPairRow{display:grid;grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr);align-items:center;gap:0;min-width:0;padding:4px 2px;border-bottom:1px solid rgba(38,58,85,.48);direction:ltr!important;text-align:left!important}
+.watchPairToken{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;width:100%;min-width:0;gap:3px;padding:2px 3px;border-radius:7px;direction:ltr!important;text-align:left!important}
 .watchPairToken.chosen{background:rgba(20,44,61,.8)}
-.watchPairToken .watchSelect{display:flex;align-items:center;flex:1 1 auto;min-width:0;gap:4px;padding:0;background:transparent;border:0;text-align:start}
-.watchPairToken .coin{display:none}
+.watchPairToken .watchSelect{display:flex;align-items:center;justify-content:flex-start;flex:1 1 auto;width:100%;min-width:0;gap:5px;padding:0;background:transparent;border:0;text-align:left!important;direction:ltr!important;white-space:nowrap}
 .watchPairToken .coinName{flex:0 1 auto;min-width:0}
-.watchPairToken .coinName b{font-size:10px;white-space:nowrap}
-.watchPairToken .coinPrice{display:flex;flex-direction:column;align-items:flex-start;flex:0 1 auto;min-width:0;font-size:10px;white-space:nowrap}
-.watchPairToken .coinPrice small{font-size:9px}
+.watchPairToken .coinName b{display:block;font-size:10px;font-weight:750;white-space:nowrap;text-transform:lowercase}
+.watchPairToken .coinPrice{display:block;flex:0 1 auto;min-width:0;font-size:10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.watchPairToken .watchPairChange{display:block;flex:0 0 auto;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .watchPairToken .watchTools{display:flex;align-items:center;flex:0 0 auto;gap:1px}
-.watchPairToken .watchTools button{min-width:21px;min-height:22px;width:21px;height:22px;padding:1px;border-radius:5px}
-.watchPairDivider{flex:0 1 24px;min-width:5px;border-top:1px dashed rgba(139,169,204,.45)}
-@media(max-width:420px){.watchRowsScroll{gap:3px}.watchPairRow{gap:2px;padding:3px 1px}.watchPairToken{gap:2px;padding:1px}.watchPairToken .watchSelect{gap:2px}.watchPairToken .coinName b,.watchPairToken .coinPrice{font-size:9px}.watchPairToken .coinPrice small{font-size:8px}.watchPairToken .watchTools button{min-width:19px;width:19px;height:20px;min-height:20px}.watchPairDivider{flex-basis:10px}}
+.watchPairToken .watchTools button{min-width:20px;min-height:22px;width:20px;height:22px;padding:1px;border-radius:5px}
+.watchPairDivider{display:block;width:1px;height:18px;justify-self:center;border:0;background:rgba(139,169,204,.48)}
+@media(max-width:420px){.watchRowsScroll{gap:3px}.watchPairRow{padding:3px 1px}.watchPairToken{gap:2px;padding:1px 2px}.watchPairToken .watchSelect{gap:3px}.watchPairToken .coinName b,.watchPairToken .coinPrice{font-size:9px}.watchPairToken .watchPairChange{font-size:8px}.watchPairToken .watchTools button{min-width:18px;width:18px;height:20px;min-height:20px}}
 
 
 .leadingProbabilityButton{display:inline-flex;align-items:center;justify-content:center;margin-top:5px;min-height:27px;padding:4px 10px;border:1px solid rgba(97,231,192,.34);border-radius:8px;background:rgba(27,119,91,.18);color:#72e8bd;font-size:11px;font-weight:850;font-variant-numeric:tabular-nums}
