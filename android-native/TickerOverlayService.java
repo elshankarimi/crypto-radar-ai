@@ -52,7 +52,7 @@ import okio.ByteString;
 public class TickerOverlayService extends Service {
   public static final String START="com.cryptoradar.ai.START_OVERLAY", STOP="com.cryptoradar.ai.STOP_OVERLAY";
   private static final String WORKER="https://crypto-radar-alerts.love-elshan.workers.dev";
-  private static final long REFRESH_MS=60_000L;
+  private static final long REFRESH_MS=5_000L;
   private static final int RESTART_REQUEST_CODE=4109;
   private WindowManager wm;
   private LinearLayout panel;
@@ -106,6 +106,7 @@ public class TickerOverlayService extends Service {
   private final Runnable wakeLockRenewal=new Runnable(){@Override public void run(){renewCpuWakeLock();handler.postDelayed(this,8*60_000L);}};
   private final List<JSONObject> items=new ArrayList<>();
   private boolean refreshLoopStarted=false;
+  private int refreshCursor=0;
   private boolean foregroundStarted=false;
   private volatile boolean serviceDestroyed=false;
   private final Map<String,TextView> priceViews=new HashMap<>();
@@ -436,7 +437,7 @@ public class TickerOverlayService extends Service {
         
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale),dp(4*overlayScale));
-        GradientDrawable rowBackground=new GradientDrawable();rowBackground.setColor(0xFF16263D);rowBackground.setCornerRadius(dp(11));row.setBackground(rowBackground);
+        GradientDrawable rowBackground=new GradientDrawable();int rowAlpha=Math.max(0,Math.min(255,overlayOpacity*255/100));rowBackground.setColor(Color.argb(rowAlpha,22,38,61));rowBackground.setCornerRadius(dp(11));row.setBackground(rowBackground);
         LinearLayout top=new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -516,14 +517,20 @@ public class TickerOverlayService extends Service {
     if(io==null||io.isShutdown()||snapshot.isEmpty()){refreshInProgress.set(false);return;}
     final String manualSource=getSelectedSource();
     final List<JSONObject> refreshItems=new ArrayList<>();
-    for(JSONObject item:snapshot){
+    // Rotate a small batch on each tick: the first visible rows refresh first, then
+    // the remaining watchlist is serviced fairly without flooding the handset network.
+    final int scanCount=Math.min(8,snapshot.size());
+    final int start=Math.floorMod(refreshCursor,snapshot.size());
+    refreshCursor=(start+scanCount)%snapshot.size();
+    for(int offset=0;offset<scanCount;offset++){
+      JSONObject item=snapshot.get((start+offset)%snapshot.size());
       String itemKey=stableItemKey(item);
       boolean freshKcex=hasFreshKcexLiveQuote(itemKey)&&("AUTO".equals(manualSource)||"KCEX".equals(manualSource));
       if(!freshKcex)refreshItems.add(item);
     }
     if(refreshItems.isEmpty()){refreshInProgress.set(false);return;}
     final AtomicInteger pending=new AtomicInteger(refreshItems.size());
-    // Refresh all quotes through handset-direct providers only; cap each cycle to one in-flight request per asset.
+    // At most eight direct handset quote jobs per five-second tick; no Worker or preflight probes.
     for(JSONObject item:refreshItems){
       try{
         io.execute(()->{
