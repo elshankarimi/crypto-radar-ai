@@ -8,7 +8,19 @@ export const CHART_CANDLE_SOURCES:ChartCandleSource[]=["KCEX","Wallex","Nobitex"
 const PRIORITY={vpn:["Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"]} as const;
 const FRAME_MS:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 const validPair=(pair:string)=>/^[A-Z0-9]{2,20}$/.test(pair);
-const normalize=(rows:any[],endTime?:number)=>rows.map((r:any[])=>r.map(Number)).filter((r:number[])=>r.length>=6&&r.slice(0,6).every(Number.isFinite)&&r[0]>0&&r[4]>0&&(!endTime||r[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+export function normalizeChartCandles(rows:unknown,endTime?:number):number[][]{
+ if(!Array.isArray(rows))return [];
+ const cutoff=Number.isFinite(endTime)?Number(endTime):Date.now()+30_000;
+ const byTime=new Map<number,number[]>();
+ for(const raw of rows){
+  if(!Array.isArray(raw)||raw.length<6)continue;
+  const candle=raw.slice(0,6).map(Number),[time,open,high,low,close,volume]=candle;
+  if(!candle.every(Number.isFinite)||time<=0||time>cutoff||open<=0||high<=0||low<=0||close<=0||volume<0)continue;
+  if(high<Math.max(open,close,low)||low>Math.min(open,close,high))continue;
+  byTime.set(time,candle);
+ }
+ return [...byTime.values()].sort((a,b)=>a[0]-b[0]);
+}
 function canonical(rows:number[][]){return rows.map(r=>[r[0],r[1],r[2],r[3],r[4],r[5],0,Number(r[4])*Number(r[5]),0,0,0]);}
 function aggregate(rows:number[][],frame:"4h"|"1w"|"1M"){
  const buckets=new Map<number,number[]>(),width=FRAME_MS[frame];
@@ -18,7 +30,7 @@ function aggregate(rows:number[][],frame:"4h"|"1w"|"1M"){
  return [...buckets.values()].sort((a,b)=>a[0]-b[0]);
 }
 function assertLive(rows:number[][],frame:string,limit:number,endTime?:number){
- const valid=normalize(rows,endTime),latest=valid[valid.length-1],frameMs=FRAME_MS[frame]||3600000;
+ const valid=normalizeChartCandles(rows,endTime),latest=valid[valid.length-1],frameMs=FRAME_MS[frame]||3600000;
  if(valid.length<Math.min(20,limit))throw Error("Insufficient candles");
  const referenceTime=endTime&&Number.isFinite(endTime)?endTime:Date.now();if(!latest||referenceTime-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
  return canonical(valid.slice(-limit));
