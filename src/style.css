@@ -1749,8 +1749,8 @@ button:disabled{cursor:not-allowed}
 
 
 /* v3.24.86: compact chart footer and remove avoidable page/modal whitespace without shrinking touch targets. */
-.chartPanel .chart{margin:0!important;padding:0!important}
-.chartPanel .stats{margin-top:0!important;padding-top:7px!important;gap:6px!important}
+.chartPanel .chart{height:auto!important;min-height:0!important;margin:0!important;padding:0!important;display:block}
+.chartPanel .stats{margin-top:0!important;padding-top:4px!important;gap:6px!important}
 .chartStack{gap:0!important}
 .panel:not(.chartPanel){padding:clamp(11px,2.4vw,15px)}
 .panelHead{margin-bottom:8px;gap:8px}
@@ -1761,5 +1761,5 @@ button:disabled{cursor:not-allowed}
 @media(max-width:600px){
  .panel:not(.chartPanel){padding:11px}
  .alertModalBackdrop{padding:10px}
- .chartPanel .stats{padding-top:6px!important;gap:5px!important}
+ .chartPanel .stats{padding-top:4px!important;gap:5px!important}
 }
