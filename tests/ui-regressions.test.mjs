@@ -263,6 +263,8 @@ test("hidden page engines defer network work until their page is active",()=>{
  assert.match(app,/pageForPanel\("watch"\)!==activePage/);
  assert.match(app,/pageForPanel\("verdict"\)!==activePage/);
  assert.match(app,/setStartupReady\(true\)/);
+ assert.match(app,/useEffect\(\(\)=>\{setAlertVerdict\(analysis\?\.bias\|\|"neutral"\);\},\[analysis\?\.bias\]\);/);
+ assert.doesNotMatch(app,/setTimeout\(\(\)=>setStartupReady\(true\),1800\)/);
  assert.match(app,/Math\.min\(3,rest\.length\)/);
  assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
 });
