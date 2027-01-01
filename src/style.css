@@ -1801,6 +1801,7 @@ button:disabled{cursor:not-allowed}
 /* v3.24.90: two independent equal-width vertical watchlist columns; one global sort order. */
 .watchRowsScroll,.watchColumn,.watchPairToken{direction:ltr!important;unicode-bidi:isolate;text-align:left!important}
 .watchRowsScroll{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;}
+.watchPanel .watchRowsScroll{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:start;column-gap:0!important;}
 .watchPairToken{width:100%;min-width:0;}
 .watchPairToken .watchSelect{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:3px;flex:1 1 auto;width:auto!important;min-width:0;padding:0;background:transparent;border:0;direction:ltr!important;text-align:left!important;}
 .watchPairToken .coinName{min-width:0;text-align:left;}
