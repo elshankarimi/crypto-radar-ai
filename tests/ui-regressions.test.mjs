@@ -271,3 +271,37 @@ test("hidden page engines defer network work until their page is active",()=>{
  assert.match(app,/Math\.min\(3,rest\.length\)/);
  assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
 });
+
+
+test("EMA labels use the last visible value at the plotted line endpoint",()=>{
+ assert.match(app,/value:ema7\[ema7\.length-1\]/);
+ assert.match(app,/value:ema30\[ema30\.length-1\]/);
+ assert.match(app,/value:ema200\[ema200\.length-1\]/);
+ assert.doesNotMatch(app,/value:ema(?:7|30|200)\[Math\.floor\(ema(?:7|30|200)\.length\/2\)\]/);
+});
+
+test("Bollinger parameters are available in a collapsible chart-styled drawer",()=>{
+ assert.match(app,/bbSettingsOpen,setBbSettingsOpen/);
+ assert.match(app,/bbSettingsToggle/);
+ assert.match(app,/hidden=\{!bbSettingsOpen\}/);
+ assert.match(css,/\.bbSettingsToggle/);
+});
+
+test("watchlist is compacted into two columns and hides per-token sparklines",()=>{
+ assert.match(css,/\.watchRowsScroll\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(css,/\.watchRowsScroll \.watchSparkline\{display:none\}/);
+ assert.match(app,/title="تنظیم هشدار قیمت"/);
+ assert.match(app,/className="remove"/);
+});
+
+test("support and resistance levels require meaningful relative volume",()=>{
+ assert.match(app,/z\.volumeRatio>=1\.25/);
+ assert.match(app,/const volumeRatio=avgVolume>0/);
+});
+
+test("floating radar auto-adds assets only after a fresh positive 24-hour move of at least 20 percent",()=>{
+ assert.match(app,/Number\(q\.change\)>20/);
+ assert.match(app,/Date\.now\(\)-q\.receivedAt<120000/);
+ assert.match(app,/cra-overlay-auto-gainers/);
+ assert.match(app,/\.\.\.latest\.autoOverlayIds/);
+});
