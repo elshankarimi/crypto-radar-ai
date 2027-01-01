@@ -192,7 +192,7 @@ test("native floating radar uses the same DEX palette and source-menu surfaces",
  assert.match(overlay,/rowAlpha=Math\.max\(0,Math\.min\(255,overlayOpacity\*255\/100\)\)/);
  assert.match(overlay,/rowBackground\.setColor\(Color\.argb\(rowAlpha,22,38,61\)\)/);
  assert.match(overlay,/REFRESH_MS=5_000L/);
- assert.match(overlay,/final int scanCount=Math\.min\(8,snapshot\.size\)/);
+ assert.match(overlay,/final int scanCount=Math\.min\(8,snapshot\.size\(\)\)/);
  assert.match(overlay,/rowBackground\.setCornerRadius\(dp\(11\)\)/);
  assert.match(overlay,/0xFF61E6D0/);
  assert.match(overlay,/0xFF6BE3A2/);
