@@ -266,7 +266,7 @@ public class RadarNativePlugin extends Plugin {
   }
   @PluginMethod public void overlayStatus(PluginCall call) {
     boolean enabled=getContext().getSharedPreferences("radar_overlay",Context.MODE_PRIVATE).getBoolean("enabled",false);
-    call.resolve(new JSObject().put("enabled",enabled));
+    call.resolve(new JSObject().put("enabled",enabled).put("running",TickerOverlayService.serviceAlive));
   }
   @PluginMethod public void showNotification(PluginCall call) {
     String title=call.getString("title");
