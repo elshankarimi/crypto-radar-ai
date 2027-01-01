@@ -2,7 +2,7 @@
 
 Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 and Capacitor 9.
 
-## Release 3.24.26 (current hardening build)
+## Release 3.24.88 (engine reliability candidate)
 - Replaced per-request Durable Object rate-limit calls with Cloudflare's native approximate per-location Rate Limiting binding, and removed the 64-shard-per-minute Durable Object notification fan-out. Device IDs are backfilled once from existing KV records into eight compact KV index shards; the scheduled notification worker reads only eight keys per minute. This avoids Durable Object quota exhaustion while keeping background push fan-out active. Added live health probes for the KV index and native limiter.\n- Floating radar now falls back directly to public CEX spot APIs and DexScreener for all eight assets when Worker quotes are unavailable or stale; quote fallback is bounded to reduce battery/network use. Added Bybit EU proxy support.\n- Fixed Gram/TON ticker migration and resilient Market Pulse quote fallbacks; removed duplicated automatic-notification controls; redesigned the animated app and launcher logos. Also fixed ticker scrolling by aligning the market-pulse viewport to LTR scroll coordinates, measuring the full repeated group, and using extra seamless loop copies; pointer cancel/lost capture can no longer leave auto-scroll paused.
 - Fixed the dominance ticker measuring only its first metric instead of the full group, while retaining opposite-direction scrolling.
 - Redesigned the brand mark as a professional candlestick/radar identity, with a matching Android adaptive launcher vector (no platform mascot).
@@ -14,6 +14,13 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 - Reduced EMA 7/30/200 stroke widths; moved chart type, indicator, Bollinger and chart-size controls into one compact horizontal rail.
 - Stabilized market-pulse scrolling across language direction changes and made the global metrics ticker touch-scrollable in the opposite direction.
 - Removed provider attribution from the total-market-cap label, corrected the Android app label to the version-neutral product name, and made AI analysis language follow the selected app language.
+
+## Engine reliability candidate — 3.24.88
+- Provider health ranking uses a 15-minute half-life for locally observed results. Old provider successes and failures decay toward the configured source priority; health is isolated by data capability and VPN/direct route.
+- Chart and analysis engines normalize OHLCV inputs, reject impossible OHLC relationships and negative volume, remove future/duplicate timestamps, and run walk-forward tests only on unique valid candles.
+- AI model responses are normalized into a bounded typed contract before UI rendering; invalid bias/summary is rejected and untrusted fields are clamped, filtered and length-limited.
+- Walk-forward backtests use the same normalized candle series and clamp the configured round-trip cost to a bounded range; the result remains a historical simulation, not a prediction.
+- These changes add no external telemetry, API credentials, new Worker requests or dependency upgrades.
 
 ## Market data architecture
 - Binance public WebSocket/REST and Binance spot OHLCV candles.

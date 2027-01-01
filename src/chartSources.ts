@@ -8,7 +8,8 @@ export const CHART_CANDLE_SOURCES:ChartCandleSource[]=["KCEX","Wallex","Nobitex"
 const PRIORITY={vpn:["Binance","Coinbase","Bybit","KCEX","KuCoin","Gate.io","OKX","Bitget","Wallex","Bitpin","Nobitex"],fallback:["Nobitex","Wallex","Bitpin","KCEX","Binance","Coinbase","Bybit","KuCoin","Gate.io","OKX","Bitget"]} as const;
 const FRAME_MS:Record<string,number>={"5m":300000,"15m":900000,"1h":3600000,"4h":14400000,"1d":86400000,"1w":604800000,"1M":2592000000};
 const validPair=(pair:string)=>/^[A-Z0-9]{2,20}$/.test(pair);
-const normalize=(rows:any[],endTime?:number)=>rows.map((r:any[])=>r.map(Number)).filter((r:number[])=>r.length>=6&&r.slice(0,6).every(Number.isFinite)&&r[0]>0&&r[4]>0&&(!endTime||r[0]<=endTime)).sort((a:number[],b:number[])=>a[0]-b[0]);
+export {normalizeChartCandles} from "./candleValidation";
+import {normalizeChartCandles} from "./candleValidation";
 function canonical(rows:number[][]){return rows.map(r=>[r[0],r[1],r[2],r[3],r[4],r[5],0,Number(r[4])*Number(r[5]),0,0,0]);}
 function aggregate(rows:number[][],frame:"4h"|"1w"|"1M"){
  const buckets=new Map<number,number[]>(),width=FRAME_MS[frame];
@@ -18,7 +19,7 @@ function aggregate(rows:number[][],frame:"4h"|"1w"|"1M"){
  return [...buckets.values()].sort((a,b)=>a[0]-b[0]);
 }
 function assertLive(rows:number[][],frame:string,limit:number,endTime?:number){
- const valid=normalize(rows,endTime),latest=valid[valid.length-1],frameMs=FRAME_MS[frame]||3600000;
+ const valid=normalizeChartCandles(rows,endTime),latest=valid[valid.length-1],frameMs=FRAME_MS[frame]||3600000;
  if(valid.length<Math.min(20,limit))throw Error("Insufficient candles");
  const referenceTime=endTime&&Number.isFinite(endTime)?endTime:Date.now();if(!latest||referenceTime-latest[0]>Math.max(frameMs*3,20*60_000))throw Error("Candle feed is stale");
  return canonical(valid.slice(-limit));
@@ -29,7 +30,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="KCEX"){
   const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
   let j:any;try{j=await direct("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}catch{j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}
-  let rows=normalize((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
+  let rows=normalizeChartCandles((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")rows=aggregate(rows,"4h");return assertLive(rows,frame,count,endTime);
  }
  if(source==="Wallex")return assertLive(await fetchWallexCandles(pair,frame,count,endTime,signal),frame,count,endTime);
@@ -51,7 +52,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="Coinbase"){
   const granularity:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":3600,"1d":86400,"1w":86400,"1M":86400},g=granularity[frame]||3600,rawLimit=frame==="4h"?Math.min(1000,count*4):frame==="1w"||frame==="1M"?Math.min(1000,count*7):count;
   let rows:any[]=[];const endAt=endTime||Date.now(),startAt=endAt-g*1000*rawLimit;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await direct("https://api.exchange.coinbase.com/products/"+product+"/candles?granularity="+g+"&start="+encodeURIComponent(new Date(startAt).toISOString())+"&end="+encodeURIComponent(new Date(endAt).toISOString()),3500,signal);if(Array.isArray(rows)&&rows.length)break;}catch{}}
-  let mapped=normalize(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
+  let mapped=normalizeChartCandles(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")mapped=aggregate(mapped,"4h");else if(frame==="1w"||frame==="1M")mapped=aggregate(mapped,frame);return assertLive(mapped,frame,count,endTime);
  }
  if(source==="Bybit"){
@@ -69,7 +70,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="Gate.io"){
   const iv:Record<string,string>={"5m":"5m","15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"7d","1M":"1d"},daily=frame==="1M",seconds=daily?86400:(FRAME_MS[frame]||3600000)/1000;
   const j=await direct("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_"+quote+"&interval="+iv[frame]+"&limit="+(daily?Math.min(1000,count*31):count),3500,signal);
-  let rows=normalize((Array.isArray(j)?j:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[5]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[6]??r[1])]),endTime);
+  let rows=normalizeChartCandles((Array.isArray(j)?j:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[5]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[6]??r[1])]),endTime);
   if(frame==="1M")rows=aggregate(rows,"1M");return assertLive(rows,frame,count,endTime);
  }
  if(source==="OKX"){

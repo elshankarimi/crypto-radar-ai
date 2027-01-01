@@ -1,6 +1,7 @@
 import {fetchMarket,fetchMarketDirect,fetchPublicTextDirect,fetchWorkerFallback,getNetworkMode} from "./network";
 import {analyze,riskLevels,type Candle,type IndicatorSnapshot} from "./analysis";
 import {rankProviders,recordProviderSuccess,recordProviderFailure} from "./providerRouter";
+import {normalizeAIAnalysis} from "./aiValidation";
 export type ProjectResearch = {
   id:string; name:string; symbol:string; description:string; categories:string[];
   website:string|null; github:string|null; twitter:string|null; reddit:string|null;
@@ -215,6 +216,7 @@ export async function fetchTokenUnlocks(symbol:string,name:string):Promise<Unloc
 }
 
 
+const boundedMeta=(value:unknown,fallback:string,max:number)=>typeof value==="string"?value.trim().slice(0,max):fallback;
 export type AIAnalysis = {
  bias:"bullish"|"bearish"|"neutral"; confidence:number; summary:string;
  bullishFactors:string[]; bearishFactors:string[]; entryZone:string;
@@ -257,7 +259,10 @@ export async function fetchAIAnalysis(payload:Record<string,unknown>,externalSig
   const response=await fetchWorkerFallback("/api/ai/analyze",{method:"POST",headers:authHeaders,body:JSON.stringify(payload),signal},120000);
   const data=await response.json().catch(()=>({}));
   const a=data?.analysis;
-  if(!a||!["bullish","bearish","neutral"].includes(a.bias)||typeof a.summary!=="string")throw new Error("پاسخ مدل هوش مصنوعی معتبر نیست.");
-  return {analysis:a as AIAnalysis,model:String(data.model||"AI"),provider:typeof data.provider==="string"?data.provider:undefined,generatedAt:Number(data.generatedAt)||Date.now(),marketData:data.marketData&&typeof data.marketData==="object"?data.marketData:undefined};
+  const analysis=normalizeAIAnalysis(a),model=boundedMeta(data.model,"AI",100),provider=boundedMeta(data.provider,"",80)||undefined,generated=Number(data.generatedAt),generatedAt=Number.isFinite(generated)&&generated>0?generated:Date.now();
+  if(generatedAt>Date.now()+60_000)throw new Error("زمان تولید پاسخ مدل معتبر نیست.");
+  const rawMarket=data.marketData&&typeof data.marketData==="object"?data.marketData as Record<string,unknown>:null;
+  const marketData=rawMarket?{fetchedAt:Number(rawMarket.fetchedAt)||0,candleTime:Number(rawMarket.candleTime)||0,quoteSource:boundedMeta(rawMarket.quoteSource,"",64),candleSource:boundedMeta(rawMarket.candleSource,"",64)}:undefined;
+  return {analysis,model,provider,generatedAt,marketData};
  }finally{clearTimeout(timer);}
 }
