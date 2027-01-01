@@ -294,7 +294,7 @@ test("Bollinger parameters are available in a collapsible chart-styled drawer",(
 test("watchlist is always left-to-right in Persian and English with exact half-width token slots",()=>{
  assert.match(app,/className="watchRowsScroll" dir="ltr"/);
  assert.match(app,/className="watchPairRow" dir="ltr"/);
- assert.match(app,/className=\{`watchPairToken[^}]*`\} dir="ltr"/);
+ assert.ok(app.includes('className={`watchPairToken ${selected===w.id?"chosen":""}`} dir="ltr"'));
  assert.match(app,/w\.symbol\.toLowerCase\(\)/);
  assert.match(app,/title="Add price alert"/);
  assert.match(app,/title="Remove from watchlist"/);
