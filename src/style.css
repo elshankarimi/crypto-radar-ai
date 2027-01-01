@@ -1245,3 +1245,9 @@ body{background:radial-gradient(ellipse at 12% -20%,rgba(56,97,251,.12),transpar
 
 
 .chartSourceMenuSectionTitle{padding:9px 10px 5px;color:#75d8ef;font-size:10px;font-weight:800;border-top:1px solid rgba(112,170,202,.2);margin-top:4px}
+
+
+.radarExportButton{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:6px 11px;border:1px solid rgba(88,205,231,.42);border-radius:10px;background:linear-gradient(120deg,rgba(19,91,118,.72),rgba(18,57,86,.78));color:#dffaff;font:inherit;font-size:11px;font-weight:800;white-space:nowrap}
+.radarExportButton:disabled{opacity:.45;cursor:not-allowed}
+.radarExportStatus{display:block;margin:8px 0;color:#83d8e9;font-size:11px;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:560px){.verdictPanel .panelHead{flex-wrap:wrap}.radarExportButton{width:100%;min-height:38px}}
