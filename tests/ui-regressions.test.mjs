@@ -348,6 +348,9 @@ test("leading forecast percentage is based on walk-forward historical outcomes, 
  assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
  assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
  assert.match(app,/اصلاحی .*leadingForecast\.bearishProbability/);
- assert.match(app,/leadingForecast\.neutralProbability>=Math\.max/,"do not show a bullish/bearish label when neutral is the most likely outcome");
+ assert.match(app,/leadingForecast\.samples>=25/);
+ assert.match(app,/Math\.max\(leadingForecast\.bullishProbability,leadingForecast\.bearishProbability\)>=55/);
+ assert.match(app,/leadingForecastQualified&&<button/,"only show directional percentages after a strict evidence gate");
+ assert.match(app,/برتری آماری کافی برای نمایش پیش‌بینی معتبر وجود ندارد/);
  assert.match(css,/\.leadingProbabilityButton/);
 });
