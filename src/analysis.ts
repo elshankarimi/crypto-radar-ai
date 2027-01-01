@@ -83,29 +83,6 @@ export function analyze(candles:Candle[]):IndicatorSnapshot|null{
  return {rsi:r,ema20:e20,ema50:e50,macd,signal,histogram,atr,score:Math.round(ensembleScore*4),bias,notes,ensembleScore,confidence,agreement,strategies,mfi:mfiValue,stochRsi:stoch.current,leadingScore,leadingBias,leadingConfidence,leadingNotes};
 }
 
-export type LeadingForecast={bullishProbability:number;bearishProbability:number;neutralProbability:number;samples:number;horizonBars:number};
-/** Walk-forward empirical forecast. Each historical signal sees only past candles. */
-export function estimateLeadingForecast(candles:Candle[],horizonBars=3):LeadingForecast|null{
- const rows=normalizeAnalysisCandles(candles).slice(-300),horizon=Math.max(1,Math.min(12,Math.floor(horizonBars)));
- if(rows.length<120)return null;
- const current=analyze(rows);
- if(!current||current.leadingBias==="neutral")return null;
- let bullish=0,bearish=0,neutral=0,samples=0;
- const start=Math.max(60,rows.length-240);
- for(let end=start;end<=rows.length-horizon;end+=2){
-  const historical=analyze(rows.slice(0,end));
-  if(!historical||historical.leadingBias!==current.leadingBias||Math.abs(historical.leadingScore-current.leadingScore)>.28)continue;
-  const base=rows[end-1].close,future=rows[end+horizon-1].close;
-  if(!Number.isFinite(base)||base<=0||!Number.isFinite(future))continue;
-  const threshold=Math.max(.0015,(historical.atr/base)*.35),move=future/base-1;
-  if(move>threshold)bullish++;else if(move< -threshold)bearish++;else neutral++;
-  samples++;
- }
- if(samples<20)return null;
- const denominator=samples+3;
- return {bullishProbability:Math.round((bullish+1)/denominator*100),bearishProbability:Math.round((bearish+1)/denominator*100),neutralProbability:Math.round((neutral+1)/denominator*100),samples,horizonBars:horizon};
-}
-
 export function riskLevels(price:number,atr:number,bias:"bullish"|"bearish"|"neutral"){const side=bias==="bearish"?-1:1;return {stop:price-side*1.5*atr,target1:price+side*2*atr,target2:price+side*3*atr};}
 
 export type BacktestSummary={trades:number;winningTrades:number;winRate:number;averageReturn:number;profitFactor:number;sampleCandles:number;testCandles:number;maxDrawdown:number;costPct:number;};
