@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeChartCandles} from "../src/chartSources.ts";
+import {normalizeChartCandles} from "../src/candleValidation.ts";
 test("chart candle normalization sorts and deduplicates valid OHLCV rows",()=>{
  const rows=[[2000,10,13,9,12,4],[1000,8,11,7,10,3],[1000,8,12,7,11,5]];
  const out=normalizeChartCandles(rows,3000);
