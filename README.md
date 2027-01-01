@@ -17,8 +17,9 @@ Persian RTL cryptocurrency market monitor built with React, TypeScript, Vite 8 a
 
 ## Engine reliability candidate — 3.24.88
 - Provider health ranking uses a 15-minute half-life for locally observed results. Old provider successes and failures decay toward the configured source priority; health is isolated by data capability and VPN/direct route.
-- Chart candle normalization rejects invalid OHLC relationships, negative volume, future timestamps and duplicate timestamps before freshness and source-selection checks.
+- Chart and analysis engines normalize OHLCV inputs, reject impossible OHLC relationships and negative volume, remove future/duplicate timestamps, and run walk-forward tests only on unique valid candles.
 - AI model responses are normalized into a bounded typed contract before UI rendering; invalid bias/summary is rejected and untrusted fields are clamped, filtered and length-limited.
+- Walk-forward backtests use the same normalized candle series and clamp the configured round-trip cost to a bounded range; the result remains a historical simulation, not a prediction.
 - These changes add no external telemetry, API credentials, new Worker requests or dependency upgrades.
 
 ## Market data architecture
