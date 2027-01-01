@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildCryptoRadarIntelligenceExport } from "../src/intelligenceExport.ts";
 
 const now = 1_800_000_000_000;
@@ -67,4 +68,36 @@ test("filters unlock events with mismatched identity or missing provenance", () 
     ]
   });
   assert.equal(result.context.unlockEvents.length, 1);
+});
+
+
+test("round-trips the checked-in DEX consumer contract fixture from typed producer inputs", () => {
+  const fixture = JSON.parse(readFileSync(new URL("./fixtures/crypto-radar-dex-v1.json", import.meta.url), "utf8"));
+  const t = fixture.technical, q = fixture.market.quote, f = fixture.flow, v = fixture.verdict;
+  const generated = buildCryptoRadarIntelligenceExport({
+    asset: fixture.asset,
+    quote: { price: q.price, change: q.change24hPct, source: q.source, sourceTime: q.sourceTime, receivedAt: q.receivedAt, quality: q.quality, market: "aggregated" },
+    timeframe: fixture.market.timeframe,
+    indicator: {
+      rsi: t.rsi14, ema20: t.ema20, ema50: t.ema50, macd: t.macd, signal: t.macdSignal,
+      histogram: t.macdHistogram, atr: t.atr, mfi: t.mfi14, stochRsi: t.stochRsi,
+      ensembleScore: t.ensembleScore, bias: t.bias, confidence: t.confidence, agreement: t.agreement,
+      leadingScore: t.leadingScore, leadingBias: t.leadingBias, leadingConfidence: t.leadingConfidence,
+      strategies: t.strategies
+    },
+    lastClosedCandleAt: fixture.market.lastClosedCandleAt,
+    flow: {
+      coverage: f.coverage, windowHours: f.windowHours, buyUsd: f.buyUsd, sellUsd: f.sellUsd,
+      netUsd: f.netUsd, buyRatio: f.buyRatio, largeBuyUsd: f.largeBuyUsd, largeSellUsd: f.largeSellUsd,
+      largeTradeCount: f.largeTradeCount, whaleBuyCount: f.largeBuyCount, whaleSellCount: f.largeSellCount,
+      tradeCount: f.tradeCount, marketKind: f.marketKind, source: f.source, sources: f.sources,
+      sourceCount: f.sourceCount, updatedAt: f.updatedAt, sampleNote: f.sampleNote
+    },
+    institutional: null,
+    verdict: { bias: v.bias, score: v.score, confidence: v.confidence, agreement: v.agreement,
+      status: v.status, evidenceCount: v.evidenceCount, groupCount: v.groupCount, reason: v.reason },
+    verdictUpdatedAt: v.updatedAt, unlockEvents: fixture.context.unlockEvents,
+    now: fixture.createdAt, appVersion: fixture.producer.appVersion, snapshotId: fixture.snapshotId
+  });
+  assert.deepEqual(generated, fixture);
 });
