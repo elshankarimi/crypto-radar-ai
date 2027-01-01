@@ -1,4 +1,4 @@
-import {normalizeAnalysisCandles,type Candle} from "./analysis";
+import {normalizeAnalysisCandles,type Candle} from "./analysis.ts";
 
 export type LeadingForecast={bullishProbability:number;bearishProbability:number;neutralProbability:number;samples:number;horizonBars:number};
 type Features={momentum5:number;momentum20:number;momentum50:number;trend20:number;trend50:number;rsi:number;atrPct:number;volumeRatio:number};
