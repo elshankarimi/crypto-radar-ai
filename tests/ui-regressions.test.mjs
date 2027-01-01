@@ -302,6 +302,7 @@ test("watchlist uses two independent vertical columns split after one global sor
  assert.match(app,/title="Add price alert"/);
  assert.match(app,/title="Remove from watchlist"/);
  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)/);
+ assert.match(css,/\.watchPanel \.watchRowsScroll\{display:grid!important;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)!important/);
  assert.match(css,/\.watchColumn:first-child\{border-right:1px solid/);
  assert.match(css,/\.watchPairToken \.watchSelect\{display:grid;grid-template-columns:minmax\(0,1fr\) auto auto/);
 });
