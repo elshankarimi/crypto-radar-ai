@@ -21,14 +21,20 @@ function distance(a:Features,b:Features){
 /**
  * Independent nearest-neighbour market-regime forecast. Every analogue feature
  * is calculated using only candles available at that historical timestamp;
- * outcomes are measured strictly in the subsequent horizon, before a reserved\n * 60-bar live context window. Training outcome windows do not overlap.
+ * outcomes are measured strictly in the subsequent horizon, before a reserved
+ * 60-bar live context window. Training outcome windows do not overlap.
  */
 export function estimateLeadingForecast(input:Candle[],horizonBars=3):LeadingForecast|null{
  const rows=normalizeAnalysisCandles(input).slice(-360),horizon=Math.max(1,Math.min(12,Math.floor(horizonBars)));
  if(rows.length<140)return null;
  const target=features(rows,rows.length);if(!target)return null;
  const analogues:Array<{distance:number;direction:"bullish"|"bearish"|"neutral"}>=[];
- // Reserve the latest 60 bars exclusively for the live query. No training label\n // may include a candle from the current feature window. Non-overlapping\n // outcome windows reduce the effective-sample inflation from adjacent analogues.\n const liveContextBars=60,first=Math.max(60,rows.length-300),lastTrainingEnd=rows.length-liveContextBars-horizon;\n const sampleStride=Math.max(2,horizon);\n for(let end=first;end<=lastTrainingEnd;end+=sampleStride){
+ // Reserve the latest 60 bars exclusively for the live query. No training label
+ // may include a candle from the current feature window. Non-overlapping
+ // outcome windows reduce the effective-sample inflation from adjacent analogues.
+ const liveContextBars=60,first=Math.max(60,rows.length-300),lastTrainingEnd=rows.length-liveContextBars-horizon;
+ const sampleStride=Math.max(2,horizon);
+ for(let end=first;end<=lastTrainingEnd;end+=sampleStride){
   const historical=features(rows,end);if(!historical)continue;
   const base=rows[end-1].close,future=rows[end+horizon-1].close;
   if(!Number.isFinite(base)||base<=0||!Number.isFinite(future))continue;
