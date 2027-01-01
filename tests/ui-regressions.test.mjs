@@ -326,6 +326,8 @@ test("TD Sequential uses perfected setups, qualified countdown 13 and closed cha
  assert.match(td,/bar8\.high>=Math\.max\(a\.high,b\.high\)/);
  assert.match(td,/current\.close<=buyCount8Close/);
  assert.match(td,/current\.close>=sellCount8Close/);
+ assert.match(td,/buyCountdown<13/,"unqualified buy TD13 must remain pending");
+ assert.match(td,/sellCountdown<13/,"unqualified sell TD13 must remain pending");
  assert.match(app,/calculateTDSequential\(tdCandles\)/);
  assert.match(app,/tdCandles=\{analysisCandles\}/);
 });
