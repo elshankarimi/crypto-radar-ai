@@ -303,7 +303,7 @@ test("support and resistance levels require meaningful relative volume",()=>{
 });
 
 test("floating radar auto-adds assets only after a fresh positive 24-hour move of at least 20 percent",()=>{
- assert.match(app,/Number\(q\.change\)>20/);
+ assert.match(app,/Number\(q\.change\)>=20/);
  assert.match(app,/Date\.now\(\)-q\.receivedAt<120000/);
  assert.match(app,/cra-overlay-auto-gainers/);
  assert.match(app,/\.\.\.latest\.autoOverlayIds/);
