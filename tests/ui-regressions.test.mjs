@@ -16,6 +16,7 @@ const overlay = read("../android-native/TickerOverlayService.java");
 const native = read("../android-native/RadarNativePlugin.java");
 const td = read("../src/tdSequential.ts");
 const analysis = read("../src/analysis.ts");
+const forecast = read("../src/forecast.ts");
 
 test("Altcoin Season API is allowed by the app CSP and proxy", () => {
   assert.match(html, /https:\/\/api\.blockchaincenter\.net/);
