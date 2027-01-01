@@ -1248,7 +1248,7 @@ test("chart support is a confirmed demand zone and active EMA values are centere
  assert.match(app,/return qualified\[0\]\.price/,"the displayed support is selected from validated demand zones");
  assert.match(app,/const chartSupport=useMemo\(\(\)=>calculateSupportLevel\(candles,interval\)/,"support is recalculated from actual candles on timeframe changes");
  assert.match(app,/visibleSupport>0&&/,"no zero or fabricated support line is drawn");
- assert.match(app,/EMA 30",enabled:indicators\.ema30,value:ema30\[Math\.floor\(ema30\.length\/2\)\]/,"EMA30 price is taken from the chart midpoint");
+ assert.match(app,/EMA 30",enabled:indicators\.ema30,value:ema30\[ema30\.length-1\]/,"EMA30 price is taken from the final visible line endpoint");
  assert.match(app,/EMA 7",enabled:indicators\.ema7/,"EMA7 price appears only when enabled");
  assert.match(app,/EMA 200",enabled:indicators\.ema200/,"EMA200 price appears only when enabled");
  assert.match(app,/textAnchor="middle" fill=\{tag\.color\}/,"EMA price tags are centered on the plotted lines");
