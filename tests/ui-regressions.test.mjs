@@ -307,6 +307,7 @@ test("floating radar auto-adds assets only after a fresh positive 24-hour move o
  assert.match(app,/Number\(q\.change\)>=20/);
  assert.match(app,/Date\.now\(\)-q\.receivedAt<120000/);
  assert.match(app,/dexChangeFreshAt\[w\.id\]/);
+ assert.match(app,/document\.visibilityState!=="visible"/,"pause DEX change polling while backgrounded");
  assert.match(app,/Math\.ceil\(watch\.filter\(item=>item\.kind==="dex"\)\.length\/10\)\*60000/);
  assert.match(app,/cra-overlay-auto-gainers/);
  assert.match(app,/\.\.\.latest\.autoOverlayIds/);
@@ -341,5 +342,6 @@ test("leading forecast percentage is based on walk-forward historical outcomes, 
  assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
  assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
  assert.match(app,/اصلاحی .*leadingForecast\.bearishProbability/);
+ assert.match(app,/leadingForecast\.neutralProbability>=Math\.max/,"do not show a bullish/bearish label when neutral is the most likely outcome");
  assert.match(css,/\.leadingProbabilityButton/);
 });
