@@ -30,7 +30,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="KCEX"){
   const type:Record<string,string>={"5m":"5min","15m":"15min","1h":"1hour","4h":"1hour","1d":"1day","1w":"7day","1M":"30day"};
   let j:any;try{j=await direct("https://api.kcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}catch{j=await direct("https://api.kkcex.com/data/api/v1/getKLine?market="+encodeURIComponent(base.toLowerCase()+"_"+quote.toLowerCase())+"&type="+encodeURIComponent(type[frame]||"1hour")+"&since=0",5000,signal,{"content-type":"application/x-www-form-urlencoded"});}
-  let rows=normalize((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
+  let rows=normalizeChartCandles((Array.isArray(j?.datas)?j.datas:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[1]),Number(r[2]),Number(r[3]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")rows=aggregate(rows,"4h");return assertLive(rows,frame,count,endTime);
  }
  if(source==="Wallex")return assertLive(await fetchWallexCandles(pair,frame,count,endTime,signal),frame,count,endTime);
@@ -52,7 +52,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="Coinbase"){
   const granularity:Record<string,number>={"5m":300,"15m":900,"1h":3600,"4h":3600,"1d":86400,"1w":86400,"1M":86400},g=granularity[frame]||3600,rawLimit=frame==="4h"?Math.min(1000,count*4):frame==="1w"||frame==="1M"?Math.min(1000,count*7):count;
   let rows:any[]=[];const endAt=endTime||Date.now(),startAt=endAt-g*1000*rawLimit;for(const product of [base+"-USD",base+"-USDT"]){try{rows=await direct("https://api.exchange.coinbase.com/products/"+product+"/candles?granularity="+g+"&start="+encodeURIComponent(new Date(startAt).toISOString())+"&end="+encodeURIComponent(new Date(endAt).toISOString()),3500,signal);if(Array.isArray(rows)&&rows.length)break;}catch{}}
-  let mapped=normalize(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
+  let mapped=normalizeChartCandles(rows.map((r:any[])=>[Number(r[0])*1000,Number(r[3]),Number(r[2]),Number(r[1]),Number(r[4]),Number(r[5])]),endTime);
   if(frame==="4h")mapped=aggregate(mapped,"4h");else if(frame==="1w"||frame==="1M")mapped=aggregate(mapped,frame);return assertLive(mapped,frame,count,endTime);
  }
  if(source==="Bybit"){
@@ -70,7 +70,7 @@ async function fromSource(source:ChartCandleSource,pair:string,frame:string,limi
  if(source==="Gate.io"){
   const iv:Record<string,string>={"5m":"5m","15m":"15m","1h":"1h","4h":"4h","1d":"1d","1w":"7d","1M":"1d"},daily=frame==="1M",seconds=daily?86400:(FRAME_MS[frame]||3600000)/1000;
   const j=await direct("https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair="+base+"_"+quote+"&interval="+iv[frame]+"&limit="+(daily?Math.min(1000,count*31):count),3500,signal);
-  let rows=normalize((Array.isArray(j)?j:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[5]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[6]??r[1])]),endTime);
+  let rows=normalizeChartCandles((Array.isArray(j)?j:[]).map((r:any[])=>[Number(r[0])*1000,Number(r[5]),Number(r[3]),Number(r[4]),Number(r[2]),Number(r[6]??r[1])]),endTime);
   if(frame==="1M")rows=aggregate(rows,"1M");return assertLive(rows,frame,count,endTime);
  }
  if(source==="OKX"){
