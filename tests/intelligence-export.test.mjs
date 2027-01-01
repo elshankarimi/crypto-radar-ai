@@ -19,6 +19,7 @@ test("exports a typed CEX quote without inventing a verdict", () => {
   assert.equal(result.producer.appVersion, "3.24.74");
   assert.equal(result.asset.canonicalId, "cex:binance:BTCUSDT");
   assert.equal(result.market.quote.price, 90_000);
+  assert.equal(result.market.quote.market, "CEX");
   assert.equal(result.verdict.status, "insufficient");
   assert.equal(result.verdict.updatedAt, null);
   assert.ok(result.provenance.missingFields.includes("verdictUpdatedAt"));
