@@ -1777,3 +1777,10 @@ button:disabled{cursor:not-allowed}
 .watchRowsScroll .watchTools{justify-content:flex-end;gap:4px}
 .watchRowsScroll .watchTools button{min-width:24px;min-height:23px;padding:2px 5px}
 @media(max-width:420px){.watchRowsScroll{gap:4px}.watchRowsScroll .watchRow{padding:4px}.watchRowsScroll .watchSelect{grid-template-columns:18px minmax(0,1fr) auto;gap:3px}.watchRowsScroll .coin{width:18px;height:18px}.watchRowsScroll .coinPrice{font-size:9px}}
+
+
+.leadingProbabilityButton{display:inline-flex;align-items:center;justify-content:center;margin-top:5px;min-height:27px;padding:4px 10px;border:1px solid rgba(97,231,192,.34);border-radius:8px;background:rgba(27,119,91,.18);color:#72e8bd;font-size:11px;font-weight:850;font-variant-numeric:tabular-nums}
+.leadingProbabilityButton.down{border-color:rgba(239,98,117,.35);background:rgba(145,43,62,.18);color:#ff8998}
+.bbSettingsToggle{border:1px solid rgba(139,169,204,.22);border-radius:8px;padding:6px 10px;background:rgba(16,29,45,.9);color:#b9c9dc;font-size:10px}
+.bbSettingsToggle.chosen{border-color:#55d7b0;color:#70e5c1;background:rgba(55,205,158,.12)}
+.chartDigitalControls[hidden]{display:none}
