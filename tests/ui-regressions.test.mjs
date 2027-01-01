@@ -300,7 +300,10 @@ test("watchlist is compacted into two columns and hides per-token sparklines",()
 
 test("support and resistance levels require meaningful relative volume",()=>{
  assert.match(app,/z\.volumeRatio>=1\.25/);
- assert.match(app,/const volumeRatio=avgVolume>0/);
+ assert.match(app,/function localPivotVolumeRatio\(candles:ChartCandle\[\],index:number\)/);
+ assert.match(app,/candles\.slice\(Math\.max\(0,index-20\),index\)/);
+ assert.match(app,/const volumeRatio=zone\.pivots\.reduce\(\(sum,p\)=>sum\+p\.volumeRatio,0\)/);
+ assert.doesNotMatch(app,/avgVolume=candles\.slice\(-Math\.min\(50/);
 });
 
 test("floating radar auto-adds assets only after a fresh positive 24-hour move of at least 20 percent",()=>{
@@ -338,6 +341,9 @@ test("leading forecast percentage is based on walk-forward historical outcomes, 
  assert.match(forecast,/export function estimateLeadingForecast/);
  assert.match(forecast,/const historical=features\(rows,end\)/);
  assert.match(forecast,/future=rows\[end\+horizon-1\]\.close/);
+ assert.match(forecast,/liveContextBars=60/);
+ assert.match(forecast,/lastTrainingEnd=rows\.length-liveContextBars-horizon/);
+ assert.match(forecast,/sampleStride=Math\.max\(2,horizon\)/);
  assert.match(forecast,/if\(nearest.length<20\)return null/);
  assert.match(app,/estimateLeadingForecast\(analysisCandles,3\)/);
  assert.match(app,/صعودی .*leadingForecast\.bullishProbability/);
