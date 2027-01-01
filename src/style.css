@@ -1774,18 +1774,21 @@ button:disabled{cursor:not-allowed}
 }
 
 
-/* Compact two-token watchlist rows; preserve per-token alert and remove actions. */
-.watchRowsScroll{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start;max-height:520px;overflow-y:auto}
-.watchRowsScroll .watchRow{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:5px;border:1px solid rgba(139,169,204,.13);border-radius:9px;background:rgba(13,22,36,.62)}
-.watchRowsScroll .watchSelect{width:100%;min-width:0;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:5px;padding:2px}
-.watchRowsScroll .watchSparkline{display:none}
-.watchRowsScroll .coinPrice{min-width:0;font-size:10px;text-align:end}
-.watchRowsScroll .coinName{min-width:0}
-.watchRowsScroll .coinName b{font-size:10px}
-.watchRowsScroll .coinName small,.watchRowsScroll .coinPrice small{font-size:9px}
-.watchRowsScroll .watchTools{justify-content:flex-end;gap:4px}
-.watchRowsScroll .watchTools button{min-width:24px;min-height:23px;padding:2px 5px}
-@media(max-width:420px){.watchRowsScroll{gap:4px}.watchRowsScroll .watchRow{padding:4px}.watchRowsScroll .watchSelect{grid-template-columns:18px minmax(0,1fr) auto;gap:3px}.watchRowsScroll .coin{width:18px;height:18px}.watchRowsScroll .coinPrice{font-size:9px}}
+/* Two tokens per physical row; each token keeps name, live price/change and both actions inline. */
+.watchRowsScroll{display:flex;flex-direction:column;gap:5px;max-height:520px;overflow-y:auto;overflow-x:hidden}
+.watchPairRow{display:flex;align-items:center;gap:5px;min-width:0;padding:4px 3px;border-bottom:1px solid rgba(38,58,85,.48)}
+.watchPairToken{display:flex;align-items:center;flex:1 1 0;min-width:0;gap:3px;padding:2px 3px;border-radius:7px}
+.watchPairToken.chosen{background:rgba(20,44,61,.8)}
+.watchPairToken .watchSelect{display:flex;align-items:center;flex:1 1 auto;min-width:0;gap:4px;padding:0;background:transparent;border:0;text-align:start}
+.watchPairToken .coin{display:none}
+.watchPairToken .coinName{flex:0 1 auto;min-width:0}
+.watchPairToken .coinName b{font-size:10px;white-space:nowrap}
+.watchPairToken .coinPrice{display:flex;flex-direction:column;align-items:flex-start;flex:0 1 auto;min-width:0;font-size:10px;white-space:nowrap}
+.watchPairToken .coinPrice small{font-size:9px}
+.watchPairToken .watchTools{display:flex;align-items:center;flex:0 0 auto;gap:1px}
+.watchPairToken .watchTools button{min-width:21px;min-height:22px;width:21px;height:22px;padding:1px;border-radius:5px}
+.watchPairDivider{flex:0 1 24px;min-width:5px;border-top:1px dashed rgba(139,169,204,.45)}
+@media(max-width:420px){.watchRowsScroll{gap:3px}.watchPairRow{gap:2px;padding:3px 1px}.watchPairToken{gap:2px;padding:1px}.watchPairToken .watchSelect{gap:2px}.watchPairToken .coinName b,.watchPairToken .coinPrice{font-size:9px}.watchPairToken .coinPrice small{font-size:8px}.watchPairToken .watchTools button{min-width:19px;width:19px;height:20px;min-height:20px}.watchPairDivider{flex-basis:10px}}
 
 
 .leadingProbabilityButton{display:inline-flex;align-items:center;justify-content:center;margin-top:5px;min-height:27px;padding:4px 10px;border:1px solid rgba(97,231,192,.34);border-radius:8px;background:rgba(27,119,91,.18);color:#72e8bd;font-size:11px;font-weight:850;font-variant-numeric:tabular-nums}
