@@ -19,7 +19,6 @@ export function rankProviders<T extends string>(category:ProviderCategory,path:P
  const rows=priority.map((provider,index)=>{
   const state=health.get(keyOf(category,path,provider));
   const age=state?Math.max(0,now-state.lastObservedAt):Number.POSITIVE_INFINITY,decay=state?Math.pow(.5,age/HALF_LIFE_MS):0;
-  const effectiveSamples=(state?.samples||0)*decay;
   const successRate=state?(state.successes*decay+2)/(state.samples*decay+3):PRIOR_SUCCESS_RATE;
   const latency=state?state.ewmaLatencyMs*decay+PRIOR_LATENCY_MS*(1-decay):PRIOR_LATENCY_MS;
   const latencyScore=1-clamp(latency/5000,0,1);
