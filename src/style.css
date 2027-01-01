@@ -1795,3 +1795,12 @@ button:disabled{cursor:not-allowed}
 .bbSettingsToggle{border:1px solid rgba(139,169,204,.22);border-radius:8px;padding:6px 10px;background:rgba(16,29,45,.9);color:#b9c9dc;font-size:10px}
 .bbSettingsToggle.chosen{border-color:#55d7b0;color:#70e5c1;background:rgba(55,205,158,.12)}
 .chartDigitalControls[hidden]{display:none}
+
+
+/* v3.24.90: watchlist token rows stay English/LTR in every app locale. */
+.watchRowsScroll,.watchPairRow,.watchPairToken{direction:ltr!important;unicode-bidi:isolate;text-align:left!important}
+.watchPairRow{display:grid!important;grid-template-columns:minmax(0,1fr) 1px minmax(0,1fr)!important;}
+.watchPairToken{width:100%;min-width:0;}
+.watchPairToken .watchSelect{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;direction:ltr!important;text-align:left!important;}
+.watchPairToken .coinPrice,.watchPairToken .watchPairChange{display:inline-block!important;white-space:nowrap!important;font-variant-numeric:tabular-nums;}
+.watchPairToken .watchPairChange{margin-left:3px;}
