@@ -1262,7 +1262,7 @@ test("timeframe changes reset the chart to the newest candles without future off
 
 
 test("floating radar automatically includes every live watchlist asset above +20% and ranks by 24h gain",()=>{
- assert.match(app,/Number\(q\.change\)>20/,"the automatic CEX candidate threshold must be strictly greater than +20%");
+ assert.match(app,/Number\(q\.change\)>=20/,"the automatic radar candidate threshold must include +20% and above");
  assert.match(app,/new Set\(\[\.\.\.baseIds,\.\.\.latest\.autoOverlayIds\]\)/,"automatic gainers must be unioned with manual/default selections");
  assert.match(app,/sort\(\(a,b\)=>Number\(b\.change\)-Number\(a\.change\)\)/,"radar rows must be sorted by descending 24h change");
  assert.match(app,/autoOverlayIds/,"crossing +20% must persistently add the asset to the floating radar");
