@@ -1,4 +1,5 @@
 name: Build signed Android test APK (artifact only)
+# v3.24.88: run the full source, Worker, signing and APK verification pipeline for the engine candidate.
 on:
   push:
     branches: [feat/security-privacy-audit-panel-v3.24.74, feat/adaptive-provider-router-v3.24.76, feat/chart-three-resistance-levels-v3.24.77, fix/provider-routing-chart-labels-v3.24.78, fix/priority-timeframe-real-resistance-v3.24.79, feat/v3.24.82-dex-native-design-system, feature/v3.24.88-engine-modernization]
