@@ -1016,7 +1016,7 @@ test("KCEX recent prints power whale estimates while full-window flow uses adequ
 
 test("automatic CEX watchlist quotes refresh on a short bounded cadence",()=>{
  assert.match(app,/fetchAggregatedQuote\(asset\.symbol\|\|asset\.id/);
- assert.match(app,/setInterval\(\(\)=>void poll\(\),2500\)/);
+ assert.match(app,/setInterval\(\(\)=>void poll\(\),5000\)/);
  assert.match(app,/pageForPanel\("intelligence"\)!==activePage/,"flow windows must not poll while their panel is hidden");
  assert.match(app,/setFlowError/,"flow fetch failures must be surfaced instead of silently leaving blank cards");
  assert.match(app,/void withRequestDeadline\(largeTradeTask,20000,/,"large-trade sampling must run independently with a bounded deadline");
