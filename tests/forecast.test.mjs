@@ -25,3 +25,11 @@ test("independent leading forecast returns bounded empirical probabilities from 
  assert.ok(Math.abs(result.bullishProbability+result.bearishProbability+result.neutralProbability-100)<=1);
  assert.equal(result.horizonBars,3);
 });
+
+test("forecast excludes overlapping outcomes from the live context and requires enough independent analogues",()=>{
+ assert.equal(estimateLeadingForecast(candles(220),12),null);
+ const result=estimateLeadingForecast(candles(360),12);
+ assert.ok(result);
+ assert.equal(result.samples,20);
+ assert.equal(result.horizonBars,12);
+});
